@@ -1,6 +1,6 @@
 id: downtime_loss_min
 name: 停機損失時間
-status: draft
+status: approved
 aliases:
 - 停機損失
 - 非計畫停機時間

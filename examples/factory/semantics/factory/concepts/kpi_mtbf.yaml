@@ -1,6 +1,6 @@
 id: kpi_mtbf
 name: MTBF（平均故障間隔）
-status: draft
+status: approved
 aliases:
 - MTBF
 - 平均故障間隔時間

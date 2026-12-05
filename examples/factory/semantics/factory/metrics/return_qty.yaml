@@ -1,6 +1,6 @@
 id: return_qty
 name: 客戶退貨件數
-status: draft
+status: approved
 aliases:
 - 退貨件數
 - 退貨數量

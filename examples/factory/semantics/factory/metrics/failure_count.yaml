@@ -1,6 +1,6 @@
 id: failure_count
 name: 故障次數
-status: draft
+status: approved
 aliases:
 - 故障件數
 - 故障次數（MTBF/MTTR）

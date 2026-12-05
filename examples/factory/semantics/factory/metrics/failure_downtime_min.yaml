@@ -1,6 +1,6 @@
 id: failure_downtime_min
 name: 故障停機時間
-status: draft
+status: approved
 aliases:
 - 故障時間
 - MTTR 分子

@@ -1,6 +1,6 @@
 id: fqc_defect_qty
 name: FQC 不良數
-status: draft
+status: approved
 aliases:
 - 不良數
 - 不良件數

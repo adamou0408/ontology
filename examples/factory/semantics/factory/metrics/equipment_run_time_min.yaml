@@ -1,6 +1,6 @@
 id: equipment_run_time_min
 name: 運轉時間（設備指標）
-status: draft
+status: approved
 aliases:
 - 設備運轉時間
 - MTBF 運轉時間

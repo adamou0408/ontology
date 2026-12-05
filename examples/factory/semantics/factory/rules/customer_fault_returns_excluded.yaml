@@ -1,6 +1,6 @@
 id: customer_fault_returns_excluded
 name: 客戶端責任不算有責退貨
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

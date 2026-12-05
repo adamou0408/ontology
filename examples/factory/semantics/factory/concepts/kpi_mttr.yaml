@@ -1,6 +1,6 @@
 id: kpi_mttr
 name: MTTR（平均修復時間）
-status: draft
+status: approved
 aliases:
 - MTTR
 - 平均修復時間

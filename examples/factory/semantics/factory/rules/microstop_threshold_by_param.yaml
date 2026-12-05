@@ -1,6 +1,6 @@
 id: microstop_threshold_by_param
 name: 微停機門檻依系統參數
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

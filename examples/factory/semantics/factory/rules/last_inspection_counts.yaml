@@ -1,6 +1,6 @@
 id: last_inspection_counts
 name: 以最後一次檢驗為準
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

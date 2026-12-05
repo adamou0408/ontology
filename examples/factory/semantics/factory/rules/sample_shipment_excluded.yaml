@@ -1,6 +1,6 @@
 id: sample_shipment_excluded
 name: 樣品出貨不算退貨率分母
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder
