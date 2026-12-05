@@ -154,6 +154,40 @@ def _norm_one(sql: str, mode: str) -> str:
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
 
 
+def _mysql_markers(sql: str, backslash: bool) -> bool:
+    """字串常數、引號識別字、一般註解之外，有沒有 /*! 或後面不接空白的 --（MySQL 與標準解讀不同的寫法，T25V-3）。
+    backslash＝True 時字串裡的反斜線當跳脫（MySQL 的解讀）；呼叫端兩種都試，任一種找到就算。"""
+    i, n = 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in "'\"`":
+            j = i + 1
+            while j < n:
+                if backslash and sql[j] == "\\":
+                    j += 2
+                elif sql[j] == c:
+                    if j + 1 < n and sql[j + 1] == c:
+                        j += 2
+                    else:
+                        break
+                else:
+                    j += 1
+            i = j + 1
+        elif sql.startswith("/*!", i):
+            return True
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif sql.startswith("--", i):
+            if i + 2 >= n or not sql[i + 2].isspace():
+                return True
+            j = sql.find("\n", i)
+            i = n if j < 0 else j + 1
+        else:
+            i += 1
+    return False
+
+
 def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
     """依方言判斷不了哪段是註解時回 True（呼叫端要 fail closed）。postgresql 有專屬掃描，不會歧義。
     MySQL 另有 # 註解、反斜線跳脫、/*! */（會執行），且 -- 後面要接空白才是註解（--1 是兩個減號）：沒有專屬掃描，
@@ -162,7 +196,29 @@ def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
         return False
     if dialect == "mysql" and (any(x in sql for x in ("#", "\\", "/*!")) or re.search(r"--(?!\s)", sql)):
         return True
+    if not dialect and ("/*!" in sql or "--" in sql) and (_mysql_markers(sql, False) or _mysql_markers(sql, True)):
+        return True                  # 方言不明（T-028 T25V-3）：可能是 MySQL，/*! */ 會執行、--1 是兩個減號
     return _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True)
+
+
+_MYSQL_SCHEMES = ("mysql", "mariadb")
+
+
+def source_dialect(src) -> str | None:
+    """規則比對用的方言（T-028 T25V-3）：Source.dialect 有寫就用它；沒寫時看連線網址（url_env 的環境變數、dev_url），
+    任一個是 mysql://、mariadb://（含 mysql+pymysql:// 等驅動寫法）就當 mysql。其他網址不推斷、回 None：
+    dev_url 與正式庫可能不同種，推成 sqlite／postgresql 反而會放寬註解判斷；None 會照「方言不明」fail closed。"""
+    if src is None:
+        return None
+    d = getattr(src, "dialect", "") or ""
+    if d:
+        return d
+    env = getattr(src, "url_env", "") or ""
+    for url in (os.environ.get(env, "") if env else "", getattr(src, "dev_url", "") or ""):
+        scheme = url.split(":", 1)[0].split("+", 1)[0].strip().lower() if ":" in url else ""
+        if scheme in _MYSQL_SCHEMES:
+            return "mysql"
+    return None
 
 
 def norm_sql(sql: str, dialect: str | None = None) -> str:
@@ -494,7 +550,7 @@ class Store:
         """物件的 SQL 跑在哪種資料庫（它的 Source 的 dialect）；不知道回傳 None（規則比對用，T-021）。"""
         ref = getattr(self.objects.get(full), src_field, None)
         src = self.resolve(ref, self.package_of(full)) if ref else None
-        return (getattr(self.objects.get(src), "dialect", None) or None) if src else None
+        return source_dialect(self.objects.get(src)) if src else None
 
     def asset_path(self, full: str, rel: str) -> Path | None:
         """語意包內 docs/ 資料夾裡的檔案；路徑跑出 docs/ 之外回傳 None。"""

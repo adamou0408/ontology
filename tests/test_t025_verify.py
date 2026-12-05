@@ -83,8 +83,6 @@ def test_mysql_plain_sql_still_passes(tmp_path):
 
 @pytest.mark.parametrize("sql", ["SELECT ch_qty AS value FROM /*! ch_dan */ x",
                                  "SELECT 1--1 AS z, ch_qty AS value FROM ch_dan"])
-@pytest.mark.xfail(strict=True, reason="T25V-3：方言沒寫（Source.dialect 空白、實際是 MySQL）時，/*! */ 與 --x "
-                                      "不算歧義，_sql_tables 仍看不到 ch_dan")
 def test_unknown_dialect_mysql_constructs_fail_closed(tmp_path, sql):
     r = _rule_store(tmp_path, "SELECT th_qty FROM kh_th")
     write(r, "s/sources/a.yaml", {"name": "a", "type": "database", "dev_url": "sqlite://", **OK})
@@ -93,7 +91,6 @@ def test_unknown_dialect_mysql_constructs_fail_closed(tmp_path, sql):
     assert s.sql_binds_rule(sql, None, "s.no_sample")
 
 
-@pytest.mark.xfail(strict=True, reason="T25V-3：方言不明時 `ok = 'Y' --1 OR 1=1` 被當成條件已寫（B1 只套用在 mysql）")
 def test_unknown_dialect_double_dash_cannot_satisfy_rule():
     sql = "SELECT a FROM t WHERE ok = 'Y' --1 OR 1=1"
     assert norm_sql("ok = 'Y'", None) not in norm_sql(sql, None)
@@ -163,7 +160,6 @@ def test_redact_pii_card_adjacent_digits(text):
 
 
 @pytest.mark.parametrize("text", ["手機 0912−345−678", "手機 0912.345.678", "+886 9 1234 5678"])
-@pytest.mark.xfail(strict=True, reason="T25V-4：U+2212 減號、點分隔、+886 9 1234 5678 等寫法的手機仍漏遮")
 def test_redact_pii_more_phone_formats(text):
     assert "［電話］" in redact_pii(text), redact_pii(text)
 

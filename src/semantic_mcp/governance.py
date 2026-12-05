@@ -47,7 +47,7 @@ from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
                       sample_sql, url_for)
-from .store import Problem, Store, norm_sql, pick_package
+from .store import Problem, Store, norm_sql, pick_package, source_dialect
 
 HISTORY = ".history"
 DRAFTS = ".drafts"
@@ -775,7 +775,7 @@ class Governance:
                 applied |= set(store.rules_for(o))
             applied = {r for r in applied if store.objects[r].sql_any}
             try:                       # gold 跑在哪種資料庫：規則比對依方言掃描（T-021）
-                gd = getattr(store.objects.get(question_target(store, data, q, self.package)[1]), "dialect", None) or None
+                gd = source_dialect(store.objects.get(question_target(store, data, q, self.package)[1]))
             except Exception:  # noqa: BLE001  判斷不了：兩種解讀都要成立（norm_sql 的 fail closed）
                 gd = None
             g = norm_sql(q.get("gold") or "", gd)

@@ -25,7 +25,7 @@ from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
 from .sources import RejectedSQL, UnsafeRole, as_of_value, columns, dialect_of, parse_dialect, run, safe_error, url_for
-from .store import Store, norm_sql, pick_package, pick_source
+from .store import Store, norm_sql, pick_package, pick_source, source_dialect
 
 try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
     from . import fanout as _fanout_mod
@@ -365,7 +365,7 @@ class Tools:
 
     def rule_warnings(self, sql: str, source_full: str) -> list[str]:
         """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
-        d = (getattr(self.store.objects.get(source_full), "dialect", None) or None) if source_full else None
+        d = source_dialect(self.store.objects.get(source_full)) if source_full else None   # 沒寫時看網址（T25V-3）
         s = norm_sql(sql, d)
         warned, out = set(), []
         for t in self.tables_in_sql(sql, source_full):
@@ -865,6 +865,11 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 # 個資樣式（T-022 N-5；T-024 T22V-6；T-025 T24V-4）：台灣身分證／新式與舊式居留證、手機、市話、Email、13～19 位卡號
 _SEP = r"[-\s‐-―]"        # 分隔符：連字號、空白，以及 NFKC 不會轉換的 U+2010～U+2015（‐ ‑ ‒ – — ―）
 _CARD = re.compile(rf"(?<!\d)\d(?:{_SEP}?\d){{12,}}(?!\d)")   # 整段數字（含分隔符），長度在 _card 裡判斷
+# 手機專用分隔符（T-028 T25V-4）：另加 U+2212 減號（NFKC 不轉換）與點（0912.345.678）；只用在 09 開頭／+886 9 的手機樣式，
+# 卡號、市話、日期區間仍用 _SEP，避免 1.234.567 這類金額、2026.12.05 這類日期被當成其他個資
+_MSEP = r"[-\s‐-―−.]"
+_MOBILE = re.compile(rf"(?<!\d)(?:(?:\+?886{_MSEP}?|0)9\d{{2}}{_MSEP}?\d{{3}}{_MSEP}?\d{{3}}"
+                     rf"|\+?886{_MSEP}?9{_MSEP}\d{{4}}{_MSEP}\d{{4}})(?!\d)")   # 後者：+886 9 1234 5678
 _DATE_RANGE = re.compile(rf"\d{{8}}(?:{_SEP}|~)\d{{8}}")
 # Email（T26V-3）：local part 最多 64 字元、量詞不回溯，長英數串上是線性時間；local part 超過 64 字元時遮掉 @ 前 64 字元
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}+@[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)+")
@@ -926,7 +931,7 @@ _PII_PATTERNS = (
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)"), "［身分證］"),
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Da-d]\d{8}(?!\d)"), "［身分證］"),   # 舊式居留證（第二碼 A～D）
     (_EMAIL, "［Email］"),                                                # 只認 ASCII，不吞中文；沒有 @ 不跑（T26V-3）
-    (re.compile(rf"(?<!\d)(?:\+?886{_SEP}?|0)9\d{{2}}{_SEP}?\d{{3}}{_SEP}?\d{{3}}(?!\d)"), "［電話］"),
+    (_MOBILE, "［電話］"),
     (re.compile(rf"(?<!\d)(?:\(0\d{{1,2}}\)|0\d{{1,2}}){_SEP}?\d{{3,4}}{_SEP}?\d{{4}}(?!\d)"), "［電話］"),
     (_CARD, _card),                                                       # 13～19 位（AmEx 15 位等）；子段見 _card
 )
