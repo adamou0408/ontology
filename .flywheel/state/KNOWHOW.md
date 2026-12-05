@@ -6,11 +6,14 @@
 
 ## 怎麼執行（建置、測試、啟動、部署）
 
+- 開發環境：`tools/dev-setup.sh`（venv＋本機 PostgreSQL＋mock v2，可重複執行）；檢查 `fly check`（語意與驗收題＋pytest，約 1 秒）→ 來源：T-002
+- 匯出題本給獨立 agent：`.venv/bin/python -m semantic_mcp export <目錄> [--with-semantics]`；計分 `... score <answers.json>` → 來源：T-002
 - 檢查：`fly check`（= `python3 eval/evaluate.py check`，0 秒）→ 來源：H-001 2026-12-05
 - 量分數：`evaluate.py export <目錄> [--cards]` 給獨立 agent 作答，再 `evaluate.py score answers.json` → 來源：H-001 2026-12-05
 
 ## 踩過的坑
 
+- 有人連著 erp_mock 時重建 mock，DROP TABLE 會卡住、被中斷後留下空表 → dev-setup 只在空庫時建立；要重建先確認沒有連線（pg_stat_activity）→ 來源：T-002 2026-12-05
 - 使用者先說「我們用 PostgreSQL」，後來說第一個系統是鼎新 ERP；鼎新常見的資料庫不是 PostgreSQL → 同一個系統的資料庫種類要分開問清楚，不要沿用前一個答案 → 來源：T-001 第 2 輪
 - mock 客戶名稱含「員工」「股份有限公司」，AI 能從名稱猜出代碼，會低估代碼類錯誤 → 真實資料或下一版 mock 改用中性名稱 → 來源：baseline 2026-12-05
 - 概念卡之間會互相矛盾（全域規則 vs 單張卡的例子），AI 只會挑一邊 → 全域規則要寫進每張受影響的卡，或做一張「共通規則」卡 → 來源：Q18 2026-12-05

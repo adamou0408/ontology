@@ -9,5 +9,8 @@ su postgres -c "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='dev'\"" | grep
   || su postgres -c "psql -qc \"CREATE ROLE dev LOGIN SUPERUSER PASSWORD 'dev'\""
 su postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='erp_mock'\"" | grep -q 1 \
   || su postgres -c "psql -qc 'CREATE DATABASE erp_mock OWNER dev'"
-.venv/bin/python mock/erp_v2.py postgresql postgresql+psycopg://dev:dev@localhost/erp_mock >/dev/null
+# 只在資料庫還沒有 mock 資料時建立；已有資料就不動（重建會 DROP TABLE，會打斷正在查詢的人）
+if ! PGPASSWORD=dev psql -h localhost -U dev erp_mock -tAc "SELECT 1 FROM coptg LIMIT 1" 2>/dev/null | grep -q 1; then
+  timeout 120 .venv/bin/python mock/erp_v2.py postgresql postgresql+psycopg://dev:dev@localhost/erp_mock >/dev/null
+fi
 echo "dev-setup 完成"
