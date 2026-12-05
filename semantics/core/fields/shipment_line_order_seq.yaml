@@ -1,0 +1,12 @@
+id: shipment_line_order_seq
+name: 這行出貨來自訂單的哪一行序號（接
+table: shipment_lines
+column: th016
+meaning: 這行出貨來自訂單的哪一行序號（接
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium

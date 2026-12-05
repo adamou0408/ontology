@@ -1,0 +1,34 @@
+id: fully_shipped_order
+name: 已出完貨的訂單
+aliases:
+- 全部出完貨
+- 出完貨的訂單
+- 已交齊訂單
+- 已出清訂單
+source: erp_pg
+definition: 已確認一般訂單中，不屬於未出貨訂單的訂單：每一行都已出完（已交數量 ≥ 訂單數量）或已結案（結案碼 Y 或指定結案 y）。也就是 unshipped_order 的補集。
+not_:
+- 每一行數量都出足（指定結案 y 的剩餘數量不出了，也算完成）
+- 有對應銷貨單就算
+sql: |-
+  SELECT o.tc001 || '-' || o.tc002 AS order_key FROM coptc o JOIN copma c ON c.ma001 = o.tc004
+  WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3'
+    AND NOT EXISTS (SELECT 1 FROM coptd d WHERE d.td001 = o.tc001 AND d.td002 = o.tc002 AND d.td016 = 'N' AND d.td008 > d.td009)
+uses:
+- unshipped_order
+- order_headers
+- order_line_close
+- exclude_affiliates
+- confirmed_only
+- exclude_samples
+examples:
+- question: 9 月接的訂單已出完貨的比例
+  correct: 9 月已確認一般訂單中屬於上面 SQL 的張數 ÷ 9 月已確認一般訂單張數
+  wrong: 只算每行數量都出足的訂單
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md；OQ-034 預設
+  by: lead
+  at: '2026-12-05'
+  confidence: low

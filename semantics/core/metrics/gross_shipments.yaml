@@ -1,0 +1,36 @@
+id: gross_shipments
+name: 出貨金額
+aliases:
+- 銷貨金額
+- 出貨總額
+- 出貨金額（不扣銷退）
+source: erp_pg
+definition: 已確認的一般銷貨（230）未稅金額，不扣銷退，依銷貨日期歸屬；排除關係企業。問題說「出貨金額」「銷貨金額」而沒有說「淨額」時用這個；說「淨額」「業績」「營收」用 revenue（已扣銷退）。
+not_:
+- 營收（營收已扣銷退）
+- 含樣品出貨（231）或未確認、作廢的銷貨單
+- 含稅金額
+sql: |-
+  SELECT g.tg003 AS doc_date, g.tg004 AS customer_id, g.tg045 AS value
+  FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+  WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+value_column: value
+aggregate: sum
+time_field: shipment_date
+uses:
+- shipment_headers
+- customers
+- exclude_affiliates
+- confirmed_only
+- exclude_samples
+examples:
+- question: 第三季各區的出貨金額（不扣銷退）
+  correct: 上面 SQL 依 doc_date 與客戶地區彙總
+  wrong: 用 revenue（已扣銷退）
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium

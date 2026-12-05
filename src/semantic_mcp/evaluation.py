@@ -42,7 +42,7 @@ def rows(url: str, sql: str) -> list[tuple]:
 def same(a, b) -> bool:
     num = (int, float)
     if isinstance(a, num) and isinstance(b, num) and not isinstance(a, bool) and not isinstance(b, bool):
-        return a == b or abs(a - b) <= max(0.005 * max(abs(a), abs(b)), 0.01)
+        return a == b or abs(a - b) <= max(0.005 * max(abs(a), abs(b)), 1e-6)   # 相對 0.5%；不設 0.01 的絕對下限（比例會被放水）
     return str(a).strip() == str(b).strip()
 
 

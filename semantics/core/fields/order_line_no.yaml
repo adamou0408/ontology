@@ -1,0 +1,12 @@
+id: order_line_no
+name: 訂單單身所屬訂單的單號（接
+table: order_lines
+column: td002
+meaning: 訂單單身所屬訂單的單號（接
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium

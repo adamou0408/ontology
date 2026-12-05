@@ -246,3 +246,11 @@ def test_production_mode_refuses_dev_url(tmp_path, monkeypatch):
         url_for(src, tmp_path)
     monkeypatch.setenv("X_DB_URL", "postgresql://u@h/d")
     assert url_for(src, tmp_path) == "postgresql://u@h/d"
+
+
+def test_score_tolerance_is_relative_not_absolute():
+    from semantic_mcp.evaluation import same
+    assert not same(0.0705, 0.0636)          # 比例題不能被 0.01 的絕對誤差放水
+    assert same(12345.67, 12345.674)
+    assert same(0.14302, 0.14355)            # 0.5% 以內
+    assert same(0, 0.0)

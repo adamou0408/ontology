@@ -1,0 +1,12 @@
+id: receipt_line_doc
+name: 收款單身所屬收款單的單別（接
+table: receipt_lines
+column: tl001
+meaning: 收款單身所屬收款單的單別（接
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium
