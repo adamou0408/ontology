@@ -25,3 +25,4 @@
 | 2026-12-05 | T-024 驗收第五輪修正（T22V-2～8、gold 規則檢查依 D-071、小組不參與排名） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t024.py 27 個；工廠 expert 16/16；fly check 1391 passed |
 | 2026-12-05 | T-024 第二段（T23V-1～4、D-075 top 不列小組） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | fly check 1395 passed |
 | 2026-12-05 | 封存題組 S01–S20 一次（C1／C4 強／C4 小模型） | answerer×3 | full | strong＋light | 雲端 | S | 0 | 0 | 0 | eval/runs/ablation/S_*.rows.json；8／18／15（數值 8／19／19） |
+| 2026-12-05 | T-025（T24V-1～6 修正） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 874939a；tests/test_t025.py 21 項；worktree 內 fly check 1489 passed |
