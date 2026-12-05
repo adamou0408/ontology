@@ -1,6 +1,6 @@
 id: shipment_type
 name: 出貨類型
-status: draft
+status: approved
 description: MES xt_dm dm_lb=ch_lx
 provenance:
 - source: profiling

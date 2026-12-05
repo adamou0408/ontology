@@ -1,6 +1,6 @@
 id: stop_reason
 name: 停機原因
-status: draft
+status: approved
 description: 對照表 STGRUND
 provenance:
 - source: profiling

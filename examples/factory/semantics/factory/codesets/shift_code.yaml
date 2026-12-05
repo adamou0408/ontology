@@ -1,6 +1,6 @@
 id: shift_code
 name: 班別代碼
-status: draft
+status: approved
 description: MES xt_dm dm_lb=banbie
 provenance:
 - source: profiling

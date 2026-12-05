@@ -1,6 +1,6 @@
 id: return_status
 name: 退貨單狀態
-status: draft
+status: approved
 description: QMS xt_dm dm_lb=th_zt
 provenance:
 - source: profiling
