@@ -1,0 +1,10 @@
+id: claim_reviews_cdsq
+name: 審查所屬案件序號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:26+00:00'
+table: claim_reviews
+column: CDSQ
+meaning: 與 CLID 一起對應 CLDT

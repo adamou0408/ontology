@@ -1,0 +1,12 @@
+id: patients_ptbr
+name: 建檔院區
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:29+00:00'
+table: patients
+column: PTBR
+meaning: 病人建病歷的院區；不是看診院區
+semantic_type: branch_code
+codeset: branch

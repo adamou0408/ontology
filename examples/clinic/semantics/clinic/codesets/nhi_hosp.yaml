@@ -1,0 +1,20 @@
+id: nhi_hosp
+name: 醫事機構代碼對照
+status: draft
+aliases:
+- 健保院區代碼
+description: 健保申報系統用醫事機構代碼（CLHD.CLBR）區分院區；對照 BRMA.BRNH（院區名稱見 codeset branch）。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:16+00:00'
+basis:
+- document: clinic_sop
+  section: §1
+values:
+- code: '3501160012'
+  label: 信義院醫事機構
+- code: '3532070028'
+  label: 板橋院醫事機構
+- code: '3533050035'
+  label: 竹北院醫事機構

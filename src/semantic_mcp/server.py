@@ -23,7 +23,7 @@ from . import matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
-from .sources import RejectedSQL, columns, run, url_for
+from .sources import RejectedSQL, UnsafeRole, columns, parse_dialect, run, safe_error, url_for
 from .store import Store, norm_sql, pick_package, pick_source
 
 try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
@@ -39,7 +39,20 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
 FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
-MAX_QUERY_ROWS = 10_000   # query 的 limit 夾在 [0, 10000]
+
+
+def _env_int(name: str, default: int, lo: int = 1) -> int:
+    try:
+        return max(lo, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+MAX_QUERY_ROWS = _env_int("SEMANTIC_MAX_QUERY_ROWS", 2_000)   # query 的 limit 夾在 [0, 這個值]（規模測試：預設 2000）
+MAX_RESPONSE_BYTES = _env_int("SEMANTIC_MAX_RESPONSE_BYTES", 200_000)   # query 回應超過這個大小只回樣本＋總列數
+RESPONSE_SAMPLE_ROWS = 50
+MASK = "***"
+MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位在 query／fanout／profile 結果裡遮罩（D-034）
 MAX_OTHERS = 30   # context 末尾最多列幾個「沒直接提到」的指標與業務用語（只列名稱與 id）
 TOP_SUMMARY = 3   # 簡報開頭「最可能用到」列幾個
 _PLAIN = (str, int, float, bool, type(None))
@@ -59,6 +72,113 @@ def jsonable(v: Any) -> Any:
     if isinstance(v, (bytes, bytearray, memoryview)):
         return base64.b64encode(bytes(v)).decode()
     return str(v)
+
+
+def compact_json(v: Any) -> str:
+    import json
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+# ------------------------------------------------------------ 敏感欄位遮罩（T-010 R-03，D-034）
+#
+# 規則：輸出欄位的運算式裡直接用到敏感欄位（直接選取、CAST、運算、CASE、MIN／MAX、string_agg、視窗函式…）就遮罩成 ***；
+# 只在 SUM／AVG／COUNT／STDDEV／VARIANCE（非視窗）裡用到的不遮罩（彙總數字允許）。
+# 經過 CTE、子查詢、UNION 改名的欄位會追到底（名稱層級：改名後的別名也當成敏感）。SELECT * 依結果欄名比對。
+# 這是應用層的縱深防禦，擋不住所有繞法（例如 WHERE 條件逐步試值、以唯一鍵 GROUP BY 再 SUM）；
+# 真正的防線是資料庫：各部門角色對敏感欄位 REVOKE SELECT（docs/deploy.md）。
+
+def _safe_aggs() -> tuple:
+    from sqlglot import exp
+    return tuple(getattr(exp, n) for n in ("Sum", "Avg", "Count", "Stddev", "StddevPop", "StddevSamp",
+                                            "Variance", "VariancePop") if hasattr(exp, n))
+
+
+def _setop():
+    from sqlglot import exp
+    return getattr(exp, "SetOperation", exp.Union)
+
+
+def _leaks(node, names: set[str], safe: bool = True) -> bool:
+    """運算式是否讓敏感欄位的值原樣（或可還原地）出現在結果裡。"""
+    from sqlglot import exp
+    if isinstance(node, exp.Window):
+        return _leaks(node.this, names, safe=False) if node.this is not None else False
+    if safe and isinstance(node, _safe_aggs()):
+        return False
+    if isinstance(node, exp.Column) and node.name.lower() in names:
+        return True
+    return any(_leaks(c, names, safe) for c in node.iter_expressions())
+
+
+def _branches(node) -> list:
+    """UNION／INTERSECT／EXCEPT 的各段 SELECT（由左到右）；一般 SELECT 就是自己。"""
+    from sqlglot import exp
+    if isinstance(node, exp.Subquery):
+        return _branches(node.this)
+    if isinstance(node, _setop()):
+        return _branches(node.left) + _branches(node.right)
+    return [node] if isinstance(node, exp.Select) else []
+
+
+def _is_star(p) -> bool:
+    from sqlglot import exp
+    return isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star))
+
+
+def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str]) -> list[int]:
+    """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。"""
+    import sqlglot
+    from sqlglot import exp
+
+    from .sources import _PARAM
+    if not sensitive or not result_cols:
+        return []
+    try:
+        tree = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
+    except Exception:  # noqa: BLE001
+        return list(range(len(result_cols)))
+    names = {n.lower() for n in sensitive}
+
+    def add_positional(bs, targets) -> bool:
+        grew = False
+        for i, a in enumerate(targets):
+            if a and a not in names and any(i < len(b.expressions) and _leaks(b.expressions[i], names) for b in bs):
+                names.add(a)
+                grew = True
+        return grew
+
+    changed = True
+    while changed:   # 別名、CTE 欄位清單、UNION 同位置欄位：沾到敏感欄位的名稱都加入，直到不再增加
+        changed = False
+        for sel in tree.find_all(exp.Select):
+            for p in sel.expressions:
+                a = p.alias_or_name.lower()
+                if a and a not in names and _leaks(p, names):
+                    names.add(a)
+                    changed = True
+        for node in list(tree.find_all(_setop())):
+            bs = _branches(node)
+            if bs:
+                changed |= add_positional(bs, [p.alias_or_name.lower() for p in bs[0].expressions])
+        for ta in tree.find_all(exp.TableAlias):
+            cols = ta.args.get("columns") or []
+            if cols and isinstance(ta.parent, (exp.Subquery, exp.CTE)):
+                changed |= add_positional(_branches(ta.parent.this), [c.name.lower() for c in cols])
+    outer = _branches(tree)
+    if not outer:
+        return list(range(len(result_cols)))
+    n = len(result_cols)
+    out: set[int] = {i for i, c in enumerate(result_cols) if str(c).lower() in names}
+    for b in outer:
+        ps = b.expressions
+        stars = [i for i, p in enumerate(ps) if _is_star(p)]
+        if not stars:
+            out |= {i for i, p in enumerate(ps) if _leaks(p, names)}
+            continue
+        out |= {i for i, p in enumerate(ps[:stars[0]]) if _leaks(p, names)}          # * 前面的欄位位置固定
+        tail = ps[stars[-1] + 1:]                                                       # * 後面的欄位從結尾數
+        out |= {n - len(tail) + j for j, p in enumerate(tail) if _leaks(p, names)}
+    return sorted(i for i in out if 0 <= i < n)
 
 
 class Tools:
@@ -139,12 +259,38 @@ class Tools:
                 for v in self._obj(cs).values]
 
     def _source_url(self, source: str | None) -> tuple[str | None, str]:
-        """(Source 全名, 連線字串)；找不到或沒指定又有多個時回傳 (None, 錯誤訊息)。連不上丟 RuntimeError。"""
+        """(Source 全名, 連線字串)；找不到、沒指定又有多個、或還沒核可時回傳 (None, 錯誤訊息)。連不上丟 RuntimeError。
+        只連 status=approved 的 Source（T-010 R-04）：草稿 Source 的連線字串誰都能提案，不能拿來執行。"""
         try:
             full = pick_source(self.store, self.package, source)
         except ValueError as e:
             return None, str(e)
+        if self._obj(full).status != "approved":
+            return None, (f"Source {full} 的狀態是 {self._obj(full).status}，還沒核可，不能連線查詢；"
+                          "請先 approve 這個 Source")
         return full, url_for(self._obj(full), self.store.root.parent)
+
+    def sensitive_columns(self, source_full: str) -> dict[str, str]:
+        """這個 Source 底下要遮罩的欄位：{實體欄名小寫: 欄位全名}（sensitivity 是 confidential 或 pii）。"""
+        out = {}
+        for ffull, f in self.store.of_kind("field").items():
+            if f.sensitivity not in MASKED_SENSITIVITY:
+                continue
+            t = self._resolve(f.table, ffull)
+            if t and t in self.store.objects and self._resolve(self._obj(t).source, t) == source_full:
+                out[f.column.lower()] = ffull
+        return out
+
+    def mask(self, sql: str, source_full: str, cols: list[str], rows: list[list]) -> tuple[list[list], list[str]]:
+        """把敏感欄位的值換成 ***；回傳 (列, 被遮罩的欄位名)。"""
+        sens = self.sensitive_columns(source_full)
+        if not sens:
+            return rows, []
+        idx = set(masked_columns(sql, self._obj(source_full).dialect or None, set(sens), cols))
+        if not idx:
+            return rows, []
+        rows = [[MASK if i in idx and v is not None else v for i, v in enumerate(r)] for r in rows]
+        return rows, [cols[i] for i in sorted(idx)]
 
     def _global_rules(self) -> list[str]:
         """全域規則：沒有 applies_to，或只套用在語意型別上（例如日期格式）的已核可規則。"""
@@ -322,17 +468,30 @@ class Tools:
             return {"error": str(e)}
         if src is None:
             return {"error": url}
-        limit = min(max(0, int(limit)), MAX_QUERY_ROWS)
+        try:
+            limit = min(max(0, int(limit)), MAX_QUERY_ROWS)
+        except (TypeError, ValueError):
+            return {"error": f"limit 要是整數：{limit!r}"}
         try:
             cols, rows = run(url, sql, limit=limit + 1)
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
-        except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正
-            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}", "warnings": self.rule_warnings(sql, src), **FREE_SQL}
+        except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正（去掉值與主機，R-14）
+            return {"error": f"SQL 錯誤：{safe_error(e)}", "warnings": self.rule_warnings(sql, src), **FREE_SQL}
         truncated = len(rows) > limit
-        rows = rows[:limit]
-        return {"columns": cols, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
-                "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL}
+        out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]])
+        out = {"columns": cols, "rows": out_rows, "row_count": len(out_rows),
+               "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL}
+        size = len(compact_json(out_rows).encode())
+        if size > MAX_RESPONSE_BYTES:   # 太大的結果 agent 用不了：只回樣本，提示改寫成彙總
+            out["rows"] = out_rows[:RESPONSE_SAMPLE_ROWS]
+            out["rows_omitted"] = len(out_rows) - len(out["rows"])
+            out["note_size"] = (f"結果約 {size // 1000} KB（{len(out_rows)} 列），只回前 {len(out['rows'])} 列；"
+                                "請改用 GROUP BY／SUM 等彙總，或加條件縮小範圍")
+        if masked:
+            out["masked"] = masked
+            out["note"] = f"欄位 {'、'.join(masked)} 是機密／個資，值以 {MASK} 遮罩；彙總（SUM、AVG、COUNT）可以查"
+        return out
 
     # ------------------------------------------------------------ describe_source
 
@@ -362,7 +521,7 @@ class Tools:
             src, url = self._source_url(source)
         except RuntimeError as e:
             src, url = pick_source(self.store, self.package, source), None
-            db_error = str(e)
+            db_error = safe_error(e)
         else:
             db_error = None
         if src is None:
@@ -373,7 +532,7 @@ class Tools:
             try:
                 physical = self._physical_columns(url)
             except Exception as e:  # noqa: BLE001
-                db_error = f"讀不到資料庫結構：{str(e).splitlines()[0]}"
+                db_error = f"讀不到資料庫結構：{safe_error(e)}"
         tables = {full: t for full, t in self.store.of_kind("table").items() if self._resolve(t.source, full) == src}
         fields_by_table: dict[str, list[str]] = {}
         for ffull, f in self.store.of_kind("field").items():
@@ -416,9 +575,11 @@ class Tools:
                                 "description": sobj.description},
                      "tables": out_tables}
         if undefined:
-            out["undefined_tables"] = [{"physical": p, "columns": [{"column": c, "data_type": d, "meaning": "未定義"}
-                                                                   for c, d in physical[p]]} if table else
-                                       {"physical": p, "column_count": len(physical[p]), "meaning": "未定義"}
+            real = getattr(physical, "real", {})   # 回報資料庫裡的實際表名（大小寫照原樣）
+            out["undefined_tables"] = [{"physical": real.get(p, p),
+                                        "columns": [{"column": c, "data_type": d, "meaning": "未定義"}
+                                                    for c, d in physical[p]]} if table else
+                                       {"physical": real.get(p, p), "column_count": len(physical[p]), "meaning": "未定義"}
                                        for p in undefined]
         if table and not pick and not undefined:
             out["error"] = f"這個 Source 沒有表「{table}」"
@@ -709,8 +870,19 @@ class Tools:
     def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
-        return Computer(self.store, self.package, self.today).compute(
+        out = Computer(self.store, self.package, self.today).compute(
             metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+        if "rows" in out:   # 機密／個資欄位當維度時遮罩（D-034），代碼名稱欄跟著遮
+            src = self._resolve(self._obj(out["metric"]).source, out["metric"])
+            cols = out["columns"]
+            base = [c for c in cols if not (c.endswith("_label") and c[:-6] in cols)]
+            idx = {base[i] for i in masked_columns(out["sql"], self._obj(src).dialect or None,
+                                                   set(self.sensitive_columns(src)), base)} if src else set()
+            idx |= {f"{c}_label" for c in idx}
+            if idx:
+                out["rows"] = [[MASK if c in idx and v is not None else v for c, v in zip(cols, r)] for r in out["rows"]]
+                out["masked"] = [c for c in cols if c in idx]
+        return out
 
     def list_dimensions(self, metric: str) -> dict:
         return Computer(self.store, self.package, self.today).list_dimensions(metric)
@@ -719,14 +891,46 @@ class Tools:
 
     def fanout(self, fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
                max_rows: int = 100_000) -> dict:
+        """上限（R-09）：max_depth 夾在 0～5、max_rows 夾在 1～SEMANTIC_FANOUT_MAX_ROWS（預設 200000），
+        整體時限 SEMANTIC_FANOUT_DEADLINE_S（預設 45 秒，超過回部分結果）；notes 會說明。參數錯誤回 {"error": …}。
+        敏感欄位的值在回傳的 frames 裡遮罩（往下游串接時用的是原值，不外流）。"""
         if _fanout_mod is None:
             return {"error": "fanout 尚未提供（T-004）"}
         full = self._resolve(fn)
         if not full:
             return {"error": f"沒有這個函式：{fn}"}
         tgt = self._resolve(target) if target else None
-        res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=max_depth, max_rows=max_rows)
-        return res.to_json()
+        if target and not tgt:
+            return {"error": f"沒有這個函式：{target}"}
+        if not isinstance(inputs, dict):
+            return {"error": "inputs 要是 {參數名: [值, …]}"}
+        clamp = []
+        try:
+            d, n = int(max_depth), int(max_rows)
+        except (TypeError, ValueError):
+            return {"error": f"max_depth、max_rows 要是整數：{max_depth!r}、{max_rows!r}"}
+        if not 0 <= d <= _fanout_mod.MAX_DEPTH:
+            d = min(max(0, d), _fanout_mod.MAX_DEPTH)
+            clamp.append(f"max_depth={max_depth} 超出範圍 0～{_fanout_mod.MAX_DEPTH}，改用 {d}")
+        cap = _fanout_mod.max_rows_cap()
+        if not 1 <= n <= cap:
+            n = min(max(1, n), cap)
+            clamp.append(f"max_rows={max_rows} 超出範圍 1～{cap}（SEMANTIC_FANOUT_MAX_ROWS），改用 {n}")
+        try:
+            res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=d, max_rows=n,
+                                     deadline_s=_fanout_mod.deadline_s())
+        except (KeyError, ValueError, TypeError) as e:
+            return {"error": str(e.args[0]) if e.args else str(e)}
+        out = res.to_json()
+        out["notes"] = clamp + out["notes"]
+        for fn_full, frame in out["frames"].items():
+            f = self.store.objects.get(fn_full)
+            src = self._resolve(f.source, fn_full) if f is not None else None
+            if src and src in self.store.objects:
+                frame["rows"], masked = self.mask(f.sql, src, frame["columns"], frame["rows"])
+                if masked:
+                    frame["masked"] = masked
+        return out
 
 
 GOV_INSTRUCTIONS = """
@@ -747,9 +951,22 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""),
                        **server_kwargs)
 
+    def compact(fn):
+        """工具回應用緊湊 JSON 文字（不排版、不另附 structured content；規模測試：排版讓回應大近一倍）。"""
+        from mcp.types import CallToolResult, TextContent
+
+        @functools.wraps(fn)
+        def w(*a, **kw):
+            out = fn(*a, **kw)
+            if isinstance(out, (dict, list)):
+                return CallToolResult(content=[TextContent(type="text", text=compact_json(out))])
+            return out
+        w.__annotations__ = {**getattr(fn, "__annotations__", {}), "return": CallToolResult}
+        return w
+
     def register(fn):
         if gov is None:
-            server.add_tool(hook(fn) if hook else fn)
+            server.add_tool(compact(hook(fn) if hook else fn))
             return
 
         @functools.wraps(fn)
@@ -759,7 +976,7 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
             if isinstance(out, dict):
                 out = {**out, "pending_count": gov.pending_count()}
             return out
-        server.add_tool(hook(annotated) if hook else annotated)
+        server.add_tool(compact(hook(annotated) if hook else annotated))
 
     def search(text: str, package: str | None = None) -> dict:
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
@@ -781,7 +998,7 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
 
     def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
         """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。
-        limit 最多 10000 列（超過會被夾住）；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
+        limit 最多 2000 列（SEMANTIC_MAX_QUERY_ROWS；超過會被夾住），回應太大時只回樣本並提示改寫成彙總；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
         return tools.query(sql, limit, source)
 
     def list_functions(input_type: str | None = None) -> dict:
@@ -886,6 +1103,33 @@ def _governance_tools(gov) -> list:
 
     return [profile, propose, update, deprecate, delete, impact, approve, pending, history, revert, evaluate,
             list_documents, read_document, collect]
+
+
+def check_roles(tools: Tools) -> list[str]:
+    """啟動檢查每個已核可 Source（R-04、R-06）；回傳不能啟動的原因。
+    - 正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）沒設 Source 的 url_env 環境變數 → 不能啟動
+    - 資料庫帳號權限太大（superuser、能讀寫伺服器檔案）→ 不能啟動
+    - 連不上只是警告（資料庫可能晚點才起來，第一次查詢時會再檢查帳號）"""
+    import sys
+
+    from .sources import engine
+    from .store import visible_sources
+    bad = []
+    for full in visible_sources(tools.store, tools.package):
+        if tools._obj(full).status != "approved":
+            continue
+        try:
+            url = url_for(tools._obj(full), tools.store.root.parent)
+        except RuntimeError as e:
+            bad.append(f"{full}：{e}")
+            continue
+        try:
+            engine(url)
+        except UnsafeRole as e:
+            bad.append(f"{full}：{e}")
+        except Exception as e:  # noqa: BLE001
+            print(f"警告：Source {full} 現在連不上（{safe_error(e)}）；第一次查詢時再檢查帳號權限", file=sys.stderr)
+    return bad
 
 
 def main() -> int:

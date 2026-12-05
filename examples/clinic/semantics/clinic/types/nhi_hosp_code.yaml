@@ -1,0 +1,14 @@
+id: nhi_hosp_code
+name: 醫事機構代碼
+status: draft
+aliases:
+- 健保機構代碼
+- 特約代碼
+description: 健保特約醫事機構代碼，一個院區一個；健保申報以它區分院區。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:25:33+00:00'
+format: 10 碼
+examples:
+- '3501160012'

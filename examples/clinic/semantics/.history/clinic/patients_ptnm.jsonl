@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:29:16+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "patients_ptnm", "name": "病人姓名", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:29:16+00:00"}], "table": "patients", "column": "PTNM", "meaning": "病人姓名", "sensitivity": "pii"}}

@@ -1,0 +1,13 @@
+id: claim_batch_id
+name: 申報批次號
+status: draft
+aliases:
+- 批次號
+description: 健保申報批次。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:25:43+00:00'
+format: Q＋5 碼
+examples:
+- Q00001

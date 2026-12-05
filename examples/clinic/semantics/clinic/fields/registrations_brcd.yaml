@@ -1,0 +1,12 @@
+id: registrations_brcd
+name: 看診院區
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:48+00:00'
+table: registrations
+column: BRCD
+meaning: 病人實際看診的院區；院區業績、院區人次一律用這個欄位
+semantic_type: branch_code
+codeset: branch

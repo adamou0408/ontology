@@ -1,0 +1,12 @@
+id: registrations_rgdt
+name: 看診日期
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:54+00:00'
+table: registrations
+column: RGDT
+meaning: 掛號／看診日（民國年 7 碼字串，例如 1151105＝2026-11-05）；門診人次依此歸屬期間
+semantic_type: roc_date
+format: YYYMMDD 民國年

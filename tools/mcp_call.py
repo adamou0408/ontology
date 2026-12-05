@@ -1,6 +1,8 @@
 """用 MCP stdio client 呼叫語意層 server 的一個工具（給沒有掛 MCP 的 agent 或手動測試用）。
 
   python tools/mcp_call.py --list                 列出 server 說明與工具
+  python tools/mcp_call.py --dev context '{…}'     開發環境：設 SEMANTIC_ALLOW_DEV_URL=1、SEMANTIC_ALLOW_SUPERUSER=1
+                                                  （用語意檔裡的 dev_url 與 mock 的 superuser 帳號；正式環境兩者預設關閉）
   python tools/mcp_call.py context '{"question": "上個月的總金額"}'
 
 server 由 `python -m semantic_mcp serve` 啟動，環境變數照傳（SEMANTIC_ROOT、SEMANTIC_TODAY…）。
@@ -42,6 +44,13 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
+    if argv[0] == "--dev":
+        os.environ.setdefault("SEMANTIC_ALLOW_DEV_URL", "1")
+        os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")
+        argv = argv[1:]
+        if not argv:
+            print(__doc__)
+            return 0
     tool = None if argv[0] == "--list" else argv[0]
     args = json.loads(argv[1]) if len(argv) > 1 else {}
     out = anyio.run(_go, tool, args)

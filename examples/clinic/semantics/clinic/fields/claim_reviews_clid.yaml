@@ -1,0 +1,11 @@
+id: claim_reviews_clid
+name: 審查所屬批次
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:24+00:00'
+table: claim_reviews
+column: CLID
+meaning: 審查所屬批次
+semantic_type: claim_batch_id

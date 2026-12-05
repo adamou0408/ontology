@@ -1,0 +1,12 @@
+id: claim_batches_clsd
+name: 申報送件日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:45+00:00'
+table: claim_batches
+column: CLSD
+meaning: 西元 YYYY-MM-DD
+semantic_type: iso_date
+format: YYYY-MM-DD

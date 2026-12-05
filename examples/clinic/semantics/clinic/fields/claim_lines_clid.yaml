@@ -1,0 +1,11 @@
+id: claim_lines_clid
+name: 案件所屬批次
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:50+00:00'
+table: claim_lines
+column: CLID
+meaning: 案件所屬批次
+semantic_type: claim_batch_id

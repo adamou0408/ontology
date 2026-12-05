@@ -1,0 +1,12 @@
+id: branches_brnh
+name: 院區醫事機構代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:28:50+00:00'
+table: branches
+column: BRNH
+meaning: 該院區的健保特約醫事機構代碼；對應申報批次 CLHD.CLBR
+semantic_type: nhi_hosp_code
+codeset: nhi_hosp

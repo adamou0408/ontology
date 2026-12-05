@@ -1,0 +1,12 @@
+id: nhi_dept_code
+name: 健保科別代碼
+status: draft
+description: 健保署科別代碼，見 DPMA.DPNH 對照。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:25:37+00:00'
+format: 2 碼
+examples:
+- '01'
+- '02'

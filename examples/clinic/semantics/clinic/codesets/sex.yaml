@@ -1,0 +1,17 @@
+id: sex
+name: 性別
+status: draft
+description: PTMA.PTSX（推測 1 男 2 女，依國內慣例，待確認）。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:35+00:00'
+values:
+- code: '1'
+  label: 男
+  aliases:
+  - 男性
+- code: '2'
+  label: 女
+  aliases:
+  - 女性

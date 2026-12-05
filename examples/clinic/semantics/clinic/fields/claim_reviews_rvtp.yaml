@@ -1,0 +1,11 @@
+id: claim_reviews_rvtp
+name: 審查結果類別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:30+00:00'
+table: claim_reviews
+column: RVTP
+meaning: 1 核減、2 核刪（整件）、3 申復補付
+codeset: review_type

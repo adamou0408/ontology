@@ -1,0 +1,11 @@
+id: fees_fetp
+name: 收費類別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:32+00:00'
+table: fees
+column: FETP
+meaning: 1 掛號費（含退費）、2 部分負擔、3 自費
+codeset: fee_type

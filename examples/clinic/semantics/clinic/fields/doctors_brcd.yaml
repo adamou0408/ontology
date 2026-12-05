@@ -1,0 +1,12 @@
+id: doctors_brcd
+name: 醫師目前主院區
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:08+00:00'
+table: doctors
+column: BRCD
+meaning: 醫師『目前』的主院區（會隨調院覆寫，例如 DR0124 何宗霖 2026-09 起由信義調竹北）。不是看診院區；院區業績一律用 OPRG.BRCD。
+semantic_type: branch_code
+codeset: branch

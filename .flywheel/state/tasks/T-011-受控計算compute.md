@@ -45,7 +45,7 @@
 | 元模型 | `Metric.outputs`（沿用 Function 的 Output）、`Metric.additivity`；沒宣告 outputs 時退回慣例（回應附 `conventions` 註記） |
 | 方言 | `sources.py`：`time_bucket`（字串格式用 substr、日期型別用 TimeToStr）、`time_bound`、`null_safe_eq`；PostgreSQL 與 SQLite 都測過 |
 | 稽核 | 兩條路都經 T-010b 的稽核 hook（`tool` 欄＝compute／query）；query 回應另標 `path: free_sql` |
-| 測試 | `tests/test_compute.py` 29 項：圖書館 SQLite 中性語意 13 項（對照手寫 gold）＋core holdout2 14 題對照 gold＋core 錯誤 2 項；全套 474 passed |
+| 測試 | `tests/test_compute.py` 30 項：圖書館 SQLite 中性語意 14 項（含機密維度遮罩）（對照手寫 gold）＋core holdout2 14 題對照 gold＋core 錯誤 2 項；合併 claude/eloquent-faraday-o5nh8z 39afced 後全套 542 passed、14 xfailed |
 
 **D-037 退回慣例的 core 指標**：12 個全部（都沒有 `outputs`），時間欄靠 `doc_date`、鍵欄靠欄名 `customer_id`。compute 不能用或受限的：
 - `ar_collection_rate`：`aggregate: ratio` → 拒絕；需拆成「已沖金額」「應收金額」兩個指標再用 ratio_to（T-012）

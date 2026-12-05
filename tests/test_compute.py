@@ -29,10 +29,10 @@ def lib(tmp_path):
     con = sqlite3.connect(db)
     con.executescript("""
         create table branches(code text, title text);
-        create table members(no text, branch text, kind text);
+        create table members(no text, branch text, kind text, phone text);
         create table loans(id integer, member text, out_on text, fee real, ok text);
         insert into branches values ('A','東館'),('B','西館'),('C','南館');
-        insert into members values ('M1','A','S'),('M2','A','T'),('M3','B','S'),('M4','C','T');
+        insert into members values ('M1','A','S','0911'),('M2','A','T','0922'),('M3','B','S','0933'),('M4','C','T','0944');
         insert into loans values
           (1,'M1','2026-09-03',10,'Y'),(2,'M1','2026-10-05',20,'Y'),(3,'M2','2026-10-20',30,'Y'),
           (4,'M3','2026-10-21',30,'Y'),(5,'M3','2026-11-02',5,'Y'),(6,'M2','2026-11-09',40,'N'),
@@ -59,6 +59,7 @@ def lib(tmp_path):
         ("member_no", "members", "no", {"semantic_type": "member_id"}),
         ("member_branch", "members", "branch", {"semantic_type": "branch_code"}),
         ("member_kind", "members", "kind", {"codeset": "kind_codes"}),
+        ("member_phone", "members", "phone", {"sensitivity": "pii"}),
         ("branch_code_key", "branches", "code", {"semantic_type": "branch_code"}),
         ("branch_title", "branches", "title", {}),
         ("loan_member", "loans", "member", {"semantic_type": "member_id"}),
@@ -261,6 +262,13 @@ def test_sql_is_built_from_ast_not_ai_text(lib):
     r = t.compute("fees", period="202610", group_by=["branch_title"], filters={"member_kind": ["S"]}, top=2)
     assert ":f0" in r["sql"] and ":cur_from" in r["sql"] and "'2026-10-01'" not in r["sql"]
     assert '"m"."doc_date" >= :cur_from' in r["sql"] or 'm."doc_date" >= :cur_from' in r["sql"]   # 欄位不套函式
+
+
+def test_sensitive_dimension_masked(lib):
+    t, _ = lib
+    r = t.compute("fees", group_by=["member_phone"])
+    assert r["masked"] == ["member_phone"] and {x[0] for x in rows(r)} == {"***"}
+    assert "masked" not in t.compute("fees", group_by=["member_kind"])
 
 
 def test_query_marks_free_sql_and_tools_registered(lib):

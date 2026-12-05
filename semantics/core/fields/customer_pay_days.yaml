@@ -1,5 +1,9 @@
 id: customer_pay_days
 name: 收款天數
+aliases:
+- 約定收款天數
+- 收款天數
+- 付款條件天數
 table: customers
 column: ma031
 meaning: 結帳日起算幾天內應收到款

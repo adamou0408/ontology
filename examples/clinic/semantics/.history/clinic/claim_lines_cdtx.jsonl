@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:31:14+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "claim_lines_cdtx", "name": "診療處置費點數", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:31:14+00:00"}], "table": "claim_lines", "column": "CDTX", "meaning": "診療處置費點數", "format": "點"}}

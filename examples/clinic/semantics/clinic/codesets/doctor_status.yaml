@@ -1,0 +1,17 @@
+id: doctor_status
+name: 醫師在職狀態
+status: draft
+description: DRMA.DRST。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:43+00:00'
+values:
+- code: A
+  label: 在職
+  aliases:
+  - 現職
+- code: Q
+  label: 離職
+  aliases:
+  - 已離職

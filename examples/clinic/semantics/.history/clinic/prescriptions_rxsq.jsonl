@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:30:17+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "prescriptions_rxsq", "name": "處方序位", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:30:17+00:00"}], "table": "prescriptions", "column": "RXSQ", "meaning": "處方序位"}}

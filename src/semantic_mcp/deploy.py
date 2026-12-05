@@ -6,7 +6,7 @@
                                 身分與每包權限來自 token；路徑 /mcp
 
 兩種模式啟動前都檢查：語意包要存在（SEMANTIC_PACKAGE 不明確或不存在就拒絕）、語意不能有錯誤、
-稽核紀錄寫得進去；不通過就印出原因並以結束碼 2 結束，不帶病上線。
+稽核紀錄寫得進去、每個已核可 Source 在正式環境有連線環境變數且資料庫帳號不是 superuser（T-010c）；不通過就印出原因並以結束碼 2 結束，不帶病上線。
 """
 from __future__ import annotations
 
@@ -37,6 +37,10 @@ def prepare(http: bool = False):
         listed = "\n".join(f"  {p}" for p in errs[:MAX_LISTED])
         more = f"\n  …另外 {len(errs) - MAX_LISTED} 個" if len(errs) > MAX_LISTED else ""
         raise StartupError(f"語意有 {len(errs)} 個錯誤，修好再啟動（python -m semantic_mcp check）：\n{listed}{more}")
+    from .server import check_roles
+    bad = check_roles(tools)              # 正式環境缺連線設定、資料庫帳號權限太大 → 不啟動（T-010c R-04、R-06）
+    if bad:
+        raise StartupError("Source 檢查沒通過：\n" + "\n".join(f"  {b}" for b in bad))
     gov = Governance.from_env(tools)
     audit = AuditLog(default_path(tools.store.root))
     try:
@@ -84,6 +88,8 @@ def build_stdio_server(tools, gov, audit):
 
 
 def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
+    import logging
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)   # 資料庫完整錯誤只進伺服器日誌（stderr），不回給用戶端
     try:
         tools, gov, audit, table = prepare(http)
     except StartupError as e:

@@ -1,0 +1,11 @@
+id: patients_ptno
+name: 病人主檔.病歷號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:14+00:00'
+table: patients
+column: PTNO
+meaning: 病人主檔.病歷號
+semantic_type: patient_no

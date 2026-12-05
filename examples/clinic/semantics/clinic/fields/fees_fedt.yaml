@@ -1,0 +1,12 @@
+id: fees_fedt
+name: 收費日期
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:36+00:00'
+table: fees
+column: FEDT
+meaning: 收費／退費發生日（民國年 7 碼）；實收依此歸屬月份。退費可能在看診日隔天，跨月時歸屬不同月份
+semantic_type: roc_date
+format: YYYMMDD 民國年

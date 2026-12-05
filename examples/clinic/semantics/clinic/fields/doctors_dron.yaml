@@ -1,0 +1,12 @@
+id: doctors_dron
+name: 醫師到職日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:10+00:00'
+table: doctors
+column: DRON
+meaning: 到職日期（民國年 7 碼）
+semantic_type: roc_date
+format: YYYMMDD 民國年

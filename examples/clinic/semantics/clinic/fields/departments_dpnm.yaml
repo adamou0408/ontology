@@ -1,0 +1,10 @@
+id: departments_dpnm
+name: 科別名稱
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:28:58+00:00'
+table: departments
+column: DPNM
+meaning: 科別名稱

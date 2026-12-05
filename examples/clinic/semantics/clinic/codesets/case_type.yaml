@@ -1,0 +1,21 @@
+id: case_type
+name: 健保案件分類
+status: draft
+aliases:
+- 案件分類
+description: CLDT.CDCT。04 是健保的「慢性病」案件分類，不等於 SOP 的慢箋（28 天處方）：04 還包含青光眼（Latanoprost）、骨質疏鬆（Alendronate）單一用藥、給藥日數
+  0 的案件。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:49+00:00'
+values:
+- code: '01'
+  label: 一般案件
+  aliases:
+  - 西醫一般
+- code: '04'
+  label: 慢性病案件
+  aliases:
+  - 西醫慢性病
+  description: 免藥品部分負擔，藥事服務費 63 點

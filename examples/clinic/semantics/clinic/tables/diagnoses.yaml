@@ -1,0 +1,16 @@
+id: diagnoses
+name: 門診診斷檔
+status: draft
+aliases:
+- 診斷檔
+description: 只有看診完成的掛號才有診斷；主診斷用 DXPM='1' 判斷。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:57+00:00'
+source: his
+physical: OPDX
+grain: 一筆掛號的一個診斷
+keys:
+- RGNO
+- DXSQ

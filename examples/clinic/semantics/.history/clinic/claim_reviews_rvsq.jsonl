@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:31:28+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "claim_reviews_rvsq", "name": "審查紀錄序", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:31:28+00:00"}], "table": "claim_reviews", "column": "RVSQ", "meaning": "1 初審結果（核減或核刪）、2 申復補付"}}

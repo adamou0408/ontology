@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:30:52+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "claim_lines_cdsq", "name": "案件序號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:30:52+00:00"}], "table": "claim_lines", "column": "CDSQ", "meaning": "批次內序號"}}

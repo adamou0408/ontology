@@ -28,7 +28,8 @@ import sqlglot
 from sqlglot import exp
 
 from .meta import norm_term
-from .sources import GRAINS, dialect_of, null_safe_eq, parse_dialect, run, time_bound, time_bucket, url_for
+from .sources import (GRAINS, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound, time_bucket,
+                      url_for)
 
 TIME_COLUMN = "doc_date"
 WEIGHT_COLUMN = "weight"
@@ -702,7 +703,7 @@ class Computer:
         try:
             cols, rows = run(mi.url, sql, params, limit=limit + 1)
         except Exception as e:  # noqa: BLE001
-            return {"path": "compute", "error": f"執行失敗：{str(e).splitlines()[0]}", "sql": sql,
+            return {"path": "compute", "error": f"執行失敗：{safe_error(e)}", "sql": sql,
                     "params": jsonable_params(params)}
         truncated = len(rows) > limit
         rows = [list(r) for r in rows[:limit]]

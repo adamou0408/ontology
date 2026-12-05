@@ -1,0 +1,30 @@
+id: reg_way
+name: 掛號方式
+status: draft
+aliases:
+- 掛號管道
+description: OPRG.RGWY。1＝現場由資料推得（現場掛號幾乎沒有「預約」狀態）；2、3 哪個是網路、哪個是電話是推測，待確認。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:24+00:00'
+basis:
+- document: clinic_sop
+  section: §2.1
+values:
+- code: '1'
+  label: 現場掛號
+  aliases:
+  - 現場
+  - 臨櫃
+- code: '2'
+  label: 網路預約
+  aliases:
+  - 網路掛號
+  - 線上預約
+  description: 推測，待確認
+- code: '3'
+  label: 電話預約
+  aliases:
+  - 電話掛號
+  description: 推測，待確認

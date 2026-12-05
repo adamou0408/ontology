@@ -1,0 +1,18 @@
+id: claim_reviews
+name: 健保審查結果
+status: draft
+aliases:
+- 審查檔
+- 核減核刪檔
+description: RVPT 一律為正數；核刪點數＝核減＋核刪−申復補付。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:28:07+00:00'
+source: nhi
+physical: CLRV
+grain: 一件申報案件的一筆審查紀錄（核減／核刪／申復補付）
+keys:
+- CLID
+- CDSQ
+- RVSQ
