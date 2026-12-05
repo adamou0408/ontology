@@ -1,6 +1,6 @@
 id: dc_code
 name: 不良代碼（主檔）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

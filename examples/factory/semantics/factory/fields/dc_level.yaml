@@ -1,6 +1,6 @@
 id: dc_level
 name: 不良代碼階層
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
