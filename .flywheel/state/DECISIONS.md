@@ -71,3 +71,4 @@
 | D-064 | 2026-12-05 | B | 新增 `additivity: per_period`（跨期不可加的流量指標，例：流失家數、新客數）：period 或時間分組跨越多於一個該指標粒度的桶位時 compute 拒絕並提示改用規則（季初季末比較）；snapshot 指標給 period 時 `:as_of` 綁期末、只取期間內最後一個快照日，時間欄不是快照日則拒絕 period | T-017/18/19 驗收 V3-02、V3-08 |
 | D-065 | 2026-12-05 | B | 受控計算與自由查詢分開資料庫角色：Source 可設 `compute_url`（較高權限角色，只給 compute 跑已核可指標的 SQL）；query／fanout／profile 一律用受限角色（欄位層級 REVOKE）。指標 SQL 讀到機密欄位時，business 角色不得依「細粒度維度」（宣告 `grain: row` 或是表主鍵的維度）分組／篩選，避免單列反推單價 | 上線審查第二輪 N-3；與 D-048（指標值不遮）並存 |
 | D-066 | 2026-12-05 | B | mock ERP 敏感欄位分類補一輪：可由機密欄位推回的欄位（coptd.td012 行金額＝數量×單價）同列 confidential；人名類欄位預設 internal（不遮），真實結構由資料負責人簽核（OQ-039） | 上線審查第二輪 N-2 |
+| D-067 | 2026-12-05 | B | T-021 執行者 B1～B7 採納（詳見任務單）：存量＋period 依「時間欄是否快照日」與「SQL 有無 :as_of」分三路，事件日且無 :as_of 時沿用依事件日篩並在 applied 註明（修正 D-064「一律拒絕」）；同次計算期末綁 :as_of_end；per_period 的 period_grain 預設 month；非 42 類 SQLSTATE 錯誤一律去數字；方言不明時 PG 特有寫法視為條件缺少；民國年開放期間略過該側 | T-021 |

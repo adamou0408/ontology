@@ -19,3 +19,4 @@
 | 2026-12-05 | T-015 查詢安全第二輪（修 T-010c 驗收 I-1～I-12） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | src/semantic_mcp/masking.py（整列參照／別名欄位清單遮罩）、sources 位元組上限（伺服器端游標）與錯誤去值、tests/test_t015_safety.py | 23 個 strict xfail 轉為通過 |
 | 2026-12-05 | ERP 學習循環一輪（13 個未對應說法 → 新增 order_count、return_rate，8 個物件補別名／not_） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | eval/runs/2026-12-05-learning-loop-erp.md；context 命中 12→19/20；驗收題 35/35 |
 | 2026-12-05 | 診所學習循環一輪（10 個說法全部對到；新增 denial_case_count；cut_points 可依醫師分組；診次鍵加院區；E21–E23） | implementer＋expert | full | strong | 雲端 | M | 0 | 0 | 0 | examples/clinic/runs/expert-log.md §7；evaluate 23/23；專家修改 18/20 |
+| 2026-12-05 | T-021 驗收第三輪修正（V3-01～10、T20V-1～4、SQLite 雙引號） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t021.py 41 個；移除 12 個 xfail；fly check 1154 passed |
