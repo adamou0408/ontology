@@ -194,3 +194,32 @@ questions:
     SELECT COUNT(DISTINCT o.PTNO) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
     WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150601' AND '1151130'
   naive: SELECT COUNT(*) FROM PTMA
+- id: E21
+  source: nhi
+  uses: [denial_case_count]
+  question: 費用年月 2026-09（民國 11509）有幾件申報案件整筆被刪掉（整件核刪）？【回答一個數字，件】
+  gold: |
+    SELECT COUNT(DISTINCT v.CLID || '-' || v.CDSQ) FROM CLRV v JOIN CLHD h ON h.CLID = v.CLID
+    WHERE h.CLST <> 'X' AND v.RVTP = '2' AND h.CLFM = '2026-09'
+  naive: |
+    SELECT COUNT(*) FROM CLRV v JOIN CLHD h ON h.CLID = v.CLID WHERE v.RVTP IN ('1','2') AND h.CLFM = '2026-09'
+- id: E22
+  source: nhi
+  uses: [cut_points]
+  question: 費用年月 2026-06～09 核刪最多點的三位申報醫師（淨核刪＝核減＋核刪−申復補付）？【醫師代號、點數】
+  gold: |
+    SELECT d.CDDR, SUM(CASE WHEN v.RVTP IN ('1','2') THEN v.RVPT WHEN v.RVTP = '3' THEN -v.RVPT ELSE 0 END) AS pts
+    FROM CLRV v JOIN CLHD h ON h.CLID = v.CLID JOIN CLDT d ON d.CLID = v.CLID AND d.CDSQ = v.CDSQ
+    WHERE h.CLST <> 'X' AND h.CLFM BETWEEN '2026-06' AND '2026-09' GROUP BY d.CDDR ORDER BY pts DESC LIMIT 3
+  naive: |
+    SELECT d.CDDR, SUM(v.RVPT) AS pts FROM CLRV v JOIN CLDT d ON d.CLID = v.CLID AND d.CDSQ = v.CDSQ
+    GROUP BY d.CDDR ORDER BY pts DESC LIMIT 3
+- id: E23
+  uses: [clinic_session_count, visit_count]
+  question: 2026 年 10 月醫師 DR0107 平均一個診看幾個病人（人次 ÷ 該醫師 distinct 院區＋日＋診別）？【回答一個數字】
+  gold: |
+    SELECT 1.0 * COUNT(*) / COUNT(DISTINCT o.BRCD || o.RGDT || o.RGSN) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.DRID = 'DR0107' AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT 1.0 * COUNT(DISTINCT o.PTNO) / COUNT(DISTINCT o.RGDT || o.RGSN) FROM OPRG o
+    WHERE o.RGST = '2' AND o.DRID = 'DR0107' AND o.RGDT BETWEEN '1151001' AND '1151031'
