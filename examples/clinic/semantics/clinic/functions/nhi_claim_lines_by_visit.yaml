@@ -1,6 +1,6 @@
 id: nhi_claim_lines_by_visit
 name: 掛號的申報案件
-status: draft
+status: approved
 aliases:
 - 申報案件查詢
 description: 給 HIS 掛號序號，回傳有效批次（排除撤回）中對應的健保申報案件與點數、核刪點數。沒有回傳的序號即未申報。

@@ -1,6 +1,6 @@
 id: nhi_cut_cases
 name: 被核刪的申報案件
-status: draft
+status: approved
 aliases:
 - 核刪案件清單
 description: 給費用年月，回傳有效批次中有核減／核刪紀錄的案件與淨核刪點數；接 his_visit_details 可看這些案件的醫師、科別、主診斷。

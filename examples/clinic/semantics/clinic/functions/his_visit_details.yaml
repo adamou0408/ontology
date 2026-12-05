@@ -1,6 +1,6 @@
 id: his_visit_details
 name: 掛號明細
-status: draft
+status: approved
 aliases:
 - 看診明細查詢
 description: 給掛號序號，回傳 HIS 的看診院區、科別、醫師、狀態、病人身分、主診斷（DXPM='1'）。用於把健保申報案件連回 HIS。

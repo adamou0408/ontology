@@ -1,6 +1,6 @@
 id: his_claimable_visits
 name: 應申報掛號清單
-status: draft
+status: approved
 aliases:
 - 應申報掛號
 description: 給費用年月（西元 YYYY-MM），回傳該月應申報的 HIS 掛號（看診完成、健保身分、非測試病歷）。接 nhi_claim_lines_by_visit
