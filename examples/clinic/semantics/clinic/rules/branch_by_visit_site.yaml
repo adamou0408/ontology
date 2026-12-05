@@ -1,0 +1,19 @@
+id: branch_by_visit_site
+name: 院區以實際看診院區為準
+status: draft
+aliases:
+- 看診院區歸屬
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:38:13+00:00'
+basis:
+- document: clinic_sop
+  section: §1
+  quote: 統計各院區業績時，以病人實際看診的院區為準。
+statement: 院區別的人次、收費、業績一律用掛號上的看診院區 OPRG.BRCD。DRMA.BRCD 是醫師『目前』主院區（調院會覆寫，例 DR0124 2026-09
+  起由信義調竹北），PTMA.PTBR 是病人建檔院區（只用於新病人數）；都不可用來分院區統計人次或業績。健保申報則用 CLHD.CLBR（醫事機構代碼）。
+applies_to:
+- doctors_brcd
+- patients_ptbr
+- registrations_brcd

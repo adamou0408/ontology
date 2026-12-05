@@ -1,0 +1,22 @@
+id: exclude_withdrawn_batches
+name: 排除撤回的申報批次
+status: draft
+aliases:
+- 不算撤回批次
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:38:05+00:00'
+basis:
+- document: clinic_sop
+  section: §5.1
+statement: 健保申報的件數、點數、金額、審查結果都只算有效批次：JOIN CLHD 並加 CLST <> 'X'（核刪率另限 CLST='2' 已審查完成）。撤回批次已由另一批重送，不排除會重複。補報批次（CLTP='2'）要算，且歸原費用年月。例外：問撤回批次本身時。
+applies_to:
+- claim_batches
+- claim_lines
+- claim_reviews
+condition_sql: h.CLST <> 'X'
+sql_any:
+- clst <> 'x'
+- clst = '2'
+- clst in ('1','2')

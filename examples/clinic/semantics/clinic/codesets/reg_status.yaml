@@ -15,7 +15,7 @@ values:
 - code: '0'
   label: 預約
   aliases:
-  - 未報到
+  - 已預約
   description: 已預約、尚未報到；看診日已過仍為 0 即爽約
 - code: '1'
   label: 報到

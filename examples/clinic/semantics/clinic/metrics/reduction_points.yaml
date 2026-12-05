@@ -1,0 +1,26 @@
+id: reduction_points
+name: 核減點數
+status: draft
+aliases:
+- 部分核減點數
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:36:20+00:00'
+basis:
+- document: clinic_sop
+  section: §5.3
+source: nhi
+definition: 審查結果 RVTP='1'（核減：部分點數不給付）的點數合計，有效批次，依費用年月。
+not_:
+- 核刪點數（核減＋核刪−申復補付的淨額）
+sql: "SELECT v.CLID, v.CDSQ, v.RVDT, v.RVRS, h.CLFM, h.CLBR, v.RVPT AS value\nFROM\
+  \ CLRV v\nJOIN CLHD h ON h.CLID = v.CLID\nWHERE h.CLST <> 'X'\n  AND v.RVTP = '1'"
+time_field: claim_batches_clfm
+uses:
+- claim_reviews
+- claim_batches
+examples:
+- question: 6 月核減點數
+  correct: SUM(value) 加 h.CLFM='2026-06'
+  wrong: 含 RVTP 2、3
