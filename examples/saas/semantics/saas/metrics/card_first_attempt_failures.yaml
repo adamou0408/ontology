@@ -30,7 +30,7 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ t ON t.account_id = p.account_id AND NOT t.excluded\n  ORDER BY p.invoice_id,\
   \ p.attempted_at, p.payment_id\n)\nSELECT (attempted_at AT TIME ZONE 'Asia/Taipei')::date\
   \ AS attempt_date, customer_id, invoice_id, 1 AS value\nFROM first_attempt WHERE\
-  \ method = 'card' AND status = 'failed' AND status <> 'succeeded'"
+  \ method = 'card' AND status NOT IN ('succeeded', 'refunded', 'disputed')"
 time_field: payment_attempted_at
 outputs:
 - column: attempt_date
