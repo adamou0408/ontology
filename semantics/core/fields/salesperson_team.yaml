@@ -1,0 +1,12 @@
+id: salesperson_team
+name: 業務組
+table: salespeople
+column: mv004
+meaning: 業務員所屬的業務組代號（S1–S4）；不是地區
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-mcp-35.md（只經 MCP 作答的 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

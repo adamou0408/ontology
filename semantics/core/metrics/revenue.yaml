@@ -13,6 +13,7 @@ not_:
 - 含稅金額或應收金額
 - 依訂單日期歸屬
 - 包含樣品出貨（231）或未確認、作廢的單據
+- 算占比時只用銷貨不扣銷退（分子分母都用同口徑的營收，也就是已扣銷退的淨額）
 sql: |-
   SELECT g.tg003 AS doc_date, g.tg004 AS customer_id, g.tg045 AS value
   FROM coptg g JOIN copma c ON c.ma001 = g.tg004

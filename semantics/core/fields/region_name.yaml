@@ -1,0 +1,12 @@
+id: region_name
+name: 地區名稱
+table: regions
+column: rg002
+meaning: 地區的中文名稱（北區、中區、南區、東區）；報表列地區時用這欄
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-mcp-35.md（只經 MCP 作答的 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

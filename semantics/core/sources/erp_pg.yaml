@@ -8,7 +8,7 @@ dialect: postgresql
 url_env: ERP_PG_URL
 dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
 refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
-description: 鼎新 ERP 抄寫到 PostgreSQL 的資料。日期欄位是 'YYYYMMDD' 字串。今天約定為 2026-12-01。
+description: 鼎新 ERP 抄寫到 PostgreSQL 的資料。日期欄位是 'YYYYMMDD' 字串。今天約定為 2026-12-01。資料涵蓋 2026-06-01 到 2026-11-30；問「從頭」「全部」時等於這段期間。
 status: approved
 provenance:
 - source: human
