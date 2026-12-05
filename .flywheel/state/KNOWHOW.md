@@ -33,3 +33,4 @@
 | 事情 | 次數 | 下一步 |
 | --- | --- | --- |
 - 容器或 worker 重啟後，本機 PostgreSQL 不會自己起來（驗收題、export 會連不上）→ 先跑 `tools/dev-setup.sh`（資料庫有資料時不會重建）→ 來源：lead 2026-12-05 兩次遇到
+- venv 以 editable 安裝 semantic_mcp，指向主 repo 的 src/；在 git worktree 裡跑測試會測到主 repo 的程式 → worktree 內執行要加 `PYTHONPATH=$PWD/src` → 來源：T-005 執行者 2026-12-05
