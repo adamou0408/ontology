@@ -9,3 +9,4 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | H-001 mock＋驗收題＋概念卡＋兩次量測 | lead＋2 個作答 agent | full | strong | 雲端 | M | 0 | 4 | 0 | mock 產生器、20 題驗收題、計分程式、12 張概念卡 | 作答 agent 各約 8 萬 token |
 | 2026-12-05 | T-002 P0 元模型＋mock v2＋core 語意＋兩次量測＋獨立驗收 | lead＋2 作答＋1 驗收 agent | full | strong | 雲端 | M | 1 | 1 | 1 | semantic_mcp 套件、mock v2、core 語意 103 件、53 個測試、匯出題包工具 | 中斷 1 次：測試 setup 時重建 mock 擋到作答 agent |
+| 2026-12-05 | T-003/T-004/T-005 並行開發（worktree）＋各自獨立驗收＋35 題重測 | lead＋3 implementer＋3 verifier＋2 作答 | full | strong | 雲端 | M | 0 | 0 | 0 | MCP server、fan-out 引擎、文件切段與收集器、tools/mcp_call.py、驗收測試檔 | 每個 agent 約 10–18 萬 token |
