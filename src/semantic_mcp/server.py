@@ -79,106 +79,9 @@ def compact_json(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
-# ------------------------------------------------------------ 敏感欄位遮罩（T-010 R-03，D-034）
-#
-# 規則：輸出欄位的運算式裡直接用到敏感欄位（直接選取、CAST、運算、CASE、MIN／MAX、string_agg、視窗函式…）就遮罩成 ***；
-# 只在 SUM／AVG／COUNT／STDDEV／VARIANCE（非視窗）裡用到的不遮罩（彙總數字允許）。
-# 經過 CTE、子查詢、UNION 改名的欄位會追到底（名稱層級：改名後的別名也當成敏感）。SELECT * 依結果欄名比對。
-# 這是應用層的縱深防禦，擋不住所有繞法（例如 WHERE 條件逐步試值、以唯一鍵 GROUP BY 再 SUM）；
-# 真正的防線是資料庫：各部門角色對敏感欄位 REVOKE SELECT（docs/deploy.md）。
+# ------------------------------------------------------------ 敏感欄位遮罩（T-010 R-03，D-034；規則在 masking.py）
 
-def _safe_aggs() -> tuple:
-    from sqlglot import exp
-    return tuple(getattr(exp, n) for n in ("Sum", "Avg", "Count", "Stddev", "StddevPop", "StddevSamp",
-                                            "Variance", "VariancePop") if hasattr(exp, n))
-
-
-def _setop():
-    from sqlglot import exp
-    return getattr(exp, "SetOperation", exp.Union)
-
-
-def _leaks(node, names: set[str], safe: bool = True) -> bool:
-    """運算式是否讓敏感欄位的值原樣（或可還原地）出現在結果裡。"""
-    from sqlglot import exp
-    if isinstance(node, exp.Window):
-        return _leaks(node.this, names, safe=False) if node.this is not None else False
-    if safe and isinstance(node, _safe_aggs()):
-        return False
-    if isinstance(node, exp.Column) and node.name.lower() in names:
-        return True
-    return any(_leaks(c, names, safe) for c in node.iter_expressions())
-
-
-def _branches(node) -> list:
-    """UNION／INTERSECT／EXCEPT 的各段 SELECT（由左到右）；一般 SELECT 就是自己。"""
-    from sqlglot import exp
-    if isinstance(node, exp.Subquery):
-        return _branches(node.this)
-    if isinstance(node, _setop()):
-        return _branches(node.left) + _branches(node.right)
-    return [node] if isinstance(node, exp.Select) else []
-
-
-def _is_star(p) -> bool:
-    from sqlglot import exp
-    return isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star))
-
-
-def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str]) -> list[int]:
-    """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。"""
-    import sqlglot
-    from sqlglot import exp
-
-    from .sources import _PARAM
-    if not sensitive or not result_cols:
-        return []
-    try:
-        tree = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
-    except Exception:  # noqa: BLE001
-        return list(range(len(result_cols)))
-    names = {n.lower() for n in sensitive}
-
-    def add_positional(bs, targets) -> bool:
-        grew = False
-        for i, a in enumerate(targets):
-            if a and a not in names and any(i < len(b.expressions) and _leaks(b.expressions[i], names) for b in bs):
-                names.add(a)
-                grew = True
-        return grew
-
-    changed = True
-    while changed:   # 別名、CTE 欄位清單、UNION 同位置欄位：沾到敏感欄位的名稱都加入，直到不再增加
-        changed = False
-        for sel in tree.find_all(exp.Select):
-            for p in sel.expressions:
-                a = p.alias_or_name.lower()
-                if a and a not in names and _leaks(p, names):
-                    names.add(a)
-                    changed = True
-        for node in list(tree.find_all(_setop())):
-            bs = _branches(node)
-            if bs:
-                changed |= add_positional(bs, [p.alias_or_name.lower() for p in bs[0].expressions])
-        for ta in tree.find_all(exp.TableAlias):
-            cols = ta.args.get("columns") or []
-            if cols and isinstance(ta.parent, (exp.Subquery, exp.CTE)):
-                changed |= add_positional(_branches(ta.parent.this), [c.name.lower() for c in cols])
-    outer = _branches(tree)
-    if not outer:
-        return list(range(len(result_cols)))
-    n = len(result_cols)
-    out: set[int] = {i for i, c in enumerate(result_cols) if str(c).lower() in names}
-    for b in outer:
-        ps = b.expressions
-        stars = [i for i, p in enumerate(ps) if _is_star(p)]
-        if not stars:
-            out |= {i for i, p in enumerate(ps) if _leaks(p, names)}
-            continue
-        out |= {i for i, p in enumerate(ps[:stars[0]]) if _leaks(p, names)}          # * 前面的欄位位置固定
-        tail = ps[stars[-1] + 1:]                                                       # * 後面的欄位從結尾數
-        out |= {n - len(tail) + j for j, p in enumerate(tail) if _leaks(p, names)}
-    return sorted(i for i in out if 0 <= i < n)
+from .masking import masked_columns  # noqa: E402,F401  （test_query_safety 從這裡匯入）
 
 
 class Tools:
@@ -918,7 +821,7 @@ class Tools:
             clamp.append(f"max_rows={max_rows} 超出範圍 1～{cap}（SEMANTIC_FANOUT_MAX_ROWS），改用 {n}")
         try:
             res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=d, max_rows=n,
-                                     deadline_s=_fanout_mod.deadline_s())
+                                     deadline_s=_fanout_mod.deadline_s(), package=self.package)
         except (KeyError, ValueError, TypeError) as e:
             return {"error": str(e.args[0]) if e.args else str(e)}
         out = res.to_json()

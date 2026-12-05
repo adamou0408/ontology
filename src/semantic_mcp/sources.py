@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -50,13 +51,20 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
                        # 把字串當 SQL 執行（R-06）：字串裡的查詢不會經過這裡的檢查
                        "ts_stat", "ts_rewrite", "query_to_", "cursor_to_", "table_to_", "database_to_", "schema_to_",
                        "xmlexists", "pg_exec", "pg_logical", "pg_replication",
-                       "pg_current_logfile", "pg_hba", "pg_ident", "pg_config", "pg_show_all_file", "pg_read_binary")
+                       "pg_current_logfile", "pg_hba", "pg_ident", "pg_config", "pg_show_all_file", "pg_read_binary",
+                       # pg_stat_get_activity()、pg_stat_get_backend_activity() 等於 pg_stat_activity 的函式版本（T-015 I-7）
+                       "pg_stat_get_")
 # 這些系統表／檢視看得到別人的 SQL、密碼雜湊、伺服器設定檔（R-19）
 _DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping", "pg_user_mappings",
                 "pg_hba_file_rules", "pg_ident_file_mappings", "pg_file_settings", "pg_stat_statements",
                 "pg_stat_ssl", "pg_stat_gssapi", "pg_largeobject", "pg_largeobject_metadata"}
 # 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
-_SQL_TEXT = re.compile(r"^\s*\(*\s*(select|with|values|table|explain|declare|execute)\b", re.I)
+# 關鍵字後面要接著內容（空白、括號或 * 之後還有字）才算一段查詢；只有 'select' 一個字是權限名稱（T-015 I-9）
+_SQL_TEXT = re.compile(r"^\s*\(*\s*(select|with|values|table|explain|declare|execute)\b(?=[\s(*]+\S)", re.I)
+# 權限名稱清單（has_table_privilege(t, 'SELECT, INSERT WITH GRANT OPTION') 的第二個參數）不是 SQL
+_PRIV_LIST = re.compile(r"^\s*(?:(?:select|insert|update|delete|truncate|references|trigger|usage|execute|create|connect|"
+                        r"temporary|temp|maintain|set|alter system|member|usage)(?:\s+with\s+(?:grant|admin)\s+option)?"
+                        r"\s*(?:,\s*|$))+$", re.I)
 _DIALECT = {"postgresql": "postgres", "sqlite": "sqlite", "mssql": "tsql", "mysql": "mysql", "oracle": "oracle"}
 
 
@@ -95,7 +103,8 @@ def guard(sql: str, dialect: str | None = None) -> str:
             if fname.startswith(_DENY_FUNC_PREFIXES):
                 raise RejectedSQL(f"查詢裡含有不允許的函式 {fname}（會讀伺服器檔案、執行字串裡的 SQL、佔住連線或連到別處）")
             for arg in node.iter_expressions():
-                if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name):
+                if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name) \
+                        and not _PRIV_LIST.match(arg.name):
                     raise RejectedSQL(f"函式 {fname} 的字串參數是一段 SQL；字串裡的查詢不經過唯讀檢查，拒絕執行")
         if isinstance(node, exp.Table) and node.name.lower() in _DENY_TABLES:
             raise RejectedSQL(f"不允許查系統檢視 {node.name.lower()}（看得到別人的查詢、帳號或伺服器設定）")
@@ -148,7 +157,7 @@ def _pool_size() -> int:
 def url_for(src: Source, base: Path) -> str:
     if src.url_env and os.environ.get(src.url_env):
         return os.environ[src.url_env]
-    if os.environ.get("SEMANTIC_ALLOW_DEV_URL", "0") != "1":
+    if not dev_mode():
         # 預設（正式環境）：連線字串只能來自伺服器端的環境變數，不能用語意檔裡寫的 dev_url（任何人都能提案修改語意檔）。
         # 開發與測試要明確設 SEMANTIC_ALLOW_DEV_URL=1（T-010 R-04：預設關閉）
         raise RuntimeError(f"Source {src.id} 沒有連線：請設定環境變數 {src.url_env or '(Source 未指定 url_env)'}"
@@ -161,19 +170,33 @@ def url_for(src: Source, base: Path) -> str:
     return url
 
 
+def dev_mode() -> bool:
+    """開發環境（SEMANTIC_ALLOW_DEV_URL=1）。"""
+    return os.environ.get("SEMANTIC_ALLOW_DEV_URL", "0") == "1"
+
+
+def may_execute(src: Source) -> bool:
+    """可以連這個 Source 執行 SQL 嗎：已核可，或開發環境（T-015 I-11）。
+    propose／check／評估遇到還沒核可的 Source 只做語法檢查、不連線：草稿 Source 的連線設定誰都能提案。"""
+    return src.status == "approved" or dev_mode()
+
+
 class UnsafeRole(RuntimeError):
     """資料庫帳號權限太大（superuser 或能讀寫伺服器檔案、執行伺服器程式），拒絕連線。"""
 
 
-_DANGEROUS_ROLES = ("pg_read_server_files", "pg_write_server_files", "pg_execute_server_program")
+# pg_read_all_data／pg_write_all_data 繞過欄位 REVOKE（deploy.md 1.1）；pg_monitor、pg_read_all_settings、
+# pg_read_all_stats 看得到伺服器路徑設定與別人的 SQL（T-015 I-12）
+_DANGEROUS_ROLES = ("pg_read_server_files", "pg_write_server_files", "pg_execute_server_program",
+                    "pg_read_all_data", "pg_write_all_data", "pg_monitor", "pg_read_all_settings", "pg_read_all_stats")
 _ROLE_SQL = text(
     "SELECT r.rolsuper, ARRAY(SELECT b.rolname::text FROM pg_roles b WHERE b.rolname IN "
-    "('pg_read_server_files', 'pg_write_server_files', 'pg_execute_server_program') "
+    f"({', '.join(repr(n) for n in _DANGEROUS_ROLES)}) "
     "AND pg_has_role(current_user, b.oid, 'MEMBER') ORDER BY 1) FROM pg_roles r WHERE r.rolname = current_user")
 
 
 def _check_role(eng: Engine) -> None:
-    """PostgreSQL 帳號不可是 superuser，也不可屬於能讀寫伺服器檔案的內建角色（R-06）。
+    """PostgreSQL 帳號不可是 superuser，也不可屬於 _DANGEROUS_ROLES 裡的內建角色（R-06、T-015 I-12）。
     SEMANTIC_ALLOW_SUPERUSER=1 時只記警告（開發環境的 mock 帳號是 superuser）。"""
     with eng.connect() as con:
         row = con.execute(_ROLE_SQL).first()
@@ -209,25 +232,64 @@ def engine(url: str) -> Engine:
 
 
 _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')
+_HEX = re.compile(r"\b0x[0-9a-f]{2,}\b", re.I)
+_CONN_WORDS = ("connection to server", "could not connect", "connection refused", "timeout expired",
+               "could not translate host", "server closed the connection", "connection failed",
+               "failed to resolve host", "name or service not known", "nodename nor servname",
+               "temporary failure in name resolution", "no route to host", "network is unreachable")
+# SQLSTATE 類別 → 給 agent 的提示（不帶任何資料）
+_STATE_HINT = {"0A": "資料庫不支援這個功能", "21": "子查詢回傳的列數不對", "22": "資料值錯誤：型別轉換、除以零、超出範圍",
+               "23": "違反限制條件", "25": "交易狀態不允許（連線是唯讀的）", "2B": "權限相依", "3F": "schema 不存在",
+               "40": "交易被回滾", "42": "語法、名稱或權限錯誤", "53": "資料庫資源不足", "54": "超過資料庫的程式限制",
+               "57": "查詢逾時或被取消", "58": "資料庫系統錯誤", "XX": "資料庫內部錯誤"}
 
 
-def safe_error(e: BaseException) -> str:
-    """回給用戶端的資料庫錯誤（R-14）：只留第一行；資料類錯誤（SQLSTATE 22／23）去掉引號裡的值；
-    連線錯誤只說「連不上」，不帶主機與埠。完整錯誤寫進伺服器日誌。"""
+class ResultTooLarge(RuntimeError):
+    """結果超過位元組上限（SEMANTIC_MAX_RESULT_BYTES），停止取資料（T-015 I-4）。"""
+
+
+class QueryTimeout(RuntimeError):
+    """超過語句時限（SQLite 用 progress_handler 中斷，T-015 I-8）。"""
+
+
+def safe_error(e: BaseException, sql: str | None = None) -> str:
+    """回給用戶端的資料庫錯誤（R-14，T-015 I-3、I-6 加強）：
+    - 只留第一行；引號裡的片段一律換成 "…"，除非它原樣出現在使用者自己的 SQL 裡（例如不存在的欄名，agent 才能自己修）
+      而且不是資料類錯誤（SQLSTATE 22／23）。資料值（例如 regclass、current_setting 轉型失敗）不在 SQL 裡，所以不會回傳
+    - 0x 開頭的位元組序列去掉；主機、埠去掉
+    - 連線階段的錯誤（SQLSTATE 08／28、DNS 失敗、PostgreSQL 驅動沒有 SQLSTATE 的錯誤）只說「連不上」
+    - 附上 SQLSTATE 與類別提示
+    完整錯誤只寫進伺服器日誌。sql 沒給時用例外帶的語句（SQLAlchemy 的 e.statement）。"""
     log.warning("資料庫錯誤：%s", e, exc_info=False)
-    if isinstance(e, (RejectedSQL, UnsafeRole)):
+    if isinstance(e, (RejectedSQL, UnsafeRole, ResultTooLarge, QueryTimeout)):
         return str(e)
     orig = getattr(e, "orig", None) or e
     state = str(getattr(orig, "sqlstate", "") or "")
-    msg = str(orig).strip().splitlines()[0] if str(orig).strip() else type(orig).__name__
+    text_ = str(orig).strip()
+    msg = text_.splitlines()[0] if text_ else type(orig).__name__
     low = msg.lower()
-    if state.startswith("08") or any(k in low for k in ("connection to server", "could not connect", "connection refused",
-                                                          "timeout expired", "could not translate host",
-                                                          "server closed the connection", "connection failed")):
+    # PostgreSQL 驅動的 OperationalError 沒有 SQLSTATE = 還沒連上伺服器（DNS、TCP、TLS），訊息可能帶主機名
+    pg_conn = type(orig).__module__.startswith(("psycopg", "asyncpg", "pg8000")) and not state and \
+        any(c.__name__ in ("OperationalError", "InterfaceError") for c in type(orig).__mro__)
+    if state.startswith(("08", "28")) or any(k in low for k in _CONN_WORDS) or pg_conn:
         return "資料庫連不上（詳細原因記在伺服器日誌）"
-    if state.startswith(("22", "23")):   # 資料類錯誤會把值放在引號裡（例如 CAST 失敗），可拿來偷看資料
-        msg = _QUOTED.sub('"…"', msg)
+    if "interrupted" == low.strip() or state == "57014":
+        return "查詢超過時限被中斷（SEMANTIC_STATEMENT_TIMEOUT_MS）；請加條件縮小範圍或改用彙總"
+    stmt = (sql if sql is not None else str(getattr(e, "statement", "") or "")).lower()
+    data_error = state.startswith(("22", "23"))
+
+    def keep(m: re.Match) -> str:
+        q = m.group(0)
+        inner = q[1:-1].replace(q[0] * 2, q[0])
+        if not data_error and inner.strip() and stmt and inner.lower() in stmt:
+            return q
+        return '"…"'
+    msg = _QUOTED.sub(keep, msg)
+    msg = _HEX.sub("0x…", msg)
     msg = re.sub(r"\b(?:host|hostaddr|port)\s*[=:]\s*\S+", "", msg)
+    if state:
+        hint = _STATE_HINT.get(state[:2])
+        msg += f"（SQLSTATE {state}" + (f"，{hint}" if hint else "") + "）"
     return msg
 
 
@@ -243,35 +305,121 @@ def _app_name() -> str:
     return ("semantic_mcp:" + re.sub(r"[^\w.@-]", "_", user))[:63]
 
 
+MAX_RESULT_BYTES = 20 * 1024 * 1024   # 一次查詢最多取回的位元組（SEMANTIC_MAX_RESULT_BYTES，T-015 I-4）
+_FETCH_MAX = 2000                     # 每次 FETCH 最多幾列
+
+
+def max_result_bytes() -> int:
+    try:
+        v = int(os.environ.get("SEMANTIC_MAX_RESULT_BYTES", MAX_RESULT_BYTES))
+        return v if v > 0 else MAX_RESULT_BYTES
+    except ValueError:
+        return MAX_RESULT_BYTES
+
+
+def _row_bytes(row) -> int:
+    """一列大約佔多少位元組（字串、位元組算長度，其他值算 16）。"""
+    n = 0
+    for v in row:
+        if isinstance(v, (str, bytes, bytearray)):
+            n += len(v)
+        elif isinstance(v, memoryview):
+            n += v.nbytes
+        elif isinstance(v, (dict, list, tuple)):
+            n += len(repr(v))
+        else:
+            n += 16
+    return n
+
+
+def _fetch(fetch, limit: int | None) -> list[tuple]:
+    """分次取資料，累計位元組超過上限就丟 ResultTooLarge（不在記憶體裡堆出整個大結果）。
+    每次取的列數從 1 開始，依目前最大的一列與剩下的額度調整（一列很寬時一次只取一列）。"""
+    cap = max_result_bytes()
+    rows: list[tuple] = []
+    total = biggest = 0
+    n = 1
+    while limit is None or len(rows) < limit:
+        want = n if limit is None else min(n, limit - len(rows))
+        chunk = fetch(want)
+        for r in chunk:
+            b = _row_bytes(r)
+            total += b
+            biggest = max(biggest, b)
+            if total > cap:
+                raise ResultTooLarge(
+                    f"結果超過 {cap / 1024 / 1024:g} MB 上限（SEMANTIC_MAX_RESULT_BYTES），已停止取資料；"
+                    "請只選需要的欄位、加條件縮小範圍，或改用 GROUP BY／SUM 等彙總")
+            rows.append(tuple(r))
+        if len(chunk) < want:
+            break
+        n = max(1, min(n * 4, _FETCH_MAX, (cap - total) // max(biggest, 1)))
+    return rows
+
+
+def _sqlite_deadline(con):
+    """SQLite 沒有 statement_timeout：用 progress_handler 每 10000 個指令檢查一次，超過時限就中斷（T-015 I-8）。
+    回傳還原用的函式（連線會回到連線池，要把 handler 拿掉）。"""
+    raw = con.connection.driver_connection
+    deadline = time.monotonic() + _timeout_ms() / 1000
+    raw.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)
+    return lambda: raw.set_progress_handler(None, 0)
+
+
 def run(url: str, sql: str, params: dict | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
-    """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。"""
+    """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。
+    取回的位元組超過 SEMANTIC_MAX_RESULT_BYTES 就丟 ResultTooLarge；SQLite 超過語句時限丟 QueryTimeout。"""
     eng = engine(url)
     body = guard(sql, eng.dialect.name)
     params = dict(params or {})
     escaped = _escape_literal_colons(body)
     names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
-    if limit is not None and limit >= 0 and eng.dialect.name == "postgresql":
+    pg = eng.dialect.name == "postgresql"
+    if limit is not None and limit >= 0 and pg:
         # LIMIT 下推（R-07）：psycopg 預設把整個結果抓到用戶端才 fetchmany；包成子查詢讓資料庫只送 limit 列。
         # 換行包住原 SQL：原 SQL 結尾若是 -- 註解也不會吃掉右括號
         escaped = f"SELECT * FROM (\n{escaped}\n) AS _q LIMIT {int(limit)}"
+    cursor = pg and limit != 0
+    if cursor:
+        # 伺服器端游標（T-015 I-4）：分次 FETCH，位元組超過上限就停，不讓一次查詢把整個結果送進記憶體
+        escaped = f"DECLARE _semantic_cur NO SCROLL CURSOR FOR\n{escaped}"
     stmt = text(escaped)
     binds = [bindparam(n, expanding=True) for n in names if isinstance(params.get(n), (list, tuple, set))]
     if binds:
         stmt = stmt.bindparams(*binds)
         params = {k: list(v) if isinstance(v, (set, tuple)) else v for k, v in params.items()}
     with eng.connect() as con:
-        if eng.dialect.name == "postgresql":   # 誰在查：DBA 在 pg_stat_activity 看得到（交易內有效，rollback 後還原）
-            con.execute(text("SELECT set_config('application_name', :n, true)"), {"n": _app_name()})
-        if eng.dialect.name not in ("postgresql", "sqlite"):
-            con = con.execution_options(stream_results=True)   # 其他方言用伺服器端游標，不整批緩衝
-        res = con.execute(stmt, params)
-        cols = list(res.keys())
-        if limit is None:
-            rows = res.fetchall()
-        else:
-            rows = res.fetchmany(limit) if limit > 0 else []
+        restore = None
+        try:
+            if pg:   # 誰在查：DBA 在 pg_stat_activity 看得到（交易內有效，rollback 後還原）
+                con.execute(text("SELECT set_config('application_name', :n, true)"), {"n": _app_name()})
+            elif eng.dialect.name == "sqlite":
+                restore = _sqlite_deadline(con)
+            else:
+                con = con.execution_options(stream_results=True)   # 其他方言用伺服器端游標，不整批緩衝
+            if cursor:
+                con.execute(stmt, params)
+                cols: list[str] = []
+
+                def fetch(k: int) -> list:
+                    r = con.execute(text(f"FETCH FORWARD {int(k)} FROM _semantic_cur"))
+                    cols[:] = cols or list(r.keys())
+                    return r.fetchall()
+                rows = _fetch(fetch, limit)
+            else:
+                res = con.execute(stmt, params)
+                cols = list(res.keys())
+                rows = _fetch(res.fetchmany, limit) if limit != 0 else []
+        except Exception as e:
+            if restore and "interrupted" in str(e).lower():
+                raise QueryTimeout(f"查詢超過時限 {_timeout_ms()} ms 被中斷（SEMANTIC_STATEMENT_TIMEOUT_MS）；"
+                                   "請加條件縮小範圍或改用彙總") from e
+            raise
+        finally:
+            if restore:
+                restore()
         con.rollback()
-    return cols, [tuple(r) for r in rows]
+    return cols, rows
 
 
 # ------------------------------------------------------------ 方言差異（T-007：集中在這裡）

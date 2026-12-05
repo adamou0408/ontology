@@ -12,14 +12,15 @@ from pathlib import Path
 from .meta import iter_executables
 import logging
 
-from .sources import RejectedSQL, dialect_of, guard, run, safe_error, url_for, zero_rows_sql
+from .sources import RejectedSQL, dialect_of, guard, may_execute, run, safe_error, url_for, zero_rows_sql
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 from .store import Problem, Store
 
 
 def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
-    """only：只檢查這些物件（全名）；None 代表全部。"""
+    """only：只檢查這些物件（全名）；None 代表全部。
+    Source 還沒核可（而且不是開發環境）時只做語法檢查、不連線執行（T-015 I-11）。"""
     problems = []
     base = store.root.parent
     for full, obj in store.objects.items():
@@ -31,8 +32,15 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
             if not src_full:
                 problems.append(Problem(full, f"{fname} 有 SQL 但沒有指定 {src_field}"))
                 continue
+            src = store.objects[src_full]
+            if not may_execute(src):   # 還沒核可的 Source：只檢查語法，不連線（T-015 I-11）
+                try:
+                    guard(sql, src.dialect or None)
+                except RejectedSQL as e:
+                    problems.append(Problem(full, f"{fname} 被拒絕：{e}"))
+                continue
             try:
-                url = url_for(store.objects[src_full], base)
+                url = url_for(src, base)
                 params = {}
                 for p in getattr(obj, "params", []):  # 用語意型別的例子當測試參數
                     t = store.resolve(p.type, store.package_of(full))

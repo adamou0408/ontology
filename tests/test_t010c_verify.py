@@ -99,8 +99,6 @@ def test_guard_blocks_spelling_and_statement_variants(sql):
         guard(sql, "postgresql")
 
 
-@pytest.mark.xfail(strict=True, reason="R-19 繞過：pg_stat_get_activity()／pg_stat_get_backend_activity() 回傳與 "
-                   "pg_stat_activity 相同的 query 文字，但不在 _DENY_FUNC_PREFIXES；共用角色時看得到別人的 SQL")
 @pytest.mark.parametrize("sql", [
     "SELECT query FROM pg_stat_get_activity(NULL)",
     "SELECT pg_stat_get_backend_activity(s) FROM pg_stat_get_backend_idset() s",
@@ -110,7 +108,6 @@ def test_guard_blocks_stat_activity_functions(sql):
         guard(sql, "postgresql")
 
 
-@pytest.mark.xfail(strict=True, reason="誤擋：函式參數是 'select' 這個字（權限名稱）就被當成一段 SQL")
 def test_guard_allows_privilege_name_select():
     guard("SELECT has_table_privilege('coptd', 'select')", "postgresql")
 
@@ -152,7 +149,6 @@ def test_masking_holds(pgt, sql):
 
 
 @pg
-@pytest.mark.xfail(strict=True, reason="整列參照（table alias 當欄位）不經過欄名比對：row 值、JSON 都帶出機密欄位明文")
 @pytest.mark.parametrize("sql", [
     "SELECT c FROM coptd c",
     "SELECT row_to_json(c) FROM coptd c",
@@ -167,7 +163,6 @@ def test_masking_whole_row_reference(pgt, sql):
 
 
 @pg
-@pytest.mark.xfail(strict=True, reason="表別名欄位清單只追 Subquery／CTE；實體表、VALUES、unnest 的別名欄位改名後不遮罩")
 @pytest.mark.parametrize("sql", [
     "SELECT h FROM coptd AS c(a, b, d, e, f, g, h)",
     "SELECT * FROM coptd AS c(a, b, d, e, f, g, h)",
@@ -180,8 +175,6 @@ def test_masking_alias_column_lists(pgt, sql):
 
 
 @pg
-@pytest.mark.xfail(strict=True, reason="R-14 只去掉 SQLSTATE 22／23 的引號值；42／3F 類錯誤（regclass、current_setting、"
-                   "regconfig、regproc）把機密欄位的值原樣帶回")
 @pytest.mark.parametrize("sql", [
     "SELECT (td011::text)::regclass FROM coptd WHERE td011 > 1000",
     "SELECT current_setting(td011::text) FROM coptd WHERE td011 > 1000",
@@ -197,7 +190,6 @@ def test_error_messages_do_not_carry_masked_values(pgt, sql):
 # ---------------------------------------------------------------- 錯誤去值：主機
 
 
-@pytest.mark.xfail(strict=True, reason="DNS 解析失敗的訊息「failed to resolve host '<主機>'」不在連線錯誤關鍵字裡，主機名原樣回傳")
 def test_dns_failure_does_not_leak_host(monkeypatch):
     monkeypatch.setenv("SEMANTIC_CONNECT_TIMEOUT_S", "2")
     url = "postgresql+psycopg://u:p@secret-erp-host.invalid/erp"
@@ -215,8 +207,6 @@ def test_dns_failure_does_not_leak_host(monkeypatch):
 
 
 @pg
-@pytest.mark.xfail(strict=True, reason="LIMIT 下推只限列數不限位元組：limit=11 的寬列（10 × 20 MB）讓 RSS 增加約 400 MB；"
-                   "上限 2000 列時可吃光記憶體")
 def test_wide_rows_do_not_blow_memory():
     code = textwrap.dedent(f"""
         import resource, sys
@@ -239,8 +229,6 @@ def test_wide_rows_do_not_blow_memory():
 # ---------------------------------------------------------------- 時限
 
 
-@pytest.mark.xfail(strict=True, reason="SQLite 沒有 statement_timeout：SEMANTIC_STATEMENT_TIMEOUT_MS 對 SQLite Source 無效，"
-                   "遞迴 CTE 可以一直跑")
 def test_sqlite_statement_timeout(tmp_path, monkeypatch):
     monkeypatch.setenv("SEMANTIC_STATEMENT_TIMEOUT_MS", "1000")
     db = tmp_path / "t.db"
@@ -281,8 +269,6 @@ def test_query_cannot_name_invisible_source(tmp_path):
     assert "沒有這個 Source" in t.query("SELECT 1", source="hr.hrdb")["error"]
 
 
-@pytest.mark.xfail(strict=True, reason="fanout 的展開圖（fanout._all_edges）用全部語意包的函式，不看 Tools.package 的可見範圍："
-                   "core 的 server 會執行 hr 包的函式、連 hr 的 Source 並回傳 hr 的資料")
 def test_fanout_stays_in_visible_packages(tmp_path):
     t = Tools(_two_packages(tmp_path), "core")
     res = t.fanout("all_orders", {"dates": ["20261105"]})
