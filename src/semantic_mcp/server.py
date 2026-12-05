@@ -20,6 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 from .meta import Semantic, norm_term
+from .compute import Computer
 from .sources import RejectedSQL, columns, run, url_for
 from .store import Store, norm_sql, pick_package, pick_source
 
@@ -35,6 +36,7 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
+FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
 MAX_QUERY_ROWS = 10_000   # query 的 limit 夾在 [0, 10000]
 MAX_OTHERS = 40   # context 末尾最多列幾個「沒直接提到」的指標與業務用語
 _PLAIN = (str, int, float, bool, type(None))
@@ -303,11 +305,11 @@ class Tools:
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正
-            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}", "warnings": self.rule_warnings(sql, src)}
+            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}", "warnings": self.rule_warnings(sql, src), **FREE_SQL}
         truncated = len(rows) > limit
         rows = rows[:limit]
         return {"columns": cols, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
-                "truncated": truncated, "warnings": self.rule_warnings(sql, src)}
+                "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL}
 
     # ------------------------------------------------------------ describe_source
 
@@ -632,6 +634,17 @@ class Tools:
         L += ["---", "寫好 SQL 後用 query(sql) 執行；回應的 warnings 會提醒可能漏掉的規則。"]
         return "\n".join(L)
 
+    # ------------------------------------------------------------ compute（T-011；邏輯在 compute.py）
+
+    def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
+                order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
+                fill_zero: bool = False, limit: int = 1000) -> dict:
+        return Computer(self.store, self.package).compute(metric, period, group_by, filters, order, top, ratio_to,
+                                                          compare, fill_zero, limit)
+
+    def list_dimensions(self, metric: str) -> dict:
+        return Computer(self.store, self.package).list_dimensions(metric)
+
     # ------------------------------------------------------------ fanout（T-004）
 
     def fanout(self, fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
@@ -709,7 +722,23 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
         """語意空格清單：草稿物件還缺哪些核可前必填的內容。"""
         return tools.gaps()
 
-    for fn in (search, get, context, describe_source, query, list_functions, gaps):
+    def compute(metric: str, period: str | dict | None = None, group_by: list[str] | None = None,
+                filters: dict | None = None, order: str | None = None, top: int | None = None,
+                ratio_to: str | None = None, compare: str | dict | None = None, fill_zero: bool = False,
+                limit: int = 1000) -> dict:
+        """受控計算（指標問題優先用這個，不必寫 SQL）：伺服器用核可的指標 SQL、關聯、欄位組查詢並執行，回傳結果與實際 SQL。
+        metric：指標 id。period：YYYY、YYYYQn、YYYYHn、YYYYMM、YYYYMMDD、"起..迄" 或 {"from","to"}（兩端都含）；不給＝全部期間。
+        group_by：維度 id 清單（欄位 id、指標輸出欄，或 month／quarter／year／day）；可用維度見 list_dimensions(metric)。
+        filters：{維度: 值} 或 {維度: [值…]}（IN）或 {維度: {"op": "=|!=|in|not_in|>|>=|<|<=", "value": 值}}；代碼欄位可用代碼名稱。
+        top：前 N 名（RANK，同值並列；值為 0 的不列入）；order：desc／asc（依值）。ratio_to：另一指標，同維度同期間相除。
+        compare：另一期間，回 compare_value、diff、growth（小數）。fill_zero：範圍內每個組合都列出，沒資料的值為 0。"""
+        return tools.compute(metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit)
+
+    def list_dimensions(metric: str) -> dict:
+        """一個指標可用的分組／篩選維度（欄位 id、指標輸出欄、時間粒度）與每個維度怎麼接到的路徑。"""
+        return tools.list_dimensions(metric)
+
+    for fn in (search, get, context, describe_source, query, list_functions, gaps, compute, list_dimensions):
         register(fn)
 
     if _fanout_mod is not None:

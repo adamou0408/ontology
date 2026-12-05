@@ -17,7 +17,7 @@ from semantic_mcp.server import Tools, build_server, jsonable
 from test_server import SRC, sem
 from test_store import write
 
-READ_TOOLS = {"search", "get", "context", "describe_source", "query", "list_functions", "gaps"}
+READ_TOOLS = {"search", "get", "context", "describe_source", "query", "list_functions", "gaps", "compute", "list_dimensions"}
 
 
 @pytest.fixture
