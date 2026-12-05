@@ -83,6 +83,13 @@ class Concept(Semantic):
     examples: list[Example] = gap("正反例")
 
 
+class Output(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    column: str
+    type: Ref["semantic_type"] | None = None
+    description: str = ""
+
+
 @entity("metric", accepts_rules=True)
 class Metric(Semantic):
     """可計算的指標。sql 回傳「每筆貢獻一列」的明細，彙總方式寫在 aggregate。"""
@@ -93,6 +100,11 @@ class Metric(Semantic):
     value_column: str = "value"
     aggregate: Literal["sum", "count", "count_distinct", "avg", "ratio"] = "sum"
     time_field: Ref["field"] | None = None
+    # D-037（compute 用）：宣告 sql 的輸出欄與語意型別。時間欄＝型別與 time_field 相同的欄；鍵欄＝型別可接到某表主鍵的欄；
+    # 度量欄＝value_column。沒寫時退回慣例（時間欄 doc_date、欄名等於語意型別 id 的欄是鍵欄）。
+    outputs: list[Output] = []
+    # snapshot＝存量（餘額類）：compute 不跨期間加總（不依時間分組、不做期間比較）
+    additivity: Literal["additive", "snapshot"] = "additive"
     uses: list[Ref["*"]] = []
     examples: list[Example] = gap("正反例")
 
@@ -110,13 +122,6 @@ class Param(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str
     type: Ref["semantic_type"]
-    description: str = ""
-
-
-class Output(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    column: str
-    type: Ref["semantic_type"] | None = None
     description: str = ""
 
 

@@ -1,0 +1,30 @@
+id: copay_revenue
+name: 部分負擔收入
+status: draft
+aliases:
+- 部分負擔金額
+- 部分負擔收費
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:35:13+00:00'
+basis:
+- document: clinic_sop
+  section: §3.1
+source: his
+definition: 收費類別 FETP='2'（健保部分負擔）的金額合計，排除測試病歷，依收費日 FEDT 歸屬。只有健保一般身分（PTKD='1'）會有。
+not_:
+- 健保申報的部分負擔點數 CDCP（是點數、依費用年月）
+- 掛號費
+sql: "SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM\
+  \ AS value\nFROM OPFE f\nJOIN OPRG r ON r.RGNO = f.RGNO\nJOIN PTMA p ON p.PTNO =\
+  \ r.PTNO\nWHERE COALESCE(p.PTFG,'') <> 'T'\n  AND f.FETP = '2'"
+time_field: fees_fedt
+uses:
+- fees
+- registrations
+- patients
+examples:
+- question: 11 月部分負擔收入
+  correct: SUM(value) 加 f.FEDT LIKE '11511%'
+  wrong: FETP='1'

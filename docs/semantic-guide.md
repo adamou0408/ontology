@@ -137,6 +137,40 @@ time_field: shipment_date
 uses: [shipment_headers, returns, customers, exclude_affiliates, confirmed_only, exclude_samples]
 ```
 
+**metric 的 SQL 輸出欄慣例**（T-011／D-037；`compute` 靠這些組查詢，寫指標時一定要照做）
+
+| 角色 | 建議：宣告 `outputs` | 沒宣告時的慣例（退回） |
+| --- | --- | --- |
+| 時間欄 | `outputs` 裡型別與 `time_field` 的語意型別相同的欄 | 欄名 `doc_date`，或與 `time_field` 的 id 同名 |
+| 鍵欄 | `outputs` 裡型別是語意型別、且該型別是某張表主鍵（`keys` 只有一欄）的欄 | 欄名等於語意型別 id（例如 `customer_id`） |
+| 度量欄 | `value_column`（預設 `value`） | 同左 |
+| 加權 | `aggregate: avg` 且有 `weight` 欄 → SUM(value×weight)÷SUM(weight) | 同左 |
+
+```yaml
+outputs:
+- {column: doc_date, type: date_ymd}
+- {column: customer_id, type: customer_id}
+- {column: value}
+additivity: additive      # 餘額這類存量寫 snapshot：compute 不依時間分組、不做期間比較
+```
+
+- 時間欄不要先轉型或套函式；期間條件會用欄位原生格式比較（例如 `'YYYYMMDD'` 字串），索引才用得到。
+- 基準日（「今天」）不要寫死日期，寫成參數 `:as_of`，compute 會綁成今天（`SEMANTIC_TODAY`）。
+- 不要再寫 `aggregate: ratio`：比率改成兩個指標，問的時候用 `compute(metric=分子, ratio_to=分母)`（各自在分組粒度彙總後相除）。
+- 能分組的維度＝鍵欄接到的表的核可欄位，再沿**多對一**關聯（`n-1`，或 `1-n` 的反向、`1-1`）走最多 3 段；
+  `1-n`（往多的那邊）與 `n-n` 不走，避免重複計算。同一個維度有兩條以上路徑時，問的人要用 `via` 指定。
+  `list_dimensions(指標)` 會列出每個指標實際可用的維度與路徑；新增關聯或欄位後用它確認。
+
+**compute 與 fanout 的分工**
+
+| 工具 | 做什麼 | 例子 |
+| --- | --- | --- |
+| `compute` | 單一指標（或兩指標相除）的彙總：期間、分組、篩選、排名、期間比較、補零。SQL 由伺服器用核可的指標 SQL 組，AI 不寫 SQL | 「10 月哪一區業績最高」「第三季每月出貨金額」「11 月比 10 月成長幾 %」 |
+| `fanout` | 沿語意型別串接函式，取明細清單 | 「北區客戶的訂單出了哪些貨」 |
+| `query` | 自由 SQL 備援（回應標 `path: free_sql`）；compute 表達不了才用 | 兩個集合相減、依彙總值再篩選 |
+
+稽核紀錄（`.audit/audit.jsonl`）的 `tool` 欄就是走哪條路（compute／fanout／query）。
+
 **rule**（見第 3 節）
 ```yaml
 id: confirmed_only

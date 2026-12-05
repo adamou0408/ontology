@@ -1,0 +1,38 @@
+id: avg_fee_per_visit
+name: 平均每人次費用
+status: draft
+aliases:
+- 每人次費用
+- 平均自付金額
+- 客單價
+- 每人次實收
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:35:21+00:00'
+basis:
+- document: clinic_sop
+  section: §3.3
+  quote: 實收金額除以同期門診人次
+source: his
+definition: 同一期間的實收金額 ÷ 門診人次。明細把兩部分疊在一起：收費列（amount＝金額、visits＝0，日期為收費日 FEDT）與看診完成人次列（amount＝0、visits＝1，日期為看診日
+  RGDT），依 period_date 篩選期間後 SUM(amount)/SUM(visits)。都排除測試病歷。
+not_:
+- 只除以有收費的人次
+- 實收依看診日歸屬
+- 平均每人次健保申報點數
+sql: "SELECT f.FEDT AS period_date, r.BRCD, r.DPCD, r.DRID, f.FEAM AS amount, 0 AS\
+  \ visits\nFROM OPFE f\nJOIN OPRG r ON r.RGNO = f.RGNO\nJOIN PTMA p ON p.PTNO = r.PTNO\n\
+  WHERE COALESCE(p.PTFG,'') <> 'T'\nUNION ALL\nSELECT r.RGDT AS period_date, r.BRCD,\
+  \ r.DPCD, r.DRID, 0 AS amount, 1 AS visits\nFROM OPRG r\nJOIN PTMA p ON p.PTNO =\
+  \ r.PTNO\nWHERE r.RGST = '2'\n  AND COALESCE(p.PTFG,'') <> 'T'"
+value_column: amount
+aggregate: ratio
+uses:
+- fees
+- registrations
+- patients
+examples:
+- question: 11 月各院區平均每人次費用
+  correct: 依 BRCD 分組 SUM(amount)*1.0/SUM(visits)，WHERE period_date LIKE '11511%'
+  wrong: AVG(FEAM)

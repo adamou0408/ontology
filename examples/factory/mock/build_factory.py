@@ -639,6 +639,8 @@ def quality_and_shipping(w: World):
         base = {"L1": 0.012, "L2": 0.022, "L3": 0.015}[lot["line"]] * ITEM_Q[g["item"]]
         if trial:
             base *= 1.8
+        if lot["bb"] == "Y":
+            base *= 1.35         # 夜班品質略差
         if R.random() < 0.08:
             base *= 4.0          # 偶發壞批
         bl = bin_draw(n_s, min(0.5, base))

@@ -1,0 +1,34 @@
+id: claim_total_points
+name: 申報合計點數
+status: draft
+aliases:
+- 合計點數
+- 總點數
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:36:04+00:00'
+basis:
+- document: clinic_sop
+  section: §5.2
+  quote: 每件申報的合計點數＝診察費＋藥費＋藥事服務費＋診療處置費。
+source: nhi
+definition: 有效批次申報案件的合計點數 CDTO（診察費＋藥費＋藥事服務費＋診療處置費，尚未扣部分負擔），依費用年月。
+not_:
+- 申報點數（申請點數＝合計點數−部分負擔，對外報告用申請點數）
+sql: 'SELECT d.CLID, d.CDSQ, d.CDSN, h.CLFM, h.CLBR, h.CLTP, d.CDDP, d.CDDR, d.CDCT,
+  d.CDTO AS value
+
+  FROM CLDT d
+
+  JOIN CLHD h ON h.CLID = d.CLID
+
+  WHERE h.CLST <> ''X'''
+time_field: claim_batches_clfm
+uses:
+- claim_lines
+- claim_batches
+examples:
+- question: 9 月合計點數
+  correct: SUM(value) 加 h.CLFM='2026-09'
+  wrong: 用 CDAP
