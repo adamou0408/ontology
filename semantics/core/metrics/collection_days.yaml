@@ -1,0 +1,39 @@
+id: collection_days
+name: 實際回款天數
+aliases:
+- 回款天數
+- 實際收款天數
+- 平均回款天數
+- 收款週期
+source: erp_pg
+definition: 每一筆沖銷（收款沖到結帳單）的 收款日期 − 結帳日期（天）；客戶或期間的平均要依沖銷金額加權：SUM(天數 × 沖銷金額) ÷ SUM(沖銷金額)。只算已確認的收款單與結帳單。和客戶約定的收款天數（copma.ma031）比較時用未四捨五入的平均值。
+not_:
+- 收款日期 − 銷貨日期
+- 不加權的簡單平均
+- 約定收款天數（那是 ma031）
+sql: |-
+  SELECT k.tk003 AS doc_date, a.ta004 AS customer_id, to_date(k.tk003, 'YYYYMMDD') - to_date(a.ta003, 'YYYYMMDD') AS value, l.tl007 AS weight
+  FROM acrtl l
+  JOIN acrtk k ON k.tk001 = l.tl001 AND k.tk002 = l.tl002
+  JOIN acrta a ON a.ta001 = l.tl005 AND a.ta002 = l.tl006
+  WHERE k.tk020 = 'Y' AND a.ta020 = 'Y'
+value_column: value
+aggregate: avg
+time_field: receipt_date
+uses:
+- receipt_ar_link
+- receipt_line_amount
+- customer_pay_days
+- confirmed_only
+- date_strings
+examples:
+- question: 哪些客戶實際回款比約定收款天數慢
+  correct: 依 customer_id 算 SUM(value*weight)/SUM(weight)，和 ma031 比較
+  wrong: AVG(value)（沒有依金額加權）
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium

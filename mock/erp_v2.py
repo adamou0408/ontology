@@ -195,6 +195,10 @@ def generate():
             rows["COPTG"].append(dict(TG001=tg001, TG002=tg002, TG003=d8(ship_d), TG004=c["MA001"], TG023=gconf,
                                       TG045=round(ship_total, 2), TG046=round(ship_total * TAX, 2)))
             rows["COPTH"].extend(hl)
+            if gconf != "Y":
+                # 鼎新在銷貨單「確認」時才回寫訂單的已交數量與結案碼；未確認的出貨不影響訂單（holdout H12 找到的 mock 錯誤）
+                for ln in lines:
+                    ln["TD009"], ln["TD016"] = 0, "N"
             if gconf != "Y" or sample:
                 continue
             # 銷退

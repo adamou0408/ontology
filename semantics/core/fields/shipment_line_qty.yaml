@@ -1,0 +1,12 @@
+id: shipment_line_qty
+name: 出貨數量
+table: shipment_lines
+column: th008
+meaning: 出貨數量
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout-15.md（holdout 作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium
