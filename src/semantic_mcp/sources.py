@@ -239,6 +239,7 @@ _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')
 _HEX = re.compile(r"\b0x[0-9a-f]{2,}\b", re.I)
 _DIGITS = re.compile(r"[-+]?\d+(?:[.,:]\d+)*")
 _DATA_STATES = ("22", "23", "54")
+_NAME_STATES = ("42",)   # 只有這一類保留訊息裡的數字（T-021 V3-01）
 _CONN_WORDS = ("connection to server", "could not connect", "connection refused", "timeout expired",
                "could not translate host", "server closed the connection", "connection failed",
                "failed to resolve host", "name or service not known", "nodename nor servname",
@@ -262,7 +263,8 @@ def safe_error(e: BaseException, sql: str | None = None) -> str:
     """回給用戶端的資料庫錯誤（R-14，T-015 I-3、I-6 加強）：
     - 只留第一行；引號裡的片段一律換成 "…"，除非它原樣出現在使用者自己的 SQL 裡（例如不存在的欄名，agent 才能自己修）
       而且不是資料類錯誤（SQLSTATE 22／23／54）。資料值（例如 regclass、current_setting 轉型失敗）不在 SQL 裡，所以不會回傳
-    - 資料類錯誤（SQLSTATE 22／23／54）的訊息裡所有數字換成 …：chr／make_date／get_byte 的錯誤不加引號就帶出值（T-019 VE-1）
+    - 資料類錯誤（SQLSTATE 22／23／54）的訊息裡所有數字換成 …：chr／make_date／get_byte 的錯誤不加引號就帶出值（T-019 VE-1）；
+      有 SQLSTATE 而且不是 42 類（名稱、語法、權限）的錯誤也一樣（XX000 內部錯誤帶得出值，T-021 V3-01）
     - 0x 開頭的位元組序列去掉；主機、埠去掉
     - 連線階段的錯誤（SQLSTATE 08／28、DNS 失敗、PostgreSQL 驅動沒有 SQLSTATE 的錯誤）只說「連不上」
     - 附上 SQLSTATE 與類別提示
@@ -285,6 +287,9 @@ def safe_error(e: BaseException, sql: str | None = None) -> str:
     stmt = (sql if sql is not None else str(getattr(e, "statement", "") or "")).lower()
     # 資料類錯誤（22 資料值、23 限制條件、54 程式限制）的訊息會帶出資料值（chr(單價+…) → 「… 2002080」，T-019 VE-1）
     data_error = state.startswith(_DATA_STATES)
+    # 數字一律去掉：除了 42 類（語法、名稱、權限：查詢還沒執行，訊息不帶資料，agent 要靠它自己修）之外的任何類別。
+    # XX000（pg_describe_object(單價::int, 0, 0) → 「unrecognized object class: 1771000」）、58 等內部錯誤也帶得出值（T-021 V3-01）
+    strip_digits = bool(state) and not state.startswith(_NAME_STATES)
 
     def keep(m: re.Match) -> str:
         q = m.group(0)
@@ -295,7 +300,7 @@ def safe_error(e: BaseException, sql: str | None = None) -> str:
     msg = _QUOTED.sub(keep, msg)
     msg = _HEX.sub("0x…", msg)
     msg = re.sub(r"\b(?:host|hostaddr|port)\s*[=:]\s*\S+", "", msg)
-    if data_error:   # 只留錯誤種類的文字，數字一律去掉（不論有沒有引號）
+    if data_error or strip_digits:   # 只留錯誤種類的文字，數字一律去掉（不論有沒有引號）
         msg = _DIGITS.sub("…", msg)
     if state:
         hint = _STATE_HINT.get(state[:2])
