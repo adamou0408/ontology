@@ -314,7 +314,7 @@ def test_stdio_rejections_fanout_and_errors(root, tmp_path):
         return out
 
     out = anyio.run(go)
-    assert out["tools"] == READ_TOOLS | {"fanout"}
+    assert READ_TOOLS | {"fanout"} <= out["tools"]   # T-006 之後另有治理與文件工具
     for sql in ("DELETE FROM orders", "SELECT 1; COMMIT", "PRAGMA query_only=0",
                 "WITH x AS (DELETE FROM orders RETURNING *) SELECT * FROM x"):
         assert out[sql].get("rejected") is True, sql

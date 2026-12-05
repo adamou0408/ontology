@@ -18,10 +18,13 @@ logging.getLogger("sqlglot").setLevel(logging.ERROR)
 from .store import Problem, Store
 
 
-def check_sql(store: Store) -> list[Problem]:
+def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
+    """only：只檢查這些物件（全名）；None 代表全部。"""
     problems = []
     base = store.root.parent
     for full, obj in store.objects.items():
+        if only is not None and full not in only:
+            continue
         for fname, sql, src_field in iter_executables(obj):
             src_ref = getattr(obj, src_field, None)
             src_full = store.resolve(src_ref, store.package_of(full)) if src_ref else None
