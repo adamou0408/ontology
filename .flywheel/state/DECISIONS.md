@@ -73,5 +73,5 @@
 | D-066 | 2026-12-05 | B | mock ERP 敏感欄位分類補一輪：可由機密欄位推回的欄位（coptd.td012 行金額＝數量×單價）同列 confidential；人名類欄位預設 internal（不遮），真實結構由資料負責人簽核（OQ-039） | 上線審查第二輪 N-2 |
 | D-067 | 2026-12-05 | B | T-021 執行者 B1～B7 採納（詳見任務單）：存量＋period 依「時間欄是否快照日」與「SQL 有無 :as_of」分三路，事件日且無 :as_of 時沿用依事件日篩並在 applied 註明（修正 D-064「一律拒絕」）；同次計算期末綁 :as_of_end；per_period 的 period_grain 預設 month；非 42 類 SQLSTATE 錯誤一律去數字；方言不明時 PG 特有寫法視為條件缺少；民國年開放期間略過該側 | T-021 |
 | D-068 | 2026-12-05 | B | T-022 執行者 B1～B11 採納（詳見任務單）：`compute_url_env` 只放環境變數名；細粒度限制對象＝不含 query 的 token；細粒度維度＝`grain: row`／單欄主鍵／複合主鍵全出現；權限重查掛在 run()、預設每 10 分鐘；/healthz 不碰資料庫；gaps 回傳時遮個資；snapshot 沒給 period 視為「到今天」只取最後快照（T21V-1，取代 B8 原文）；複合主鍵含時間欄才推論為快照日 | T-022 |
-| D-069 | 2026-12-05 | B | 核可與 evaluate 跑指標／概念 SQL 時，Source 有 `compute_url_env` 就用 compute 角色（與 compute 同一條路），gold SQL 仍用受限角色以外的評分連線由部署者設定；避免正式環境核可讀機密欄位的指標時驗收必失敗 | T-022 遺留 |
+| D-069 | 2026-12-05 | B | 核可與 evaluate 跑指標／概念 SQL 時，Source 有 `compute_url_env` 就用 compute 角色（與 compute 同一條路）（驗收題 gold SQL 也走同一條 compute 連線）；避免正式環境核可讀機密欄位的指標時驗收必失敗 | T-022 遺留 |
 | D-070 | 2026-12-05 | B | 讀到機密欄位的指標，對受細粒度限制的身分加最小分組人數：分組後某組的明細列數 < `min_group_rows`（Source 層設定，預設 3）時，該組指標值回 `***` 並在 warnings 說明 | T-022 遺留（小組反推） |
