@@ -384,9 +384,9 @@ def test_saas_snapshot_quarter_is_not_summed(saas, metric):
     assert "error" in q or q["rows"] == sep["rows"], (q.get("rows"), sep.get("rows"))
 
 
-def test_saas_flow_metric_quarter_is_sum_of_months(saas):
-    """記錄現況（不是缺陷斷言）：churned_customers 的季值＝月值相加（74）；手冊的季流失＝季初、季末直接比（71）。
-    compute 沒有「跨期不可加」的標記可依循，見報告 V3-08（建議新增 additivity 值，由 lead 決定）。"""
-    q = rows(saas.compute(metric="churned_customers", period="2026Q3"))[0][0]
-    ms = [rows(saas.compute(metric="churned_customers", period=p))[0][0] for p in ("2026-07", "2026-08", "2026-09")]
-    assert q == sum(ms)
+def test_saas_flow_metric_quarter_is_refused(saas):
+    """V3-08 修好後（D-064、T-021）：churned_customers 標為 per_period，季 period 直接拒絕並指向季初季末規則；單月照常。"""
+    q = saas.compute(metric="churned_customers", period="2026Q3")
+    assert "per_period" in q.get("error", "")
+    m = saas.compute(metric="churned_customers", period="2026-09")
+    assert not m.get("error")
