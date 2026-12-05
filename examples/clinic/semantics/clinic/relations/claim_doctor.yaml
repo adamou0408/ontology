@@ -1,0 +1,12 @@
+id: claim_doctor
+name: 申報案件 ↔ 醫師
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:53+00:00'
+from_fields:
+- claim_lines_cddr
+to_fields:
+- doctors_drid
+use_when: 跨系統取醫師姓名

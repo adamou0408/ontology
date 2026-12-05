@@ -1,0 +1,10 @@
+id: fees_feno
+name: 收費單號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:27+00:00'
+table: fees
+column: FENO
+meaning: 收費單號

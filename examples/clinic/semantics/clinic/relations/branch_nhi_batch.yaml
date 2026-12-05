@@ -1,0 +1,13 @@
+id: branch_nhi_batch
+name: 院區 ↔ 申報批次（醫事機構代碼）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:46+00:00'
+from_fields:
+- branches_brnh
+to_fields:
+- claim_batches_clbr
+cardinality: 1-n
+use_when: 健保申報依院區統計：CLHD.CLBR = BRMA.BRNH（跨系統，需分兩次查詢或用 codeset nhi_hosp 對照）

@@ -1,0 +1,335 @@
+[
+ {
+  "id": "C31",
+  "sql": "select b.BRNM, count(*) from PTMA p join BRMA b on b.BRCD=p.PTBR\nwhere p.PTRD like '11509%' and p.PTFG<>'T' group by b.BRCD order by b.BRCD",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    46
+   ],
+   [
+    "禾安聯合診所板橋院",
+    31
+   ],
+   [
+    "禾安聯合診所竹北院",
+    20
+   ]
+  ],
+  "assumptions": "新病人=PTMA.PTRD(建檔日,民國)在115年9月，依建檔院區PTBR；排除測試病人PTFG='T'。"
+ },
+ {
+  "id": "C32",
+  "sql": "with v as (select o.BRCD,o.PTNO,o.RGDT,\n date((1911+substr(o.RGDT,1,3))||'-'||substr(o.RGDT,4,2)||'-'||substr(o.RGDT,6,2)) d\n from OPRG o join PTMA p using(PTNO) where o.RGST='2' and p.PTFG<>'T'),\nf as (select BRCD,PTNO,min(d) d from v where RGDT like '11510%' group by 1,2)\nselect b.BRNM, round(100.0*sum(exists(select 1 from v where v.BRCD=f.BRCD and v.PTNO=f.PTNO and v.d>f.d and v.d<=date(f.d,'+30 day')))/count(*),2)\nfrom f join BRMA b using(BRCD) group by f.BRCD order by f.BRCD",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    72.31
+   ],
+   [
+    "禾安聯合診所板橋院",
+    62.6
+   ],
+   [
+    "禾安聯合診所竹北院",
+    59.56
+   ]
+  ],
+  "assumptions": "回診率=10月有完成看診(RGST='2')的病人中，自其10月首次就診後30天內於同院區再次完成看診的比例；排除測試病人。"
+ },
+ {
+  "id": "C33",
+  "sql": "with d as (select CLID,CDSQ,sum(RVPT) cut from nhi.CLRV where RVTP in ('1','2') group by 1,2)\nselect dp.DPNM, round(100.0*sum(coalesce(d.cut,0))/sum(t.CDAP),2) from nhi.CLDT t join nhi.CLHD h using(CLID)\nleft join d using(CLID,CDSQ) join DPMA dp on dp.DPNH=t.CDDP\nwhere h.CLFM between '2026-07' and '2026-09' and h.CLST<>'X' group by dp.DPCD order by dp.DPCD",
+  "answer": [
+   [
+    "家庭醫學科",
+    0.93
+   ],
+   [
+    "內科",
+    1.59
+   ],
+   [
+    "小兒科",
+    1.14
+   ],
+   [
+    "耳鼻喉科",
+    0.78
+   ],
+   [
+    "皮膚科",
+    0.38
+   ],
+   [
+    "骨科",
+    0.86
+   ],
+   [
+    "眼科",
+    1.09
+   ],
+   [
+    "婦產科",
+    1.19
+   ]
+  ],
+  "assumptions": "核刪率=核刪點數(CLRV RVTP 1部分刪+2整筆刪，不扣申復)/申請點數CDAP；以費用年月CLFM 2026-07~09；排除作廢申報CLST='X'(Q00009與Q00010重複)；含補報；科別以CDDP對DPMA.DPNH。"
+ },
+ {
+  "id": "C34",
+  "sql": "with d as (select CLID,CDSQ,sum(RVPT) cut from nhi.CLRV where RVTP in ('1','2') group by 1,2)\nselect round(100.0*sum(coalesce(d.cut,0))/sum(t.CDAP),2) from nhi.CLDT t join nhi.CLHD h using(CLID)\nleft join d using(CLID,CDSQ) where h.CLFM>='2026-06' and h.CLST='2'",
+  "answer": [
+   [
+    1.12
+   ]
+  ],
+  "assumptions": "同C33定義；費用年月2026-06起，僅計已核定(CLST='2')的申報，10月申報(CLST='1'尚未審查)不列入分母；排除作廢。"
+ },
+ {
+  "id": "C35",
+  "sql": "select b.BRNM, cast(round(sum(f.FEAM)*1.0/count(distinct o.RGNO)) as int) from OPRG o join PTMA p using(PTNO) join BRMA b on b.BRCD=o.BRCD\nleft join OPFE f on f.RGNO=o.RGNO where o.RGST='2' and o.RGDT like '11511%' and p.PTFG<>'T' group by o.BRCD order by o.BRCD",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    318
+   ],
+   [
+    "禾安聯合診所板橋院",
+    320
+   ],
+   [
+    "禾安聯合診所竹北院",
+    290
+   ]
+  ],
+  "assumptions": "每人次收費=11月完成看診(RGST='2')的掛號費+部分負擔+自費(FETP 1/2/3)合計/完成看診人次；排除測試病人；不含退掛與未看診報到。"
+ },
+ {
+  "id": "C36",
+  "sql": "select count(*) from OPRG o join PTMA p using(PTNO) where o.DPCD='13' and o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    320
+   ]
+  ],
+  "assumptions": "兒童門診=小兒科(DPCD 13)；人次=完成看診RGST='2'；排除測試病人。"
+ },
+ {
+  "id": "C37",
+  "sql": "select count(*) from (select distinct RGDT,RGSN,DRID from OPRG where BRCD='01' and RGDT like '11510%')",
+  "answer": [
+   [
+    722
+   ]
+  ],
+  "assumptions": "一個診=日期×時段(RGSN)×醫師，10月信義院(01)有任何掛號紀錄者。"
+ },
+ {
+  "id": "C38",
+  "sql": "select round(100.0*sum(CDDG)/sum(CDTO),2) from nhi.CLDT t join nhi.CLHD h using(CLID) where h.CLFM='2026-09' and h.CLST<>'X'",
+  "answer": [
+   [
+    26.89
+   ]
+  ],
+  "assumptions": "藥費占率=藥費點數CDDG/總點數CDTO，費用年月2026-09。"
+ },
+ {
+  "id": "C39",
+  "sql": "select count(distinct DRID) from OPRG where BRCD='03' and RGDT like '11511%' and RGST='2'",
+  "answer": [
+   [
+    9
+   ]
+  ],
+  "assumptions": "11月在竹北院(03)有完成看診的不重複醫師(含支援醫師)。"
+ },
+ {
+  "id": "C40",
+  "sql": "select count(distinct o.RGNO) from OPRG o join PTMA p using(PTNO) join OPDX x using(RGNO) where x.ICCD='I10' and o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    780
+   ]
+  ],
+  "assumptions": "診斷含I10(任一診斷序位)的10月完成看診人次；排除測試病人。"
+ },
+ {
+  "id": "C41",
+  "sql": "select count(distinct o.PTNO) from OPRG o join PTMA p using(PTNO) where p.PTKD='3' and o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    58
+   ]
+  ],
+  "assumptions": "自費病人=PTMA.PTKD='3'(掛號費200、每次皆有自費、無健保申報)；10月有完成看診的不重複人數。"
+ },
+ {
+  "id": "C42",
+  "sql": "select d.DRNM, count(*) from OPRG o join DRMA d using(DRID) join PTMA p using(PTNO)\nwhere o.RGST='2' and p.PTFG<>'T' and o.RGDT between '1150701' and '1150930' and o.BRCD<>d.BRCD\nand o.DRID<>'DR0124' group by d.DRID order by 2 desc",
+  "answer": [
+   [
+    "吳家瑋",
+    277
+   ],
+   [
+    "劉冠廷",
+    66
+   ],
+   [
+    "謝宗翰",
+    8
+   ]
+  ],
+  "assumptions": "支援=看診院區≠醫師所屬院區(DRMA.BRCD)；何宗霖(DR0124)於9/1由信義調至竹北(7-8月只在信義、9月起只在竹北)，屬調動非支援故排除；人次=完成看診，排除測試病人。"
+ },
+ {
+  "id": "C43",
+  "sql": "select h.CLFM, round(100.0*sum(case when r.RVTP='3' then RVPT else 0 end)/sum(case when r.RVTP in ('1','2') then RVPT else 0 end),2)\nfrom nhi.CLRV r join nhi.CLHD h using(CLID) where h.CLFM between '2026-06' and '2026-09' and h.CLST<>'X' group by 1 order by 1",
+  "answer": [
+   [
+    "2026-06",
+    24.24
+   ],
+   [
+    "2026-07",
+    17.66
+   ],
+   [
+    "2026-08",
+    10.86
+   ],
+   [
+    "2026-09",
+    20.35
+   ]
+  ],
+  "assumptions": "申復成功率=申復補付點數(RVTP 3)/核刪點數(RVTP 1+2)，以費用年月分組。(資料只有成功申復紀錄，無法得知申復件數)"
+ },
+ {
+  "id": "C44",
+  "sql": "select round(100.0*sum(RGST in ('1','2','R'))/sum(RGST<>'C'),2) from OPRG o join PTMA p using(PTNO) where RGWY='2' and RGDT like '11511%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    91.59
+   ]
+  ],
+  "assumptions": "網路預約=RGWY='2'(推測，1=現場、2=網路、3=電話，無法從資料確認)；到診=RGST 1/2/R(有報到)；分母排除事先取消C，未到=RGST 0；排除測試病人。"
+ },
+ {
+  "id": "C45",
+  "sql": "with v as (select o.DPCD,o.PTNO,min(o.RGDT) d,p.PTBD from OPRG o join PTMA p using(PTNO) where o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T' group by 1,2)\nselect dp.DPNM, round(avg( (cast(substr(d,1,3) as int)-cast(substr(PTBD,1,3) as int)) - (substr(d,4,4)<substr(PTBD,4,4)) ),1)\nfrom v join DPMA dp using(DPCD) group by dp.DPCD order by dp.DPCD",
+  "answer": [
+   [
+    "家庭醫學科",
+    54.5
+   ],
+   [
+    "內科",
+    61.5
+   ],
+   [
+    "小兒科",
+    5.9
+   ],
+   [
+    "耳鼻喉科",
+    37.7
+   ],
+   [
+    "皮膚科",
+    36.1
+   ],
+   [
+    "骨科",
+    59.6
+   ],
+   [
+    "眼科",
+    52.4
+   ],
+   [
+    "婦產科",
+    43.7
+   ]
+  ],
+  "assumptions": "各科10月完成看診的不重複病人，以10月首次就診日計算足歲(民國生日)後平均；排除測試病人。"
+ },
+ {
+  "id": "C46",
+  "sql": "select round(100.0*count(distinct case when x.RGNO is not null then o.RGNO end)/count(distinct o.RGNO),2)\nfrom OPRG o join PTMA p using(PTNO) left join OPRX x on x.RGNO=o.RGNO and x.RXDY>=28 and x.RXTP='1'\nwhere o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    12.11
+   ]
+  ],
+  "assumptions": "慢箋=健保用藥(RXTP 1)給藥天數≥28天(與NHI案件類別04慢性病對應)；開立率=有慢箋的人次/10月完成看診人次；排除測試病人。"
+ },
+ {
+  "id": "C47",
+  "sql": "select sum(f.FEAM-50) from OPFE f join OPRG o using(RGNO) join PTMA p using(PTNO) where f.FETP='2' and o.RGST='2' and o.RGDT like '11510%' and p.PTFG<>'T'",
+  "answer": [
+   [
+    57590
+   ]
+  ],
+  "assumptions": "FETP 2=部分負擔=基本部分負擔50元+藥品部分負擔(依藥費級距、慢性病04免)；藥品部分負擔=FEAM-50；排除測試病人。"
+ },
+ {
+  "id": "C48",
+  "sql": "select d.DRNM, sum(r.RVPT) from nhi.CLRV r join nhi.CLHD h using(CLID) join nhi.CLDT t using(CLID,CDSQ) join DRMA d on d.DRID=t.CDDR\nwhere r.RVTP in ('1','2') and h.CLFM between '2026-07' and '2026-09' and h.CLST<>'X' group by d.DRID order by 2 desc limit 5",
+  "answer": [
+   [
+    "何宗霖",
+    5452
+   ],
+   [
+    "鄭美玲",
+    5359
+   ],
+   [
+    "蔡佩珊",
+    5008
+   ],
+   [
+    "劉冠廷",
+    4653
+   ],
+   [
+    "黃建豪",
+    3857
+   ]
+  ],
+  "assumptions": "核刪點數=RVTP 1+2(不扣申復)；第三季=費用年月07-09；排除作廢申報。"
+ },
+ {
+  "id": "C49",
+  "sql": "select b.BRNM, -sum(f.FEAM) from OPRG o join OPFE f using(RGNO) join BRMA b on b.BRCD=o.BRCD join PTMA p using(PTNO)\nwhere o.RGST='R' and f.FEAM<0 and o.RGDT like '11510%' and p.PTFG<>'T' group by o.BRCD order by o.BRCD",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    11850
+   ],
+   [
+    "禾安聯合診所板橋院",
+    7000
+   ],
+   [
+    "禾安聯合診所竹北院",
+    2500
+   ]
+  ],
+  "assumptions": "退掛=RGST='R'，退費為OPFE負值金額；排除測試病人。"
+ },
+ {
+  "id": "C50",
+  "sql": "select count(distinct o.PTNO) from OPRG o join PTMA p using(PTNO) where o.RGST='2' and p.PTFG<>'T' and o.RGDT>='1150605'",
+  "answer": [
+   [
+    1956
+   ]
+  ],
+  "assumptions": "活躍病人=近6個月(2026-06-05起)有完成看診的不重複病人，排除測試病人。(近12個月=1961，近3個月=1788)"
+ }
+]

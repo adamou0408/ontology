@@ -1,0 +1,11 @@
+id: claim_lines_cdsn
+name: 申報對應掛號序號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:56+00:00'
+table: claim_lines
+column: CDSN
+meaning: 對應 HIS OPRG.RGNO（跨系統串接鍵）
+semantic_type: visit_no

@@ -1,0 +1,12 @@
+id: dx_reg
+name: 診斷 → 掛號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:24+00:00'
+from_fields:
+- diagnoses_rgno
+to_fields:
+- registrations_rgno
+use_when: 診斷屬於哪次看診；統計診斷人次要再限看診完成、排除測試病歷

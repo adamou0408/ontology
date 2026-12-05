@@ -1,0 +1,11 @@
+id: claim_lines_cdap
+name: 申請點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:21+00:00'
+table: claim_lines
+column: CDAP
+meaning: ＝合計點數−部分負擔；對外的『申報點數』一律指這個
+format: 點

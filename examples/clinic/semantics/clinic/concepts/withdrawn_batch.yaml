@@ -1,0 +1,21 @@
+id: withdrawn_batch
+name: 撤回批次
+status: draft
+aliases:
+- 撤回申報
+- 撤銷批次
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:37:22+00:00'
+source: nhi
+definition: CLHD.CLST='X' 的申報批次：整批撤回後另以新批次重送（例：Q00009 板橋 2026-08 撤回，Q00010 重送，內容相同）。撤回批次的案件、點數一律不算，否則會重複。
+not_:
+- 補報批次（CLTP='2'，要算）
+sql: SELECT h.CLID, h.CLBR, h.CLFM, h.CLSD FROM CLHD h WHERE h.CLST = 'X'
+uses:
+- claim_status
+examples:
+- question: 有哪些撤回批次
+  correct: 上面 SQL
+  wrong: CLTP='2'

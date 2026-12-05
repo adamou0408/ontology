@@ -1,0 +1,11 @@
+id: claim_reviews_rvpt
+name: 審查點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:32+00:00'
+table: claim_reviews
+column: RVPT
+meaning: 正數；核減／核刪為扣掉的點數，申復補付為補回的點數
+format: 點

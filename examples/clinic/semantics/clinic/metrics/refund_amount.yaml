@@ -1,0 +1,31 @@
+id: refund_amount
+name: 退費金額
+status: draft
+aliases:
+- 退費
+- 退掛退費
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:35:18+00:00'
+basis:
+- document: clinic_sop
+  section: §2.2
+  quote: 退掛時請在批價系統執行「退費」，系統會產生一筆退費紀錄
+source: his
+definition: 收費檔中負數金額（退掛退費）的絕對值合計，排除測試病歷，依退費日 FEDT 歸屬（常在看診隔天）。
+not_:
+- 退掛筆數
+- 依看診日歸屬
+sql: "SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, -f.FEAM\
+  \ AS value\nFROM OPFE f\nJOIN OPRG r ON r.RGNO = f.RGNO\nJOIN PTMA p ON p.PTNO =\
+  \ r.PTNO\nWHERE COALESCE(p.PTFG,'') <> 'T'\n  AND f.FEAM < 0"
+time_field: fees_fedt
+uses:
+- fees
+- registrations
+- patients
+examples:
+- question: 11 月退費多少
+  correct: SUM(value) 加 f.FEDT LIKE '11511%'
+  wrong: r.RGST='R' 的掛號數 × 掛號費

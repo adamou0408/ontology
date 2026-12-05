@@ -1,0 +1,12 @@
+id: reg_doctor
+name: 掛號 → 醫師
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:22+00:00'
+from_fields:
+- registrations_drid
+to_fields:
+- doctors_drid
+use_when: 取醫師姓名；醫師看診量依掛號上的 DRID 計算，不論在哪個院區

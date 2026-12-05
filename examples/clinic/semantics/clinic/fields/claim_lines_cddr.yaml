@@ -1,0 +1,11 @@
+id: claim_lines_cddr
+name: 申報醫師
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:03+00:00'
+table: claim_lines
+column: CDDR
+meaning: 申報醫師
+semantic_type: doctor_id

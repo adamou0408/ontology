@@ -44,3 +44,4 @@
 | D-037 | 2026-12-05 | B | compute 的語意模型：指標可宣告 outputs（時間欄、鍵欄型別、度量欄），維度只沿多對一關聯解析，比率改為「衍生指標＝分子指標÷分母指標」（廢除 aggregate: ratio），期間條件轉成欄位原生格式比較，基準日以 :as_of 參數綁定，存量型指標標 additivity: snapshot；SQL 用 sqlglot AST 組；範圍限單指標＋衍生比率＋n-1 維度＋期間比較＋排名 | Fable 架構審查（eval/runs/2026-12-05-architecture-review.md）第 2 節 |
 | D-038 | 2026-12-05 | A（assumed，依 D-026） | 角色分流：業務角色 token 預設只開讀語意、compute 與有 target 的 fanout，不開自由 SQL query；資料部門／分析師角色保留 query；compute 表達不了的問題記入 gaps 由資料部門補指標 | 使用者要「固定 sql function 讓語言模型出錯的機會下降」；架構審查第 1、2 節；自由 SQL 存在時應用層遮罩可被繞過 |
 | D-039 | 2026-12-05 | B | 延後：Action、Shortcut、API 來源、merge、文件收集器自動草稿、mssql／oracle 支援宣稱；規則改可執行過濾器排在 compute 上線後 | 架構審查第 4 節；先把上線必要的做穩 |
+| D-040 | 2026-12-05 | A（使用者決定） | T-008 等新領域驗收的「領域專家人工修改次數」上限由 10 次放寬為 20 次；每次 propose 或 update 算一次，分「SOP 有寫」與「只有專家知道的政策」兩類記錄 | 使用者：「專家修改次數上限放寬到 20 次」；診所第三批有 15 條 SOP 沒寫的院方政策 |

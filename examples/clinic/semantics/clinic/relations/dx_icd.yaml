@@ -1,0 +1,12 @@
+id: dx_icd
+name: 診斷 → 診斷碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:26+00:00'
+from_fields:
+- diagnoses_iccd
+to_fields:
+- icd_codes_iccd
+use_when: 取診斷中文名稱

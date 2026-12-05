@@ -1,0 +1,12 @@
+id: patient_reg_branch
+name: 病人 → 建檔院區
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:40+00:00'
+from_fields:
+- patients_ptbr
+to_fields:
+- branches_brcd
+use_when: 新病人依建檔院區分組時用

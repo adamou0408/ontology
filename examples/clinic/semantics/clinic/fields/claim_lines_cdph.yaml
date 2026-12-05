@@ -1,0 +1,11 @@
+id: claim_lines_cdph
+name: 藥事服務費點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:12+00:00'
+table: claim_lines
+column: CDPH
+meaning: 藥事服務費點數
+format: 點

@@ -1,0 +1,11 @@
+id: claim_lines_cddf
+name: 診察費點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:07+00:00'
+table: claim_lines
+column: CDDF
+meaning: 診察費點數
+format: 點

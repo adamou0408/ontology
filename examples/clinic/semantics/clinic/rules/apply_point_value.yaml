@@ -1,0 +1,22 @@
+id: apply_point_value
+name: 金額要乘當月點值
+status: draft
+aliases:
+- 點值換算
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:38:08+00:00'
+basis:
+- document: clinic_sop
+  section: §5.2
+  quote: 申報金額、核定金額都要乘上該費用年月的點值，不可以 1 點 1 元估算。
+statement: 健保申報金額、核定金額＝點數 × 該費用年月的點值（PVMA.PVVL，用 CLHD.CLFM = PVMA.PVYM 對），不可以 1 點
+  1 元估算，也不可用別的月份點值。點值表只登錄到已申報的月份（目前到 2026-10）。
+applies_to:
+- claim_amount
+- approved_amount
+- point_values
+condition_sql: JOIN PVMA pv ON pv.PVYM = h.CLFM
+sql_any:
+- pvvl

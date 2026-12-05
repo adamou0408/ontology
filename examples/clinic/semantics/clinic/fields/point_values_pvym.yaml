@@ -1,0 +1,12 @@
+id: point_values_pvym
+name: 點值費用年月
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:38+00:00'
+table: point_values
+column: PVYM
+meaning: 西元 YYYY-MM
+semantic_type: fee_ym
+format: YYYY-MM

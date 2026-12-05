@@ -1,0 +1,11 @@
+id: fees_feam
+name: 收費金額
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:34+00:00'
+table: fees
+column: FEAM
+meaning: 新台幣元；退費為負數
+format: 元

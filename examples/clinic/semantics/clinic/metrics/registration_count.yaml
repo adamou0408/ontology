@@ -1,0 +1,32 @@
+id: registration_count
+name: 掛號數
+status: draft
+aliases:
+- 掛號筆數
+- 總掛號數
+- 掛號量
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:34:33+00:00'
+source: his
+definition: 所有掛號筆數（不論狀態：預約、報到、看診完成、取消、退掛），排除測試病歷；依看診日 RGDT 歸屬。是取消率的分母。
+not_:
+- 門診人次（只算看診完成）
+sql: 'SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.RGWY, r.RGST
+
+  FROM OPRG r
+
+  JOIN PTMA p ON p.PTNO = r.PTNO
+
+  WHERE COALESCE(p.PTFG,'''') <> ''T'''
+value_column: RGNO
+aggregate: count
+time_field: registrations_rgdt
+uses:
+- registrations
+- patients
+examples:
+- question: 11 月網路掛號幾筆
+  correct: 上面 SQL 加 r.RGWY='2' AND r.RGDT LIKE '11511%'
+  wrong: 只算 RGST='2'

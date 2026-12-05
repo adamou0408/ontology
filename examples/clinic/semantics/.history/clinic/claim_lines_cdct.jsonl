@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:31:05+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "claim_lines_cdct", "name": "案件分類", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:31:05+00:00"}], "table": "claim_lines", "column": "CDCT", "meaning": "01 一般、04 慢性病", "codeset": "case_type"}}

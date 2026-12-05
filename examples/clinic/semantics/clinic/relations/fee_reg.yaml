@@ -1,0 +1,12 @@
+id: fee_reg
+name: 收費 → 掛號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:33+00:00'
+from_fields:
+- fees_rgno
+to_fields:
+- registrations_rgno
+use_when: 收費屬於哪次掛號；用來取院區、科別、病人（排除測試病歷）。期間仍依收費日 FEDT

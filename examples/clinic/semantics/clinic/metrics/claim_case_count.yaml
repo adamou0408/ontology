@@ -1,0 +1,39 @@
+id: claim_case_count
+name: 健保申報件數
+status: draft
+aliases:
+- 申報件數
+- 申報案件數
+- 申報人次
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:36:01+00:00'
+basis:
+- document: clinic_sop
+  section: §5.1
+  quote: 該批的「費用年月」即為看診月份。……補報案件仍歸屬原費用年月。
+source: nhi
+definition: 有效申報批次（排除撤回 CLST='X'）中的申報案件數；依費用年月 CLHD.CLFM 歸屬（補報案件仍歸原費用年月）；院區依醫事機構代碼
+  CLBR。
+not_:
+- 包含撤回批次（2026-08 板橋撤回後重送，會重複 917 件）
+- 門診人次（自費身分不申報；漏報案件不在內）
+- 依送件日 CLSD 歸屬
+sql: 'SELECT d.CLID, d.CDSQ, d.CDSN, h.CLFM, h.CLBR, h.CLTP, d.CDDP, d.CDDR, d.CDCT
+
+  FROM CLDT d
+
+  JOIN CLHD h ON h.CLID = d.CLID
+
+  WHERE h.CLST <> ''X'''
+value_column: CDSQ
+aggregate: count
+time_field: claim_batches_clfm
+uses:
+- claim_lines
+- claim_batches
+examples:
+- question: 2026-08 板橋院申報件數
+  correct: 上面 SQL 加 h.CLFM='2026-08' AND h.CLBR='3532070028'，得 917
+  wrong: 不排除 CLST='X' 得 1834

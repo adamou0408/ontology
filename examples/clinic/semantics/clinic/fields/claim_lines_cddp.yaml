@@ -1,0 +1,12 @@
+id: claim_lines_cddp
+name: 申報健保科別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:01+00:00'
+table: claim_lines
+column: CDDP
+meaning: 健保科別代碼（不是院內科別代碼）
+semantic_type: nhi_dept_code
+codeset: nhi_dept

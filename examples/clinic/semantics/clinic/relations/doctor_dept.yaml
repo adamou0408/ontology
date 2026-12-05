@@ -1,0 +1,12 @@
+id: doctor_dept
+name: 醫師 → 所屬科別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:35+00:00'
+from_fields:
+- doctors_dpcd
+to_fields:
+- departments_dpcd
+use_when: 醫師的所屬科別

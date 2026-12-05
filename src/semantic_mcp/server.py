@@ -22,6 +22,7 @@ from typing import Any
 from . import matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
+from .compute import Computer
 from .sources import RejectedSQL, UnsafeRole, columns, parse_dialect, run, safe_error, url_for
 from .store import Store, norm_sql, pick_package, pick_source
 
@@ -36,6 +37,9 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 2. 依簡報寫 SQL，用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
 3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
+
+FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
+
 
 def _env_int(name: str, default: int, lo: int = 1) -> int:
     try:
@@ -474,11 +478,11 @@ class Tools:
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正（去掉值與主機，R-14）
-            return {"error": f"SQL 錯誤：{safe_error(e)}", "warnings": self.rule_warnings(sql, src)}
+            return {"error": f"SQL 錯誤：{safe_error(e)}", "warnings": self.rule_warnings(sql, src), **FREE_SQL}
         truncated = len(rows) > limit
         out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]])
         out = {"columns": cols, "rows": out_rows, "row_count": len(out_rows),
-               "truncated": truncated, "warnings": self.rule_warnings(sql, src)}
+               "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL}
         size = len(compact_json(out_rows).encode())
         if size > MAX_RESPONSE_BYTES:   # 太大的結果 agent 用不了：只回樣本，提示改寫成彙總
             out["rows"] = out_rows[:RESPONSE_SAMPLE_ROWS]
@@ -862,6 +866,28 @@ class Tools:
         L += ["---", "寫好 SQL 後用 query(sql) 執行；回應的 warnings 會提醒可能漏掉的規則。"]
         return "\n".join(L)
 
+    # ------------------------------------------------------------ compute（T-011；邏輯在 compute.py）
+
+    def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
+                order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
+                fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
+        out = Computer(self.store, self.package, self.today).compute(
+            metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+        if "rows" in out:   # 機密／個資欄位當維度時遮罩（D-034），代碼名稱欄跟著遮
+            src = self._resolve(self._obj(out["metric"]).source, out["metric"])
+            cols = out["columns"]
+            base = [c for c in cols if not (c.endswith("_label") and c[:-6] in cols)]
+            idx = {base[i] for i in masked_columns(out["sql"], self._obj(src).dialect or None,
+                                                   set(self.sensitive_columns(src)), base)} if src else set()
+            idx |= {f"{c}_label" for c in idx}
+            if idx:
+                out["rows"] = [[MASK if c in idx and v is not None else v for c, v in zip(cols, r)] for r in out["rows"]]
+                out["masked"] = [c for c in cols if c in idx]
+        return out
+
+    def list_dimensions(self, metric: str) -> dict:
+        return Computer(self.store, self.package, self.today).list_dimensions(metric)
+
     # ------------------------------------------------------------ fanout（T-004）
 
     def fanout(self, fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
@@ -984,7 +1010,24 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
         """語意空格清單：草稿物件還缺哪些核可前必填的內容。"""
         return tools.gaps()
 
-    for fn in (search, get, context, describe_source, query, list_functions, gaps):
+    def compute(metric: str, period: str | dict | None = None, group_by: list[str] | None = None,
+                filters: dict | None = None, order: str | None = None, top: int | None = None,
+                ratio_to: str | None = None, compare: str | dict | None = None, fill_zero: bool = False,
+                limit: int = 1000, via: list[str] | None = None) -> dict:
+        """受控計算（指標問題優先用這個，不必寫 SQL）：伺服器用核可的指標 SQL、關聯、欄位組查詢並執行，回傳結果與實際 SQL。
+        metric：指標 id。period：YYYY、YYYYQn、YYYYHn、YYYYMM、YYYYMMDD、"起..迄" 或 {"from","to"}（兩端都含）；不給＝全部期間。
+        group_by：維度 id 清單（欄位 id、指標輸出欄，或 month／quarter／year／day）；可用維度見 list_dimensions(metric)。
+        filters：{維度: 值} 或 {維度: [值…]}（IN）或 {維度: {"op": "=|!=|in|not_in|>|>=|<|<=", "value": 值}}；代碼欄位可用代碼名稱。
+        top：前 N 名（RANK，同值並列；值為 0 的不列入）；order：desc／asc（依值）。ratio_to：另一指標，同維度同期間相除。
+        compare：另一期間，回 compare_value、diff、growth（小數）。fill_zero：範圍內每個組合都列出，沒資料的值為 0。
+        via：維度有多條路徑時，指定要經過的鍵欄、關聯或表 id（只沿多對一關聯）。"""
+        return tools.compute(metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+
+    def list_dimensions(metric: str) -> dict:
+        """一個指標可用的分組／篩選維度（欄位 id、指標輸出欄、時間粒度）與每個維度怎麼接到的路徑。"""
+        return tools.list_dimensions(metric)
+
+    for fn in (search, get, context, describe_source, query, list_functions, gaps, compute, list_dimensions):
         register(fn)
 
     if _fanout_mod is not None:

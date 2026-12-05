@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:30:30+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "fees_rgno", "name": "收費所屬掛號序號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:30:29+00:00"}], "table": "fees", "column": "RGNO", "meaning": "收費所屬掛號序號", "semantic_type": "visit_no"}}

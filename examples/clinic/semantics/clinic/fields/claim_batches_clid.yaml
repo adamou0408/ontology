@@ -1,0 +1,11 @@
+id: claim_batches_clid
+name: 申報批次號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:38+00:00'
+table: claim_batches
+column: CLID
+meaning: 申報批次號
+semantic_type: claim_batch_id

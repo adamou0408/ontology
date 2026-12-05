@@ -1,0 +1,12 @@
+id: doctor_home_branch
+name: 醫師 → 目前主院區
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:38+00:00'
+from_fields:
+- doctors_brcd
+to_fields:
+- branches_brcd
+use_when: 只在問『醫師目前隸屬哪個院區』時用；統計看診量的院區不要走這條
