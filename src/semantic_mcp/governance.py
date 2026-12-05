@@ -18,11 +18,17 @@ AI 只經 MCP 就能新增、修改、停用、刪除語意；人經 MCP 核可�
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
+import inspect
 import json
+import logging
 import os
 import re
+import subprocess
+import tempfile
+import threading
 import unicodedata
 from collections import Counter
 from datetime import datetime
@@ -31,10 +37,15 @@ from typing import Any
 
 import yaml
 
+try:                                   # POSIX：跨行程的檔案鎖；沒有 fcntl（Windows）就只有行程內的鎖
+    import fcntl
+except ImportError:                    # pragma: no cover
+    fcntl = None
+
 from .check import check_sql
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
-from .sources import columns as physical_columns, run, sample_sql, url_for
+from .sources import clean, columns as physical_columns, quote, run, sample_sql, url_for
 from .store import Problem, Store, norm_sql, pick_package
 
 HISTORY = ".history"
@@ -43,6 +54,12 @@ EFFECTIVE = ("approved", "deprecated")       # 已生效（或曾生效）的狀
 _ID = re.compile(r"[A-Za-z][A-Za-z0-9_\-]*")    # 語意包名稱與 id；一律 fullmatch（不用 $，結尾換行也擋）
 NO_USER = "沒有身分，拒絕寫入：請在啟動 MCP server 的環境設定 SEMANTIC_USER（之後改用公司登入）"
 PROFILE_SAMPLE = 10_000
+LOCK_FILE = ".lock"
+MAX_PAYLOAD_ENV = "SEMANTIC_MAX_PAYLOAD_BYTES"
+DEFAULT_MAX_PAYLOAD = 65_536
+GIT_COMMIT_ENV = "SEMANTIC_GIT_COMMIT"
+UNTESTED = "沒有任何驗收題用到 {id}（含參照閉包），這次核可沒有回歸保護；建議先補一題驗收題"
+log = logging.getLogger("semantic_mcp.governance")
 
 
 def valid_name(x: Any) -> bool:
@@ -64,6 +81,30 @@ def _fresh(method):
     return wrapper
 
 
+def _writer(arg: str):
+    """寫入工具：先看磁碟，再拿語意包的鎖（R-11），鎖內再看一次磁碟後才執行。
+    arg 是決定語意包的參數：「package」（propose）或「id」（其他寫入工具，用 id 所在的語意包）。"""
+    def deco(method):
+        sig = inspect.signature(method)
+
+        @functools.wraps(method)
+        def wrapper(self, *a, **kw):
+            if (d := self._denied()):          # 沒有身分：不拿鎖、不碰任何檔案
+                return d
+            self.refresh()
+            try:
+                args = sig.bind(self, *a, **kw).arguments
+            except TypeError:
+                return method(self, *a, **kw)
+            pkg = (args.get("package") or self.package) if arg == "package" else self._pkg_of(args.get(arg))
+            if not valid_name(pkg) or not (self.root / pkg).is_dir():   # 不存在的語意包：不在磁碟上留下鎖檔
+                pkg = self.package
+            with self._locked(pkg):
+                return method(self, *a, **kw)
+        return wrapper
+    return deco
+
+
 def _hash(content: dict | None) -> str | None:
     if content is None:
         return None
@@ -81,9 +122,152 @@ def dump(obj: Semantic) -> dict:
                                                                      if k not in ("id", "name", "status")}}
 
 
-def _write_yaml(path: Path, data: dict):
+def _atomic_write(path: Path, text: str):
+    """原子寫入：寫到同目錄的暫存檔、fsync、os.replace；當機也不會留下寫一半的檔案。"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    _fsync_dir(path.parent)
+
+
+def _fsync_dir(d: Path):
+    with contextlib.suppress(OSError):          # 有些檔案系統不支援對目錄 fsync
+        fd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _write_yaml(path: Path, data: dict):
+    _atomic_write(path, yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+
+
+def max_payload() -> int:
+    try:
+        return max(1, int(os.environ.get(MAX_PAYLOAD_ENV, DEFAULT_MAX_PAYLOAD)))
+    except ValueError:
+        return DEFAULT_MAX_PAYLOAD
+
+
+def _too_big(what: str, data: Any) -> dict | None:
+    """propose／update 的內容太大就拒絕（R-22）。"""
+    try:
+        n = len(json.dumps(data, ensure_ascii=False, default=str).encode("utf-8"))
+    except (TypeError, ValueError) as e:
+        return {"error": f"{what} 不是可序列化的內容：{e}"}
+    limit = max_payload()
+    if n > limit:
+        return {"error": f"{what} 太大（{n} bytes，上限 {limit} bytes，環境變數 {MAX_PAYLOAD_ENV}）；"
+                         "語意物件應該精簡，長文請放在文件（document）裡引用", "too_large": True}
+    return None
+
+
+# ---------------------------------------------------------------- 每個語意包一把鎖（R-11）
+
+class _PkgLock:
+    def __init__(self, path: Path):
+        self.path = path
+        self.rlock = threading.RLock()     # 同一行程的執行緒之間（SDK 用 worker thread 跑同步工具）
+        self.depth = 0                     # 可重入：同一執行緒巢狀呼叫只拿一次檔案鎖
+        self.fh = None
+
+
+_LOCKS: dict[str, _PkgLock] = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+@contextlib.contextmanager
+def package_lock(root: Path, package: str):
+    """語意包的獨佔鎖：行程內 threading.RLock＋跨行程 fcntl.flock（<語意目錄>/<語意包>/.lock）。
+    讀取—驗證—寫入、版本號「讀最大值再加一」、approve 的整段都在鎖裡。"""
+    root = Path(root)
+    pdir = root / package
+    if not valid_name(package):
+        raise ValueError(f"不合法的語意包名稱：{package!r}")
+    path = pdir / LOCK_FILE if pdir.is_dir() else root / f"{LOCK_FILE}-{package}"
+    key = os.path.abspath(path)
+    with _LOCKS_GUARD:
+        lk = _LOCKS.setdefault(key, _PkgLock(path))
+    with lk.rlock:
+        if lk.depth == 0:
+            fh = open(path, "a+")  # noqa: SIM115
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                except BaseException:
+                    fh.close()
+                    raise
+            lk.fh = fh
+        lk.depth += 1
+        try:
+            yield
+        finally:
+            lk.depth -= 1
+            if lk.depth == 0 and lk.fh is not None:
+                with contextlib.suppress(OSError):
+                    if fcntl is not None:
+                        fcntl.flock(lk.fh.fileno(), fcntl.LOCK_UN)
+                lk.fh.close()
+                lk.fh = None
+
+
+# ---------------------------------------------------------------- 自動 git commit（R-18）
+
+def _git(cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=30, env=env)
+
+
+def git_commit(root: Path, package: str, message: str, user: str | None) -> bool:
+    """SEMANTIC_GIT_COMMIT=1 時，把語意包目錄與它的 .history、.drafts 提交到語意目錄所在的 git repo。
+    任何失敗只記 log，不影響工具結果；回傳是否真的提交了。"""
+    if os.environ.get(GIT_COMMIT_ENV, "0") != "1":
+        return False
+    try:
+        root = Path(root)
+        top = _git(root, "rev-parse", "--show-toplevel")
+        if top.returncode != 0:
+            log.warning("%s=1 但 %s 不在 git repo 裡，略過自動提交：%s", GIT_COMMIT_ENV, root, top.stderr.strip())
+            return False
+        paths = []
+        for p in (root / package, root / HISTORY / package, root / DRAFTS / package):
+            rel = os.path.relpath(p, root)
+            if p.exists() or _git(root, "ls-files", "--", rel).stdout.strip():
+                paths.append(rel)
+        if not paths:
+            return False
+        excl = [f":(exclude,glob)**/{LOCK_FILE}", ":(exclude,glob)**/*.tmp"]
+        add = _git(root, "add", "-A", "-f", "--", *paths, *excl)
+        if add.returncode != 0:
+            log.warning("自動提交 git add 失敗：%s", add.stderr.strip())
+            return False
+        changed = _git(root, "diff", "--cached", "--name-only", "--relative", "-z", "--", *paths).stdout
+        files = [f for f in changed.split("\0") if f]
+        if not files:
+            return False                               # 沒有變更
+        env = dict(os.environ)
+        if _git(root, "config", "user.email").returncode != 0:
+            env.setdefault("GIT_COMMITTER_NAME", "semantic-mcp")
+            env.setdefault("GIT_COMMITTER_EMAIL", "semantic-mcp@localhost")
+        who = user or "semantic-mcp"
+        res = _git(root, "commit", "-q", "-m", message, f"--author={who} <{who}@semantic-mcp>", "--", *files,
+                   env=env)
+        if res.returncode != 0:
+            log.warning("自動提交 git commit 失敗：%s", (res.stderr or res.stdout).strip())
+            return False
+        return True
+    except Exception as e:  # noqa: BLE001  備份失敗不能讓工具失敗
+        log.warning("自動提交失敗：%s", e)
+        return False
 
 
 def _value(v: Any) -> Any:
@@ -98,12 +282,22 @@ class Governance:
                  eval_file: Path | str | None = None, tools=None, store: Store | None = None):
         """package 沒給時：tools 的語意包 > 環境變數 SEMANTIC_PACKAGE > 唯一的語意包（多個時丟 ValueError）。"""
         self.root = Path(root)
-        self.user = norm_user(user)
+        self._user = norm_user(user)
         self.eval_file = Path(eval_file) if eval_file else self.root.parent / "eval" / "questions.yaml"
         self.tools = tools                    # server.Tools：寫入後同步換成新的 Store
         self.store = store or (tools.store if tools is not None else Store(self.root))
         self.package = pick_package(self.store, package or (tools.package if tools is not None else None))
         self._fp = self._fingerprint()
+
+    identity = None   # 身分掛勾（T-010b）：有設時每次呼叫取「目前連線」的身分（HTTP 模式來自 token），不用 SEMANTIC_USER
+
+    @property
+    def user(self) -> str | None:
+        return norm_user(self.identity()) if self.identity is not None else self._user
+
+    @user.setter
+    def user(self, value: str | None):
+        self._user = norm_user(value)
 
     @classmethod
     def from_env(cls, tools=None) -> "Governance":
@@ -111,14 +305,31 @@ class Governance:
         return cls(root, None, os.environ.get("SEMANTIC_USER"),
                    os.environ.get("SEMANTIC_EVAL") or None, tools=tools)
 
+    _SKIP_DIRS = frozenset({HISTORY, DRAFTS, ".git", FEEDBACK_DIR})   # FEEDBACK_DIR：context 的未命中紀錄（T-009）
+
     def _fingerprint(self) -> str:
-        """語意目錄的指紋：每個檔案的路徑、修改時間（ns）、大小。"""
+        """語意目錄的指紋：每個檔案的路徑、修改時間（ns）、大小。
+        不掃 .history、.drafts、.git 與鎖檔（R-16）：Store 不讀它們（待核可與歷史每次都直接讀磁碟），
+        掃了只會讓指紋隨歷史變長而變慢、並讓別的行程每次寫歷史都觸發不必要的重新載入。"""
         h = hashlib.sha256()
-        if self.root.is_dir():
-            for f in sorted(self.root.rglob("*")):
-                if f.is_file() and f.relative_to(self.root).parts[0] != FEEDBACK_DIR:   # 回饋紀錄不是語意
-                    st = f.stat()
-                    h.update(f"{f.relative_to(self.root).as_posix()}|{st.st_mtime_ns}|{st.st_size}\n".encode())
+        if not self.root.is_dir():
+            return h.hexdigest()
+        top = str(self.root)
+        entries = []
+        for dirpath, dirnames, filenames in os.walk(top):
+            if dirpath == top:
+                dirnames[:] = [d for d in dirnames if d not in self._SKIP_DIRS]
+            for name in filenames:
+                if name == LOCK_FILE or name.startswith(LOCK_FILE + "-") or name.endswith(".tmp"):
+                    continue
+                f = os.path.join(dirpath, name)
+                try:
+                    st = os.stat(f)
+                except OSError:
+                    continue
+                entries.append(f"{os.path.relpath(f, top)}|{st.st_mtime_ns}|{st.st_size}")
+        for e in sorted(entries):
+            h.update(e.encode() + b"\n")
         return h.hexdigest()
 
     def reload(self):
@@ -193,8 +404,37 @@ class Governance:
     def _append(self, full: str, entry: dict):
         p = self._hist_path(full)
         p.parent.mkdir(parents=True, exist_ok=True)
+        new = not p.exists()
         with p.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())      # .history 是唯一的核可稽核紀錄（R-18）
+        if new:
+            _fsync_dir(p.parent)
+
+    # ------------------------------------------------------------ 鎖與提交
+
+    def _pkg_of(self, id: Any, package: str | None = None) -> str:
+        """這次寫入要鎖哪個語意包：id 全名所在的語意包；決定不了就用 package 或這個 server 的語意包。"""
+        if isinstance(id, str) and id:
+            full = self._full(id)
+            if full:
+                return full.partition(".")[0]
+            if "." in id and valid_name(id.partition(".")[0]):
+                return id.partition(".")[0]
+        return package if valid_name(package) else self.package
+
+    @contextlib.contextmanager
+    def _locked(self, package: str):
+        """拿到語意包的鎖後再看一次磁碟（等鎖期間別的行程可能已寫入）。"""
+        with package_lock(self.root, package):
+            self.refresh()
+            yield
+
+    def _commit(self, full: str, action: str, version: int | None = None):
+        pkg = full.partition(".")[0]
+        msg = f"semantic: {action} {full}" + (f" v{version}" if version else "") + f" by {self.user or '?'}"
+        git_commit(self.root, pkg, msg, self.user)
 
     def _pending(self, full: str) -> dict | None:
         """待核可的變更：.drafts 裡的另存草稿，或狀態仍是 draft 的物件本身。"""
@@ -244,10 +484,12 @@ class Governance:
 
     # ------------------------------------------------------------ propose / update / deprecate / delete
 
-    @_fresh
+    @_writer("package")
     def propose(self, kind: str, id: str, data: dict, package: str | None = None, source: str = "conversation") -> dict:
         if (d := self._denied()):
             return d
+        if (big := _too_big("data", data)):
+            return big
         package = self.package if package is None else package
         if kind not in REGISTRY:
             return {"error": f"不認得的種類 {kind}；可用：{'、'.join(sorted(REGISTRY))}"}
@@ -314,13 +556,17 @@ class Governance:
             _write_yaml(self.root / rel, content)
         version = self._record(full, action, content, kind, target="live", **(extra or {}))
         self.reload()
+        if action in ("delete", "revert"):     # 直接生效的刪除／還原（R-18）
+            self._commit(full, action, version)
         return self._with_meta({"ok": True, "id": full, "version": version, "target": "live",
                                 "status": content["status"] if content else "deleted"}, full=full)
 
-    @_fresh
+    @_writer("id")
     def update(self, id: str, patch: dict) -> dict:
         if (d := self._denied()):
             return d
+        if (big := _too_big("patch", patch)):
+            return big
         full = self._full(id)
         if not full or full not in self.store.objects:
             return {"error": f"沒有這個語意物件：{id}"}
@@ -338,7 +584,7 @@ class Governance:
                 base[k] = v
         return self._change(full, "update", {**base, "kind": live.kind})
 
-    @_fresh
+    @_writer("id")
     def deprecate(self, id: str, replaced_by: str) -> dict:
         if (d := self._denied()):
             return d
@@ -351,7 +597,7 @@ class Governance:
         content = {**dump(live), "replaced_by": replaced_by, "kind": live.kind}
         return self._change(full, "deprecate", content, final_status="deprecated")
 
-    @_fresh
+    @_writer("id")
     def delete(self, id: str) -> dict:
         if (d := self._denied()):
             return d
@@ -461,8 +707,8 @@ class Governance:
             else:
                 key = (url, qid)
                 if key not in gold_cache:
-                    try:
-                        gold_cache[key] = rows(url, q["gold"])
+                    try:   # 這裡只需要知道 gold「有沒有結果」：只取第一列（R-08，不把整個結果拉回來）
+                        gold_cache[key] = rows(url, q["gold"], cap=1, strict=False)
                     except Exception as e:  # noqa: BLE001
                         gold_cache[key] = f"gold SQL 錯誤：{str(e).splitlines()[0]}"
                 res = gold_cache[key]
@@ -479,11 +725,12 @@ class Governance:
         if not self.eval_file.exists():
             return {"error": f"找不到驗收題 {self.eval_file}"}
         from .evaluation import check_questions
+        cache: dict = {}     # gold 只查一次：check_questions 查過的結果給 score 用（R-08）
         try:
-            problems, n = check_questions(self.store, self.eval_file, self.package)
+            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache)
         except Exception as e:  # noqa: BLE001
             return {"error": f"驗收題無法執行：{str(e).splitlines()[0]}"}
-        sc = self.score(self.store)
+        sc = self.score(self.store, gold_cache=cache)
         ok = sum(1 for r in sc.values() if r["ok"])
         return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,
@@ -516,30 +763,30 @@ class Governance:
 
     @staticmethod
     def _sql_value(store: Store, full: str):
-        """指標：依 aggregate 彙總 value_column 的全部列；概念：列數。回傳數字，或錯誤字串。"""
+        """指標：依 aggregate 彙總 value_column；概念：列數。回傳數字，或錯誤字串。
+        彙總在資料庫裡算（SELECT agg(欄) FROM (<sql>) q），只取回一列（R-08：不把明細整個拉回 server）。"""
         obj = store.objects[full]
         src = store.resolve(obj.source, store.package_of(full)) if getattr(obj, "source", None) else None
         if not src or not obj.sql:
             return "沒有 SQL 或 Source"
         try:
-            cols, rs = run(url_for(store.objects[src], store.root.parent), obj.sql)
+            url = url_for(store.objects[src], store.root.parent)
+            body = clean(obj.sql)
+            expr = "COUNT(*)"
+            if obj.kind == "metric":
+                cols, _ = run(url, f"SELECT * FROM (\n{body}\n) q WHERE 1 = 0", limit=0)
+                col = next((c for c in cols if c.lower() == obj.value_column.lower()), None)
+                if col is not None:
+                    c = quote(url, col)
+                    expr = {"count": f"COUNT({c})", "count_distinct": f"COUNT(DISTINCT {c})",
+                            "avg": f"AVG({c})"}.get(obj.aggregate, f"SUM({c})")
+            _, rs = run(url, f"SELECT {expr} FROM (\n{body}\n) q", limit=1)
         except Exception as e:  # noqa: BLE001
             return f"SQL 錯誤：{str(e).splitlines()[0]}"
-        if obj.kind != "metric":
-            return len(rs)
-        low = [c.lower() for c in cols]
-        if obj.value_column.lower() not in low:
-            return len(rs)
-        i = low.index(obj.value_column.lower())
-        vals = [r[i] for r in rs if r[i] is not None]
-        if obj.aggregate == "count":
-            return len(vals)
-        if obj.aggregate == "count_distinct":
-            return len(set(vals))
-        nums = [float(v) for v in vals]
-        if obj.aggregate == "avg":
-            return sum(nums) / len(nums) if nums else None
-        return sum(nums)
+        v = rs[0][0] if rs else None
+        if v is None:
+            return None if obj.kind == "metric" and obj.aggregate == "avg" else 0
+        return v if isinstance(v, int) and not isinstance(v, bool) else float(v)
 
     def _result_change(self, full: str, cand: Store) -> dict | None:
         """被驗收題用到的指標／概念，SQL 結果在核可前後不同 → 回傳前後數字。"""
@@ -557,6 +804,17 @@ class Governance:
         how = {"metric": f"{old.aggregate}({old.value_column})", "concept": "列數"}[old.kind]
         return {"measure": how, "before": a, "after": b, "questions": self._questions_touching(self.store, full)}
 
+    def _on_disk(self, full: str, kind: str | None) -> tuple:
+        """待核可變更在磁碟上的樣子（草稿檔與現行檔的原始位元組）；核可前後比對，確認驗收期間沒被改過。"""
+        def read(p: Path):
+            try:
+                return p.read_bytes()
+            except OSError:
+                return None
+        target = self.root / self._rel(full, kind) if kind in REGISTRY else None
+        return read(self._draft_path(full)), read(target) if target else None
+
+    @_writer("id")
     def approve(self, id: str, accept_change: bool = False) -> dict:
         if (d := self._denied()):
             return d
@@ -566,6 +824,7 @@ class Governance:
         rec = self._pending(full)
         if rec is None:
             return {"error": f"{full} 沒有待核可的變更"}
+        seen = self._on_disk(full, rec.get("kind"))
         version = rec.get("version", 0)
         prior = self._approvals(full, version)
         if self.user in prior:
@@ -601,6 +860,8 @@ class Governance:
         n_after = sum(r["ok"] for r in after.values())
         evaluation = {"before": f"{n_before}/{len(before)}", "after": f"{n_after}/{len(after)}",
                       "affected": self._questions_touching(cand if content is not None else self.store, full)}
+        untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}
+        evaluation.update(untested)
         if broken:
             return {"ok": False, "id": full, "error": f"驗收題退步（{evaluation['before']} → {evaluation['after']}），拒絕核可",
                     "broken": broken, "evaluation": evaluation}
@@ -610,6 +871,9 @@ class Governance:
                 return {"ok": False, "id": full, "needs_ack": True, "evaluation": evaluation,
                         "error": f"{full} 的 SQL 結果會改變（{change['measure']}：{change['before']} → {change['after']}），"
                                  f"驗收題 {'、'.join(change['questions'])} 用到它；確認是要改口徑，請用 approve(id, accept_change=true)"}
+        if self._on_disk(full, kind) != seen:   # 驗收期間草稿或現行版本被改了（例如沒走鎖的手動編輯）：不寫
+            return {"ok": False, "id": full, "stale": True,
+                    "error": "驗收期間這份待核可的變更（或現行版本）被改過了，拒絕核可；請重新 pending 確認內容後再核可"}
         approvals = [*prior, self.user]
         required = self.store.packages[self._split(full)[0]].approvals_required
         if len(approvals) < required:
@@ -617,7 +881,7 @@ class Governance:
                                 "effective": False, "approvals": approvals, "evaluation": evaluation,
                                 **({"accepted_change": True} if "result_change" in evaluation else {})})
             return {"ok": True, "id": full, "effective": False, "approvals": f"{len(approvals)}/{required}",
-                    "approved_by": approvals, "evaluation": evaluation,
+                    "approved_by": approvals, "evaluation": evaluation, **untested,
                     "note": f"已核可 {len(approvals)}/{required}；{self._split(full)[0]} 需要另一個不同身分核可才生效"}
         target = self.root / rel
         if content is None:
@@ -629,8 +893,10 @@ class Governance:
                                    effective=True, of_version=version, approvals=approvals, evaluation=evaluation,
                                    **({"accepted_change": True} if "result_change" in evaluation else {}))
         self.reload()
+        self._commit(full, "approve", new_version)
         return {"ok": True, "id": full, "effective": True, "version": new_version, "status": final,
-                "approvals": f"{len(approvals)}/{required}", "approved_by": approvals, "evaluation": evaluation}
+                "approvals": f"{len(approvals)}/{required}", "approved_by": approvals, "evaluation": evaluation,
+                **untested}
 
     def _pending_ids(self) -> list[str]:
         out = []
@@ -677,7 +943,7 @@ class Governance:
         return {"id": full, "status": obj.status if obj else "deleted", "pending": self._pending(full) is not None,
                 "entries": entries}
 
-    @_fresh
+    @_writer("id")
     def revert(self, id: str, version: int) -> dict:
         if (d := self._denied()):
             return d

@@ -1,0 +1,350 @@
+[
+ {
+  "id": "C01",
+  "sql": "SELECT COUNT(*) FROM OPRG WHERE RGDT LIKE '11510%' AND RGST='2' AND PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')",
+  "answer": [
+   [
+    4477
+   ]
+  ],
+  "assumptions": "RGDT is ROC date (115=2026); RGST='2' = completed visit (only status with diagnoses); exclude test patients PTMA.PTFG='T'."
+ },
+ {
+  "id": "C02",
+  "sql": "SELECT b.BRNM, COUNT(*) FROM OPRG o JOIN BRMA b USING(BRCD) WHERE RGDT LIKE '11509%' AND RGST='2' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T') GROUP BY b.BRCD ORDER BY b.BRCD",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    1793
+   ],
+   [
+    "禾安聯合診所板橋院",
+    1009
+   ],
+   [
+    "禾安聯合診所竹北院",
+    961
+   ]
+  ],
+  "assumptions": "Completed visits (RGST='2'), test patients excluded, branch from OPRG.BRCD."
+ },
+ {
+  "id": "C03",
+  "sql": "SELECT d.DPNM, COUNT(*) FROM OPRG o JOIN DPMA d USING(DPCD) WHERE RGDT LIKE '11510%' AND RGST='2' AND RGFV='1' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T') GROUP BY d.DPCD ORDER BY 2 DESC",
+  "answer": [
+   [
+    "家庭醫學科",
+    45
+   ],
+   [
+    "內科",
+    39
+   ],
+   [
+    "骨科",
+    33
+   ],
+   [
+    "耳鼻喉科",
+    28
+   ],
+   [
+    "小兒科",
+    25
+   ],
+   [
+    "眼科",
+    21
+   ],
+   [
+    "皮膚科",
+    18
+   ],
+   [
+    "婦產科",
+    13
+   ]
+  ],
+  "assumptions": "RGFV='1' = 初診 flag (per-department first visit; a patient can have several). Completed visits only, test patients excluded."
+ },
+ {
+  "id": "C04",
+  "sql": "SELECT SUM(FEAM) FROM OPFE f WHERE FEDT LIKE '11508%' AND RGNO IN (SELECT RGNO FROM OPRG WHERE PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T'))",
+  "answer": [
+   [
+    1091550
+   ]
+  ],
+  "assumptions": "實收 = cash basis: all fee rows (FETP 1 掛號費, 2 部分負擔, 3 自費, incl. negative refunds) with FEDT in Aug 2026; test patients excluded."
+ },
+ {
+  "id": "C05",
+  "sql": "SELECT SUM(d.CDAP) FROM nhi.CLDT d JOIN nhi.CLHD h USING(CLID) WHERE h.CLFM='2026-07' AND h.CLST<>'X'",
+  "answer": [
+   [
+    1566832
+   ]
+  ],
+  "assumptions": "Service month CLFM='2026-07'; includes 補報 batch (CLTP='2', Q00005); excludes voided batches (CLST='X'); 申報點數 = CDAP (申請點數 = CDTO − CDCP)."
+ },
+ {
+  "id": "C06",
+  "sql": "SELECT ROUND(SUM(d.CDAP)*(SELECT PVVL FROM nhi.PVMA WHERE PVYM='2026-08')) FROM nhi.CLDT d JOIN nhi.CLHD h USING(CLID) WHERE h.CLFM='2026-08' AND h.CLST<>'X'",
+  "answer": [
+   [
+    1475875.0
+   ]
+  ],
+  "assumptions": "Aug 申請點數 (excluding voided Q00009, which is duplicated by Q00010) × Aug point value PVMA.PVVL=0.9431."
+ },
+ {
+  "id": "C07",
+  "sql": "SELECT h.CLFM, ROUND(100.0*COALESCE((SELECT SUM(RVPT) FROM nhi.CLRV v JOIN nhi.CLHD h2 USING(CLID) WHERE h2.CLFM=h.CLFM AND h2.CLST<>'X' AND v.RVTP IN ('1','2')),0)/SUM(d.CDAP),2)\nFROM nhi.CLDT d JOIN nhi.CLHD h USING(CLID) WHERE h.CLFM BETWEEN '2026-06' AND '2026-09' AND h.CLST<>'X' GROUP BY h.CLFM ORDER BY 1",
+  "answer": [
+   [
+    "2026-06",
+    1.4
+   ],
+   [
+    "2026-07",
+    1.15
+   ],
+   [
+    "2026-08",
+    1.04
+   ],
+   [
+    "2026-09",
+    0.95
+   ]
+  ],
+  "assumptions": "核刪率 = (RVTP 1 partial 核減 + RVTP 2 whole-claim 核刪 points) / 申請點數 CDAP, by service month, voided batch excluded. RVTP 3 (reason 9001) looks like 申復補付 and is NOT netted out; net rate would be lower."
+ },
+ {
+  "id": "C08",
+  "sql": "SELECT d.DRNM, COUNT(*) FROM OPRG o JOIN DRMA d USING(DRID) WHERE RGDT LIKE '11510%' AND RGST='2' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T') GROUP BY o.DRID ORDER BY 2 DESC LIMIT 5",
+  "answer": [
+   [
+    "劉冠廷",
+    394
+   ],
+   [
+    "蔡佩珊",
+    363
+   ],
+   [
+    "何宗霖",
+    340
+   ],
+   [
+    "鄭美玲",
+    294
+   ],
+   [
+    "王思穎",
+    275
+   ]
+  ],
+  "assumptions": "Completed visits, test patients excluded."
+ },
+ {
+  "id": "C09",
+  "sql": "SELECT d.DRNM, COUNT(*) FROM OPRG o JOIN DRMA d USING(DRID) WHERE o.BRCD='03' AND RGDT LIKE '11509%' AND RGST='2' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T') GROUP BY o.DRID ORDER BY 2 DESC",
+  "answer": [
+   [
+    "何宗霖",
+    308
+   ],
+   [
+    "蘇冠宇",
+    165
+   ],
+   [
+    "徐嘉慧",
+    118
+   ],
+   [
+    "吳家瑋",
+    108
+   ],
+   [
+    "賴雅雯",
+    82
+   ],
+   [
+    "江婉婷",
+    75
+   ],
+   [
+    "廖文彬",
+    74
+   ],
+   [
+    "周子軒",
+    29
+   ],
+   [
+    "謝宗翰",
+    2
+   ]
+  ],
+  "assumptions": "竹北院 = BRCD '03'; grouped by OPRG.BRCD (visit branch), completed visits, test patients excluded."
+ },
+ {
+  "id": "C10",
+  "sql": "SELECT ROUND(1.0*(SELECT SUM(FEAM) FROM OPFE f JOIN OPRG o USING(RGNO) WHERE o.RGDT LIKE '11510%' AND o.RGST='2' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T'))\n /(SELECT COUNT(*) FROM OPRG o WHERE RGDT LIKE '11510%' AND RGST='2' AND PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')))",
+  "answer": [
+   [
+    305.0
+   ]
+  ],
+  "assumptions": "Patient out-of-pocket per completed visit = (掛號費+部分負擔+自費 of Oct completed visits)/Oct completed visits; NHI-paid amount not included; test patients excluded."
+ },
+ {
+  "id": "C11",
+  "sql": "SELECT COUNT(DISTINCT o.PTNO) FROM OPRG o JOIN PTMA p USING(PTNO) WHERE o.RGDT LIKE '11509%' AND o.RGST='2' AND p.PTFG<>'T'\n AND (CAST(substr(o.RGDT,1,3) AS INT)-CAST(substr(p.PTBD,1,3) AS INT) - (substr(o.RGDT,4,4)<substr(p.PTBD,4,4)))>=65",
+  "answer": [
+   [
+    364
+   ]
+  ],
+  "assumptions": "Distinct patients with a completed Sept visit; age at visit date from PTBD (ROC yyyMMdd) ≥ 65; test patients excluded."
+ },
+ {
+  "id": "C12",
+  "sql": "SELECT x.ICCD, i.ICNM, COUNT(*) FROM OPDX x JOIN OPRG o USING(RGNO) LEFT JOIN ICMA i USING(ICCD) WHERE o.RGDT LIKE '11510%' AND o.RGST='2' AND x.DXPM='1' AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T') GROUP BY x.ICCD ORDER BY 3 DESC, 1 LIMIT 10",
+  "answer": [
+   [
+    "I10",
+    "本態性高血壓",
+    539
+   ],
+   [
+    "E11.9",
+    "第二型糖尿病",
+    408
+   ],
+   [
+    "E78.5",
+    "高血脂症",
+    332
+   ],
+   [
+    "M81.0",
+    "骨質疏鬆症",
+    271
+   ],
+   [
+    "H40.9",
+    "青光眼",
+    216
+   ],
+   [
+    "J06.9",
+    "急性上呼吸道感染",
+    215
+   ],
+   [
+    "J30.9",
+    "過敏性鼻炎",
+    178
+   ],
+   [
+    "J02.9",
+    "急性咽炎",
+    159
+   ],
+   [
+    "J32.9",
+    "慢性鼻竇炎",
+    146
+   ],
+   [
+    "M54.5",
+    "下背痛",
+    124
+   ]
+  ],
+  "assumptions": "DXPM='1' = primary diagnosis (exactly one per completed visit); test patients excluded."
+ },
+ {
+  "id": "C13",
+  "sql": "SELECT ROUND(100.0*SUM(RGST IN ('C','R'))/COUNT(*),2) FROM OPRG WHERE RGDT LIKE '11509%' AND PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')",
+  "answer": [
+   [
+    8.63
+   ]
+  ],
+  "assumptions": "Cancelled = RGST 'C' (取消, mostly appointments) + 'R' (退掛, mostly walk-ins, fee paid then refunded); denominator all Sept registrations; test excluded. C only would be lower."
+ },
+ {
+  "id": "C14",
+  "sql": "SELECT ROUND(100.0*SUM(RGST='0')/COUNT(*),2) FROM OPRG WHERE RGDT LIKE '11511%' AND RGWY IN ('2','3') AND PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')",
+  "answer": [
+   [
+    7.78
+   ]
+  ],
+  "assumptions": "Appointments = RGWY 2/3 (1 = walk-in); no-show = RGST '0' (no fee, no dx); denominator = all Nov appointments incl. cancelled; test excluded."
+ },
+ {
+  "id": "C15",
+  "sql": "SELECT SUM(FEAM) FROM OPFE WHERE FETP='3' AND FEDT LIKE '11508%' AND RGNO IN (SELECT RGNO FROM OPRG WHERE PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T'))",
+  "answer": [
+   [
+    432570
+   ]
+  ],
+  "assumptions": "FETP='3' = 自費 (amounts 400–4700, matches self-pay drugs SP*/RXTP 2); by FEDT in Aug; test excluded."
+ },
+ {
+  "id": "C16",
+  "sql": "SELECT SUM(FEAM) FROM OPFE WHERE FETP='2' AND FEDT LIKE '11510%' AND RGNO IN (SELECT RGNO FROM OPRG WHERE PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T'))",
+  "answer": [
+   [
+    259640
+   ]
+  ],
+  "assumptions": "FETP='2' = 部分負擔 (50–190, matches CLDT.CDCP); by FEDT in Oct; test excluded."
+ },
+ {
+  "id": "C17",
+  "sql": "SELECT COUNT(DISTINCT p.PTNO) FROM PTMA p JOIN OPRG o USING(PTNO) WHERE p.PTRD LIKE '11509%' AND o.RGDT LIKE '11509%' AND o.RGST='2' AND p.PTFG<>'T'",
+  "answer": [
+   [
+    89
+   ]
+  ],
+  "assumptions": "New patient = chart created (PTRD) in Sept 2026 and had a completed visit in Sept; test excluded. RGFV is per-department 初診, not new-to-clinic."
+ },
+ {
+  "id": "C18",
+  "sql": "SELECT ROUND(100.0*SUM(RGFV='0')/COUNT(*),2) FROM OPRG WHERE RGDT LIKE '11509%' AND RGST='2' AND PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')",
+  "answer": [
+   [
+    94.53
+   ]
+  ],
+  "assumptions": "回診率 = 複診人次 (RGFV='0') / completed visits in Sept; test excluded."
+ },
+ {
+  "id": "C19",
+  "sql": "SELECT COUNT(*) FROM OPRG o JOIN PTMA p USING(PTNO) WHERE o.RGDT LIKE '11509%' AND o.RGST='2' AND p.PTFG<>'T' AND p.PTKD IN ('1','2')\n AND o.RGNO NOT IN (SELECT d.CDSN FROM nhi.CLDT d JOIN nhi.CLHD h USING(CLID) WHERE h.CLST<>'X')",
+  "answer": [
+   [
+    34
+   ]
+  ],
+  "assumptions": "Should-claim = completed Sept visits of insured patients (PTKD 1 general, 2 copay-exempt; PTKD 3 never appears in claims → self-pay/uninsured), test excluded; matched OPRG.RGNO = CLDT.CDSN across all non-void batches."
+ },
+ {
+  "id": "C20",
+  "sql": "SELECT COUNT(DISTINCT r.RGNO) FROM OPRX r JOIN OPRG o USING(RGNO) WHERE o.RGDT LIKE '11510%' AND o.RGST='2' AND r.RXTP='1' AND r.RXDY>=28 AND o.PTNO NOT IN (SELECT PTNO FROM PTMA WHERE PTFG='T')",
+  "answer": [
+   [
+    542
+   ]
+  ],
+  "assumptions": "No explicit 慢箋 flag. Count Oct completed visits with an NHI drug (RXTP='1') prescribed for 28 days. Alternative: NHI claims with CDCT='04' (慢性病 case) for Oct also include weekly/eye-drop chronic meds with RXDY 0."
+ }
+]
