@@ -42,3 +42,13 @@ C2–C4 天花板（20/20），K 題組已分不出差異。C3 唯一一次錯�
 - 題目：K 題 `eval/holdout3.yaml`、L 題 `eval/holdout4.yaml`
 - 作答：`*_run*.rows.json`、`L_*`（C1／C2 舊格式為 `C1_run*.json`＋`.score.md`）
 - 計分：`PYTHONPATH=src python eval/runs/ablation/score_rows.py eval/holdout4.yaml eval/runs/ablation/L_*.rows.json`
+
+## 學習循環一輪之後（L 題組已用來找未對應說法，**不再算保留題**）
+
+| 條件 | 學習前（第 3 次） | 學習後 |
+| --- | --- | --- |
+| C4 強模型 | 18（錯 L07、L16） | **19**（錯 L16） |
+
+- L07 改對：trading_customer 的定義開頭寫明「有幾個客人」預設指往來中、不含關係企業，作答者照定義範例算出 52。
+- L16 只差小數位（口徑 2 位、gold 1 位；D-063 不改保留題）。數值欄完全相同。
+- 學習循環紀錄：`eval/runs/2026-12-05-learning-loop-erp.md`；作答：`L_C4_postloop.rows.json`。
