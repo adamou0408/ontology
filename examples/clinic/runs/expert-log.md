@@ -64,3 +64,45 @@
 5. **propose 的 `source` 只接受固定幾個值**：我填 `"expert"` 被拒，錯誤訊息很清楚。
 6. **no_show_rate、checked_in_not_seen、no_show 用 sqlite 的 `'now'`**（系統時鐘）判斷「看診日已過」，沒有用 SEMANTIC_TODAY。目前資料到 2026-11-30，結果不受影響；換環境或之後資料更新時可能不一致。建議改成參數或固定日期。
 7. 核可很慢：一筆約 6–10 秒，203 筆約 25 分鐘。
+
+## 6. Pass 2 review（builder 第二輪，2026-12-05）
+
+身分：expert｜SEMANTIC_TODAY=2026-12-01｜依據：`runs/builder-pass2.md`、`history` 逐筆比對核可版與草稿
+
+**驗收題（不算編輯）**：expert.yaml 新增 NHI 題，每題自己寫 `source: nhi`。E16 2026-08 申報金額 1,475,875；E17 2026-10 藥費占率 0.2730；E18 申復成功率 135／468＝0.2885；E19 06–09 月累計核刪率 0.0090897（分母只含 CLST='2'）。草稿核可後，E17 的 uses 加上 claim_drug_points、claim_total_points，E19 加上 reviewed_cut_points、reviewed_claim_points。另外補 E20 活躍病人 1,961（HIS）。E18 的 naive 原本和 gold 結果相同（每件只有一列），改成用點數算的錯誤版本。`evaluate`：**20/20，gold_ok=true**。
+
+**審查結果**：44 筆的口徑都沒有變，全部核可，每筆的驗收前後都是 19/19。草稿只多一個西元日期輸出欄，沒有一筆需要 `accept_change=true`。
+
+| 項目 | 結論 |
+| --- | --- |
+| 38 筆 outputs＋西元時間欄 | 篩選、彙總都沒動，只加 visit_date／fee_date／reg_date 一欄 ✓ |
+| active_patient_count | `:as_of`＝2026-12-01 → `>= 2026-06-01 AND < 2026-12-01`，符合 P12（不含當月）；設成 snapshot 合理 ✓ |
+| no_show_rate、no_show、checked_in_not_seen | 'now' 改成 `:as_of`，「日期已過」的意思沒變；query 也會自動綁定 ✓ |
+| reviewed_cut_points／reviewed_claim_points | CLST='2'、RVTP 3 一律扣回、依 CLFM 歸屬，符合 P4 ✓ |
+| claim_drug_points（÷ claim_total_points） | CDDG ÷ CDTO，CLST<>'X'，符合 P5 ✓ |
+| cut_rate、drug_cost_ratio、avg_fee_per_visit | 只在定義加上 compute 用法，SQL 不變 ✓ |
+
+**編輯：用了 1 次（累計 17／20）**：update active_patient_count，在 not_ 加上「compute 給 period 的結果不是活躍病人」，並把例子改成 compute 不給期間的寫法。原因是 compute 對 snapshot 指標仍然接受 period，`period=202610` 會直接回 1,382（視窗內、10 月有看診的人），沒有任何警告，容易被當成「10 月的活躍病人」。這筆是我寫的，作者不能核可自己的變更，**要等另一個身分核可**。
+
+**抽查**（compute 與 query 手寫比對，全部一致）
+
+| 指標 | 期間 | compute | query |
+| --- | --- | --- | --- |
+| visit_count 依院區 | 2026-10 | 2235／1238／1004 | 相同 |
+| net_receipts | 2026-10 | 1,375,933 | 1,375,933 |
+| drug_copay_amount | 2026-10 | 57,590 | 57,590 |
+| child_visit_count | 2026-10 | 300 | 300 |
+| clinic_session_count 依院區 | 2026-10 | 701／426／390 | 相同 |
+| new_patient_count 依 patients_ptbr | 2026-10 | 44／38／20 | 相同 |
+| chronic_rx_rate | 2026-10 | 0.126606 | 0.126606 |
+| claim_amount | 2026-08 | 1,475,875.11 | 1,475,875 |
+| 核刪率（reviewed_cut_points ratio_to reviewed_claim_points） | 2026-09 | 13,973／1,852,964＝0.0075409 | 0.0075409 |
+| 累計核刪率（同上） | 2026-06..09 | 57,474／6,322,993＝0.0090897 | 0.0090897 |
+| 藥費占率（claim_drug_points ratio_to claim_total_points） | 2026-10 | 677,235／2,480,500＝0.27302 | 0.27302 |
+| 平均每人次費用（net_receipts ratio_to visit_count） | 2026-10 | 307.33 | 307.33（E12） |
+| appeal_success_rate | 全部 | 0.28846 | 0.28846 |
+| active_patient_count | 不給期間 | 1,961 | 1,961 |
+
+**目前待核可：1 筆**，是 active_patient_count v5（expert 的 not_／例子修改，要另一個身分核可）。
+
+**給 lead／tool**：(1) snapshot 指標給 period 時，compute 應該拒絕，或至少發出警告（目前只會照期間篩選）。(2) 作者不能核可自己的變更，這條規則這輪才生效。第一輪我自己提、自己核可了 10 筆；之後專家的修改都要有第二個人核可。(3) `roc_date` 型別裡放的是西元日期，這個名不符實的問題同意 builder §3-1，建議由工具支援民國年格式。

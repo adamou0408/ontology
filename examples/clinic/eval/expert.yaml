@@ -187,3 +187,10 @@ questions:
             WHERE h.CLST = '2' AND h.CLFM BETWEEN '2026-06' AND '2026-09')
   naive: |
     SELECT 1.0 * (SELECT SUM(RVPT) FROM CLRV) / (SELECT SUM(d.CDTO) FROM CLDT d)
+- id: E20
+  uses: [active_patient_count]
+  question: 目前的活躍病人數（最近 6 個完整月有看診完成的非測試病人）？【回答一個數字】
+  gold: |
+    SELECT COUNT(DISTINCT o.PTNO) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150601' AND '1151130'
+  naive: SELECT COUNT(*) FROM PTMA
