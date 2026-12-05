@@ -28,6 +28,12 @@ T-015 起也拒絕 `pg_read_all_data`／`pg_write_all_data`（會繞過 1.1 節�
 MySQL／MariaDB（T-030）：MCP 在語法層拒絕可執行註解 `/*! … */`、`/*M! … */`（含優化器提示的寫法）、
 `INTO OUTFILE`／`DUMPFILE`／`INTO @變數`，以及 `SLEEP`、`BENCHMARK`、`LOAD_FILE`、`GET_LOCK` 等函式。
 帳號仍要最小權限：只給 `SELECT`，不要給 `FILE`、`PROCESS`、`SUPER`，並設 `max_execution_time`。
+T-031 起連線層也有防護：每條新連線送 `SET SESSION TRANSACTION READ ONLY` 與語句時限
+（MySQL `max_execution_time`、MariaDB `max_statement_time`，沿用 `SEMANTIC_STATEMENT_TIMEOUT_MS`；設定失敗就不用這條連線），
+每段查詢以 `START TRANSACTION READ ONLY` 開始、結束後 rollback。語法層另外拒絕 `FOR UPDATE`／`FOR SHARE`／`LOCK IN SHARE MODE`、
+`mysql.*`／`performance_schema.*`／`sys.*`／`information_schema.processlist`，以及字串裡的反斜線讓字串邊界隨 `sql_mode`
+（`NO_BACKSLASH_ESCAPES`／`ANSI_QUOTES`）改變、而另一種讀法下字串外有危險函式或寫法的查詢（單引號請用 `''` 跳脫）。
+不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。
 Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名，會正規化成 `postgresql`、`mssql`、`mysql`。
 
 ### 1.1 機密與個資欄位：在資料庫擋（R-03、R-19）
@@ -145,7 +151,7 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
 | `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期（每次呼叫取當天，長駐 server 過午夜也會跟著換）；跑 mock 驗收設 `2026-12-01` |
-| `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時（PostgreSQL 用 statement_timeout；SQLite 用 progress_handler 中斷，T-015） | 預設 30000 |
+| `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時（PostgreSQL 用 statement_timeout；MySQL 用 max_execution_time、MariaDB 用 max_statement_time，T-031；SQLite 用 progress_handler 中斷，T-015） | 預設 30000 |
 | `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
 | `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
 | `SEMANTIC_USER` | stdio 模式寫入語意時的身分 | HTTP 模式**不使用**（身分來自 token） |

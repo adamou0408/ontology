@@ -87,6 +87,36 @@ def compact_json(v: Any) -> str:
 from .masking import masked_columns  # noqa: E402,F401  （test_query_safety 從這裡匯入）
 
 
+
+def _real_table(t, ctes: set[str], dialect: str | None) -> bool:
+    """FROM／JOIN 的這個表是真正的表，不是 CTE（T-031 T30V-1）。
+    帶 schema／資料庫前綴的一律算真表（CTE 名稱不能加前綴）。沒有前綴、又和某個 CTE 同名時，看它所在位置看得到哪些 CTE：
+    非遞迴 WITH 裡，CTE 內文只看得到排在它前面的 CTE（PostgreSQL、SQLite、MySQL），同名或排在後面的就是真表；
+    WITH RECURSIVE（以及 SQL Server：CTE 引用自己就是遞迴）裡看得到自己。"""
+    from sqlglot import exp
+
+    from .store import canonical_dialect
+    name = t.name.lower()
+    if t.args.get("db") or t.args.get("catalog") or name not in ctes:
+        return True
+    always_rec = canonical_dialect(dialect) == "mssql"
+    child, node = t, t.parent
+    while node is not None:
+        if isinstance(node, exp.CTE) and isinstance(node.parent, exp.With):
+            w = node.parent
+            names = [c.alias_or_name.lower() for c in w.expressions]
+            if name in names:
+                idx = next(i for i, c in enumerate(w.expressions) if c is node)
+                visible = names[:idx + 1] if (w.args.get("recursive") or always_rec) else names[:idx]
+                return name not in visible
+            child, node = w, w.parent
+            continue
+        w = node.args.get("with_") or node.args.get("with")
+        if isinstance(w, exp.With) and child is not w and name in {c.alias_or_name.lower() for c in w.expressions}:
+            return False
+        child, node = node, node.parent
+    return True
+
 class Tools:
     """MCP 讀取工具的邏輯。每個方法回傳 JSON 可序列化的 dict。"""
 
@@ -364,7 +394,7 @@ class Tools:
             if tree is None:
                 continue
             ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
-            names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes}
+            names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and _real_table(t, ctes, dialect)}
         phys = {full: self.store._physical_name(full) for full in mine}   # 去掉 schema、引號、[..]（T-030 T29V-1）
         out = {full for full, p in phys.items() if p in names}
         if fallback:

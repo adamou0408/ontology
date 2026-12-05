@@ -2,7 +2,8 @@
 
 唯讀有三層，任一層失守其他層仍然擋得住（T-002 驗收發現的漏洞）：
 1. 語法層：只接受「單一段」SELECT／WITH／UNION；多段語句、PRAGMA、ATTACH、VACUUM、DDL、DML 一律拒絕
-2. 連線層：PostgreSQL 以 default_transaction_read_only=on 連線；SQLite 以 mode=ro 開檔
+2. 連線層：PostgreSQL 以 default_transaction_read_only=on 連線；SQLite 以 mode=ro 開檔；
+   MySQL／MariaDB 連線時設 SESSION TRANSACTION READ ONLY 與語句時限，每段查詢再以 START TRANSACTION READ ONLY 開始（T-031）
 3. 交易層：每次執行後 rollback
 
 另外擋下「讀得到伺服器檔案、拖住連線、連到別的資料庫」的函式（pg_read_file、pg_sleep、dblink、lo_import…），
@@ -63,11 +64,16 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
 # MySQL／MariaDB 會佔住連線、讀伺服器檔案、拿鎖或執行系統指令的函式（T-030；名稱完全相同才擋，全部小寫比對）
 _DENY_FUNCS = {"sleep", "benchmark", "load_file", "get_lock", "release_lock", "release_all_locks", "is_free_lock",
                "is_used_lock", "master_pos_wait", "source_pos_wait", "wait_for_executed_gtid_set",
-               "wait_until_sql_thread_after_gtids", "sys_exec", "sys_eval", "sys_get", "sys_set"}
+               "wait_until_sql_thread_after_gtids", "sys_exec", "sys_eval", "sys_get", "sys_set",
+               "master_gtid_wait"}   # MariaDB：沒給逾時會一直等（T-031 T30V-4）
 # 這些系統表／檢視看得到別人的 SQL、密碼雜湊、伺服器設定檔（R-19）
 _DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping", "pg_user_mappings",
                 "pg_hba_file_rules", "pg_ident_file_mappings", "pg_file_settings", "pg_stat_statements",
                 "pg_stat_ssl", "pg_stat_gssapi", "pg_largeobject", "pg_largeobject_metadata"}
+# MySQL／MariaDB：這些 schema 底下的表一律拒絕（帳號、密碼雜湊、別人的 SQL、伺服器狀態；T-031）
+_DENY_MYSQL_SCHEMAS = {"mysql", "performance_schema", "sys"}
+# 不論方言都拒絕的 (schema, 表)：MySQL 的 information_schema.processlist 看得到別人的 SQL（T-031）
+_DENY_QUALIFIED = {("information_schema", "processlist")}
 # 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
 # 關鍵字後面要接著內容（空白、括號或 * 之後還有字）才算一段查詢；只有 'select' 一個字是權限名稱（T-015 I-9）
 _SQL_TEXT = re.compile(r"^\s*\(*\s*(select|with|values|table|explain|declare|execute)\b(?=[\s(*]+\S)", re.I)
@@ -95,24 +101,93 @@ def clean(sql: str) -> str:
 
 
 def guard(sql: str, dialect: str | None = None) -> str:
-    """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。"""
-    from .store import canonical_dialect, mysql_exec_comment
+    """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。
+    斷詞或解析時的任何錯誤（ParseError、TokenError、RecursionError…）一律當成拒絕（T-031）。"""
+    try:
+        return _guard(sql, dialect)
+    except RejectedSQL:
+        raise
+    except RecursionError as e:
+        raise RejectedSQL("查詢巢狀太深，無法檢查，拒絕執行") from e
+    except Exception as e:  # noqa: BLE001  檢查不了就不執行（fail closed）
+        raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
+
+
+
+def _code_part(sql: str, backslash: bool) -> str:
+    """字串外的部分（字串換成 ''；/* */ 換成空白；反引號識別字留內容）。backslash＝True 時 '' 與 "" 裡的反斜線當跳脫。
+    -- 與 # 不當註解（保守：註解裡的字也算），T30V-2 用。"""
+    out, i, n = [], 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in "'\"`":
+            j = i + 1
+            while j < n:
+                if backslash and c != "`" and sql[j] == "\\":
+                    j += 2
+                elif sql[j] == c:
+                    if j + 1 < n and sql[j + 1] == c:
+                        j += 2
+                    else:
+                        break
+                else:
+                    j += 1
+            out.append(f" {sql[i + 1:j]} " if c == "`" else " '' ")
+            i = j + 1
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            out.append(" ")
+            i = n if j < 0 else j + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+_RISKY_PHRASES = re.compile(r"\b(?:outfile|dumpfile|processlist|performance_schema|for\s+update|for\s+share|"
+                            r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;", re.I)
+
+
+def _risky_words(code: str) -> str:
+    """_code_part 的結果裡第一個危險的字（_DENY_FUNCS、INTO OUTFILE、列鎖、MySQL 系統表、分號）；沒有回空字串。"""
+    m = _RISKY_PHRASES.search(code)
+    if m:
+        return " ".join(m.group(0).split())
+    return next((w for w in re.findall(r"[A-Za-z_][\w$]*", code) if w.lower() in _DENY_FUNCS), "")
+
+
+_LOCK_WORDS = ("FOR UPDATE", "FOR SHARE", "LOCK IN SHARE MODE")
+
+
+def _guard(sql: str, dialect: str | None) -> str:
+    from sqlglot.tokens import TokenType
+
+    from .store import _skeleton, canonical_dialect, mysql_exec_comment
     body = clean(sql)
-    if canonical_dialect(dialect) in ("mysql", None) and mysql_exec_comment(body):
+    canon = canonical_dialect(dialect)
+    mysqlish = canon in ("mysql", None)
+    if mysqlish and mysql_exec_comment(body):
         # MySQL 會執行 /*! … */、/*M! … */ 的內容，sqlglot 卻當註解略過：內容不經檢查，一律拒絕（T-030）
         raise RejectedSQL("含 MySQL 可執行註解 /*! … */ 或 /*M! … */（裡面的 SQL 會被執行但不經唯讀檢查），拒絕執行")
+    if mysqlish and "\\" in body and _skeleton(body, False) != _skeleton(body, True):
+        # 伺服器 sql_mode 含 NO_BACKSLASH_ESCAPES／ANSI_QUOTES 時，反斜線不跳脫：字串在哪裡結束跟 sqlglot 的讀法不同，
+        # SLEEP、INTO OUTFILE 可以藏在「字串」裡（T-031 T30V-2）。兩種讀法的字串邊界不同時，兩種讀法下的「程式碼部分」
+        # 都要看不到危險的字（函式、INTO OUTFILE、列鎖、系統表、分號），否則拒絕
+        for bs in (True, False):
+            bad = _risky_words(_code_part(body, bs))
+            if bad:
+                raise RejectedSQL(f"字串裡的反斜線讓字串邊界依伺服器設定（NO_BACKSLASH_ESCAPES／ANSI_QUOTES）而不同，"
+                                  f"另一種讀法下字串外有 {bad}，拒絕執行；單引號請改用 '' 跳脫")
     probe = _PARAM.sub("NULL", body)  # :param 先換掉，讓解析器看得懂
     try:
         toks = sqlglot.tokenize(probe, read=parse_dialect(dialect))
     except Exception:  # noqa: BLE001  斷詞失敗時下面的解析也會失敗並拒絕
         toks = []
     for a, b in zip(toks, toks[1:]):
-        if a.text.upper() == "INTO" and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
+        # 只看 INTO 關鍵字：字串 'into' 後面接別名 outfile 不算（T-031 T30V-5）
+        if a.token_type == TokenType.INTO and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
-    try:
-        stmts = [s for s in sqlglot.parse(probe, read=parse_dialect(dialect)) if s is not None]
-    except sqlglot.errors.ParseError as e:
-        raise RejectedSQL(f"無法解析，拒絕執行：{str(e).splitlines()[0]}") from e
+    stmts = [s for s in sqlglot.parse(probe, read=parse_dialect(dialect)) if s is not None]
     if len(stmts) != 1:
         raise RejectedSQL(f"只能有一段查詢，這裡有 {len(stmts)} 段")
     root = stmts[0]
@@ -121,6 +196,10 @@ def guard(sql: str, dialect: str | None = None) -> str:
     for node in root.walk():
         if isinstance(node, _FORBIDDEN):
             raise RejectedSQL(f"查詢裡含有不允許的 {type(node).__name__}")
+        if isinstance(node, exp.Lock) and canon != "postgresql":
+            # FOR UPDATE／FOR SHARE／LOCK IN SHARE MODE 會拿列鎖直到交易結束（T-031）。
+            # PostgreSQL 的唯讀交易本身就會拒絕（錯誤訊息帶 read-only），交給連線層
+            raise RejectedSQL(f"查詢裡含有不允許的列鎖（{'／'.join(_LOCK_WORDS)}），會鎖住別人要用的資料")
         if isinstance(node, exp.Func):
             fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
             if fname.startswith(_DENY_FUNC_PREFIXES) or fname in _DENY_FUNCS:
@@ -129,8 +208,11 @@ def guard(sql: str, dialect: str | None = None) -> str:
                 if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name) \
                         and not _PRIV_LIST.match(arg.name):
                     raise RejectedSQL(f"函式 {fname} 的字串參數是一段 SQL；字串裡的查詢不經過唯讀檢查，拒絕執行")
-        if isinstance(node, exp.Table) and node.name.lower() in _DENY_TABLES:
-            raise RejectedSQL(f"不允許查系統檢視 {node.name.lower()}（看得到別人的查詢、帳號或伺服器設定）")
+        if isinstance(node, exp.Table):
+            name, db = node.name.lower(), (node.db or "").lower()
+            if name in _DENY_TABLES or (db, name) in _DENY_QUALIFIED or (mysqlish and db in _DENY_MYSQL_SCHEMAS):
+                shown = f"{db}.{name}" if db else name
+                raise RejectedSQL(f"不允許查系統檢視 {shown}（看得到別人的查詢、帳號或伺服器設定）")
     return body
 
 
@@ -263,7 +345,44 @@ def engine(url: str) -> Engine:
         event.listen(eng, "invalidate", lambda *_a, **_k: mark_stale(url))
         mark_stale(url)
         return eng
+    if is_mysql_url(url):
+        driver = url.split(":", 1)[0].partition("+")[2].lower()
+        args = {"connect_timeout": _connect_timeout_s()} if driver in _MYSQL_TIMEOUT_DRIVERS else {}
+        eng = create_engine(url, pool_pre_ping=True, pool_size=_pool_size(), max_overflow=3, connect_args=args)
+        event.listen(eng, "connect", lambda dbapi_con, _rec: mysql_session_setup(dbapi_con))
+        return eng
     return create_engine(url, pool_pre_ping=True)
+
+
+# 這些驅動接受 connect_timeout（秒）；其他驅動（mysql-connector 等）參數名稱不同，不傳
+_MYSQL_TIMEOUT_DRIVERS = ("", "pymysql", "mysqldb", "mariadbconnector")
+
+
+def is_mysql_url(url: str) -> bool:
+    """mysql://、mariadb://（含 +驅動）連線字串。"""
+    from .store import canonical_dialect
+    return ":" in url and canonical_dialect(url.split(":", 1)[0]) == "mysql"
+
+
+def mysql_session_statements(version: str) -> list[str]:
+    """MySQL／MariaDB 每條新連線要送的設定（T-031）：之後的交易一律唯讀，並設語句時限（SEMANTIC_STATEMENT_TIMEOUT_MS）。
+    MySQL 用 max_execution_time（毫秒，只管 SELECT）；MariaDB 用 max_statement_time（秒，可有小數）。"""
+    ms = _timeout_ms()
+    limit = f"max_statement_time = {ms / 1000:g}" if "mariadb" in (version or "").lower() else f"max_execution_time = {ms}"
+    return ["SET SESSION TRANSACTION READ ONLY", f"SET SESSION {limit}"]
+
+
+def mysql_session_setup(dbapi_con) -> None:
+    """連線（DB-API 連線物件）建立時呼叫：查版本分辨 MySQL／MariaDB，送 mysql_session_statements。
+    任一句失敗就讓連線失敗（不在沒有唯讀與時限的連線上執行查詢）。"""
+    cur = dbapi_con.cursor()
+    try:
+        cur.execute("SELECT VERSION()")
+        row = cur.fetchone()
+        for st in mysql_session_statements(str(row[0]) if row else ""):
+            cur.execute(st)
+    finally:
+        cur.close()
 
 
 _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')
@@ -451,6 +570,7 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
     """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。
     SQL 用到 :as_of 而 params 沒給時，自動綁基準日（SEMANTIC_TODAY 或今天；T-012）。
     取回的位元組超過 SEMANTIC_MAX_RESULT_BYTES 就丟 ResultTooLarge；SQLite 超過語句時限丟 QueryTimeout。"""
+    from .store import canonical_dialect
     eng = engine(url)
     body = guard(sql, eng.dialect.name)
     ensure_privileges(url)
@@ -460,6 +580,7 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
     if AS_OF in names and AS_OF not in params:
         params[AS_OF] = as_of_value(eng.dialect.name)
     pg = eng.dialect.name == "postgresql"
+    my = canonical_dialect(eng.dialect.name) == "mysql"
     if limit is not None and limit >= 0 and pg:
         # LIMIT 下推（R-07）：psycopg 預設把整個結果抓到用戶端才 fetchmany；包成子查詢讓資料庫只送 limit 列。
         # 換行包住原 SQL：原 SQL 結尾若是 -- 註解也不會吃掉右括號
@@ -481,6 +602,8 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
             elif eng.dialect.name == "sqlite":
                 restore = _sqlite_deadline(con)
             else:
+                if my:   # 唯讀交易（T-031）：連線層已設 SESSION TRANSACTION READ ONLY，這裡每段查詢再明確開一次
+                    con.exec_driver_sql("START TRANSACTION READ ONLY")
                 con = con.execution_options(stream_results=True)   # 其他方言用伺服器端游標，不整批緩衝
             if cursor:
                 con.execute(stmt, params)

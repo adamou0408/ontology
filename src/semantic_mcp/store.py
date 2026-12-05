@@ -299,6 +299,26 @@ def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
 
 
 
+_NAME_PART = re.compile(r'"((?:[^"]|"")*)"|\[((?:[^\]]|\]\])*)\]|`((?:[^`]|``)*)`|([^."\[`]+)')
+
+
+def physical_table_name(physical: str) -> str:
+    """physical（可帶 schema、資料庫，各段可加 ""、[..]、`` 引號）的最後一段，小寫、去掉引號。
+    引號裡的點是名稱的一部分：'"erp.ch_dan"' → 'erp.ch_dan'（T-031 T30V-3）。"""
+    last = ""
+    for m in _NAME_PART.finditer(physical or ""):
+        dq, br, bt, plain = m.groups()
+        if dq is not None:
+            last = dq.replace('""', '"')
+        elif br is not None:
+            last = br.replace("]]", "]")
+        elif bt is not None:
+            last = bt.replace("``", "`")
+        elif plain.strip():
+            last = plain.strip()
+    return last.lower()
+
+
 _MYSQL_SCHEMES = ("mysql", "mariadb")
 # 別名（sqlglot 等工具的寫法）→ Source.dialect 的標準名稱（T-030）
 _DIALECT_ALIASES = {"postgres": "postgresql", "tsql": "mssql"}
@@ -598,7 +618,7 @@ class Store:
 
     def _physical_name(self, table_full: str) -> str:
         """表的實體名（小寫、去掉 schema 與引號），規則覆蓋比對用。"""
-        return self.objects[table_full].physical.split(".")[-1].strip('"[]`').lower()
+        return physical_table_name(self.objects[table_full].physical)
 
     def _sql_tables(self, sql: str, dialect: str | None, names: set[str]) -> set[str]:
         """names 裡哪些實體表名以完整的詞出現在 SQL（去註解後）中。

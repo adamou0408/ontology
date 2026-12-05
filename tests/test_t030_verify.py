@@ -46,7 +46,6 @@ def test_t29v1_more_forms_warn(tmp_path, src, physical, sql):
     assert t.rule_warnings(sql, "s.a")
 
 
-@pytest.mark.xfail(strict=True, reason="T30V-1：同名 CTE 會把 CTE 內真正讀的（含 schema 前綴）表一起濾掉，自由查詢不警告、物件路徑要求")
 @pytest.mark.parametrize("src,physical,sql", [
     (PG, "erp.ch_dan", "WITH ch_dan AS (SELECT * FROM erp.ch_dan) SELECT ch_qty FROM ch_dan"),
     (SQLITE, "ch_dan", "WITH ch_dan AS (SELECT * FROM main.ch_dan) SELECT ch_qty FROM ch_dan"),
@@ -65,7 +64,6 @@ def test_t30v1_cte_really_reads_table():
     assert rows == [(5,), (7,)]
 
 
-@pytest.mark.xfail(strict=True, reason="T30V-3：_physical_name 用 split('.') 取最後一段，引號裡含點的表名比不到")
 def test_t30v3_quoted_physical_with_dot(tmp_path):
     sql = 'SELECT ch_qty FROM "erp.ch_dan"'
     assert _errors(tmp_path / "o", PG, sql.replace("ch_qty", "ch_qty AS value"), physical='"erp.ch_dan"')
@@ -150,8 +148,6 @@ def test_legit_sql_not_blocked(dialect, sql):
     assert not _rejected(sql, dialect)
 
 
-@pytest.mark.xfail(strict=True, reason="T30V-2：伺服器 sql_mode 含 NO_BACKSLASH_ESCAPES／ANSI_QUOTES 時字串邊界不同，"
-                                       "guard 只用 sqlglot 的反斜線跳脫讀法檢查函式與 INTO，SLEEP／LOAD_FILE／OUTFILE 藏進「字串」")
 @pytest.mark.parametrize("sql", [
     "SELECT 'a\\' , SLEEP(5) -- '",
     "SELECT 'a\\' INTO OUTFILE '/tmp/f' -- '",
@@ -163,13 +159,11 @@ def test_t30v2_backslash_mode_hides_dangerous(sql):
     assert _rejected(sql, "mysql")
 
 
-@pytest.mark.xfail(strict=True, reason="T30V-4：MariaDB 的 MASTER_GTID_WAIT（不給逾時會一直等）不在禁用清單")
 @pytest.mark.parametrize("sql", ["SELECT MASTER_GTID_WAIT('0-1-100')", "SELECT master_gtid_wait('0-1-1', -1)"])
 def test_t30v4_master_gtid_wait(sql):
     assert _rejected(sql, "mariadb")
 
 
-@pytest.mark.xfail(strict=True, reason="T30V-5：INTO／OUTFILE 只比 token 文字，字串 'into' 後接別名 outfile 被誤擋")
 def test_t30v5_string_into_alias_outfile_false_block():
     assert not _rejected("SELECT 'into' outfile FROM t", "mysql")
 
