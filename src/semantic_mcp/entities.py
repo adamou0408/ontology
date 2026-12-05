@@ -18,8 +18,8 @@ class Source(Semantic):
     type: Literal["database", "api"]
     dialect: str = ""                       # postgresql / sqlite / mssql / openapi …
     url_env: str = ""                       # 正式連線字串所在的環境變數
-    dev_url: str = ""                       # 開發用（mock）連線，可用相對路徑
-    refreshed: str = ""                     # 資料新鮮度說明，例如「每天 02:00 從鼎新同步」
+    dev_url: str = ""                       # 開發用連線，可用相對路徑
+    refreshed: str = ""                     # 資料新鮮度說明，例如「每天 02:00 從來源系統同步」
 
 
 @entity("semantic_type", folder="types", layer="type")
@@ -74,7 +74,7 @@ class Relation(Semantic):
 
 @entity("concept", accepts_rules=True)
 class Concept(Semantic):
-    """業務用語（非數值）：活躍客戶、新客戶、未出貨訂單…"""
+    """業務用語（非數值）：一群符合條件的對象，例如「有效會員」「逾期未還」。"""
     source: Ref["source"] | None = None
     definition: str = gap("定義", default="")
     not_: list[str] = gap("不是什麼")

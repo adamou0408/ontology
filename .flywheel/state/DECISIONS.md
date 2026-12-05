@@ -36,3 +36,4 @@
 | D-029 | 2026-12-05 | A（assumed，依 D-026） | 上線部署走 streamable-HTTP：伺服器持有 DB 密碼；使用者以 bearer token 連線，token 對應到使用者名稱與可讀／可提案／可核可的語意包（設定檔 `SEMANTIC_AUTH_FILE`）；stdio 保留給單人開發。公司 SSO 串接列 OQ-037 | 上線審查 R-01/R-02：stdio 讓每台用戶端都拿到 DB 密碼、身分可自填；token 表是最小可用且可換成 SSO 的做法 |
 | D-030 | 2026-12-05 | B | `query` 對缺少的共用規則只警告、不自動改寫 SQL；規則由 context 提供給 AI 套用，approve 時以驗收題把關 | 上線審查 R-12；自動改寫任意 SQL 易誤改，已有 35+35 題驗證現行做法 |
 | D-031 | 2026-12-05 | B | 第一版上線範圍不含 merge、語意包卸載、MCP prompt「建立語意層」；學習迴圈只先做「記錄問題、對不到的詞與更正」（T-009），其餘列 INBOX | 上線審查 R-17；先收集使用資料才能量 H-004 |
+| D-032 | 2026-12-05 | B | 程式不再預設 core／erp_pg：語意包＝參數 > SEMANTIC_PACKAGE > 唯一的語意包，多個且沒指定就啟動失敗並列出；Source＝參數 > 可見範圍唯一的 Source，多個就回錯誤列出；驗收題檔可寫 package／source。Source 沒寫 dialect 時用連線的方言，SQL 解析不再假設 PostgreSQL | T-007 通用化；不猜比猜錯安全 | T-007 執行者 | 是 | — | T-007、docs/deploy.md |

@@ -29,7 +29,7 @@ def outside_files(tmp_path: Path, root: Path) -> set[str]:
 
 
 def server_for(g: Governance):
-    tools = Tools(g.store)
+    tools = Tools(g.store, "core")
     g.tools = tools
     server = build_server(tools, g)
 
@@ -142,7 +142,7 @@ def test_metric_sql_regression_is_blocked(root):
 
 
 def test_missing_eval_file_does_not_fail_open(root):
-    g = Governance(root, user="alice", eval_file=root.parent / "no_such_eval.yaml")
+    g = Governance(root, "core", user="alice", eval_file=root.parent / "no_such_eval.yaml")
     g.update("confirmed", {"applies_to": ["customers"]})
     assert g.approve("confirmed")["ok"] is False
 
@@ -208,7 +208,7 @@ def test_update_approved_live_server_keeps_old_until_approved(root):
     assert "已確認訂單的金額" in call("context", {"question": "接單金額"})["markdown"]
     call("approve", {"id": "intake"})
     assert call("get", {"id": "intake"})["definition"] == "已確認訂單的金額"     # 1/2 仍未生效
-    bob = Governance(root, user="bob", eval_file=g.eval_file)
+    bob = Governance(root, "core", user="bob", eval_file=g.eval_file)
     assert bob.approve("intake")["effective"]
 
 

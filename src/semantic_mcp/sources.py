@@ -7,7 +7,10 @@
 
 另外擋下「讀得到伺服器檔案、拖住連線、連到別的資料庫」的函式（pg_read_file、pg_sleep、dblink、lo_import…），
 PostgreSQL 連線加上 statement_timeout（預設 30 秒，環境變數 SEMANTIC_STATEMENT_TIMEOUT_MS）。
-正式環境的帳號仍應是只有 SELECT 權限的一般角色，不可用 superuser（T-003 驗收發現 mock 帳號是 superuser）。
+正式環境的帳號仍應是只有 SELECT 權限的一般角色，不可用 superuser（T-003 驗收發現開發用帳號是 superuser）。
+
+方言差異只放在這個檔案（T-007）：連線方式（engine）、讀實體結構（columns）、識別字引號（quote）。
+其他模組不得自己判斷是哪一種資料庫。
 """
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
-from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy import bindparam, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 
 from .entities import Source
@@ -36,6 +39,11 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
 _DIALECT = {"postgresql": "postgres", "sqlite": "sqlite", "mssql": "tsql", "mysql": "mysql", "oracle": "oracle"}
 
 
+def parse_dialect(dialect: str | None) -> str | None:
+    """Source.dialect（或 SQLAlchemy 方言名）→ sqlglot 方言；沒寫就用 sqlglot 的通用解析（不假設是哪一種資料庫）。"""
+    return _DIALECT.get(dialect, dialect) if dialect else None
+
+
 class RejectedSQL(ValueError):
     """不是單一段唯讀查詢，拒絕執行。"""
 
@@ -45,12 +53,12 @@ def clean(sql: str) -> str:
     return sql.strip().rstrip(";").rstrip()
 
 
-def guard(sql: str, dialect: str = "postgresql") -> str:
+def guard(sql: str, dialect: str | None = None) -> str:
     """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。"""
     body = clean(sql)
     probe = _PARAM.sub("NULL", body)  # :param 先換掉，讓解析器看得懂
     try:
-        stmts = [s for s in sqlglot.parse(probe, read=_DIALECT.get(dialect, dialect)) if s is not None]
+        stmts = [s for s in sqlglot.parse(probe, read=parse_dialect(dialect)) if s is not None]
     except sqlglot.errors.ParseError as e:
         raise RejectedSQL(f"無法解析，拒絕執行：{str(e).splitlines()[0]}") from e
     if len(stmts) != 1:
@@ -142,3 +150,49 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
             rows = res.fetchmany(limit) if limit > 0 else []
         con.rollback()
     return cols, [tuple(r) for r in rows]
+
+
+# ------------------------------------------------------------ 方言差異（T-007：集中在這裡）
+
+_COLUMNS_SQL = {
+    "sqlite": ("SELECT m.name, p.name, p.type FROM sqlite_master m JOIN pragma_table_info(m.name) p "
+               "WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name, p.cid"),
+    "postgresql": ("SELECT table_name, column_name, data_type FROM information_schema.columns "
+                   "WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position"),
+}
+
+
+def dialect_of(url: str) -> str:
+    """連線字串的方言名稱（postgresql、sqlite、mssql…）。"""
+    return engine(url).dialect.name
+
+
+def columns(url: str) -> dict[str, list[tuple[str, str]]]:
+    """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}。
+    PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""
+    out: dict[str, list[tuple[str, str]]] = {}
+    sql = _COLUMNS_SQL.get(dialect_of(url))
+    if sql:
+        for t, c, typ in run(url, sql)[1]:
+            out.setdefault(str(t).lower(), []).append((str(c), str(typ)))
+        return out
+    insp = inspect(engine(url))
+    for t in [*insp.get_table_names(), *insp.get_view_names()]:
+        out[t.lower()] = [(c["name"], str(c["type"])) for c in insp.get_columns(t)]
+    return out
+
+
+def quote(url: str, name: str) -> str:
+    """依方言加上識別字引號（一律加，表名、欄位名裡的特殊字元也安全）。"""
+    return engine(url).dialect.identifier_preparer.quote_identifier(name)
+
+
+def sample_sql(url: str, table: str, cols: list[str], n: int) -> str:
+    """抽樣前 n 列的 SELECT（限制列數的寫法依方言：LIMIT／TOP／FETCH FIRST）。"""
+    d = dialect_of(url)
+    body = f"{', '.join(quote(url, c) for c in cols)} FROM {quote(url, table)}"
+    if d == "mssql":
+        return f"SELECT TOP {int(n)} {body}"
+    if d == "oracle":
+        return f"SELECT {body} FETCH FIRST {int(n)} ROWS ONLY"
+    return f"SELECT {body} LIMIT {int(n)}"

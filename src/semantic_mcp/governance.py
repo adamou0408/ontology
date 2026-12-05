@@ -6,7 +6,7 @@ AI 只經 MCP 就能新增、修改、停用、刪除語意；人經 MCP 核可�
    `<語意目錄>/.drafts/<語意包>/<id>.yaml`，現行版本在核可前照常生效；
 3. 記錄在 `<語意目錄>/.history/<語意包>/<id>.jsonl`（版本號、時間、身分、動作、完整內容），可 revert。
 
-核可（approve）先跑驗收題，有題目從對變錯就拒絕並列出；語意包的 approvals_required（core＝2）
+核可（approve）先跑驗收題，有題目從對變錯就拒絕並列出；語意包 package.yaml 的 approvals_required
 決定要幾個不同身分；同一人核可同一版兩次無效。
 
 身分只從環境變數 SEMANTIC_USER 讀（stdio 一人一個 server 行程；之後換公司登入，D-016）；
@@ -33,8 +33,8 @@ import yaml
 
 from .check import check_sql
 from .meta import REGISTRY, Semantic
-from .sources import run, url_for
-from .store import Problem, Store, norm_sql
+from .sources import columns as physical_columns, run, sample_sql, url_for
+from .store import Problem, Store, norm_sql, pick_package
 
 HISTORY = ".history"
 DRAFTS = ".drafts"
@@ -93,20 +93,21 @@ def _value(v: Any) -> Any:
 class Governance:
     """建置與治理工具的邏輯；每個方法回傳 JSON 可序列化的 dict。錯誤以 {"error": ...} 回傳，不丟例外。"""
 
-    def __init__(self, root: Path | str, package: str = "core", user: str | None = None,
+    def __init__(self, root: Path | str, package: str | None = None, user: str | None = None,
                  eval_file: Path | str | None = None, tools=None, store: Store | None = None):
+        """package 沒給時：tools 的語意包 > 環境變數 SEMANTIC_PACKAGE > 唯一的語意包（多個時丟 ValueError）。"""
         self.root = Path(root)
-        self.package = package
         self.user = norm_user(user)
         self.eval_file = Path(eval_file) if eval_file else self.root.parent / "eval" / "questions.yaml"
         self.tools = tools                    # server.Tools：寫入後同步換成新的 Store
         self.store = store or (tools.store if tools is not None else Store(self.root))
+        self.package = pick_package(self.store, package or (tools.package if tools is not None else None))
         self._fp = self._fingerprint()
 
     @classmethod
     def from_env(cls, tools=None) -> "Governance":
         root = tools.store.root if tools is not None else Path(os.environ.get("SEMANTIC_ROOT", "semantics"))
-        return cls(root, os.environ.get("SEMANTIC_PACKAGE", "core"), os.environ.get("SEMANTIC_USER"),
+        return cls(root, None, os.environ.get("SEMANTIC_USER"),
                    os.environ.get("SEMANTIC_EVAL") or None, tools=tools)
 
     def _fingerprint(self) -> str:
@@ -243,9 +244,10 @@ class Governance:
     # ------------------------------------------------------------ propose / update / deprecate / delete
 
     @_fresh
-    def propose(self, kind: str, id: str, data: dict, package: str = "core", source: str = "conversation") -> dict:
+    def propose(self, kind: str, id: str, data: dict, package: str | None = None, source: str = "conversation") -> dict:
         if (d := self._denied()):
             return d
+        package = self.package if package is None else package
         if kind not in REGISTRY:
             return {"error": f"不認得的種類 {kind}；可用：{'、'.join(sorted(REGISTRY))}"}
         if package not in self.store.packages:
@@ -382,10 +384,20 @@ class Governance:
         from .evaluation import load
         return list((load(self.eval_file) or {}).get("questions") or [])
 
+    def _eval_package(self, store: Store) -> str:
+        """驗收題在哪個語意包解析 uses：題目檔的 package，沒寫就用這個 server 的語意包。"""
+        from .evaluation import load
+        try:
+            pkg = (load(self.eval_file) or {}).get("package") if self.eval_file.exists() else None
+        except Exception:  # noqa: BLE001  讀不了的題目檔在 _eval_unavailable 回報
+            pkg = None
+        return pkg if pkg in store.packages else self.package
+
     def _effective_uses(self, store: Store, q: dict) -> tuple[list[str], list[str]]:
         objs, reasons = [], []
+        pkg = self._eval_package(store)
         for u in q.get("uses") or []:
-            full = store.resolve(u, "core")
+            full = store.resolve(u, pkg)
             if not full:
                 reasons.append(f"uses 指到不存在的語意「{u}」")
                 continue
@@ -415,14 +427,13 @@ class Governance:
         questions = self._questions()
         if not questions:
             return {}
-        from .evaluation import load, rows
+        from .evaluation import load, rows, target
         data = load(self.eval_file)
         gold_cache = {} if gold_cache is None else gold_cache
         try:
-            src = store.resolve(data.get("source", "erp_pg"), "core")
-            url = url_for(store.objects[src], store.root.parent) if src else None
-            url_error = None if url else f"沒有 Source {data.get('source', 'erp_pg')}"
-        except RuntimeError as e:
+            _, src = target(store, data, self.package)
+            url, url_error = url_for(store.objects[src], store.root.parent), None
+        except (RuntimeError, ValueError) as e:
             url, url_error = None, str(e)
         file_to_full = {self._where(store, f): f for f in store.files}
         bad = {file_to_full.get(p.where, p.where) for p in [*store.errors(), *(sql_problems or [])]}
@@ -468,7 +479,7 @@ class Governance:
             return {"error": f"找不到驗收題 {self.eval_file}"}
         from .evaluation import check_questions
         try:
-            problems, n = check_questions(self.store, self.eval_file)
+            problems, n = check_questions(self.store, self.eval_file, self.package)
         except Exception as e:  # noqa: BLE001
             return {"error": f"驗收題無法執行：{str(e).splitlines()[0]}"}
         sc = self.score(self.store)
@@ -491,10 +502,12 @@ class Governance:
             return f"驗收題檔讀不了：{str(e).splitlines()[0]}"
         if not data.get("questions"):
             return "驗收題是空的，不能核可"
+        from .evaluation import target
         try:
-            src = self.store.resolve(data.get("source", "erp_pg"), "core")
-            if not src:
-                return f"驗收題的 Source {data.get('source', 'erp_pg')} 不存在"
+            _, src = target(self.store, data, self.package)
+        except ValueError as e:
+            return f"驗收題的 Source 無法決定，不能核可：{e}"
+        try:
             run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
         except Exception as e:  # noqa: BLE001
             return f"驗收題的資料庫連不上，不能核可：{str(e).splitlines()[0]}"
@@ -704,7 +717,7 @@ class Governance:
         else:
             physical_name = table
         try:
-            physical = tools._physical_columns(url)
+            physical = physical_columns(url)
         except Exception as e:  # noqa: BLE001
             return {"error": f"讀不到資料庫結構：{str(e).splitlines()[0]}"}
         cols_all = physical.get(physical_name.lower())
@@ -719,8 +732,7 @@ class Governance:
         else:
             pick = [c for c, _ in cols_all]
         sample = max(1, min(int(sample), 100_000))
-        q = lambda s: '"' + s.replace('"', '""') + '"'  # noqa: E731
-        sql = f"SELECT {', '.join(q(c) for c in pick)} FROM {q(physical_name.lower())} LIMIT {sample}"
+        sql = sample_sql(url, physical_name.lower(), pick, sample)
         try:
             _, rs = run(url, sql)
         except Exception as e:  # noqa: BLE001

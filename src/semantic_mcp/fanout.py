@@ -24,7 +24,7 @@ import pandas as pd
 import sqlglot
 from sqlglot import exp
 
-from .sources import _DIALECT, _PARAM, run, url_for
+from .sources import _PARAM, dialect_of, parse_dialect, run, url_for
 
 
 @dataclass(frozen=True)
@@ -271,7 +271,7 @@ class _Refused(Exception):
 def _distinct_sql(sql: str, dialect: str) -> bool:
     """最外層是 SELECT DISTINCT 或 UNION（非 ALL）：分批後要再去重，才和一次查詢結果相同。"""
     try:
-        root = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=_DIALECT.get(dialect, dialect))
+        root = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
     except sqlglot.errors.ParseError:
         return False
     if isinstance(root, exp.Select):
@@ -292,7 +292,7 @@ def _batch_unsafe(sql: str, dialect: str) -> str:
         return f"參數 {'、'.join(twice)} 在 SQL 裡出現不只一次"
     probe = _PARAM.sub(lambda m: f"(__fanout_{m.group(1)})", sql)
     try:
-        root = sqlglot.parse_one(probe, read=_DIALECT.get(dialect, dialect))
+        root = sqlglot.parse_one(probe, read=parse_dialect(dialect))
     except sqlglot.errors.ParseError:
         return "SQL 無法解析，無法判斷能否分批"
     selects = [root] if isinstance(root, exp.Select) else list(root.find_all(exp.Select)) \
@@ -404,7 +404,7 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         # 3. 分批執行、合併
         try:
             url = url_for(store.objects[src_full], base)
-            dialect = store.objects[src_full].dialect or "postgresql"
+            dialect = store.objects[src_full].dialect or dialect_of(url)
             keys = list(params)
             size = batch
             if any(len(v) > batch for v in params.values()):
