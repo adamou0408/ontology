@@ -268,8 +268,13 @@ class Computer:
         if self._obj(src).status != "approved":    # 與 query 相同：草稿 Source 不連線（V-02）
             raise ComputeError(f"指標 {full} 的 Source {src} 狀態是 {self._obj(src).status}，還沒核可，"
                                "compute 不連線；請先 approve 這個 Source")
-        url = url_for(self._obj(src), self.store.root.parent)
-        dialect = dialect_of(url)
+        try:   # 正式環境沒設連線、連不上、帳號權限太大：回 ComputeError，不丟例外（T-019 VC-4）
+            url = url_for(self._obj(src), self.store.root.parent)
+            dialect = dialect_of(url)
+        except RuntimeError as e:
+            raise ComputeError(f"指標 {full} 的 Source {src} 不能連線：{e}") from e
+        except Exception as e:  # noqa: BLE001
+            raise ComputeError(f"指標 {full} 的 Source {src} 連不上：{safe_error(e)}") from e
         selected = self._selects(full, obj.sql, self._obj(src).dialect or dialect)
         tf = self._res(obj.time_field, full) if obj.time_field else None
         tf_type = None
@@ -671,6 +676,10 @@ class Computer:
             raise ComputeError("period 與 compare 的期間重疊")
         if cur and not mi.time_col:
             raise ComputeError(mi.problems[0])
+        if cmp_p and any(d.kind == "time" for d, _, _ in flt):
+            # 時間維度的篩選值屬於本期，套到比較期會把比較期篩空、compare_value 靜默變 0（T-019 VC-3）
+            raise ComputeError("compare 時不能用時間維度（day／month／quarter／year）篩選；"
+                               "請改用 period 與 compare 表達要比較的期間")
         mi2 = None
         if ratio_to:
             mi2 = self.metric(ratio_to)
@@ -682,6 +691,9 @@ class Computer:
                 raise ComputeError(f"指標 {mi2.full} 是存量型（additivity: snapshot），不能做期間比較")
             dims2 = [self._dim(mi2, g, via) for g in ids]
             flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
+            for d2, _, _ in flt2:   # 分母指標同名的維度也可能源自機密欄位（T-019 VC-1）
+                if self._sensitive(mi2, d2):
+                    raise ComputeError(f"維度 {d2.id} 在 ratio_to 指標 {mi2.full} 裡是機密／個資欄位，不能當篩選條件")
         if top is not None:
             if top < 1:
                 raise ComputeError("top 要是正整數")
@@ -763,8 +775,9 @@ class Computer:
                 grid = exp.select("*").from_(sub) if grid is None else grid.join(sub, join_type="cross")
             ctes.append(("grid", grid))
             nums = [c for c in out_cols if c not in ids]
+            # growth 在比較期為 0 時沒有定義，補 0 會變成「0% 成長」：保持 NULL（T-019 VC-2）
             filled = exp.select(*[_col(i, "g") for i in ids], *[
-                (_coalesce0(_col(c, "r")) if additive else _col(c, "r")).as_(_id(c)) for c in nums])
+                (_coalesce0(_col(c, "r")) if additive and c != "growth" else _col(c, "r")).as_(_id(c)) for c in nums])
             filled = filled.from_(_tbl("grid", "g", False)).join(
                 _tbl(res, "r", False), on=_and([null_safe_eq(_col(i, "r"), _col(i, "g")) for i in ids]),
                 join_type="left")

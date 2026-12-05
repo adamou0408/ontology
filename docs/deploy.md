@@ -49,6 +49,10 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
   `pg_stat_activity`、`pg_shadow`、`pg_authid` 等系統檢視，但資料庫層的分開角色才是根本。
 - 每次查詢的 `application_name` 是 `semantic_mcp:<使用者>`（HTTP 來自 token），DBA 在 `pg_stat_activity` 看得到誰在查。
 - 上線前把所有成本、價格、個資欄位在語意裡標上 `sensitivity`（目前只標了少數）。
+- **啟動時檢查（T-019）**：正式模式（`SEMANTIC_ALLOW_DEV_URL` 不是 1）啟動時，對每個已核可 Source，用
+  `has_column_privilege` 檢查連線角色對語意裡標成 `confidential`／`pii` 的欄位有沒有 SELECT 權（表層級 GRANT 也算）。
+  讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
+  會在 stderr 警告。SQLite 沒有欄位權限，只警告（SQLite 只給開發用）；資料庫暫時連不上也只警告。
 
 ## 2. 環境變數
 
@@ -56,6 +60,7 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | --- | --- | --- |
 | 各 Source 的 `url_env` | 連線字串；變數名稱寫在語意包的 Source 裡（本 repo 的範例是 `ERP_PG_URL`，Source `erp_pg`） | 必填，用上面的唯讀帳號 |
 | `SEMANTIC_ALLOW_DEV_URL` | `1` 時才使用語意檔裡的 dev_url；**預設 0**（T-010c R-04）。正式環境已核可 Source 的 `url_env` 沒設就拒絕啟動 | 不設（語意檔人人可提案修改，連線不能由它決定）；開發與測試設 1 |
+| `SEMANTIC_ALLOW_SENSITIVE_READ` | `1` 時資料庫帳號讀得到機密／個資欄位也照樣啟動（stderr 警告；1.1 節，T-019） | **不設**；REVOKE 做完之前的過渡期才用 |
 | `SEMANTIC_ALLOW_SUPERUSER` | `1` 時允許 superuser／能讀寫伺服器檔案的資料庫帳號（只記警告） | **不設**；只給開發環境的 mock |
 | `SEMANTIC_CONNECT_TIMEOUT_S` | 連線逾時（秒） | 預設 5 |
 | `SEMANTIC_POOL_SIZE` | 每個 server 行程的連線池大小（另可再多開 3 條） | 預設 2；估算 PostgreSQL `max_connections` ≥ 行程數 × 5，人多時改用 pgbouncer |
@@ -64,7 +69,7 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | `SEMANTIC_FANOUT_MAX_ROWS` | fanout 每個函式最多幾列（max_rows 參數會被夾在這以內） | 預設 200000 |
 | `SEMANTIC_FANOUT_DEADLINE_S` | fanout 整次展開的時限（含前處理）；超過回部分結果並提示縮小範圍 | 預設 45 |
 | `SEMANTIC_FANOUT_MAX_INPUTS` | fanout 起點輸入值的總個數上限；超過直接回錯誤（T-015） | 預設 200000 |
-| `SEMANTIC_MAX_RESULT_BYTES` | 一次查詢最多從資料庫取回的位元組（伺服器端游標分次取）；超過就停止並回錯誤，提示改寫成彙總（T-015） | 預設 20971520（20 MB） |
+| `SEMANTIC_MAX_RESULT_BYTES` | 一次查詢最多從資料庫取回的位元組（伺服器端游標分次取）；超過就停止並回錯誤，提示改寫成彙總（T-015）。SQLite 也用它限制單一字串／blob 的大小（T-019） | 預設 20971520（20 MB） |
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
 | `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期；跑 mock 驗收設 `2026-12-01` |
@@ -207,6 +212,7 @@ stdio 不檢查權限、身分照 `SEMANTIC_USER`（可自填），所以不可�
 - 稽核紀錄寫不進去；
 - 正式環境（`SEMANTIC_ALLOW_DEV_URL` 不是 1）已核可 Source 的 `url_env` 沒設；
 - 資料庫帳號是 superuser 或能讀寫伺服器檔案（`SEMANTIC_ALLOW_SUPERUSER=1` 才放行；資料庫暫時連不上只警告，第一次查詢時再檢查）；
+- 正式環境資料庫帳號讀得到 `confidential`／`pii` 欄位（1.1 節；`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行；SQLite 只警告）；
 - HTTP 模式沒有 `SEMANTIC_AUTH_FILE`，或設定檔格式不對（缺 name、雜湊不是 64 字、名稱或 token 重複）。
 
 ### 3.5 安裝與版本

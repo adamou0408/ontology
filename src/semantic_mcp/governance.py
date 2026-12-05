@@ -782,8 +782,9 @@ class Governance:
     # ------------------------------------------------------------ approve / pending
 
     @_fresh
-    def _eval_unavailable(self) -> str | None:
-        """驗收題跑不了的原因（沒有題目檔、沒有題目、資料庫連不上）；跑得了回傳 None。核可時一律 fail closed。"""
+    def _eval_unavailable(self, approving: str | None = None) -> str | None:
+        """驗收題跑不了的原因（沒有題目檔、沒有題目、Source 還沒核可、資料庫連不上）；跑得了回傳 None。核可時一律 fail closed。
+        還沒核可的 Source 不連線（may_execute；T-019，與 query／compute 一致），正在核可的那一個（approving）除外。"""
         if not self.eval_file.exists():
             return f"找不到驗收題 {self.eval_file}，不能核可（核可前必須先跑驗收題）"
         from .evaluation import load
@@ -803,8 +804,11 @@ class Governance:
             if src not in srcs:
                 srcs.append(src)
         for src in srcs:
+            obj = self.store.objects[src]
+            if not may_execute(obj) and src != approving:
+                return f"驗收題的 Source {src} 狀態是 {obj.status}，還沒核可，不連線；請先核可這個 Source"
             try:
-                run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
+                run(url_for(obj, self.store.root.parent), "SELECT 1")
             except Exception as e:  # noqa: BLE001
                 return f"驗收題的資料庫（{src}）連不上，不能核可：{safe_error(e)}"
         return None
@@ -906,7 +910,7 @@ class Governance:
                 return {"ok": False, "id": full, "stale": True,
                         "error": "已有新版本生效，這份草稿是建在舊版本上；請重新 update 後再核可"}
         kind = rec["kind"]
-        if (why := self._eval_unavailable()):
+        if (why := self._eval_unavailable(full)):
             # 起步（T-012）：還沒有任何驗收題時，結構類物件（Source、表、欄位、型別、代碼表、關聯、文件）可以先核可，
             # 標 untested；指標、概念、規則、函式仍要有驗收題（fail closed）
             if not (kind in STRUCTURAL_KINDS and self._no_questions()):
