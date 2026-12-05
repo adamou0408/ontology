@@ -3,6 +3,7 @@
   python -m semantic_mcp check [--semantics 目錄] [--eval 檔案]
   python -m semantic_mcp gaps
   python -m semantic_mcp score <answers.json>
+  python -m semantic_mcp serve     （MCP server，stdio；設定只讀環境變數 SEMANTIC_ROOT／SEMANTIC_PACKAGE／SEMANTIC_TODAY）
 """
 import argparse
 import sys
@@ -13,12 +14,15 @@ ROOT = Path.cwd()
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="semantic_mcp")
-    ap.add_argument("cmd", choices=["check", "gaps", "score", "export"])
+    ap.add_argument("cmd", choices=["check", "gaps", "score", "export", "serve"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("--semantics", default=str(ROOT / "semantics"))
     ap.add_argument("--eval", default=str(ROOT / "eval" / "questions.yaml"))
     ap.add_argument("--with-semantics", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd == "serve":
+        from .server import main as serve
+        return serve()
     if a.cmd == "check":
         from .check import main as check
         return check(Path(a.semantics), Path(a.eval))
