@@ -65,3 +65,5 @@
 | D-058 | 2026-12-05 | B | 正式模式啟動時檢查資料庫角色對 confidential／pii 欄位的 SELECT 權（PG has_column_privilege）；讀得到就 exit 2 並列出欄位，SEMANTIC_ALLOW_SENSITIVE_READ=1 才放行（stderr 警告）；SQLite 或連不上只警告。應用層遮罩維持縱深防禦定位 | T-019；T-015 驗收證明 SQL 文字遮罩無法封頂，真正防線必須是資料庫權限 |
 | D-059 | 2026-12-05 | B | 遮罩保守策略：alias list 疊在 * 上、set-op 後段 *、被污染的表函式一律遮；整列參照只在來源被污染時才遮（減少誤遮）；資料類錯誤（22／23／54）訊息中的數字一律換成 … | T-019（VM-1..3、VE-1） |
 | D-060 | 2026-12-05 | B | compute：compare＋時間維度 filter 直接拒絕（不重新映射）；fill_zero 不把成長率填 0；ratio_to 指標的 filter 也做機密檢查 | T-019（VC-1..3） |
+| D-061 | 2026-12-05 | B | approve 預設只重跑受影響的驗收題（uses 遞迴閉包前後聯集＋受規則約束者＋跑在該 Source 上的題；判斷不了 Source 就重跑）；SEMANTIC_APPROVE_EVAL=all 全跑；fly check 仍全跑。風險：uses 寫不完整的題目在核可時不會被重跑，由 fly check 補抓 | T-020；工廠 270 筆結構核可花 8 分鐘 |
+| D-062 | 2026-12-05 | B | sql_any 比對前移除 SQL 註解；民國年格式 YYY（三位補零）可當時間欄格式，期間邊界以民國字串比較，月／年分組輸出西元 | T-020；工廠專家回報註解可通過規則檢查；診所建置者回報民國日期 |
