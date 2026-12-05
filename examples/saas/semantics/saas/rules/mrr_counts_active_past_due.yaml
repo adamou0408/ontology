@@ -1,6 +1,6 @@
 id: mrr_counts_active_past_due
 name: MRR 只計 active 與 past_due
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

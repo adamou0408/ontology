@@ -1,6 +1,6 @@
 id: successful_payment_statuses
 name: 成功入帳的付款包含後來退款或爭議的
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: recurring_lines_only_for_mrr
 name: MRR 只算經常性方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

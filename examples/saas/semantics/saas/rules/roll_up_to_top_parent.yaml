@@ -1,6 +1,6 @@
 id: roll_up_to_top_parent
 name: 客戶彙總到最上層母公司
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: successful_refunds_only
 name: 只算成功的退款
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder
