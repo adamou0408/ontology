@@ -242,7 +242,9 @@ def test_approve_without_regression_reports_evaluation(root):
     g = gov(root)
     g.update("intake", {"description": "補說明"})
     r = gov(root, "bob").approve("intake")
-    assert r["ok"] and r["evaluation"]["before"] == r["evaluation"]["after"] == "2/2"
+    # T-020：預設只重跑受影響的題目（intake 只被 T01 用到）
+    assert r["ok"] and r["evaluation"]["before"] == r["evaluation"]["after"] == "1/1"
+    assert r["evaluation"]["scope"] == "affected" and r["evaluation"]["rerun"] == ["T01"]
     assert "T01" in r["evaluation"]["affected"]
 
 
