@@ -281,12 +281,22 @@ class Governance:
                  eval_file: Path | str | None = None, tools=None, store: Store | None = None):
         """package 沒給時：tools 的語意包 > 環境變數 SEMANTIC_PACKAGE > 唯一的語意包（多個時丟 ValueError）。"""
         self.root = Path(root)
-        self.user = norm_user(user)
+        self._user = norm_user(user)
         self.eval_file = Path(eval_file) if eval_file else self.root.parent / "eval" / "questions.yaml"
         self.tools = tools                    # server.Tools：寫入後同步換成新的 Store
         self.store = store or (tools.store if tools is not None else Store(self.root))
         self.package = pick_package(self.store, package or (tools.package if tools is not None else None))
         self._fp = self._fingerprint()
+
+    identity = None   # 身分掛勾（T-010b）：有設時每次呼叫取「目前連線」的身分（HTTP 模式來自 token），不用 SEMANTIC_USER
+
+    @property
+    def user(self) -> str | None:
+        return norm_user(self.identity()) if self.identity is not None else self._user
+
+    @user.setter
+    def user(self, value: str | None):
+        self._user = norm_user(value)
 
     @classmethod
     def from_env(cls, tools=None) -> "Governance":

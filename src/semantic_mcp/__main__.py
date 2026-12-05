@@ -5,6 +5,9 @@
   python -m semantic_mcp score <answers.json>
   python -m semantic_mcp fanout <函式> <參數>=<v1,v2> [--target 函式] [--max-depth 5] [--max-rows 100000]
   python -m semantic_mcp serve     （MCP server，stdio；設定只讀環境變數 SEMANTIC_ROOT／SEMANTIC_PACKAGE／SEMANTIC_TODAY）
+  python -m semantic_mcp serve --http [--host 127.0.0.1] [--port 8000]
+                                   （streamable-HTTP，Bearer token，SEMANTIC_AUTH_FILE；見 docs/deploy.md）
+  python -m semantic_mcp token <名稱>   （發新 token：印出 token 與要貼進授權設定檔的 token_sha256）
 """
 import argparse
 import sys
@@ -15,7 +18,7 @@ ROOT = Path.cwd()
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="semantic_mcp")
-    ap.add_argument("cmd", choices=["check", "gaps", "score", "export", "fanout", "serve"])
+    ap.add_argument("cmd", choices=["check", "gaps", "score", "export", "fanout", "serve", "token"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--target")
@@ -25,10 +28,15 @@ def main(argv=None):
     ap.add_argument("--semantics", default=str(ROOT / "semantics"))
     ap.add_argument("--eval", default=str(ROOT / "eval" / "questions.yaml"))
     ap.add_argument("--with-semantics", action="store_true")
+    ap.add_argument("--http", action="store_true")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args(argv)
     if a.cmd == "serve":
-        from .server import main as serve
-        return serve()
+        from .deploy import serve
+        return serve(http=a.http, host=a.host, port=a.port)
+    if a.cmd == "token":
+        return _token(a.arg)
     if a.cmd == "check":
         from .check import main as check
         return check(Path(a.semantics), Path(a.eval))
@@ -47,6 +55,19 @@ def main(argv=None):
     if a.cmd == "export":
         return evaluation.export(store, Path(a.eval), Path(a.arg), a.with_semantics)
     return 2
+
+
+def _token(name: str | None) -> int:
+    if not name:
+        print("用法：token <使用者名稱>", file=sys.stderr)
+        return 2
+    from .auth import new_token
+    tok, sha = new_token()
+    print(f"token（只顯示這一次，交給 {name} 本人，放在他的 MCP 用戶端 Authorization: Bearer 標頭）：")
+    print(tok)
+    print("\n貼進 SEMANTIC_AUTH_FILE 的 users：")
+    print(f"  - name: {name}\n    token_sha256: {sha}\n    read: []\n    propose: []\n    approve: []")
+    return 0
 
 
 def _fanout(store, a) -> int:

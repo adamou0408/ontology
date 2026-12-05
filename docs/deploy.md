@@ -1,6 +1,6 @@
 # 部署與掛載
 
-> 類型：操作說明｜讀者：數據部門維護者｜結論：一台公司伺服器跑 MCP server，連線只用唯讀帳號，連線字串只放在伺服器環境變數。
+> 類型：操作說明｜讀者：數據部門維護者｜結論：一台公司伺服器跑 MCP server（streamable-HTTP），使用者以個人 token 連線；DB 密碼只放在伺服器環境變數，身分與每包權限來自 token，每個工具呼叫都留稽核紀錄。
 
 ## 1. 正式資料庫帳號（一定要做）
 
@@ -27,29 +27,113 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO semantic_mcp
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
 | `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用） | 不設，用系統日期 |
 | `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時 | 預設 30000 |
-| `SEMANTIC_USER` | 寫入語意時的身分（T-006；之後換公司登入） | 每人一個 |
+| `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
+| `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
+| `SEMANTIC_USER` | stdio 模式寫入語意時的身分 | HTTP 模式**不使用**（身分來自 token） |
 
 程式碼不綁行業、不綁系統（T-007）：換一套資料庫與語意包，只改語意內容與上面這些環境變數。
 沒指定 Source 時，語意包看得到的 Source 只有一個就用它；有多個時工具回錯誤並列出可選的。
 驗收題檔最上層可寫 `package`、`source`；沒寫就用 `SEMANTIC_PACKAGE`（或唯一的語意包）與唯一的 Source。
 從空白開始：建一個只有 `package.yaml` 的語意包資料夾即可啟動，再用 `propose` 建第一個 Source，`profile`、`gaps` 引導補齊。
 
-## 3. 掛到 agent 上
+## 3. 正式部署：streamable-HTTP + token（D-029）
 
-Claude Code（在專案目錄）：
+一台伺服器、每個部門語意包一個 server 行程（`SEMANTIC_PACKAGE` 不同、port 不同）。DB 連線字串只在伺服器上。
 
 ```bash
-claude mcp add semantic -e ERP_PG_URL=postgresql+psycopg://semantic_mcp:***@erp-db/erp \
-  -e SEMANTIC_ALLOW_DEV_URL=0 -e SEMANTIC_ROOT=/srv/ontology/semantics \
+ERP_PG_URL=postgresql+psycopg://semantic_mcp:***@erp-db/erp SEMANTIC_ALLOW_DEV_URL=0 \
+SEMANTIC_ROOT=/srv/ontology/semantics SEMANTIC_PACKAGE=core \
+SEMANTIC_AUTH_FILE=/srv/ontology/auth.yaml SEMANTIC_AUDIT_LOG=/var/log/semantic-mcp/core.jsonl \
+/srv/ontology/.venv/bin/python -m semantic_mcp serve --http --host 0.0.0.0 --port 8000
+```
+
+- 端點是 `http://<伺服器>:8000/mcp`。這個 server 本身只講 HTTP：對外要放在 TLS 反向代理（nginx、公司閘道）後面，token 才不會明文傳輸。
+- 每個請求都要帶 `Authorization: Bearer <token>`；沒帶或不認得一律 401。同一個 MCP session 只能用開啟它的 token 繼續。
+- `--host` 預設 `127.0.0.1`（只接受本機；SDK 會擋非本機的 Host 標頭）；給反向代理用時改成代理連得到的位址。
+
+### 3.1 發 token 與授權設定檔
+
+```bash
+python -m semantic_mcp token alice      # 印出 token（只顯示一次，交給本人）與要貼進設定檔的段落
+```
+
+`SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文；改完重啟 server 生效）：
+
+```yaml
+users:
+  - name: alice
+    token_sha256: 2c56c18f…（64 個十六進位字）
+    read: [core]            # 能用讀取工具的語意包；server 的主語意包要在這裡，否則任何工具都拒絕
+    propose: [core]         # propose／update／deprecate／delete
+    approve: [core]         # approve／revert
+  - name: bob
+    token_sha256: …
+    read: ["*"]             # "*" = 全部語意包
+    approve: [core]
+```
+
+- 身分（歷史紀錄的 by、核可人）來自 token 的 name，不是 `SEMANTIC_USER`。core 要兩人核可 → 需要兩個不同 token 的人各核可一次；同一 token 兩次無效。
+- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包。
+- 換 token：產生新的、替換那一行的 `token_sha256`、重啟；舊 token 立即失效。離職就刪掉那一筆。
+- 之後換公司 SSO（OQ-037）：只要把 token 驗證換掉，權限表與稽核不變。
+
+### 3.2 用戶端設定
+
+Claude Code：
+
+```bash
+claude mcp add --transport http semantic https://mcp.example.internal/core/mcp \
+  --header "Authorization: Bearer <你的 token>"
+```
+
+Claude Desktop 或其他支援 streamable-HTTP 的 MCP 用戶端：填 URL 與同樣的 Authorization 標頭。用戶端不需要也不應該有 DB 連線字串。
+
+### 3.3 stdio（只給單人開發）
+
+```bash
+claude mcp add semantic -e ERP_PG_URL=… -e SEMANTIC_ROOT=… -e SEMANTIC_USER=alice \
   -- /srv/ontology/.venv/bin/python -m semantic_mcp serve
 ```
 
-Claude Desktop 或其他支援 MCP 的用戶端：在 MCP 設定加入同樣的 command、args、env。
+stdio 不檢查權限、身分照 `SEMANTIC_USER`（可自填），所以不可給多人共用；稽核紀錄照寫。
 
 沒有掛 MCP 的 agent 或手動測試：`python tools/mcp_call.py --list`、`python tools/mcp_call.py context '{"question": "11 月營收"}'`。
 
-## 4. 上線前檢查
+### 3.4 啟動檢查
+
+兩種模式啟動前都會檢查，不通過就印出原因並以結束碼 2 結束（systemd 等會看到啟動失敗）：
+
+- `SEMANTIC_PACKAGE` 不存在，或有多個語意包卻沒指定；
+- 語意有錯誤（同 `python -m semantic_mcp check`）；
+- 稽核紀錄寫不進去；
+- HTTP 模式沒有 `SEMANTIC_AUTH_FILE`，或設定檔格式不對（缺 name、雜湊不是 64 字、名稱或 token 重複）。
+
+### 3.5 安裝與版本
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/pip install --no-deps -e .
+```
+
+`requirements.lock` 是測過的版本；`pyproject.toml` 限定 `mcp>=2.3,<3`（程式用到 SDK 2.x 的 `MCPServer`）。
+
+## 4. 稽核紀錄
+
+每個工具呼叫（含被拒絕的）寫一行 JSON 到 `SEMANTIC_AUDIT_LOG`：
+
+```json
+{"ts": "2026-12-05T10:31:02.114+08:00", "user": "alice", "tool": "query", "args": {"sql": "SELECT …", "limit": 1000, "source": null},
+ "status": "ok", "rows": 12, "ms": 84.3}
+```
+
+- `status`：`ok`、`error`（工具回錯誤，`error` 欄有前 500 字）、`denied`（沒權限或沒身分）、`exception`（程式例外）。
+- `args` 裡的字串（SQL、提案內容）超過 2000 字截斷。
+- 只增不改；用 logrotate（`copytruncate`）輪替並納入備份。寫入失敗不擋查詢，但會把該筆印到 stderr。
+
+## 5. 上線前檢查
 
 - [ ] `python3 .flywheel/bin/flywheel.py check` 綠燈
 - [ ] 用正式帳號跑 `query("SELECT pg_read_file('/etc/hostname')")` 應被拒絕；直接用 psql 以該帳號執行也應因權限失敗
 - [ ] 驗收題在正式結構上重跑（第 3 週前提供結構匯出，OQ-032）
+- [ ] 以 `--http` 啟動；不帶 token 呼叫應得 401；唯讀 token 呼叫 propose 應被拒（`denied`）
+- [ ] 稽核紀錄檔有內容、在備份範圍內
+- [ ] 對外只經 TLS 反向代理
