@@ -442,6 +442,12 @@ class Computer:
                 event = bool(phys) and any(c.name.lower() == phys for c in e.find_all(exp.Column))
         if not event:
             return "last"
+        # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
+        # → 當成快照日（T-022 T21V-2）；單欄主鍵（一天一列）不推論
+        t = self._res(self._obj(tf).table, tf)
+        keys = {k.lower() for k in self._obj(t).keys} if t and t in self.store.objects else set()
+        if len(keys) > 1 and phys in keys:
+            return "last"
         return "end" if ":as_of" in (mi.obj.sql or "") else "event"
 
     @staticmethod
@@ -718,7 +724,11 @@ class Computer:
             last = exp.select(exp.Max(this=_col(mi.time_col, "s"))).from_(_tbl(cte, "s", quoted=False)).where(
                 self._time_cond(mi, period, tag, params, "s"))
             where.insert(0, exp.EQ(this=_col(mi.time_col, "m"), expression=exp.Subquery(this=last)))
-        elif period and snap != "end":
+        elif period and snap == "end":
+            # 期末求值仍保留上界（期末之後的事件不算；SQL 只寫了下界時也正確，T-022 T21V-3）
+            upto = Period(OPEN_START, min(period.end, self.today + timedelta(days=1)), period.label)
+            where.insert(0, self._time_cond(mi, upto, f"{tag}_end", params))
+        elif period:
             where.insert(0, self._time_cond(mi, period, tag, params))
         for w in where:
             sel = sel.where(w)
@@ -834,6 +844,13 @@ class Computer:
             raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
         additive = mi.obj.aggregate in ADDITIVE and not mi2
 
+        # 存量型沒給 period（T-022 T21V-1）：當成「..今天」，只取今天以前的最後狀態，不把所有快照相加
+        implicit = None
+        if (not cur and any(m and m.obj.additivity == "snapshot" for m in (mi, mi2))
+                and all(m.time_col for m in (mi, mi2) if m)):
+            cur = implicit = Period(OPEN_START, self.today + timedelta(days=1), f"..{self.today.isoformat()}")
+        if cur and cur.start > self.today and any(m and m.obj.additivity == "snapshot" for m in (mi, mi2)):
+            raise ComputeError(f"period {cur.label} 整段在今天（{self.today.isoformat()}）之後，存量型指標還沒有那時的值")
         params: dict = {}
         ctes: list[tuple[str, exp.Expression]] = []
         # 存量型＋period（D-064）：:as_of 綁期末（不超過今天），快照日欄只取期間內最後一個快照日
@@ -994,6 +1011,8 @@ class Computer:
             applied.append(f"基準日 :as_of＝{self.today.isoformat()}")
         elif "as_of" in params:
             applied.append(f"基準日 :as_of＝{period_end.isoformat()}（存量型指標的期末）")
+        if implicit:
+            applied.append(f"沒有給 period：存量型指標取 {self.today.isoformat()}（今天）以前的最後狀態，不把各期相加")
         for full, mode in snap.items():
             if mode == "event":
                 applied.append(f"存量：{full} 的時間欄是事件日、sql 沒有 :as_of，period 篩的是事件日（目前的餘額），"
@@ -1001,7 +1020,9 @@ class Computer:
                 continue
             how = ("期末那天的存量就是整個結果，不再依時間欄篩列" if mode == "end"
                    else "只取期間內最後一個快照日（時間欄的最大值），不把多個快照相加")
-            applied.append(f"存量：{full} 以 {period_end.isoformat()} 計（:as_of 綁期末；{how}）")
+            m_sql = (mi if full == mi.full else mi2).obj.sql or ""
+            bind = ":as_of 綁期末；" if ":as_of" in m_sql else ""
+            applied.append(f"存量：{full} 以 {period_end.isoformat()} 計（{bind}{how}）")
 
         rule_ids: list[str] = []
         for full in [mi.full] + ([mi2.full] if mi2 else []):
@@ -1012,7 +1033,7 @@ class Computer:
             "path": "compute",
             "metric": mi.full, "name": mi.obj.name, "aggregate": mi.obj.aggregate,
             "definition": _first_line(mi.obj.definition),
-            "period": cur.to_json() if cur else None,
+            "period": cur.to_json() if cur and not implicit else None,
             "columns": cols, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
             "truncated": truncated,
             "sql": sql, "params": jsonable_params(params),

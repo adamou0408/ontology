@@ -113,6 +113,44 @@ def _alias(item) -> tuple[str, list[str]]:
     return (ta.name or "").lower(), [c.name.lower() for c in ta.args.get("columns") or []]
 
 
+def _inline_named_windows(tree) -> None:
+    """具名視窗（`OVER w … WINDOW w AS (ORDER BY 單價)`）：把定義的 PARTITION BY／ORDER BY 併進引用它的視窗函式，
+    讓上面的視窗規則看得到（T-022 T21V-4）。定義可以再引用別的定義；找不到定義時保守地併入整個查詢所有的定義。"""
+    every = [d for sel in tree.find_all(exp.Select) for d in sel.args.get("windows") or []]
+    if not every:
+        return
+
+    def parts(d, defs, seen=()) -> tuple[list, list]:
+        pb = list(d.args.get("partition_by") or [])
+        od = [d.args["order"]] if d.args.get("order") else []
+        ref = d.args.get("alias")        # `WINDOW w2 AS (w …)`：基底視窗放在 alias
+        base = ref.name.lower() if isinstance(ref, exp.Identifier) else ""
+        if base and base not in seen and base in defs:
+            p2, o2 = parts(defs[base], defs, (*seen, base))
+            pb, od = p2 + pb, o2 + od
+        return pb, od
+
+    for sel in list(tree.find_all(exp.Select)):
+        wins = sel.args.get("windows") or []
+        defs = {d.this.name.lower(): d for d in wins if isinstance(d.this, exp.Identifier) and d.this.name}
+        for w in list(sel.find_all(exp.Window)):
+            if any(w is d for d in wins):
+                continue
+            ref = w.args.get("alias")
+            name = ref.name.lower() if isinstance(ref, exp.Identifier) else ""
+            if not name:
+                continue
+            found = [defs[name]] if name in defs else every
+            pb, od = list(w.args.get("partition_by") or []), [w.args["order"]] if w.args.get("order") else []
+            for d in found:
+                p2, o2 = parts(d, defs)
+                pb, od = pb + p2, od + o2
+            if pb:
+                w.set("partition_by", [x.copy() for x in pb])
+            if od:   # 多段 ORDER BY 合成一個（只用來判斷有沒有沾到敏感欄位）
+                w.set("order", exp.Order(expressions=[e.copy() for o in od for e in o.expressions]))
+
+
 def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str]) -> list[int]:
     """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。"""
     if not sensitive or not result_cols:
@@ -123,6 +161,7 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
         return list(range(len(result_cols)))
     if tree is None:
         return list(range(len(result_cols)))
+    _inline_named_windows(tree)
     cx = _Ctx({n.lower() for n in sensitive})
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(exp.CTE) if c.alias_or_name}
 

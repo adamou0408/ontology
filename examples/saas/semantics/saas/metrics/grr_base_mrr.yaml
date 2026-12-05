@@ -70,6 +70,7 @@ outputs:
   type: account_id
   description: 客戶＝最上層母公司 account_id
 - column: value
+additivity: per_period
 uses:
 - subscription_versions
 - subscriptions

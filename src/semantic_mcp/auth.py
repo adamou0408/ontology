@@ -150,12 +150,14 @@ def _parse(p: Path) -> list[User]:
     except (OSError, UnicodeDecodeError) as e:
         raise AuthFileUnreadable(f"讀不到授權設定檔 {p}：{e}") from e
     try:
-        raw = yaml.safe_load(text) or {}
+        raw = yaml.safe_load(text)
     except yaml.YAMLError as e:
         raise AuthConfigError(f"讀不到授權設定檔 {p}（不是合法的 YAML）：{e}") from e
     items = raw.get("users") if isinstance(raw, dict) else None
-    if isinstance(items, list) and not items:
-        raise AuthEmpty(f"授權設定檔 {p} 的 users 是空清單（沒有任何人能用）")
+    # 空清單、users:（null）、整份空白或只剩註解：意圖都是「全部撤銷」→ fail closed（T-021 V3-10、T-022 T21V-7）
+    if (isinstance(items, list) and not items) or raw is None or (isinstance(raw, dict) and "users" in raw
+                                                                  and items is None):
+        raise AuthEmpty(f"授權設定檔 {p} 沒有任何使用者（users 是空的或整份空白）")
     if not isinstance(items, list):
         raise AuthConfigError(f"授權設定檔 {p} 要有 users: 清單")
     users, names, hashes = [], set(), set()

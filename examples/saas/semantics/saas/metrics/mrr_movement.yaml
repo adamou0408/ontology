@@ -90,6 +90,7 @@ outputs:
 - column: movement_type
   description: new／expansion／contraction／churn／reactivation
 - column: value
+additivity: per_period
 uses:
 - subscription_versions
 - subscriptions

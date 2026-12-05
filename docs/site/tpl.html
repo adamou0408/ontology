@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>語意層生命週期指南</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600&family=Noto+Serif+TC:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a document to read, edited to be scanned
+   IDEA a journal article: one reading column, figures breaking out wide
+   PICTURE the lifecycle loop drawn as a racetrack, the learning cycle in ultramarine; beside it, before/after accuracy per domain
+   COLOUR white, ink #14110f, ultramarine #1d2bd8, cool grey; night #0d0e18
+   TYPE Spectral / Noto Serif TC 600 for titles + Inter / Noto Sans TC for text
+   LAYOUT title and conclusion across the top, loop wide below with results beside it; phone: title, loop (vertical), results, text */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9e9f0);--mute:light-dark(#5d5a66,#a3a3b8);--acc:light-dark(#1d2bd8,#8c96ff);--line:light-dark(#dcdde3,#2a2c40);--soft:light-dark(#eef0fb,#161937);--box:light-dark(#f6f6f8,#15172a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.7 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:600 clamp(32px,4.4vw,50px)/1.1 Spectral,"Noto Serif TC",serif;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+.lede{font-size:18.5px;max-width:46em;margin:0 0 8px}
+.lede strong{color:var(--acc)}
+.meta{color:var(--mute);font-size:14px;margin:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:28px;align-items:stretch}
+.panel{background:var(--box);border:1px solid var(--line);border-radius:10px;padding:18px 18px 14px}
+.panel h3{margin:0 0 6px;font:600 17px/1.3 Inter,"Noto Sans TC",sans-serif}
+.panel p.cap{color:var(--mute);font-size:14px;margin:8px 0 0}
+.fig{position:relative;min-height:270px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--box);stroke-width:4px}
+.rows{display:grid;gap:14px;margin-top:12px}
+.row .nm{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.row .nm b{font-weight:600}
+.row .nm span{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.track{position:relative;height:22px;margin-top:4px}
+.track::before{content:"";position:absolute;left:0;right:0;top:10px;height:2px;background:var(--line)}
+.seg{position:absolute;top:9px;height:4px;background:var(--acc);border-radius:2px}
+.dot{position:absolute;top:4px;width:14px;height:14px;border-radius:50%;margin-left:-7px}
+.dot.b{background:var(--bg);border:2px solid var(--mute)}
+.dot.a{background:var(--acc)}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;color:var(--mute);margin-top:10px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+nav.toc{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-block:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:1280px;margin:0 auto;white-space:nowrap}
+nav.toc a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:6px}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--soft);color:var(--acc);outline:none}
+main{max-width:760px;margin:0 auto;padding:8px max(5vw,16px) 64px}
+.sec{padding-top:28px;border-top:1px solid var(--line);margin-top:28px}
+.sec:first-child{border-top:0;margin-top:8px}
+h2{font:600 clamp(24px,2.6vw,30px)/1.2 Spectral,"Noto Serif TC",serif;letter-spacing:-.01em;margin:0 0 14px}
+p{margin:0 0 12px}
+p.q{margin-top:22px;margin-bottom:4px}
+p.q strong{font-weight:600;color:var(--acc)}
+p.a{padding-left:14px;border-left:2px solid var(--line)}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+ul,ol{padding-left:1.3em;margin:0 0 12px}
+li{margin:3px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+footer{color:var(--mute);font-size:14px;text-align:center;padding:0 16px 40px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{min-height:520px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.tok{animation:go 9s linear infinite}}
+@keyframes go{from{offset-distance:0%}to{offset-distance:100%}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>用「問題」把語意層建起來、養大、教給別人</h1>
+<p class="lede">核心只有一句：<strong>問題是原料，驗收題是護欄，語意是成品。</strong>每一輪從「有人問了什麼」開始，以「這題以後永遠答對」結束。四個不相干的領域實測：有語意之後，AI 答對沒看過的題目從 0–60% 提高到 90% 以上。</p>
+<p class="meta">給要導入、維護、或教別人用語意層 MCP server 的人。依生命週期排序，每段都是問題 → 答案 → 該做什麼。數字出自 repo 的 <code>eval/runs/</code>，2026-12-05。</p>
+<div class="hero">
+<figure class="panel" style="margin:0">
+<h3>生命週期：藍色那一圈會一直轉</h3>
+<div class="fig" id="loop"><svg role="img" aria-label="生命週期：0 要不要做、1 接資料之後，進入 2 寫驗收題、3 AI 建初稿、4 專家審核、5 上線、6 日常使用、7 收回饋、8 學習循環，再回到 2 的循環"></svg></div>
+<p class="cap">階段 9 口徑變更回到日常使用；階段 10 擴充（新系統、新部門、新領域）回到寫驗收題。</p>
+</figure>
+<div class="panel">
+<h3>有沒有語意，差多少</h3>
+<p class="cap" style="margin-top:0">答對比例：空心＝只給資料庫；實心＝經 MCP、專家審核後，作答者沒看過的題（數值）。</p>
+<div class="rows" id="rows"></div>
+<div class="key"><span><i style="border:2px solid var(--mute)"></i>沒有語意</span><span><i style="background:var(--acc)"></i>有語意、未見題</span></div>
+</div>
+</div>
+</div>
+</header>
+<nav class="toc" aria-label="段落"><div class="scroll">%%NAV%%</div></nav>
+<main>%%BODY%%</main>
+<footer>來源：eval/runs/ablation/、examples/*/runs/、eval/runs/2026-12-05-acceptance-report.md</footer>
+<script>
+{
+const R=[
+ {n:"貿易 ERP（PostgreSQL）",b:7.5/20,a:18.5/20,t:"7–8/20 → 18–19/20"},
+ {n:"連鎖診所＋健保（SQLite×2）",b:12/20,a:9/10,t:"12/20 → 9/10"},
+ {n:"工廠 MES（SQLite×2）",b:7/20,a:10/10,t:"7/20 → 10/10"},
+ {n:"SaaS 訂閱（PostgreSQL）",b:0/20,a:10/10,t:"0/20 → 10/10"}];
+const pc=x=>(x*100).toFixed(1)+"%";
+document.getElementById("rows").innerHTML=R.map(r=>`<div class="row"><div class="nm"><b>${r.n}</b><span>${r.t}</span></div><div class="track"><div class="seg" style="left:${pc(r.b)};width:${pc(r.a-r.b)}"></div><div class="dot b" style="left:${pc(r.b)}"></div><div class="dot a" style="left:${pc(r.a)}"></div></div></div>`).join("");
+const S=[["0","要不要做"],["1","接資料"],["2","寫驗收題"],["3","AI 建初稿"],["4","專家審核"],["5","上線"],["6","日常使用"],["7","收回饋"],["8","學習循環"]];
+const svg=document.querySelector("#loop svg"),box=document.getElementById("loop");
+const draw=()=>{
+ const W=box.clientWidth,H=box.clientHeight,v=W<560,P=[];
+ if(!v){const m=8,bw=Math.min(118,(W-2*m-5*10)/6),gap=(W-2*m-6*bw)/5,bh=52,y1=H*0.1,y2=H*0.64;
+  for(let k=0;k<6;k++)P[k]={x:m+k*(bw+gap),y:y1,w:bw,h:bh};
+  [6,7,8].forEach((s,j)=>{const c=P[5-j];P[s]={x:c.x,y:y2,w:bw,h:bh}});}
+ else{const m=8,bw=(W-2*m-28)/2,bh=46,gap=(H-30-6*bh)/5;
+  for(let k=0;k<6;k++)P[k]={x:m,y:15+k*(bh+gap),w:bw,h:bh};
+  [6,7,8].forEach((s,j)=>{const c=P[5-j];P[s]={x:W-m-bw,y:c.y,w:bw,h:bh}});}
+ const cx=p=>p.x+p.w/2,cy=p=>p.y+p.h/2,cyc=new Set([2,3,4,5,6,7,8]);
+ let e="";const ar=(a,b,c)=>{let x1,y1,x2,y2;
+  if(Math.abs(cy(a)-cy(b))<2){x1=a.x+a.w;y1=cy(a);x2=b.x;y2=cy(b);if(b.x<a.x){x1=a.x;x2=b.x+b.w}}
+  else if(Math.abs(cx(a)-cx(b))<2){x1=cx(a);x2=cx(b);if(b.y>a.y){y1=a.y+a.h;y2=b.y}else{y1=a.y;y2=b.y+b.h}}
+  else{x1=a.x+a.w;y1=cy(a);x2=b.x;y2=cy(b)}
+  e+=`<line x1="${x1}" y1="${y1}" x2="${x2-(x2>x1?6:x2<x1?-6:0)}" y2="${y2-(y2>y1&&x1===x2?6:y2<y1&&x1===x2?-6:0)}" stroke="${c?'var(--acc)':'currentColor'}" stroke-width="${c?2.5:1.5}" marker-end="url(#${c?'ma':'mb'})"/>`};
+ for(let k=0;k<5;k++)ar(P[k],P[k+1],cyc.has(k)&&cyc.has(k+1));
+ if(!v)ar(P[5],P[6],1);else{e+=`<path d="M${P[5].x+P[5].w} ${cy(P[5])}H${P[6].x-6}" stroke="var(--acc)" stroke-width="2.5" fill="none" marker-end="url(#ma)"/>`}
+ ar(P[6],P[7],1);ar(P[7],P[8],1);
+ const a=P[8],b=P[2];let ret;
+ if(!v){ret=`M${a.x} ${cy(a)} C ${a.x-60} ${cy(a)}, ${cx(b)} ${b.y+b.h+60}, ${cx(b)} ${b.y+b.h+7}`}
+ else{const gx=(b.x+b.w+a.x)/2;ret=`M${a.x} ${cy(a)} H ${gx} V ${cy(b)} H ${b.x+b.w+7}`}
+ e+=`<path id="ret" d="${ret}" stroke="var(--acc)" stroke-width="2.5" fill="none" stroke-dasharray="6 4" marker-end="url(#ma)"/>`;
+ const lx=v?cx(a):cx(b)-10,ly=v?cy(b)+5:b.y+b.h+46;
+ e+=`<text x="${lx}" y="${ly}" text-anchor="middle" font-size="13" fill="var(--acc)">新題目變護欄</text>`;
+ const nd=S.map(([n,t],k)=>{const p=P[k],c=cyc.has(k);return `<g><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="${c?'var(--soft)':'var(--bg)'}" stroke="${c?'var(--acc)':'var(--line)'}" stroke-width="1.5"/><text x="${cx(p)}" y="${p.y+19}" text-anchor="middle" font-size="12.5" fill="var(--mute)">階段 ${n}</text><text x="${cx(p)}" y="${p.y+38}" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">${t}</text></g>`}).join("");
+ svg.innerHTML=`<defs><marker id="ma" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker><marker id="mb" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${e}${nd}`;
+};
+const ro=new ResizeObserver(draw);ro.observe(box);
+}
+</script>
+</body>
+</html>

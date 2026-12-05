@@ -42,9 +42,9 @@ class Package:
     require_eval: bool = False              # true：沒有驗收題覆蓋的物件不得核可（T-012）
 
 
-_IDENT_CHAR = re.compile(r"[A-Za-z0-9_$]")
+_IDENT_CHAR = re.compile(r"[\w$]")       # Unicode 字母也算（PG 識別字與 $tag$ 可用非 ASCII 字母；T-022 T21V-5）
 _SIMPLE_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
-_DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
+_DOLLAR_TAG = re.compile(r"\$([^\W\d]\w*)?\$")
 _QMARK = "\x01"          # 雙引號識別字的暫時標記（norm_sql 用）
 
 
@@ -161,7 +161,9 @@ def norm_sql(sql: str, dialect: str | None = None) -> str:
     雙引號識別字不會被當成條件（T20V-2）。"""
     if dialect == "postgresql":
         return _norm_one(sql, "pg")
-    if _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True):
+    # MySQL 另有 # 註解、反斜線跳脫與 /*! */：沒有專屬掃描，出現就當成條件缺少（T-022 T21V-6）
+    mysql_ambiguous = dialect == "mysql" and any(x in sql for x in ("#", "\\", "/*!"))
+    if mysql_ambiguous or _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True):
         import hashlib
         return "\x00ambiguous:" + hashlib.sha1(sql.encode("utf-8")).hexdigest() + "\x00"
     return _norm_one(sql, "sqlite" if dialect == "sqlite" else "std")

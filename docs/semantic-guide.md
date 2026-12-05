@@ -168,7 +168,10 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     不是期末存量，`applied` 會註明。
   - **實體快照表**（表裡每個快照日存一整份存量，time_field 的實體欄本身就是快照日）：寫 `snapshot_field: <快照日欄位>`
     （與 `time_field` 相同；沒寫 `time_field` 時就當成時間欄）。給 period 時只取期間內最後一個快照日，多期不相加（T-022）。
-    沒寫的話會被當成事件日、期間內的快照相加。`snapshot_field` 只能配 `additivity: snapshot`。
+    沒寫時，time_field 的實體欄若在表的**複合**主鍵裡（例如 `keys: [snap, cust]`）也推論為快照日；
+    否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
+  - 不給 period 時當成 `..今天`：只取今天以前的最後狀態，不把所有快照相加；整段在今天之後的 period 拒絕（T-022）。
+  - 事件日＋`:as_of` 的期末求值也保留上界：期末之後的事件不算（SQL 只寫下界時也正確）。
     ```yaml
     time_field: balance_snapshot_date
     snapshot_field: balance_snapshot_date
