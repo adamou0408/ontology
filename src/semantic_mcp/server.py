@@ -5,6 +5,8 @@
   SEMANTIC_ROOT     語意目錄（預設 semantics）
   SEMANTIC_PACKAGE  agent 掛載的語意包（預設 core）
   SEMANTIC_TODAY    「今天」（YYYY-MM-DD；預設系統日期）
+  SEMANTIC_USER     寫入與核可用的身分（T-006；沒有時拒絕所有寫入）
+  SEMANTIC_EVAL     驗收題檔案（預設 <語意目錄>/../eval/questions.yaml）
 各 Source 的正式連線字串一樣從環境變數讀（Source.url_env），沒有時用 dev_url。
 """
 from __future__ import annotations
@@ -25,7 +27,7 @@ try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
 except ImportError:  # pragma: no cover - 依 T-004 是否已合併
     _fanout_mod = None
 
-INSTRUCTIONS = """這個 server 提供公司資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思），全部唯讀。
+INSTRUCTIONS = """這個 server 提供公司資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思）；讀取工具都是唯讀。
 回答資料問題的步驟：
 1. 先呼叫 context(問題)：拿到相關指標的定義、「不是什麼」、SQL 範本、必須套用的規則、欄位意思與代碼，以及今天日期等全域規則。
 2. 依簡報寫 SQL，用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
@@ -625,11 +627,34 @@ class Tools:
         return res.to_json()
 
 
-def build_server(tools: Tools):
-    """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。"""
+GOV_INSTRUCTIONS = """
+建置與治理（T-006）：寫入只經這些工具，一律先驗證、存成草稿、記錄版本；核可前不生效。
+建置順序：profile(source, table) 看資料 → gaps() 看空格 → propose／update 寫草稿 → 請人 approve。
+approve 會先跑驗收題，退步就拒絕；core 要兩個不同身分核可。每個回應的 pending_count 是待核可筆數，pending() 看清單。
+改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
+
+
+def build_server(tools: Tools, gov=None):
+    """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。
+    gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。"""
+    import functools
+
     from mcp.server.mcpserver import MCPServer
 
-    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS)
+    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""))
+
+    def register(fn):
+        if gov is None:
+            server.add_tool(fn)
+            return
+
+        @functools.wraps(fn)
+        def annotated(*a, **kw):
+            out = fn(*a, **kw)
+            if isinstance(out, dict):
+                out = {**out, "pending_count": gov.pending_count()}
+            return out
+        server.add_tool(annotated)
 
     def search(text: str, package: str | None = None) -> dict:
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
@@ -660,15 +685,81 @@ def build_server(tools: Tools):
         return tools.gaps()
 
     for fn in (search, get, context, describe_source, query, list_functions, gaps):
-        server.add_tool(fn)
+        register(fn)
 
     if _fanout_mod is not None:
         def fanout(fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
                    max_rows: int = 100_000) -> dict:
             """從一個函式沿語意型別自動串接展開，回傳每個函式的結果表與每一步的筆數。"""
             return tools.fanout(fn, inputs, target, max_depth, max_rows)
-        server.add_tool(fanout)
+        register(fanout)
+    if gov is not None:
+        for fn in _governance_tools(gov):
+            register(fn)
     return server
+
+
+def _governance_tools(gov) -> list:
+    """建置與治理工具（邏輯在 governance.py）。"""
+
+    def profile(table: str, source: str | None = None, columns: list[str] | None = None) -> dict:
+        """欄位統計（唯讀，大表抽樣）：非空比例、相異值數、前 20 常見值與次數、最小最大、樣本 5 筆。table 可用語意表 id 或實體表名。"""
+        return gov.profile(source, table, columns)
+
+    def propose(kind: str, id: str, data: dict, package: str = "core", source: str = "conversation") -> dict:
+        """新增語意草稿：先用元模型驗證（欄位、參照、撞名、規則覆蓋、SQL 可執行），通過才寫入；一律存成 draft，自動補出處（by、at、source）。"""
+        return gov.propose(kind, id, data, package, source)
+
+    def update(id: str, patch: dict) -> dict:
+        """修改既有物件（patch 是要改的欄位，值為 null 代表清除）。改已核可的物件會另存草稿，核可前現行版本照常生效。"""
+        return gov.update(id, patch)
+
+    def deprecate(id: str, replaced_by: str) -> dict:
+        """停用物件並指向替代品；已核可的物件要核可後才生效。"""
+        return gov.deprecate(id, replaced_by)
+
+    def delete(id: str) -> dict:
+        """刪除沒人引用的物件；被引用時拒絕並回傳影響清單（impact）。已核可的物件要核可後才刪除。"""
+        return gov.delete(id)
+
+    def impact(id: str) -> dict:
+        """影響範圍：誰直接或間接引用它、能不能刪、哪些驗收題用到它。"""
+        return gov.impact(id)
+
+    def approve(id: str) -> dict:
+        """核可待核可的變更：先跑驗收題，有題目變錯就拒絕並列出；core 需兩個不同身分，同一人兩次無效。"""
+        return gov.approve(id)
+
+    def pending() -> dict:
+        """待核可清單：每筆的動作、版本、誰提的、已核可的身分與需要幾人。"""
+        return gov.pending()
+
+    def history(id: str) -> dict:
+        """版本紀錄：每次寫入的版本號、時間、身分、動作、完整內容。"""
+        return gov.history(id)
+
+    def revert(id: str, version: int) -> dict:
+        """還原到某一版：還原本身也記一筆，並回到草稿，需要重新核可。"""
+        return gov.revert(id, version)
+
+    def evaluate() -> dict:
+        """用目前語意跑驗收題：gold 檢查＋語意與標準答案的一致性分數，列出不一致的題目。"""
+        return gov.evaluate()
+
+    def list_documents(package: str | None = None) -> dict:
+        """列出語意包裡登記的文件：段數、是否改版（雜湊不符）、被哪些物件引用。"""
+        return gov.list_documents(package)
+
+    def read_document(id: str, section: str | None = None) -> dict:
+        """讀文件：不給 section 回段落目錄；給 section（§2.1、2.1 或標題）回該段全文與引用它的物件。"""
+        return gov.read_document(id, section)
+
+    def collect(doc_id: str) -> dict:
+        """從文件找語意候選（定義句、排除條件、提到的既有語意、還沒被引用的段落）；只是線索，要寫成草稿請用 propose。"""
+        return gov.collect(doc_id)
+
+    return [profile, propose, update, deprecate, delete, impact, approve, pending, history, revert, evaluate,
+            list_documents, read_document, collect]
 
 
 def main() -> int:
@@ -676,5 +767,6 @@ def main() -> int:
     tools = Tools.from_env()
     for p in tools.store.errors():
         print(f"語意錯誤：{p}", file=sys.stderr)
-    build_server(tools).run("stdio")
+    from .governance import Governance
+    build_server(tools, Governance.from_env(tools)).run("stdio")
     return 0

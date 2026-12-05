@@ -45,8 +45,11 @@ def norm_sql(sql: str) -> str:
 
 
 class Store:
-    def __init__(self, root: Path | str):
+    def __init__(self, root: Path | str, overrides: dict[str, dict | None] | None = None):
+        """overrides：以「語意包/資料夾/id.yaml」為鍵，用給定內容取代（None 代表刪除）磁碟上的檔案，
+        不寫檔就能載入「套用變更後」的語意（governance 的驗證與核可前試算用）。"""
         self.root = Path(root)
+        self.overrides = dict(overrides or {})
         self.packages: dict[str, Package] = {}
         self.objects: dict[str, Semantic] = {}       # 全名 pkg.id → 物件
         self.files: dict[str, Path] = {}
@@ -81,7 +84,7 @@ class Store:
         if not self.root.is_dir():
             self.problems.append(Problem(str(self.root), "語意目錄不存在"))
             return
-        for pdir in sorted(p for p in self.root.iterdir() if p.is_dir()):
+        for pdir in sorted(p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")):
             if not _NAME.match(pdir.name):
                 self.problems.append(Problem(pdir.name, "語意包名稱只能用英數字、底線、連字號，且不得含「.」"))
                 continue
@@ -94,7 +97,8 @@ class Store:
                 imports = []
             self.packages[pdir.name] = Package(pdir.name, imports, meta.get("description", ""),
                                                int(meta.get("approvals_required", 1)))
-            for sub in sorted(p for p in pdir.iterdir() if p.is_dir()):
+            seen: set[str] = set()
+            for sub in sorted(p for p in pdir.iterdir() if p.is_dir() and not p.name.startswith(".")):
                 if sub.name == ASSET_FOLDER:
                     continue
                 cls = folders.get(sub.name)
@@ -106,13 +110,23 @@ class Store:
                     if f.suffix == ".yml":
                         self.problems.append(Problem(str(f.relative_to(self.root)), "副檔名請用 .yaml，.yml 不會被載入"))
                     elif f.suffix == ".yaml":
-                        self._load_file(self.packages[pdir.name], cls, f)
+                        rel = f.relative_to(self.root).as_posix()
+                        seen.add(rel)
+                        if rel not in self.overrides:
+                            self._load_file(self.packages[pdir.name], cls, f)
+                        elif self.overrides[rel] is not None:
+                            self._load_file(self.packages[pdir.name], cls, f, dict(self.overrides[rel]))
+            for rel, raw in sorted(self.overrides.items()):  # 磁碟上還沒有的檔案（新增）
+                parts = rel.split("/")
+                if raw is None or rel in seen or len(parts) != 3 or parts[0] != pdir.name or parts[1] not in folders:
+                    continue
+                self._load_file(self.packages[pdir.name], folders[parts[1]], self.root / rel, dict(raw))
         self._check_packages()
         self._resolve()
 
-    def _load_file(self, pkg: Package, cls: type[Semantic], f: Path):
+    def _load_file(self, pkg: Package, cls: type[Semantic], f: Path, raw: dict | None = None):
         where = str(f.relative_to(self.root))
-        raw = self._yaml(f)
+        raw = self._yaml(f) if raw is None else raw
         if raw is None:
             return
         raw.setdefault("id", f.stem)
