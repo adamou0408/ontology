@@ -243,6 +243,31 @@ flowchart LR
 
 語意層會隨使用一直變厚：每次答錯、每次被糾正，都回到收集的入口。
 
+## 3.11 只有 MCP 一個入口時，核可與防護怎麼做（D-015）
+
+所有治理動作都是 MCP 工具，不需要另一個網頁。
+
+| 需要 | MCP 怎麼做 |
+| --- | --- |
+| 知道有東西待核可 | MCP 不能主動推播，所以任何人呼叫任何工具時，回應都附上一行「你有 3 筆待核可」；另有 `pending()` 列出清單 |
+| 核可 | `approve(id)`：伺服器端先跑驗收題，分數退步就拒絕並說明哪幾題變錯；通過才生效 |
+| 知道是誰核可 | 身分來自 MCP 連線的登入（每人一組憑證），不是 agent 自己報名字；見 OQ-027 |
+| 共通語意要兩人核可 | `core` 語意包的物件要兩個不同身分各 `approve` 一次才生效；同一人核可兩次無效 |
+| 改錯了還原 | `history(id)` 看每一版誰改誰核可；`revert(id, version)` 一鍵還原（還原本身也記錄） |
+| 寫入動作的確認 | 支援 MCP elicitation 的用戶端：伺服器直接請使用者按確認；不支援的：回傳確認碼，使用者再呼叫 `confirm(code)` |
+
+```mermaid
+sequenceDiagram
+    participant U as 使用者（經 agent）
+    participant M as MCP server
+    participant E as 驗收題
+    U->>M: approve(revenue v3)
+    M->>E: 用 v3 跑驗收題
+    E-->>M: 19/20（原本 19/20）
+    M-->>U: 已核可 1/2，core 需要另一人核可
+    Note over M: 第二位不同身分核可後才生效
+```
+
 ## 4. SSOT 怎麼做到：修飾符與關聯
 
 ```python
@@ -290,6 +315,7 @@ def get(id: str) -> Expanded[Metric]: ...
 | 建 | `approve(id)` | 專家核可（OQ-009：要） |
 | 建 | `evaluate()` | 用驗收題量分數，防止改壞 |
 | 建 | `merge(from, into)`、`deprecate(id, replaced_by)`、`impact(id)` | 合併語意包、停用、查影響範圍（見 3.9） |
+| 治理 | `pending()`、`history(id)`、`revert(id, version)`、`confirm(code)` | 待核可清單、版本紀錄、還原、確認寫入動作（見 3.11） |
 
 另提供 MCP prompt「建立語意層」：引導建置 agent 照「profile → gaps → propose → 請人核可」的順序做。
 
