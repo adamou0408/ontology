@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import base64
+import math
 import os
 import re
 from datetime import date, datetime, time
@@ -32,16 +33,20 @@ INSTRUCTIONS = """這個 server 提供公司資料的語意層（指標口徑、
 3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
+MAX_QUERY_ROWS = 10_000   # query 的 limit 夾在 [0, 10000]
 MAX_OTHERS = 40   # context 末尾最多列幾個「沒直接提到」的指標與業務用語
 _PLAIN = (str, int, float, bool, type(None))
 
 
 def jsonable(v: Any) -> Any:
     """資料庫值轉成 JSON 可序列化的值。"""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None   # NaN／Infinity 不是合法 JSON
     if isinstance(v, _PLAIN):
         return v
     if isinstance(v, Decimal):
-        return float(v)
+        f = float(v) if v.is_finite() else math.nan
+        return f if math.isfinite(f) else None
     if isinstance(v, (date, datetime, time)):
         return v.isoformat()
     if isinstance(v, (bytes, bytearray, memoryview)):
@@ -192,8 +197,8 @@ class Tools:
 
     # ------------------------------------------------------------ get
 
-    def get(self, id: str) -> dict:
-        """完整定義＋套用的規則＋關聯（參照誰、被誰參照）。"""
+    def get(self, id: str, detail: str = "brief") -> dict:
+        """detail="brief"（預設）：定義本身（不含出處）＋規則一行說明；"full"：完整定義＋規則全文＋關聯（參照誰、被誰參照）。"""
         code = None
         if "=" in id:
             id, code = id.split("=", 1)
@@ -207,6 +212,11 @@ class Tools:
             data["value"] = next((v.model_dump(mode="json") for v in obj.values if v.code == code), None)
         if obj.kind == "field":
             data["physical"] = self._physical(full)
+        if detail != "full":
+            data = {k: v for k, v in data.items() if k != "provenance" and v not in ("", [], {}, None)}
+            data["status"] = obj.status
+            data["rules"] = [f"{self._obj(r).name}（{r}）：{self._obj(r).statement}" for r in self.store.rules_for(full)]
+            return data
         data["rules"] = [{"id": r, "name": self._obj(r).name, "statement": self._obj(r).statement,
                           **({"condition_sql": self._obj(r).condition_sql} if self._obj(r).condition_sql else {}),
                           **({"sql_any": self._obj(r).sql_any} if self._obj(r).sql_any else {})}
@@ -248,13 +258,24 @@ class Tools:
     # ------------------------------------------------------------ query
 
     def tables_in_sql(self, sql: str, source_full: str) -> list[str]:
-        """SQL 用到的語意表（依實體表名整詞比對）。"""
-        low = sql.lower()
-        out = []
-        for full, t in self.store.of_kind("table").items():
-            if self._resolve(t.source, full) == source_full and _spans(t.physical.lower(), low):
-                out.append(full)
-        return out
+        """SQL 在 FROM／JOIN 用到的語意表（用 sqlglot 解析；字串常值、註解、CTE 名稱都不算）。"""
+        import sqlglot
+        from sqlglot import exp
+
+        from .sources import _DIALECT, _PARAM
+        dialect = self._obj(source_full).dialect or "postgresql"
+        try:
+            trees = sqlglot.parse(_PARAM.sub("NULL", sql), read=_DIALECT.get(dialect, dialect))
+        except Exception:  # noqa: BLE001  解析不了就不警告（執行時 guard 也會擋）
+            return []
+        names: set[str] = set()
+        for tree in trees:
+            if tree is None:
+                continue
+            ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+            names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes}
+        return [full for full, t in self.store.of_kind("table").items()
+                if self._resolve(t.source, full) == source_full and t.physical.lower() in names]
 
     def rule_warnings(self, sql: str, source_full: str) -> list[str]:
         """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
@@ -277,7 +298,7 @@ class Tools:
             return {"error": str(e)}
         if src is None:
             return {"error": url}
-        limit = max(0, int(limit))
+        limit = min(max(0, int(limit)), MAX_QUERY_ROWS)
         try:
             cols, rows = run(url, sql, limit=limit + 1)
         except RejectedSQL as e:
@@ -369,6 +390,12 @@ class Tools:
                 if col not in seen:
                     cols.append({"column": self._obj(f).column, "data_type": None, **self._field_info(f),
                                  **({"note": "資料庫裡找不到這個欄位"} if physical else {})})
+            if not table:  # 沒指定表：精簡清單，欄位明細請指定 table 再查
+                defined = sum(1 for c in cols if "field" in c)
+                out_tables.append({"table": full, "physical": t.physical, "name": t.name, "grain": t.grain or "未定義",
+                                   "status": t.status, "column_count": len(cols), "defined_columns": defined,
+                                   "undefined_columns": len(cols) - defined})
+                continue
             out_tables.append({"table": full, "name": t.name, "aliases": t.aliases, "physical": t.physical,
                                "grain": t.grain or "未定義", "keys": t.keys, "status": t.status, "columns": cols})
         out: dict = {"source": {"id": src, "name": sobj.name, "dialect": sobj.dialect, "refreshed": sobj.refreshed,
@@ -455,13 +482,18 @@ class Tools:
             for u, _ in self.store.used_by.get(cs, []):
                 if self._obj(u).kind == "field" and self._approved(u):
                     tables.add(self._resolve(self._obj(u).table, u))
-        tables.discard(None)
         relations = set(kinds("relation"))
         for r in relations:  # 直接提到的關聯：兩端的表都要附上
             tables |= self._relation_tables(r)
+        tables.discard(None)
+        for t in sorted(tables):  # 已核可欄位／關聯可能指到草稿表：不詳述，列在未核可
+            if not self._approved(t):
+                tables.discard(t)
+                if t not in drafts:
+                    drafts.append(t)
         for rfull in self.store.of_kind("relation"):
             ends = self._relation_tables(rfull)
-            if self._approved(rfull) and ends and ends <= tables:  # 兩端的表都在簡報裡才附上 JOIN 路徑
+            if self._approved(rfull) and ends and ends <= tables and rfull not in drafts:  # 兩端的表都在簡報裡才附上 JOIN 路徑
                 relations.add(rfull)
 
         rules: list[str] = []
@@ -635,20 +667,23 @@ def build_server(tools: Tools):
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
         return tools.search(text, package)
 
-    def get(id: str) -> dict:
-        """取得一個語意物件的完整定義、套用的規則全文、參照與被參照。id 可用短名（revenue）或全名（core.revenue）。"""
-        return tools.get(id)
+    def get(id: str, detail: str = "brief") -> dict:
+        """取得一個語意物件的定義與套用的規則。id 可用短名（revenue）或全名（core.revenue）。
+        detail="brief"（預設）：定義、不是什麼、SQL、彙總、例子、規則一行說明；"full"：再加出處、規則全文與條件、參照與被參照。"""
+        return tools.get(id, detail)
 
     def context(question: str) -> dict:
         """回答一個資料問題前先呼叫：回傳相關指標定義、不是什麼、SQL 範本、規則、欄位意思與代碼、今天日期（markdown）。"""
         return tools.context(question)
 
     def describe_source(source: str | None = None, table: str | None = None) -> dict:
-        """原生系統的表與欄位：實體名、業務意思、代碼、語意型別；沒有語意的欄位標「未定義」。"""
+        """原生系統的表與欄位。不給 table：每張表一行（實體名、業務名、一列代表什麼、欄位數、已定義／未定義欄位數）；
+        給 table（實體名、id 或名稱）：每個欄位的業務意思、代碼、語意型別，沒有語意的欄位標「未定義」。"""
         return tools.describe_source(source, table)
 
     def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
-        """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。source 預設 erp_pg。"""
+        """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。
+        limit 最多 10000 列（超過會被夾住）；source 預設 erp_pg。"""
         return tools.query(sql, limit, source)
 
     def list_functions(input_type: str | None = None) -> dict:

@@ -112,18 +112,27 @@ def test_search_substring_fallback(tools):
 # ---------------------------------------------------------------- get
 
 def test_get_full_definition_rules_and_related(tools):
-    g = roundtrip(tools.get("intake"))
+    g = roundtrip(tools.get("intake", detail="full"))
     assert g["id"] == "core.intake" and g["sql"].startswith("SELECT") and g["not_"] == ["營收"]
     assert {r["id"]: r["statement"] for r in g["rules"]} == {"core.confirmed": "確認碼 Y 才算", "core.dates": "日期欄位是 YYYYMMDD 字串"}
     assert {"field": "time_field", "id": "core.order_date", "kind": "field", "name": "訂單日期"} in g["related"]["references"]
 
 
 def test_get_used_by_draft_status_and_missing(tools):
-    g = tools.get("core.orders")
+    g = tools.get("core.orders", detail="full")
     assert {u["id"] for u in g["related"]["used_by"]} >= {"core.intake", "core.order_date", "core.confirmed"}
     assert tools.get("big_order")["status"] == "draft"
     miss = tools.get("nothing_here")
     assert "error" in miss and "candidates" in miss
+
+
+def test_get_brief_is_default_and_compact(tools):
+    g = roundtrip(tools.get("intake"))
+    assert g["definition"] == "已確認訂單的金額" and g["not_"] == ["營收"] and g["sql"].startswith("SELECT")
+    assert g["aggregate"] == "sum" and g["examples"] and g["status"] == "approved"
+    assert "provenance" not in g and "related" not in g
+    assert "只算已確認（core.confirmed）：確認碼 Y 才算" in g["rules"]
+    assert "related" in tools.get("intake", detail="full")
 
 
 # ---------------------------------------------------------------- context
@@ -169,8 +178,10 @@ def test_describe_source_table_lists_undefined_columns(tools):
 
 
 def test_describe_source_all_tables_and_physical_only_tables(tools):
-    d = tools.describe_source("db")
+    d = roundtrip(tools.describe_source("db"))
     assert {t["table"] for t in d["tables"]} == {"core.orders", "core.customers"}
+    o = next(t for t in d["tables"] if t["table"] == "core.orders")   # 沒指定表：精簡清單，不列欄位
+    assert "columns" not in o and (o["column_count"], o["defined_columns"], o["undefined_columns"]) == (7, 3, 4)
     assert [u["physical"] for u in d["undefined_tables"]] == ["extra"]
     assert "error" in tools.describe_source("db", "no_such_table")
     assert "error" in tools.describe_source("no_such_source")
@@ -197,6 +208,13 @@ def test_query_warns_when_rule_condition_missing(tools):
     assert len(q["warnings"]) == 1 and "可能漏了規則 core.confirmed" in q["warnings"][0] and "確認碼 Y 才算" in q["warnings"][0]
     assert tools.query("SELECT SUM(o.amt) FROM orders o WHERE o.ok = 'Y'")["warnings"] == []
     assert tools.query("SELECT COUNT(*) FROM cust")["warnings"] == []      # 沒有規則約束的表不警告
+
+
+def test_query_rule_warning_only_counts_tables_in_from_or_join(tools):
+    assert tools.query("SELECT 'orders' AS t FROM cust")["warnings"] == []           # 字串常值
+    assert tools.query("SELECT id FROM cust -- orders\n")["warnings"] == []          # 註解
+    assert tools.query("WITH orders AS (SELECT 1 AS a) SELECT a FROM orders")["warnings"] == []  # CTE 名稱
+    assert tools.query("SELECT c.id FROM cust c JOIN orders o ON o.cust = c.id")["warnings"]     # JOIN 要算
 
 
 def test_query_reports_sql_errors(tools):
