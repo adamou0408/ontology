@@ -1,6 +1,6 @@
 id: mo_no
 name: 維修工單號（主檔）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

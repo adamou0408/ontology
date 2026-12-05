@@ -1,6 +1,6 @@
 id: pm_due
 name: 保養到期日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

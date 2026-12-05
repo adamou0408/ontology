@@ -1,6 +1,6 @@
 id: pack_uom
 name: 包裝單位
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: mo_machine
 name: 維修機台
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

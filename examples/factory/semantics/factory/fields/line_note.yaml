@@ -1,6 +1,6 @@
 id: line_note
 name: 產線說明
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

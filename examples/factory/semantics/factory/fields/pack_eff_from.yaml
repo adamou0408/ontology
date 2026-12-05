@@ -1,6 +1,6 @@
 id: pack_eff_from
 name: 包裝規格生效日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

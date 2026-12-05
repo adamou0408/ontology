@@ -1,6 +1,6 @@
 id: mo_done_time
 name: 維修完工時間
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

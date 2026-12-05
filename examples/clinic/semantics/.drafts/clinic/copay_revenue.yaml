@@ -1,0 +1,55 @@
+action: update
+kind: metric
+version: 3
+final_status: approved
+base_hash: 87fd439a72ef9d65
+by: builder
+at: '2026-12-05T19:11:54+00:00'
+content:
+  id: copay_revenue
+  name: 部分負擔收入
+  status: draft
+  aliases:
+  - 部分負擔金額
+  - 部分負擔收費
+  provenance:
+  - source: profiling
+    by: builder
+    at: '2026-12-05T18:35:13+00:00'
+  basis:
+  - document: clinic_sop
+    section: §3.1
+  source: his
+  definition: 收費類別 FETP='2'（健保部分負擔）的金額合計，排除測試病歷，依收費日 FEDT 歸屬。只有健保一般身分（PTKD='1'）會有。
+  not_:
+  - 健保申報的部分負擔點數 CDCP（是點數、依費用年月）
+  - 掛號費
+  sql: "SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM\
+    \ AS value,\n       (CAST(SUBSTR(f.FEDT,1,3) AS INTEGER) + 1911) || '-' || SUBSTR(f.FEDT,4,2)\
+    \ || '-' || SUBSTR(f.FEDT,6,2) AS fee_date\nFROM OPFE f\nJOIN OPRG r ON r.RGNO\
+    \ = f.RGNO\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE COALESCE(p.PTFG,'') <> 'T'\n\
+    \  AND f.FETP = '2'"
+  time_field: fees_fedt
+  outputs:
+  - column: FENO
+  - column: FEDT
+  - column: FETP
+  - column: RGNO
+    type: visit_no
+    description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+  - column: RGDT
+  - column: BRCD
+  - column: DPCD
+  - column: DRID
+  - column: value
+  - column: fee_date
+    type: roc_date
+    description: 收費日 FEDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
+  uses:
+  - fees
+  - registrations
+  - patients
+  examples:
+  - question: 11 月部分負擔收入
+    correct: SUM(value) 加 f.FEDT LIKE '11511%'
+    wrong: FETP='1'

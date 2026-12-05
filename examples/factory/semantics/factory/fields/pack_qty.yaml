@@ -1,6 +1,6 @@
 id: pack_qty
 name: 包裝每箱件數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

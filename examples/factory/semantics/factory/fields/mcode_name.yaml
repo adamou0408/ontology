@@ -1,6 +1,6 @@
 id: mcode_name
 name: MES 代碼名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

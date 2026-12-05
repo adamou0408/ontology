@@ -1,0 +1,55 @@
+action: update
+kind: metric
+version: 3
+final_status: approved
+base_hash: d537a552b23c1437
+by: builder
+at: '2026-12-05T19:11:28+00:00'
+content:
+  id: chronic_rx_rate
+  name: 慢箋開立率
+  status: draft
+  aliases:
+  - 慢箋率
+  - 慢性病連續處方箋開立率
+  provenance:
+  - source: human
+    by: expert
+    at: '2026-12-05T19:02:55+00:00'
+  source: his
+  definition: 慢箋張數 ÷ 健保門診人次。分母＝看診完成、非測試病歷、具健保身分（PTKD IN ('1','2')）的人次；自費身分（PTKD='3'）人次不進分母（不可能開健保慢箋）。分子＝其中有健保藥（RXTP='1'）且給藥日數
+    ≥ 28 的人次（每人次一張）。依看診日歸屬。明細每個健保門診人次一列，value=1 表示開了慢箋，取平均即比率。（資料負責人政策 P11）
+  not_:
+  - 分母用全部門診人次（含自費身分）
+  - 以處方品項數計
+  - 健保案件分類 CDCT='04' 的件數
+  sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.PTNO,\n       CASE WHEN EXISTS\
+    \ (SELECT 1 FROM OPRX x WHERE x.RGNO = r.RGNO AND x.RXTP = '1' AND x.RXDY >= 28)\
+    \ THEN 1 ELSE 0 END AS value,\n       (CAST(SUBSTR(r.RGDT,1,3) AS INTEGER) + 1911)\
+    \ || '-' || SUBSTR(r.RGDT,4,2) || '-' || SUBSTR(r.RGDT,6,2) AS visit_date\nFROM\
+    \ OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGST = '2'\n  AND COALESCE(p.PTFG,'')\
+    \ <> 'T'\n  AND p.PTKD IN ('1','2')"
+  aggregate: avg
+  time_field: registrations_rgdt
+  outputs:
+  - column: RGNO
+    type: visit_no
+    description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+  - column: RGDT
+  - column: BRCD
+  - column: DPCD
+  - column: DRID
+  - column: PTNO
+  - column: value
+  - column: visit_date
+    type: roc_date
+    description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
+  uses:
+  - registrations
+  - patients
+  - prescriptions
+  - chronic_rx_count
+  examples:
+  - question: 2026 年 10 月慢箋開立率
+    correct: 上面 SQL 加 10 月條件的 AVG(value)（約 0.1266）
+    wrong: 慢箋張數 ÷ 全部門診人次

@@ -1,6 +1,6 @@
 id: pm_machine
 name: 保養機台
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

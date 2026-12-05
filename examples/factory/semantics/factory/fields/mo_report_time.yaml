@@ -1,6 +1,6 @@
 id: mo_report_time
 name: 報修時間
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
