@@ -880,19 +880,9 @@ class Tools:
     def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
-        out = Computer(self.store, self.package, self.today).compute(
+        # 遮罩在 compute.py 依維度判斷（D-034；T-016 V-07：只遮維度欄，彙總後的指標值不遮）
+        return Computer(self.store, self.package, self.today).compute(
             metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
-        if "rows" in out:   # 機密／個資欄位當維度時遮罩（D-034），代碼名稱欄跟著遮
-            src = self._resolve(self._obj(out["metric"]).source, out["metric"])
-            cols = out["columns"]
-            base = [c for c in cols if not (c.endswith("_label") and c[:-6] in cols)]
-            idx = {base[i] for i in masked_columns(out["sql"], self._obj(src).dialect or None,
-                                                   set(self.sensitive_columns(src)), base)} if src else set()
-            idx |= {f"{c}_label" for c in idx}
-            if idx:
-                out["rows"] = [[MASK if c in idx and v is not None else v for c, v in zip(cols, r)] for r in out["rows"]]
-                out["masked"] = [c for c in cols if c in idx]
-        return out
 
     def list_dimensions(self, metric: str) -> dict:
         return Computer(self.store, self.package, self.today).list_dimensions(metric)

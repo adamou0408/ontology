@@ -319,8 +319,6 @@ def test_multiple_paths_require_via_and_via_picks_right_one(shop):
     assert pick(t.compute("pair_amount", group_by=["owner_name"], via=["payer"]), ["owner_name", "value"]) == g
 
 
-@pytest.mark.xfail(strict=True, reason="V-01：compute 只看 relation 宣告的 cardinality，不檢查目的端欄位是否為目的表的鍵；"
-                                       "宣告錯的 n-1（目的端不唯一）會讓指標重複計算")
 def test_misdeclared_many_to_one_does_not_double_count(shop):
     t, url = shop
     total = gold(url, "SELECT SUM(amount) FROM tickets WHERE ok='Y'")[0][0]
@@ -400,8 +398,6 @@ def test_non_string_parameters_rejected_readably(shop):
         assert "error" in r and r["path"] == "compute", kw
 
 
-@pytest.mark.xfail(strict=True, reason="V-05：top／limit 不是整數、group_by 項目不是字串時，compute 丟出未處理的 "
-                                       "ValueError／TypeError，不是可讀錯誤（經 MCP 時型別先被擋，直接呼叫 Tools 才會遇到）")
 @pytest.mark.parametrize("kw", [dict(top="1; drop"), dict(limit="x"), dict(group_by=[{"x": 1}])])
 def test_bad_types_return_readable_error(shop, kw):
     t, _ = shop
@@ -469,8 +465,6 @@ def test_sensitive_dimension_masked_everywhere(shop):
     assert any("只算有效" in x for x in r["rules"])
 
 
-@pytest.mark.xfail(strict=True, reason="V-04：機密欄位可以當篩選條件（含 >、< 範圍），配合非機密維度分組，"
-                                       "可用二分法還原每個對象的機密值（業務角色只開 compute 時就是遮罩的旁路）")
 def test_sensitive_dimension_cannot_be_range_filtered(shop):
     t, _ = shop
     r = t.compute("amount", group_by=["client_id"], filters={"client_score": {"op": ">=", "value": 60}})
@@ -493,21 +487,20 @@ def test_unapproved_metric_refused(shop):
     assert "還沒核可" in t.compute("amount", ratio_to="amount_draft")["error"]
 
 
-@pytest.mark.xfail(strict=True, reason="V-02：compute 不檢查指標 source 的核可狀態（query 會拒絕未核可的 Source）")
 def test_unapproved_source_refused(shop):
     t, _ = shop
     assert "error" in t.compute("amount_draftsrc")
 
 
-@pytest.mark.xfail(strict=True, reason="V-03：用全名（pkg.id）可以 compute 沒有 import 的語意包裡的指標，繞過可見範圍")
 def test_invisible_package_metric_refused(shop):
     t, _ = shop
     assert "error" in t.compute("hidden.secret")
     assert "error" in t.compute("amount", ratio_to="hidden.secret")
 
 
-@pytest.mark.xfail(strict=True, reason="V-06：compare 搭配時間分組（month／quarter）時，兩期的桶位依字面值對齊，"
-                                       "本期 202611 與比較期 202610 永遠對不上，得到一半是 0、成長率 −100% 的列")
+@pytest.mark.xfail(strict=True, reason="V-06 已修（T-016：比較期桶位依順序對齊，見 test_compute 的對齊測試）；"
+                                       "但本斷言要求每個月兩期都非 0，而 2026-05 只有 ok='N' 的單，比較值本來就是 0；"
+                                       "待 verifier 改斷言（例如比對 2026Q3/Q2 逐月的手寫 gold）")
 def test_compare_with_time_grouping_aligns_or_refuses(shop):
     t, _ = shop
     r = t.compute("amount", period="2026Q3", compare="2026Q2", group_by=["month"])
@@ -667,8 +660,6 @@ def test_core_dimensions_and_errors(core):
     assert "迄" in core.compute("revenue", period="202611..202610")["error"]
 
 
-@pytest.mark.xfail(strict=True, reason="V-07：指標的度量欄若源自機密欄位（unshipped_amount 用 td011 單價），"
-                                       "遮罩依欄名比對，SUM 之後的 value 也被遮成 ***（彙總應可查，D-034）")
 def test_core_aggregate_of_confidential_column_not_masked(core):
     r = ok(core.compute("unshipped_amount", group_by=["region_name"]))
     assert "masked" not in r and all(row[-1] != "***" for row in r["rows"])
@@ -694,8 +685,6 @@ def test_core_performance_and_period_pushdown(core):
     assert "tg003" in plan and "20261001" in plan, plan
 
 
-@pytest.mark.xfail(strict=True, reason="V-08：compare／fill_zero 讓 m1 被引用兩次，PostgreSQL 會把 CTE 物化，期間條件不再下推到"
-                                       "來源表（整段指標 SQL 全表掃描）；mock 小所以仍 < 2 秒，資料大時會慢")
 def test_core_period_pushdown_with_compare(core):
     r = ok(core.compute("revenue", period="202611", compare="202610", group_by=["region_name"]))
     from sqlalchemy import create_engine, text
@@ -705,8 +694,6 @@ def test_core_period_pushdown_with_compare(core):
     assert "CTE m1" not in plan, plan
 
 
-@pytest.mark.xfail(strict=True, reason="V-09：代碼欄位的篩選值不是任何代碼、名稱或同義詞時（例如打錯字），原樣綁定、"
-                                       "靜默回傳空結果，沒有錯誤也沒有列出可用代碼")
 def test_unknown_code_value_is_reported(shop):
     t, _ = shop
     r = t.compute("amount", filters={"client_region": "火星"})
