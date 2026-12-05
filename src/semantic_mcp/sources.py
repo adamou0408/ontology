@@ -76,7 +76,9 @@ _DIALECT = {"postgresql": "postgres", "sqlite": "sqlite", "mssql": "tsql", "mysq
 
 def parse_dialect(dialect: str | None) -> str | None:
     """Source.dialect（或 SQLAlchemy 方言名）→ sqlglot 方言；沒寫就用 sqlglot 的通用解析（不假設是哪一種資料庫）。"""
-    return _DIALECT.get(dialect, dialect) if dialect else None
+    from .store import canonical_dialect
+    d = canonical_dialect(dialect)       # 大小寫、空白、mariadb（T-029）
+    return _DIALECT.get(d, d) if d else None
 
 
 class RejectedSQL(ValueError):

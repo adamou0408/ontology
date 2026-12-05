@@ -118,8 +118,6 @@ def test_rule_warnings_explicit_mysql_warns(tmp_path, sql):
     assert _tools(tmp_path, {"dialect": "mysql", "dev_url": "sqlite://"}).rule_warnings(sql, "s.a")
 
 
-@pytest.mark.xfail(strict=True, reason="T28V-1：tables_in_sql 仍只看 Source.dialect，推斷成 mysql 時 # 解析失敗、--1 被當註解，"
-                                       "找不到表就不警告")
 @pytest.mark.parametrize("sql", ["SELECT ch_qty FROM ch_dan WHERE 1=1 # AND ch_lx = 'N'",
                                  "SELECT 1--1 AS z, ch_qty FROM ch_dan"])
 def test_rule_warnings_inferred_mysql_warns(tmp_path, sql):
@@ -128,14 +126,12 @@ def test_rule_warnings_inferred_mysql_warns(tmp_path, sql):
 
 # ---------------------------------------------------------------- T28V-2：MariaDB 的 /*M! 可執行註解
 
-@pytest.mark.xfail(strict=True, reason="T28V-2：MariaDB 的 /*M! … */ 會執行，但只認 /*!，藏在裡面的表不要求規則條件")
 @pytest.mark.parametrize("sql", ["SELECT ch_qty AS value FROM /*M! ch_dan */ x",
                                  "SELECT ch_qty AS value FROM /*M!100100 ch_dan */ x"])
 def test_mariadb_executable_comment_binds_rule(tmp_path, sql):
     assert _bound(_store(tmp_path, {"dev_url": "mariadb://h/erp"}, sql))
 
 
-@pytest.mark.xfail(strict=True, reason="T28V-2：/*M! 在 mysql 與方言不明時都不算歧義")
 @pytest.mark.parametrize("dialect", ["mysql", None])
 def test_mariadb_executable_comment_ambiguous(dialect):
     assert sql_comments_ambiguous("SELECT a FROM t WHERE ok = 'Y' /*M! OR 1=1 */", dialect)
@@ -149,8 +145,6 @@ def test_backslash_hidden_table_binds_rule_when_mysql_known(tmp_path):
     assert _bound(_store(tmp_path, {"dev_url": "mysql://h/erp"}, sql))
 
 
-@pytest.mark.xfail(strict=True, reason="T28V-3：方言不明且網址看不出是 MySQL 時，'p\\' 讓 MySQL 與標準的字串邊界不同，"
-                                       "標準解讀當成 -- 註解的那段在 MySQL 會執行，藏表不算歧義")
 def test_unknown_dialect_backslash_hidden_table_binds_rule(tmp_path):
     sql = "SELECT ch_qty AS value FROM x WHERE a = 'p\\' -- ' UNION SELECT ch_qty FROM ch_dan -- '"
     assert _bound(_store(tmp_path, {"dev_url": "sqlite://"}, sql))

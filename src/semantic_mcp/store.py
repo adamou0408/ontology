@@ -154,8 +154,46 @@ def _norm_one(sql: str, mode: str) -> str:
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
 
 
+# MySQL 的 /*! … */ 與 MariaDB 的 /*M! … */ 都會執行（T-029 T28V-2）
+_EXEC_COMMENT = re.compile(r"/\*M?!")
+
+
+def _skeleton(sql: str, backslash: bool) -> str:
+    """去掉字串常數、引號識別字、註解後剩下的 SQL（字串換成 ''、註解換成空白），用來比對兩種字串解讀的邊界（T-029 T28V-3）。
+    backslash＝True 時 '' 與 "" 裡的反斜線當跳脫（MySQL 的解讀）；兩種解讀的註解規則相同，只比字串邊界。"""
+    out, i, n = [], 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in "'\"`":
+            j = i + 1
+            while j < n:
+                if backslash and c != "`" and sql[j] == "\\":
+                    j += 2
+                elif sql[j] == c:
+                    if j + 1 < n and sql[j + 1] == c:
+                        j += 2
+                    else:
+                        break
+                else:
+                    j += 1
+            out.append(c + c)
+            i = j + 1
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            out.append(" ")
+            i = n if j < 0 else j + 2
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            out.append(" ")
+            i = n if j < 0 else j
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def _mysql_markers(sql: str, backslash: bool) -> bool:
-    """字串常數、引號識別字、一般註解之外，有沒有 /*! 或後面不接空白的 --（MySQL 與標準解讀不同的寫法，T25V-3）。
+    """字串常數、引號識別字、一般註解之外，有沒有 /*!（或 MariaDB 的 /*M!）或後面不接空白的 --（MySQL 與標準解讀不同的寫法，T25V-3）。
     backslash＝True 時字串裡的反斜線當跳脫（MySQL 的解讀）；呼叫端兩種都試，任一種找到就算。"""
     i, n = 0, len(sql)
     while i < n:
@@ -173,7 +211,7 @@ def _mysql_markers(sql: str, backslash: bool) -> bool:
                 else:
                     j += 1
             i = j + 1
-        elif sql.startswith("/*!", i):
+        elif _EXEC_COMMENT.match(sql, i):
             return True
         elif sql.startswith("/*", i):
             j = sql.find("*/", i + 2)
@@ -194,14 +232,23 @@ def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
     出現就算歧義（T-022 T21V-6；T-025 T24V-2）。其他方言（含不知道）：標準規則與 PostgreSQL 規則解讀不同就算歧義。"""
     if dialect == "postgresql":
         return False
-    if dialect == "mysql" and (any(x in sql for x in ("#", "\\", "/*!")) or re.search(r"--(?!\s)", sql)):
+    if dialect == "mysql" and (any(x in sql for x in ("#", "\\")) or _EXEC_COMMENT.search(sql)
+                               or re.search(r"--(?!\s)", sql)):
         return True
-    if not dialect and ("/*!" in sql or "--" in sql) and (_mysql_markers(sql, False) or _mysql_markers(sql, True)):
+    if not dialect and ("/*" in sql or "--" in sql) and (_mysql_markers(sql, False) or _mysql_markers(sql, True)):
         return True                  # 方言不明（T-028 T25V-3）：可能是 MySQL，/*! */ 會執行、--1 是兩個減號
+    if not dialect and "\\" in sql and _skeleton(sql, False) != _skeleton(sql, True):
+        return True                  # 方言不明（T-029 T28V-3）：反斜線讓 MySQL 與標準的字串邊界不同
     return _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True)
 
 
 _MYSQL_SCHEMES = ("mysql", "mariadb")
+
+
+def canonical_dialect(d: str | None) -> str | None:
+    """方言名稱正規化（T-029）：去掉前後空白、轉小寫，mariadb 當 mysql。空的回 None。"""
+    d = (d or "").strip().lower()
+    return None if not d else "mysql" if d in _MYSQL_SCHEMES else d
 
 
 def source_dialect(src) -> str | None:
@@ -210,7 +257,7 @@ def source_dialect(src) -> str | None:
     dev_url 與正式庫可能不同種，推成 sqlite／postgresql 反而會放寬註解判斷；None 會照「方言不明」fail closed。"""
     if src is None:
         return None
-    d = getattr(src, "dialect", "") or ""
+    d = canonical_dialect(getattr(src, "dialect", "") or "")
     if d:
         return d
     env = getattr(src, "url_env", "") or ""

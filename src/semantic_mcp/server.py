@@ -344,24 +344,33 @@ class Tools:
     # ------------------------------------------------------------ query
 
     def tables_in_sql(self, sql: str, source_full: str) -> list[str]:
-        """SQL 在 FROM／JOIN 用到的語意表（用 sqlglot 解析；字串常值、註解、CTE 名稱都不算）。"""
+        """SQL 在 FROM／JOIN 用到的語意表（用 sqlglot 解析；字串常值、註解、CTE 名稱都不算）。
+        方言用 source_dialect（沒寫時看網址，T-029 T28V-1）。解析失敗或判斷不了哪段是註解時（sql_comments_ambiguous），
+        另外在原文比對表名、取聯集（與 Store._sql_tables 一致，fail closed），不回空清單。"""
         import sqlglot
         from sqlglot import exp
 
-        from .sources import _PARAM, parse_dialect
-        dialect = self._obj(source_full).dialect or None
+        from .sources import _PARAM
+        from .store import sql_comments_ambiguous
+        dialect = source_dialect(self.store.objects.get(source_full)) if source_full else None
+        mine = {full: t for full, t in self.store.of_kind("table").items() if self._resolve(t.source, full) == source_full}
+        names: set[str] = set()
+        fallback = sql_comments_ambiguous(sql, dialect)
         try:
             trees = sqlglot.parse(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
-        except Exception:  # noqa: BLE001  解析不了就不警告（執行時 guard 也會擋）
-            return []
-        names: set[str] = set()
+        except Exception:  # noqa: BLE001  解析不了：改在原文比對表名（執行時 guard 也會擋）
+            trees, fallback = [], True
         for tree in trees:
             if tree is None:
                 continue
             ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
             names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes}
-        return [full for full, t in self.store.of_kind("table").items()
-                if self._resolve(t.source, full) == source_full and t.physical.lower() in names]
+        out = {full for full, t in mine.items() if t.physical.lower() in names}
+        if fallback:
+            phys = {full: self.store._physical_name(full) for full in mine}
+            hit = self.store._sql_tables(sql, dialect, set(phys.values()))
+            out |= {full for full, p in phys.items() if p in hit}
+        return [full for full in mine if full in out]
 
     def rule_warnings(self, sql: str, source_full: str) -> list[str]:
         """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
