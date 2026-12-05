@@ -12,6 +12,10 @@ AI 不傳任何 SQL 片段。伺服器只用核可過的東西，以 sqlglot AST
   :as_of 綁期末（期間最後一天，不超過今天）。時間欄是事件日（輸出欄由 time_field 的實體欄算出，而且 sql 用到
   :as_of）時，期末那天的存量就是整個結果，不再依時間欄篩列；否則時間欄當成快照日，只取期間內最後一個
   快照日（time_col = 期間內 MAX(time_col)），不會把多個月底相加；
+- 實體快照表（指標宣告 snapshot_field：時間欄本身就是快照日，T-022）：給 period 時一律只取期間內最後一個快照日；
+- 受控計算用 Source 的 compute_url_env（較高權限角色，D-065）；沒設就用一般連線。business 角色（不能用 query 的身分）
+  對讀到機密／個資欄位的指標，不能依細粒度維度（欄位宣告 grain: row，或是表的主鍵；指標的鍵欄）分組或篩選，
+  避免單列反推單價（D-065）；
 - 跨期不可加的流量指標（additivity: per_period，粒度 period_grain，預設 month）：period 跨多個桶位時要依同粒度或更細的
   時間分組，否則拒絕；更粗的時間分組也拒絕（D-064）。
 
@@ -34,8 +38,8 @@ import sqlglot
 from sqlglot import exp
 
 from .meta import norm_term
-from .sources import (GRAINS, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound, time_bucket,
-                      url_for)
+from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
+                      time_bucket)
 
 TIME_COLUMN = "doc_date"
 WEIGHT_COLUMN = "weight"
@@ -219,11 +223,15 @@ class MetricInfo:
 
 
 class Computer:
-    def __init__(self, store, package: str, today: str | None = None):
+    def __init__(self, store, package: str, today: str | None = None, restricted: bool | None = None):
         self.store = store
         self.package = package
         self.today = date.fromisoformat(today) if today else date.today()
         self._dims: dict[str, dict[str, list[Dim]]] = {}
+        if restricted is None:     # 沒指定：看目前請求的身分（HTTP；auth.ToolHook 設定）
+            from .auth import fine_grain_restricted
+            restricted = fine_grain_restricted()
+        self.restricted = restricted   # True＝business 等不能用 query 的身分（D-065）
 
     # ---------------------------------------------------------- 共用
 
@@ -277,7 +285,7 @@ class Computer:
             raise ComputeError(f"指標 {full} 的 Source {src} 狀態是 {self._obj(src).status}，還沒核可，"
                                "compute 不連線；請先 approve 這個 Source")
         try:   # 正式環境沒設連線、連不上、帳號權限太大：回 ComputeError，不丟例外（T-019 VC-4）
-            url = url_for(self._obj(src), self.store.root.parent)
+            url = compute_url_for(self._obj(src), self.store.root.parent)   # 受控計算的角色（D-065）
             dialect = dialect_of(url)
         except RuntimeError as e:
             raise ComputeError(f"指標 {full} 的 Source {src} 不能連線：{e}") from e
@@ -285,6 +293,13 @@ class Computer:
             raise ComputeError(f"指標 {full} 的 Source {src} 連不上：{safe_error(e)}") from e
         selected = self._selects(full, obj.sql, self._obj(src).dialect or dialect)
         tf = self._res(obj.time_field, full) if obj.time_field else None
+        if obj.snapshot_field:   # 實體快照表（T-022）：snapshot_field 就是時間欄
+            sf = self._res(obj.snapshot_field, full)
+            if obj.additivity != "snapshot":
+                raise ComputeError(f"指標 {full} 宣告了 snapshot_field，additivity 要是 snapshot")
+            if tf and sf != tf:
+                raise ComputeError(f"指標 {full} 的 snapshot_field（{sf}）要與 time_field（{tf}）相同")
+            tf = sf
         tf_type = None
         fmt, base = "", "string"
         if tf:
@@ -413,7 +428,7 @@ class Computer:
                '..2026-10-31'＝10/31 以前結帳、目前仍未收），applied 註明不是期末存量；
         "last"＝時間欄不是 time_field 的實體欄（快照日，例如 generate_series 產生的月底）→ :as_of（有用到時）綁期末、
                只取期間內最後一個快照日，不把多個快照相加。"""
-        if not mi.time_col:
+        if not mi.time_col or mi.obj.snapshot_field:   # 宣告了實體快照表：時間欄就是快照日（T-022）
             return "last"
         tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
         phys = (self._obj(tf).column or "").lower() if tf else ""
@@ -540,6 +555,51 @@ class Computer:
         if d.kind == "column" or not d.hops:
             return d.column in self._leaky_outputs(mi)
         return False
+
+    def _reads_sensitive(self, mi: MetricInfo) -> bool:
+        """指標 sql 是否讀到這個 Source 的機密／個資欄位（不論是否輸出；解析不了就當成有）。"""
+        sens = self._sensitive_physical(mi.source)
+        if not sens:
+            return False
+        try:
+            tree = self._parse(mi.obj.sql, mi.dialect)
+        except Exception:  # noqa: BLE001
+            return True
+        return any(c.name.lower() in sens for c in tree.find_all(exp.Column))
+
+    def _fine_dims(self, mi: MetricInfo, dims: list[Dim]) -> list[str]:
+        """細粒度維度（D-065）：欄位宣告 grain: row、單獨就是表主鍵的欄位、指標的鍵欄（接到某表主鍵），
+        或同一張表的主鍵欄全部出現在分組／篩選裡（複合主鍵）。"""
+        out, by_table = [], {}
+        for d in dims:
+            if d.kind == "time":
+                continue
+            if d.kind == "column":
+                if d.column in mi.keys:
+                    out.append(d.id)
+                continue
+            if not d.field:
+                continue
+            f = self._obj(d.field)
+            t = self._res(f.table, d.field)
+            keys = [k.lower() for k in self._obj(t).keys] if t and t in self.store.objects else []
+            if f.grain == "row" or (keys and keys == [f.column.lower()]):
+                out.append(d.id)
+            elif keys and f.column.lower() in keys:
+                by_table.setdefault(t, {})[f.column.lower()] = d.id
+        for t, cols in by_table.items():
+            if set(cols) >= {k.lower() for k in self._obj(t).keys}:
+                out += [i for i in cols.values() if i not in out]
+        return out
+
+    def _check_fine(self, mi: MetricInfo, dims: list[Dim]) -> None:
+        if not self.restricted or not self._reads_sensitive(mi):
+            return
+        fine = self._fine_dims(mi, dims)
+        if fine:
+            raise ComputeError(f"指標 {mi.full} 讀到機密／個資欄位；你的角色不能依細粒度維度 {'、'.join(fine)} 分組或篩選"
+                               "（每組幾乎只有一列，會反推出明細值，D-065）。請改用較粗的維度（分類欄位或月份等時間粒度）",
+                               fine_grained=fine)
 
     # ---------------------------------------------------------- 組 SQL（sqlglot AST）
 
@@ -728,6 +788,7 @@ class Computer:
         if RESULT_COLUMNS & set(ids):
             raise ComputeError(f"維度 {sorted(RESULT_COLUMNS & set(ids))} 與結果欄位同名，請改用欄位 id")
         flt = self._parse_filters(mi, filters, via)
+        self._check_fine(mi, dims + [d for d, _, _ in flt])
         cur = parse_period(period)
         cmp_p = parse_period(compare)
         if cmp_p and mi.obj.additivity == "snapshot":
@@ -759,6 +820,7 @@ class Computer:
             if cmp_p:
                 self._check_per_period(mi2, cmp_p, dims2, "compare")
             flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
+            self._check_fine(mi2, dims2 + [d for d, _, _ in flt2])
             for d2, _, _ in flt2:   # 分母指標同名的維度也可能源自機密欄位（T-019 VC-1）
                 if self._sensitive(mi2, d2):
                     raise ComputeError(f"維度 {d2.id} 在 ratio_to 指標 {mi2.full} 裡是機密／個資欄位，不能當篩選條件")

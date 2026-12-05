@@ -929,7 +929,8 @@ class Governance:
         return read(self._draft_path(full)), read(target) if target else None
 
     @_writer("id")
-    def approve(self, id: str, accept_change: bool = False) -> dict:
+    def approve(self, id: str, accept_change: bool = False, expected_version: int | None = None) -> dict:
+        """expected_version（T-022 N-7）：核可人審過的版本；待核可的草稿已是別的版本（審完之後又被 update）就拒絕。"""
         if (d := self._denied()):
             return d
         full = self._full(id)
@@ -940,6 +941,17 @@ class Governance:
             return {"error": f"{full} 沒有待核可的變更"}
         seen = self._on_disk(full, rec.get("kind"))
         version = rec.get("version", 0)
+        if expected_version is not None and not isinstance(expected_version, bool):
+            try:
+                want = int(expected_version)
+            except (TypeError, ValueError):
+                return {"ok": False, "id": full, "error": f"expected_version 要是整數（pending() 的 version），收到 {expected_version!r}"}
+            if want != version:
+                return {"ok": False, "id": full, "stale": True, "version": version,
+                        "error": f"待核可的是第 {version} 版，不是你審過的第 {want} 版（之後又被修改過）；"
+                                 "請用 pending()／history() 重看內容再核可"}
+        elif isinstance(expected_version, bool):
+            return {"ok": False, "id": full, "error": "expected_version 要是整數（pending() 的 version）"}
         prior = self._approvals(full, version)
         if self.user in prior:
             return {"ok": False, "id": full, "error": f"{self.user} 已核可過這一版（第 {version} 版）；同一人核可兩次無效，需要另一個身分"}

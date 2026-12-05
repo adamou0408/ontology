@@ -47,7 +47,8 @@ name: ERP 資料庫
 aliases: [ERP, 鼎新]
 type: database
 dialect: postgresql
-url_env: ERP_PG_URL            # 正式連線字串所在的環境變數
+url_env: ERP_PG_URL            # 正式連線字串所在的環境變數（受限角色：query／fanout／profile 用）
+# compute_url_env: ERP_PG_COMPUTE_URL   # 可省略；受控計算 compute 用的角色（讀得到指標要用的機密欄位，D-065）
 dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
 refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
 ```
@@ -91,6 +92,10 @@ column: tc027
 meaning: 只有 Y 已確認的訂單才算數
 codeset: confirm_code
 ```
+
+- `sensitivity: confidential`／`pii`：query、fanout、profile 結果遮罩，資料庫也要 REVOKE（docs/deploy.md 1.1）。
+- `grain: row`（可省略）：每列幾乎唯一的欄位（單號、序號、流水號）。指標 SQL 讀到機密欄位時，business 角色不能依它分組或篩選
+  （否則一組一列，等於看到明細值；D-065）。表的主鍵欄（`keys`）不用寫，自動算細粒度。
 
 **relation**
 ```yaml
@@ -160,7 +165,15 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     `mrr` 給 `2026Q3` 等於 9 月底，不會把三個月底相加。
   - 時間欄是事件日（由 time_field 的實體欄算出，例如看診日）而且 SQL 用 `:as_of` 算存量：期末那天的結果就是答案，不再依事件日篩列。
   - 時間欄是事件日、SQL 沒有 `:as_of`（例如 `ar_balance`）：period 篩的是事件日（「10/31 以前結帳、現在仍未收」），
-    不是期末存量，`applied` 會註明。實體快照表（time_field 本身就是快照日）目前也走這條：period 請只給一天或一個快照期。
+    不是期末存量，`applied` 會註明。
+  - **實體快照表**（表裡每個快照日存一整份存量，time_field 的實體欄本身就是快照日）：寫 `snapshot_field: <快照日欄位>`
+    （與 `time_field` 相同；沒寫 `time_field` 時就當成時間欄）。給 period 時只取期間內最後一個快照日，多期不相加（T-022）。
+    沒寫的話會被當成事件日、期間內的快照相加。`snapshot_field` 只能配 `additivity: snapshot`。
+    ```yaml
+    time_field: balance_snapshot_date
+    snapshot_field: balance_snapshot_date
+    additivity: snapshot
+    ```
 - `additivity: per_period`（逐期流量，粒度 `period_grain`，預設 `month`）：每個桶位的值不能相加。
   period 跨多個桶位（或不給 period）時要依同粒度或更細的時間分組，否則 compute 拒絕；更粗的時間分組也拒絕。
   跨期的數字（例如季流失＝季初、季末直接比較）請另外寫指標。

@@ -18,6 +18,8 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
   business  不含自由 SQL（query）、profile、evaluate 與治理寫入工具；fanout 一定要給 target（T-018：拿掉 evaluate）
   analyst   全部讀取工具（含 query、profile、evaluate、collect），不含治理寫入工具
   steward   全部工具（寫入仍看 propose／approve 的語意包清單）
+T-022：不能用 query 的身分（business、沒有 query 的 tools 白名單）對讀到機密欄位的指標不能依細粒度維度 compute（D-065，
+compute.py）；gaps 的未命中問句只給 analyst／steward；每個 token 每分鐘最多 SEMANTIC_RATE_LIMIT_PER_MIN 次（預設 120）。
 
 設定檔改了會自動重新載入（依檔案的修改時間與大小）；新檔案有錯（YAML、欄位）時沿用上一版，在 stderr 警告並寫一筆
 稽核紀錄（status config_error）。檔案被刪除、改名或讀不到時 fail closed：所有 token 都無效（T-018，T12V-03）；
@@ -29,6 +31,7 @@ stdio 模式不檢查權限（單人開發用），身分照舊來自 SEMANTIC_U
 """
 from __future__ import annotations
 
+import contextvars
 import functools
 import hashlib
 import hmac
@@ -54,6 +57,8 @@ RIGHTS = ("read", "propose", "approve")
 ROLES = ("business", "analyst", "steward")
 BUSINESS_EXCLUDED = frozenset({"query", "profile", "evaluate"}) | WRITE_TOOLS   # 其餘工具（含 compute）都可用
 ANALYST_EXCLUDED = WRITE_TOOLS
+GAPS_QUESTION_ROLES = ("analyst", "steward")   # gaps 的未命中問句原文只給這兩個角色（T-022 N-5）
+RATE_LIMIT_PER_MIN = 120                      # 每個 token 每分鐘最多幾次工具呼叫（SEMANTIC_RATE_LIMIT_PER_MIN；T-022 N-9）
 FIELDS = frozenset({"name", "token_sha256", "role", "tools", "expires", *RIGHTS})
 _SHA = re.compile(r"[0-9a-f]{64}")
 
@@ -301,6 +306,45 @@ def _denied(msg: str) -> dict:
     return {"error": msg, "denied": True}
 
 
+# 目前工具呼叫的身分是否受 D-065 細粒度限制（不能用 query 的身分，例如 business）；ToolHook 在呼叫期間設定
+_FINE_RESTRICTED: contextvars.ContextVar[bool] = contextvars.ContextVar("semantic_fine_restricted", default=False)
+
+
+def fine_grain_restricted() -> bool:
+    """compute 用：True＝這次呼叫的身分不能依細粒度維度看讀到機密欄位的指標（D-065）。stdio 一律 False。"""
+    return _FINE_RESTRICTED.get()
+
+
+def rate_limit_per_min() -> int:
+    try:
+        return max(0, int(os.environ.get("SEMANTIC_RATE_LIMIT_PER_MIN", RATE_LIMIT_PER_MIN)))
+    except ValueError:
+        return RATE_LIMIT_PER_MIN
+
+
+class RateLimiter:
+    """每個身分（token）每 60 秒最多 n 次（滑動視窗）；n＝0 不限制（T-022 N-9）。"""
+
+    def __init__(self, per_min: int | None = None, clock: Callable[[], float] = time.monotonic):
+        self.per_min = per_min
+        self.clock = clock
+        self._hits: dict[str, list[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, who: str) -> bool:
+        n = rate_limit_per_min() if self.per_min is None else self.per_min
+        if n <= 0:
+            return True
+        now = self.clock()
+        with self._lock:
+            hits = [t for t in self._hits.get(who, []) if now - t < 60]
+            ok = len(hits) < n
+            if ok:
+                hits.append(now)
+            self._hits[who] = hits
+        return ok
+
+
 # 這些參數指到的物件所在的語意包也要有讀取權限（V-01；T12V-04 加 compute／list_dimensions 的 metric、ratio_to，
 # fanout 的 fn、target）
 ID_ARGS = ("id", "doc_id", "metric", "ratio_to", "fn", "target", "input_type")
@@ -318,6 +362,7 @@ class ToolHook:
         self.audit = audit
         self.table = table
         self.gov = gov
+        self.limiter = RateLimiter()
         if table is not None and gov is not None:
             gov.authorize = self.authorize_write    # 寫入工具在語意包的鎖內、refresh 後再檢查一次（V-03）
         if table is not None and audit is not None:
@@ -359,6 +404,9 @@ class ToolHook:
         if not u.allows(tool):
             how = "tools 白名單" if u.tools is not None else f"角色 {u.role}"
             return _denied(f"{u.name} 的{how}不含工具 {tool}")
+        if not self.limiter.allow(u.name):
+            return {**_denied(f"{u.name} 呼叫太頻繁：每分鐘最多 {rate_limit_per_min()} 次（SEMANTIC_RATE_LIMIT_PER_MIN），"
+                              "請稍後再試"), "rate_limited": True}
         if tool == "fanout" and u.tools is None and u.role == "business" and not args.get("target"):
             return _denied(f"{u.name}（角色 business）用 fanout 要指定 target，不能無目標全展開")
         if not u.can("read", self.package):
@@ -422,6 +470,13 @@ class ToolHook:
         elif tool == "gaps" and isinstance(out.get("gaps"), list):
             gs = [g for g in out["gaps"] if u.can("read", str(g.get("where", "")).partition(".")[0])]
             out = {**out, "gaps": gs, "count": len(gs)}
+            if "unmatched_questions" in out:
+                if u.role in GAPS_QUESTION_ROLES and u.tools is None:   # 問句原文只給 analyst／steward（T-022 N-5）
+                    qs = [q for q in out["unmatched_questions"]
+                          if not isinstance(q, dict) or u.can("read", str(q.get("package") or ""))]
+                    out = {**out, "unmatched_questions": qs}
+                else:
+                    out = {k: v for k, v in out.items() if k != "unmatched_questions"}
         return out
 
     def __call__(self, fn: Callable) -> Callable:
@@ -441,11 +496,14 @@ class ToolHook:
             out = self.check(name, args, user)
             status = "denied" if out is not None else "ok"
             if out is None:
+                tok = _FINE_RESTRICTED.set(self._restricted(user))
                 try:
                     out = fn(*a, **kw)
                 except Exception as e:
                     self._log(user, name, args, "exception", None, t0, repr(e))
                     raise
+                finally:
+                    _FINE_RESTRICTED.reset(tok)
                 out = self._filter(name, out, user)
                 if isinstance(out, dict) and (out.get("error") or out.get("ok") is False or out.get("errors")):
                     status = "denied" if out.get("denied") else "error"     # V-04：驗證沒過也記成 error
@@ -455,6 +513,13 @@ class ToolHook:
             self._log(user, name, args, status, out, t0, err)
             return out
         return wrapper
+
+    def _restricted(self, user_name: str | None) -> bool:
+        """D-065：HTTP 模式下不能用 query（自由 SQL）的身分（business、沒有 query 的 tools 白名單）受細粒度限制。"""
+        if self.table is None:
+            return False
+        u = self.table.lookup(user_name)
+        return u is None or not u.allows("query")
 
     def _config_error(self, msg: str) -> None:
         self.audit.write(user=None, tool="(auth)", args={"file": str(self.table.path)}, status="config_error",

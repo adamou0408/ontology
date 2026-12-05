@@ -334,8 +334,11 @@ class Tools:
     def gaps(self) -> dict:
         vis = set(self._visible())        # 只列看得到的語意包（V-02）
         gs = [g for g in self.store.gaps() if self.store.package_of(g.where) in vis]
+        # 未命中問句：只列看得到的語意包、先遮個資樣式（身分證、電話、Email；T-022 N-5）；HTTP 模式只給 analyst／steward
+        qs = [{**q, "question": redact_pii(q.get("question"))} for q in matching.recent_unmatched(self.store.root, 20)
+              if isinstance(q, dict) and (q.get("package") in vis or not q.get("package"))]
         return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs],
-                "unmatched_questions": matching.recent_unmatched(self.store.root, 20)}
+                "unmatched_questions": qs}
 
     # ------------------------------------------------------------ query
 
@@ -858,6 +861,25 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
+# 個資樣式（T-022 N-5）：台灣身分證／居留證、手機、市話、Email、16 位卡號
+_PII_PATTERNS = (
+    (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)"), "［身分證］"),
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "［Email］"),
+    (re.compile(r"(?<!\d)(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)"), "［電話］"),
+    (re.compile(r"(?<!\d)(?:\(0\d{1,2}\)|0\d{1,2})[-\s]?\d{3,4}[-\s]?\d{4}(?!\d)"), "［電話］"),
+    (re.compile(r"(?<!\d)\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}(?!\d)"), "［卡號］"),
+)
+
+
+def redact_pii(text: Any) -> Any:
+    """把字串裡的身分證字號、電話、Email、卡號樣式換成標記（只認樣式，人名等仍可能留著）。"""
+    if not isinstance(text, str):
+        return text
+    for pat, tag in _PII_PATTERNS:
+        text = pat.sub(tag, text)
+    return text
+
+
 def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。
     gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。
@@ -924,7 +946,8 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
         return tools.list_functions(input_type)
 
     def gaps() -> dict:
-        """語意空格清單：草稿物件還缺哪些核可前必填的內容；另附最近 20 筆沒有比對到指標的問句（原文，可能含個資）。"""
+        """語意空格清單：草稿物件還缺哪些核可前必填的內容；analyst／steward 另附最近 20 筆沒有比對到指標的問句
+        （身分證、電話、Email 樣式已遮）。"""
         return tools.gaps()
 
     def compute(metric: str, period: str | dict | None = None, group_by: list[str] | None = None,
@@ -986,10 +1009,11 @@ def _governance_tools(gov) -> list:
         """影響範圍：誰直接或間接引用它、能不能刪、哪些驗收題用到它。"""
         return gov.impact(id)
 
-    def approve(id: str, accept_change: bool = False) -> dict:
+    def approve(id: str, accept_change: bool = False, expected_version: int | None = None) -> dict:
         """核可待核可的變更：先跑驗收題，有題目變錯就拒絕並列出；被驗收題用到的指標 SQL 結果會變時，要 accept_change=true 明確確認。
-        需要幾個不同身分由語意包的 approvals_required 決定，同一人兩次無效；草稿建在舊版本上（別人已核可新版）會被拒絕。"""
-        return gov.approve(id, accept_change)
+        需要幾個不同身分由語意包的 approvals_required 決定，同一人兩次無效；草稿建在舊版本上（別人已核可新版）會被拒絕。
+        expected_version：你審過的版本號（pending() 的 version）；草稿已被改成別的版本就拒絕，請重看再核可。"""
+        return gov.approve(id, accept_change, expected_version)
 
     def pending() -> dict:
         """待核可清單：每筆的動作、版本、誰提的、已核可的身分與需要幾人。"""
@@ -1030,23 +1054,34 @@ def check_roles(tools: Tools) -> list[str]:
     - 連不上只是警告（資料庫可能晚點才起來，第一次查詢時會再檢查帳號）"""
     import sys
 
-    from .sources import engine
+    from .sources import dev_mode
+    from .sources import compute_url_for, engine
     from .store import visible_sources
     bad = []
     for full in visible_sources(tools.store, tools.package):
         if tools._obj(full).status != "approved":
             continue
+        src = tools._obj(full)
         try:
-            url = url_for(tools._obj(full), tools.store.root.parent)
+            url = url_for(src, tools.store.root.parent)
         except RuntimeError as e:
             bad.append(f"{full}：{e}")
             continue
-        try:
-            engine(url)
-        except UnsafeRole as e:
-            bad.append(f"{full}：{e}")
-        except Exception as e:  # noqa: BLE001
-            print(f"警告：Source {full} 現在連不上（{safe_error(e)}）；第一次查詢時再檢查帳號權限", file=sys.stderr)
+        urls = [("", url)]
+        if src.compute_url_env:     # 受控計算的角色（D-065）：寫了就要設，也要通過帳號檢查
+            if not os.environ.get(src.compute_url_env) and not dev_mode():
+                bad.append(f"{full}：compute_url_env 指定的環境變數 {src.compute_url_env} 沒有設定")
+                continue
+            curl = compute_url_for(src, tools.store.root.parent)
+            if curl != url:
+                urls.append(("（compute 角色）", curl))
+        for what, u in urls:
+            try:
+                engine(u)
+            except UnsafeRole as e:
+                bad.append(f"{full}{what}：{e}")
+            except Exception as e:  # noqa: BLE001
+                print(f"警告：Source {full}{what} 現在連不上（{safe_error(e)}）；第一次查詢時再檢查帳號權限", file=sys.stderr)
     return bad
 
 

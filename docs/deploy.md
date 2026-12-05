@@ -13,7 +13,8 @@ ALTER ROLE semantic_mcp SET statement_timeout = '30s';
 GRANT CONNECT ON DATABASE erp TO semantic_mcp;
 GRANT USAGE ON SCHEMA public TO semantic_mcp;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO semantic_mcp;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO semantic_mcp;
+-- 不要用 ALTER DEFAULT PRIVILEGES … GRANT SELECT：ETL 重建的表會自動把機密欄位開回來（上線審查二 N-4）；
+-- 新表由 DBA 依 1.1 節逐欄授權
 -- 不要授予 pg_read_server_files、pg_execute_server_program、pg_read_all_data、pg_monitor 等內建角色
 ```
 
@@ -54,6 +55,42 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
   讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。表名不分大小寫、可帶 schema（`public.coptd`）；
   資料庫裡找不到語意寫的表或欄（大小寫、schema 對不上）時**無法確認**，同樣拒絕啟動（T-021）。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
   會在 stderr 警告。SQLite 沒有欄位權限，只警告（SQLite 只給開發用）；資料庫暫時連不上也只警告。
+- **啟動後持續檢查（T-022）**：同一個檢查在每條受限連線**重建時**（資料庫重啟、斷線後重連）的第一次查詢前，以及每
+  `SEMANTIC_PRIV_RECHECK_MIN` 分鐘（預設 10；0＝只在重建時）重跑；欄位清單每次重算，啟動後才核可的 `sensitivity` 也算。
+  讀得到就 **fail closed**：query／fanout／profile 回錯誤「讀得到機密／個資欄位」，直到 REVOKE 修好（之後每次查詢前都重查，修好就自動恢復）。
+  ETL 每天重建表時尤其要注意：重建後的表若又帶上表層級 GRANT，server 會自己停用受限連線，而不是默默開放。
+- 開發模式（`SEMANTIC_ALLOW_DEV_URL=1`）略過這些檢查，啟動時在 stderr 寫明「略過機密／個資欄位的資料庫權限檢查」。
+
+### 1.2 指標要用到機密欄位：compute 另用一個角色（D-065）
+
+例：`unshipped_amount` 要算 `(td008 − td009) × td011`，但 td011 在 1.1 節已 REVOKE。做法是**分兩個資料庫角色**：
+
+| 角色 | 給誰用 | 權限 | Source 欄位 |
+| --- | --- | --- | --- |
+| 受限角色（`semantic_sales`） | query、fanout、profile、驗收題 | 機密欄位 REVOKE | `url_env` |
+| 計算角色（`semantic_sales_compute`） | 只有 compute（只跑**已核可**指標的 SQL，SQL 由伺服器組，使用者不能寫） | 讀得到指標要用的機密欄位 | `compute_url_env` |
+
+```sql
+CREATE ROLE semantic_sales_compute LOGIN PASSWORD '***' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+ALTER ROLE semantic_sales_compute SET default_transaction_read_only = on;
+GRANT CONNECT ON DATABASE erp TO semantic_sales_compute;
+GRANT USAGE ON SCHEMA public TO semantic_sales_compute;
+GRANT SELECT ON coptd, coptc TO semantic_sales_compute;      -- 只授權指標用到的表
+```
+
+```yaml
+# 語意包的 Source（只寫環境變數名稱，連線字串放在伺服器）
+url_env: ERP_PG_URL                    # 受限角色
+compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒設就沿用 url_env
+```
+
+- 啟動檢查兩個角色**分開驗**：受限角色讀不到機密欄位（1.1 節）；計算角色讀得到**已核可指標用到的**機密欄位，讀不到就拒絕啟動。
+  沒寫 `compute_url_env` 而指標用到受限角色讀不到的機密欄位時只警告（那些指標的 compute 會失敗）。
+  寫了 `compute_url_env` 但正式環境沒設那個環境變數 → 拒絕啟動。計算角色同樣不可是 superuser。
+- 指標值本身不遮（D-048），所以 business 角色（以及任何不能用 query 的身分，例如只開 compute 的 `tools` 白名單）
+  對**讀到機密欄位的指標**不能依**細粒度維度**分組或篩選：表的主鍵欄、指標輸出的鍵欄（接到某表主鍵）、
+  欄位宣告 `grain: row`，或同一張表的複合主鍵欄全部出現。否則「依訂單號分組」就等於看單價。analyst／steward 不受這條限制。
+- 驗收題與 approve 的驗收仍用受限角色：用到機密欄位的指標，在正式環境的驗收裡會因權限失敗，請在開發環境驗收。
 
 ## 2. 環境變數
 
@@ -61,7 +98,10 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | --- | --- | --- |
 | 各 Source 的 `url_env` | 連線字串；變數名稱寫在語意包的 Source 裡（本 repo 的範例是 `ERP_PG_URL`，Source `erp_pg`） | 必填，用上面的唯讀帳號 |
 | `SEMANTIC_ALLOW_DEV_URL` | `1` 時才使用語意檔裡的 dev_url；**預設 0**（T-010c R-04）。正式環境已核可 Source 的 `url_env` 沒設就拒絕啟動 | 不設（語意檔人人可提案修改，連線不能由它決定）；開發與測試設 1 |
+| 各 Source 的 `compute_url_env` | 受控計算（compute）用的連線字串（1.2 節，D-065）；沒寫或沒設就用 `url_env` | 指標要用機密欄位時才設 |
 | `SEMANTIC_ALLOW_SENSITIVE_READ` | `1` 時資料庫帳號讀得到機密／個資欄位也照樣啟動（stderr 警告；1.1 節，T-019） | **不設**；REVOKE 做完之前的過渡期才用 |
+| `SEMANTIC_PRIV_RECHECK_MIN` | 啟動後每幾分鐘重查受限角色的機密欄位權限（連線重建時一定重查；1.1 節，T-022） | 預設 10；`0`＝只在連線重建時 |
+| `SEMANTIC_RATE_LIMIT_PER_MIN` | HTTP 模式每個 token 每分鐘最多幾次工具呼叫；超過回 `denied`、`rate_limited: true`（T-022） | 預設 120；`0`＝不限制 |
 | `SEMANTIC_ALLOW_SUPERUSER` | `1` 時允許 superuser／能讀寫伺服器檔案的資料庫帳號（只記警告） | **不設**；只給開發環境的 mock |
 | `SEMANTIC_CONNECT_TIMEOUT_S` | 連線逾時（秒） | 預設 5 |
 | `SEMANTIC_POOL_SIZE` | 每個 server 行程的連線池大小（另可再多開 3 條） | 預設 2；估算 PostgreSQL `max_connections` ≥ 行程數 × 5，人多時改用 pgbouncer |
@@ -87,6 +127,9 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 
 未命中問句紀錄（T-009／T-014）存的是使用者問句**原文**，可能含人名、客戶名等個資：`.feedback/` 權限只給 server 帳號與資料部門；
 保存期限依公司個資規範（建議不超過 90 天），由排程刪除 `unmatched.jsonl.1`；`gaps()` 只讀檔尾最近 20 筆。不進 git（D-035）。
+`gaps()` 的 `unmatched_questions` 只回給 `analyst`／`steward`（HTTP；business 與 `tools` 白名單看不到），只列使用者讀得到的語意包，
+並先把身分證字號、手機與市話、Email、卡號樣式換成標記（T-022）；人名等沒有固定樣式的個資仍可能留著。
+每個部門最好各自一個 `SEMANTIC_ROOT`（或至少各自的 `.feedback/`）。
 
 程式碼不綁行業、不綁系統（T-007）：換一套資料庫與語意包，只改語意內容與上面這些環境變數。
 沒指定 Source 時，語意包看得到的 Source 只有一個就用它；有多個時工具回錯誤並列出可選的。
@@ -101,10 +144,13 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 ERP_PG_URL=postgresql+psycopg://semantic_mcp:***@erp-db/erp SEMANTIC_ALLOW_DEV_URL=0 \
 SEMANTIC_ROOT=/srv/ontology/semantics SEMANTIC_PACKAGE=core \
 SEMANTIC_AUTH_FILE=/srv/ontology/auth.yaml SEMANTIC_AUDIT_LOG=/var/log/semantic-mcp/core.jsonl \
-/srv/ontology/.venv/bin/python -m semantic_mcp serve --http --host 0.0.0.0 --port 8000
+/srv/ontology/.venv/bin/python -m semantic_mcp serve --http --host 127.0.0.1 --port 8000
 ```
 
-- 端點是 `http://<伺服器>:8000/mcp`。這個 server 本身只講 HTTP：對外要放在 TLS 反向代理（nginx、公司閘道）後面，token 才不會明文傳輸。
+- **只綁 127.0.0.1**，前面放 TLS 反向代理（下面的 nginx 範例），用戶端連 `https://…`。這個 server 本身只講 HTTP：
+  直接對外會讓 token 明文傳輸，而且綁非本機位址時 SDK 不再檢查 Host 標頭（DNS rebinding 防護）。
+  `--host 0.0.0.0` 等非本機位址會在啟動時於 stderr 警告；防火牆也要擋住 8000 等 port，只讓 nginx 進。
+- 健康檢查：`GET /healthz` 不需 token，只回 `{"status": "ok"}`（行程活著；不連資料庫、不含設定），給 systemd／監控用。
 - 每個請求都要帶 `Authorization: Bearer <token>`；沒帶或不認得一律 401。同一個 MCP session 只能用開啟它的 token 繼續。
 - `--host` 預設 `127.0.0.1`（只接受本機；SDK 會擋非本機的 Host 標頭，回 421）；給反向代理用時見下面的 nginx 範例。
 
@@ -136,6 +182,9 @@ server {
 ```bash
 python -m semantic_mcp token alice      # 印出 token（只顯示一次，交給本人）與要貼進設定檔的段落
 ```
+
+印出的段落預設 `role: business`（T-022）；分析師、語意維護者再改成 `analyst`／`steward`。
+啟動時設定檔裡有人沒寫 `role` 也沒寫 `tools`（＝全部工具）會在 stderr 提醒。
 
 `SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文）。檔案改了會自動重新載入（看修改時間，不用重啟）；
 新檔案格式有錯時沿用上一版，在 stderr 警告並寫一筆稽核（`status: config_error`），改好存檔就生效。
@@ -181,6 +230,8 @@ users:
 
 - 身分（歷史紀錄的 by、核可人）來自 token 的 name，不是 `SEMANTIC_USER`。core 要兩人核可 → 需要兩個不同 token 的人各核可一次；同一 token 兩次無效。
 - **作者不可核可自己的提案**（不論 `approvals_required`）：上次生效以來寫過這份變更（propose／update／deprecate／delete／revert）的人都不能核可它。
+- 核可時帶上審過的版本：`approve(id, expected_version=<pending() 的 version>)`。審完之後草稿又被 update（版本變了）就拒絕（`stale`），
+  避免核可到沒看過的內容（T-022）。
 - 語意包的 `package.yaml` 可以列 `approvers: [alice, bob]`（只有名單上的人能核可）與 `require_eval: true`（沒有驗收題用到的指標不得核可）。
 - propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具指向物件的參數（`id`、`doc_id`，compute／list_dimensions 的 `metric`、`ratio_to`，fanout 的 `fn`、`target`，list_functions 的 `input_type`，describe_source／profile 的 `table`、`source`）指到別的語意包時，也要有那個語意包的讀取權限（`table` 的前綴不是語意包時當成實體表名，例如 `public.coptd`）。describe_source 列表時不列出讀不到的語意包定義的表。
   **主語意包的讀取權限不代表可讀它 imports 的語意包**（例如 server 掛 sales、sales imports core）：要直接用 core 的指標或函式，`read` 要列 core。
@@ -220,6 +271,7 @@ stdio 不檢查權限、身分照 `SEMANTIC_USER`（可自填），所以不可�
 - 正式環境（`SEMANTIC_ALLOW_DEV_URL` 不是 1）已核可 Source 的 `url_env` 沒設；
 - 資料庫帳號是 superuser 或能讀寫伺服器檔案（`SEMANTIC_ALLOW_SUPERUSER=1` 才放行；資料庫暫時連不上只警告，第一次查詢時再檢查）；
 - 正式環境資料庫帳號讀得到 `confidential`／`pii` 欄位（1.1 節；`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行；SQLite 只警告）；
+- Source 寫了 `compute_url_env`：環境變數沒設，或計算角色讀不到已核可指標用到的機密欄位（1.2 節）；
 - HTTP 模式沒有 `SEMANTIC_AUTH_FILE`，或設定檔格式不對（缺 name、雜湊不是 64 字、名稱或 token 重複）。
 
 ### 3.5 安裝與版本
@@ -245,6 +297,15 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 - `args` 裡的字串（SQL、提案內容）超過 2000 字截斷。
 - 只增不改；用 logrotate（`copytruncate`）輪替並納入備份。寫入失敗不擋查詢，但會把該筆印到 stderr。
 
+**保存與個資（T-022）**：稽核紀錄的 `args` 有完整 SQL、context 的問句、propose 的內容，可能含人名、客戶名、身分證字號等個資，
+要比照個資檔案處理：
+
+- 檔案權限只給 server 帳號與稽核／資安人員（`chmod 640`，群組是稽核群組）；不要放在語意目錄或 git 裡。
+- 保存期限依公司個資與內控規範訂定（建議 1 年；到期由排程刪除輪替出來的舊檔），並寫進個資盤點清單。
+- 備份同樣加密、同樣期限；調閱紀錄（誰為什麼看）留存。
+- 監控 stderr 的「稽核紀錄寫入失敗」：寫入失敗不擋查詢（fail open），一出現就要告警處理（磁碟滿、權限）。
+- 使用者離職或要求刪除時，稽核紀錄屬內控必要紀錄，依規範保留到期限再刪，不逐筆修改（只增不改）。
+
 ## 5. 上線前檢查
 
 - [ ] `python3 .flywheel/bin/flywheel.py check` 綠燈
@@ -257,4 +318,6 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 - [ ] `SEMANTIC_GIT_COMMIT=1`（核可自動提交，語意與 `.history` 有版本備份）
 - [ ] 授權設定檔每個人都有 `role`；業務 token 用 `business`（呼叫 query 應得 `denied`）
 - [ ] 每個語意包的 `package.yaml` 設好 `approvers`（必要時 `require_eval: true`）
-- [ ] 對外只經 TLS 反向代理
+- [ ] 對外只經 TLS 反向代理；server 綁 127.0.0.1，port 有防火牆
+- [ ] 指標要用機密欄位的 Source 設好 `compute_url_env`（1.2 節）；`GET /healthz` 回 200
+- [ ] 稽核紀錄的保存期限與存取權限寫進個資盤點（第 4 節）

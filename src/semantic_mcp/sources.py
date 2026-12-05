@@ -26,6 +26,8 @@ import logging
 import os
 import re
 import sqlite3
+import sys
+import threading
 from datetime import date, time as _dtime, timedelta as _timedelta
 import time
 from functools import lru_cache
@@ -33,7 +35,7 @@ from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
-from sqlalchemy import bindparam, create_engine, inspect, text
+from sqlalchemy import bindparam, create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 
 from .entities import Source
@@ -174,6 +176,15 @@ def url_for(src: Source, base: Path) -> str:
     return url
 
 
+def compute_url_for(src: Source, base: Path) -> str:
+    """受控計算（compute）用的連線字串（D-065，T-022 N-3）：Source 寫了 compute_url_env 而且環境變數有設就用它
+    （較高權限、讀得到機密欄位的角色，只跑已核可指標的 SQL）；沒寫或沒設就沿用一般連線（url_for）。
+    query／fanout／profile 一律用 url_for 的受限角色，不可呼叫這個函式。"""
+    if src.compute_url_env and os.environ.get(src.compute_url_env):
+        return os.environ[src.compute_url_env]
+    return url_for(src, base)
+
+
 def dev_mode() -> bool:
     """開發環境（SEMANTIC_ALLOW_DEV_URL=1）。"""
     return os.environ.get("SEMANTIC_ALLOW_DEV_URL", "0") == "1"
@@ -231,6 +242,9 @@ def engine(url: str) -> Engine:
         except BaseException:
             eng.dispose()
             raise
+        # 連線被判定失效（資料庫重啟、斷線後重建連線）時，機密欄位權限要重新檢查（T-022 N-4）
+        event.listen(eng, "invalidate", lambda *_a, **_k: mark_stale(url))
+        mark_stale(url)
         return eng
     return create_engine(url, pool_pre_ping=True)
 
@@ -422,6 +436,7 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
     取回的位元組超過 SEMANTIC_MAX_RESULT_BYTES 就丟 ResultTooLarge；SQLite 超過語句時限丟 QueryTimeout。"""
     eng = engine(url)
     body = guard(sql, eng.dialect.name)
+    ensure_privileges(url)
     params = dict(params or {})
     escaped = _escape_literal_colons(body)
     names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
@@ -703,3 +718,116 @@ def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
 def null_safe_eq(a: exp.Expression, b: exp.Expression) -> exp.Expression:
     """兩邊都是 NULL 也算相等（PostgreSQL：IS NOT DISTINCT FROM；SQLite：IS）。"""
     return exp.NullSafeEQ(this=a, expression=b)
+
+
+# ------------------------------------------------------------ 機密欄位權限：啟動後持續檢查（T-022 N-4；D-058）
+
+class SensitiveReadable(UnsafeRole):
+    """受限角色讀得到（或無法確認讀不到）機密／個資欄位：fail closed，拒絕在這個連線上執行。"""
+
+
+RECHECK_MIN = 10   # 預設每 10 分鐘重新檢查一次（SEMANTIC_PRIV_RECHECK_MIN；0＝只在連線重建時檢查）
+
+
+def recheck_seconds() -> float:
+    try:
+        return max(0.0, float(os.environ.get("SEMANTIC_PRIV_RECHECK_MIN", RECHECK_MIN))) * 60
+    except ValueError:
+        return RECHECK_MIN * 60.0
+
+
+def sensitive_problems(url: str, fields: list[tuple[str, str, str]]) -> list[str] | None:
+    """fields＝[(實體表, 實體欄, 欄位全名)]；回傳連線角色讀得到或無法確認讀不到的「表.欄（全名）」清單。
+    資料庫沒有欄位權限（SQLite）回 None。連不上照常丟例外。"""
+    readable = readable_columns(url, [(t, c) for t, c, _ in fields])
+    if readable is None:
+        return None
+    got = {(t.lower(), c.lower()) for t, c in readable}
+    out = [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) in got]
+    unknown = {(t.lower(), c.lower()) for t, c in getattr(readable, "unresolved", [])}
+    out += [f"{t}.{c}（{ff}，資料庫裡找不到這個表或欄，無法確認權限）" for t, c, ff in fields
+            if (t.lower(), c.lower()) in unknown]
+    return out
+
+
+def unreadable_columns(url: str, fields: list[tuple[str, str, str]]) -> list[str] | None:
+    """compute 角色的檢查（D-065）：fields 裡讀不到或找不到的「表.欄（全名）」；SQLite 回 None。"""
+    readable = readable_columns(url, [(t, c) for t, c, _ in fields])
+    if readable is None:
+        return None
+    got = {(t.lower(), c.lower()) for t, c in readable}
+    return [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) not in got]
+
+
+class _PrivGuard:
+    """一個受限連線的機密欄位權限檢查：連線（重）建後第一次執行前、以及每 SEMANTIC_PRIV_RECHECK_MIN 分鐘重跑。
+    讀得到就 fail closed（丟 SensitiveReadable），直到權限修好（之後每次執行前都重查，修好就恢復）。"""
+
+    def __init__(self, url: str, fields, label: str):
+        self.url = url
+        self.fields = fields            # 呼叫時才算（核可新的機密欄位後也會納入）
+        self.label = label
+        self.stale = True
+        self.checked_at = 0.0
+        self.bad: str | None = None
+        self.lock = threading.Lock()
+
+    def due(self) -> bool:
+        every = recheck_seconds()
+        return self.stale or self.bad is not None or (every > 0 and time.monotonic() - self.checked_at >= every)
+
+    def ensure(self) -> None:
+        if not self.due():
+            return
+        with self.lock:
+            if not self.due():
+                return
+            self.stale = False
+            try:
+                problems = sensitive_problems(self.url, list(self.fields()))
+            except Exception:
+                self.stale = True       # 連不上：下次再查（這次的查詢本來也會失敗）
+                raise
+            self.checked_at = time.monotonic()
+            if not problems:
+                self.bad = None
+                return
+            listed = "、".join(problems)
+            if os.environ.get("SEMANTIC_ALLOW_SENSITIVE_READ", "0") == "1":
+                self.bad = None
+                print(f"警告：{self.label} 的資料庫帳號讀得到機密／個資欄位 {listed}；SEMANTIC_ALLOW_SENSITIVE_READ=1 已放行",
+                      file=sys.stderr)
+                return
+            self.bad = (f"{self.label} 的資料庫帳號讀得到（或無法確認讀不到）機密／個資欄位 {listed}，"
+                        "拒絕在這個連線上執行（docs/deploy.md 1.1）；REVOKE 之後會自動恢復")
+            log.error("%s", self.bad)
+        if self.bad:
+            raise SensitiveReadable(self.bad)
+
+
+_GUARDS: dict[str, _PrivGuard] = {}
+
+
+def register_privilege_guard(url: str, fields, label: str = "Source") -> None:
+    """正式模式啟動時（deploy.prepare）登記受限連線要持續檢查的機密欄位；fields 是回傳 [(表, 欄, 全名)] 的函式。"""
+    _GUARDS[url] = _PrivGuard(url, fields, label)
+
+
+def clear_privilege_guards() -> None:
+    _GUARDS.clear()
+
+
+def mark_stale(url: str) -> None:
+    g = _GUARDS.get(url)
+    if g is not None:
+        g.stale = True
+
+
+def ensure_privileges(url: str) -> None:
+    """run() 執行前呼叫：有登記的受限連線到期就重查權限（開發模式略過）。"""
+    g = _GUARDS.get(url)
+    if g is None or dev_mode():
+        return
+    if g.bad is None and not g.due():
+        return
+    g.ensure()

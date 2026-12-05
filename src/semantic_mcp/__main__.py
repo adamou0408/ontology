@@ -66,7 +66,9 @@ def _token(name: str | None) -> int:
     print(f"token（只顯示這一次，交給 {name} 本人，放在他的 MCP 用戶端 Authorization: Bearer 標頭）：")
     print(tok)
     print("\n貼進 SEMANTIC_AUTH_FILE 的 users：")
-    print(f"  - name: {name}\n    token_sha256: {sha}\n    read: []\n    propose: []\n    approve: []")
+    # 預設 business（T-022 N-8）：沒寫 role 會變成全部工具；分析師、語意維護者再改成 analyst／steward
+    print(f"  - name: {name}\n    token_sha256: {sha}\n    role: business          # business／analyst／steward"
+          "\n    read: []\n    propose: []\n    approve: []")
     return 0
 
 

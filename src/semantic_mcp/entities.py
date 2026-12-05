@@ -18,6 +18,9 @@ class Source(Semantic):
     type: Literal["database", "api"]
     dialect: str = ""                       # postgresql / sqlite / mssql / openapi …
     url_env: str = ""                       # 正式連線字串所在的環境變數
+    # 受控計算用的連線（D-065，T-022）：較高權限的資料庫角色，只給 compute 跑已核可指標的 SQL；
+    # query／fanout／profile 一律用 url_env 的受限角色。沒寫就沿用 url_env
+    compute_url_env: str = ""
     dev_url: str = ""                       # 開發用連線，可用相對路徑
     refreshed: str = ""                     # 資料新鮮度說明，例如「每天 02:00 從來源系統同步」
 
@@ -61,6 +64,9 @@ class Field(Semantic):
     codeset: Ref["codeset"] | None = None
     format: str = ""
     sensitivity: Sensitivity = "internal"
+    # row＝每列幾乎唯一的細粒度欄位（單號、序號…；D-065）：business 角色對讀到機密欄位的指標不能依它分組／篩選。
+    # 表的主鍵欄不用寫，自動算細粒度
+    grain: Literal["", "row"] = ""
 
 
 @entity("relation", layer="schema")
@@ -108,6 +114,9 @@ class Metric(Semantic):
     #   compute 拒絕跨多個桶位的 period（沒有依同粒度或更細的時間分組時）與更粗的時間分組（D-064）
     additivity: Literal["additive", "snapshot", "per_period"] = "additive"
     period_grain: Literal["day", "month", "quarter", "year"] = "month"   # per_period 指標的粒度（其他 additivity 不用）
+    # 實體快照表（T-022）：time_field 的實體欄本身就是快照日（每個快照日一整份存量）。宣告後 snapshot 指標給 period 時
+    # 只取期間內最後一個快照日，多期不相加；要與 time_field 相同（沒寫 time_field 時當成 time_field）
+    snapshot_field: Ref["field"] | None = None
     uses: list[Ref["*"]] = []
     examples: list[Example] = gap("正反例")
 

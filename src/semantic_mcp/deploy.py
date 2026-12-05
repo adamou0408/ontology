@@ -7,8 +7,11 @@
 
 兩種模式啟動前都檢查：語意包要存在（SEMANTIC_PACKAGE 不明確或不存在就拒絕）、語意不能有錯誤、
 稽核紀錄寫得進去、每個已核可 Source 在正式環境有連線環境變數且資料庫帳號不是 superuser（T-010c）、
-正式環境的資料庫帳號讀不到語意裡標成 confidential／pii 的欄位（T-019；SEMANTIC_ALLOW_SENSITIVE_READ=1 明確放行）；
+正式環境的資料庫帳號讀不到語意裡標成 confidential／pii 的欄位（T-019；SEMANTIC_ALLOW_SENSITIVE_READ=1 明確放行），
+Source 另設 compute_url_env 時 compute 角色讀得到已核可指標用到的機密欄位（D-065，兩者分開驗）；
 不通過就印出原因並以結束碼 2 結束，不帶病上線。
+啟動後受限連線的機密欄位權限在連線重建時與每 SEMANTIC_PRIV_RECHECK_MIN 分鐘重查（T-022 N-4，sources._PrivGuard）。
+HTTP 另有 /healthz（不需 token，只回 {"status": "ok"}）與每 token 每分鐘呼叫上限（SEMANTIC_RATE_LIMIT_PER_MIN）。
 """
 from __future__ import annotations
 
@@ -46,6 +49,7 @@ def prepare(http: bool = False):
     bad = check_sensitive_reads(tools)    # 正式環境：資料庫帳號讀得到機密欄位 → 不啟動（T-019）
     if bad:
         raise StartupError("資料庫權限檢查沒通過（docs/deploy.md 1.1）：\n" + "\n".join(f"  {b}" for b in bad))
+    register_guards(tools)                # 啟動後持續檢查（T-022 N-4）
     gov = Governance.from_env(tools)
     audit = AuditLog(default_path(tools.store.root))
     try:
@@ -69,6 +73,10 @@ def prepare(http: bool = False):
         from .check import auth_tool_warnings, server_tool_names
         for w in auth_tool_warnings(table, server_tool_names(tools, gov)):   # T-020
             print(f"提醒：{w}", file=sys.stderr)
+        for u in table.users:            # 沒有 role 也沒有 tools＝全部工具（舊設定相容），多半是漏寫（T-022 N-8）
+            if u.role is None and u.tools is None:
+                print(f"提醒：{u.name} 沒有寫 role（也沒寫 tools），目前可用全部工具；一般使用者請寫 role: business",
+                      file=sys.stderr)
         if not any(u.can("read", tools.package) for u in table.users):
             print(f"提醒：授權設定檔裡沒有人能讀語意包 {tools.package}", file=sys.stderr)
     return tools, gov, audit, table
@@ -90,13 +98,43 @@ def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
     return out
 
 
+def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple[str, str, str]]:
+    """已核可、看得到的指標 SQL 用到的這個 Source 的機密／個資欄位（依實體欄名比對；D-065 compute 角色要讀得到）。"""
+    import sqlglot
+    from sqlglot import exp
+
+    from .sources import parse_dialect
+    fields = sensitive_fields(store, source_full)
+    if not fields:
+        return []
+    used: set[str] = set()
+    vis = set(store.visible(package))
+    dialect = parse_dialect(store.objects[source_full].dialect or None)
+    for mfull, m in store.of_kind("metric").items():
+        if m.status != "approved" or store.package_of(mfull) not in vis or not m.sql:
+            continue
+        if store.resolve(m.source, store.package_of(mfull)) != source_full:
+            continue
+        try:
+            tree = sqlglot.parse_one(m.sql.strip().rstrip(";"), read=dialect)
+        except Exception:  # noqa: BLE001  解析不了的指標由 check 報錯，這裡略過
+            continue
+        used |= {c.name.lower() for c in tree.find_all(exp.Column)}
+    return [f for f in fields if f[1].lower() in used]
+
+
 def check_sensitive_reads(tools) -> list[str]:
-    """正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）啟動檢查（T-019）：每個已核可 Source 的資料庫帳號，
-    對語意裡標成 confidential／pii 的欄位不可有 SELECT 權（真正的防線在資料庫，應用層遮罩只是縱深防禦，D-034）。
-    回傳不能啟動的原因。SEMANTIC_ALLOW_SENSITIVE_READ=1 時只在 stderr 警告；資料庫沒有欄位權限（SQLite）或連不上只警告。"""
-    from .sources import dev_mode, readable_columns, safe_error, url_for
+    """正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）啟動檢查（T-019；D-058 依 D-065 改版），兩個角色分開驗：
+    1. 受限角色（url_env；query／fanout／profile 用）對語意裡標成 confidential／pii 的欄位不可有 SELECT 權
+       （真正的防線在資料庫，應用層遮罩只是縱深防禦，D-034）；SEMANTIC_ALLOW_SENSITIVE_READ=1 時只警告。
+    2. Source 寫了 compute_url_env 時，compute 角色要讀得到已核可指標用到的機密欄位（讀不到 compute 會失敗）；
+       沒寫 compute_url_env 而指標用到受限角色讀不到的機密欄位時只警告（那些指標的 compute 會失敗）。
+    回傳不能啟動的原因。資料庫沒有欄位權限（SQLite）或連不上只警告。開發模式略過，並在 stderr 寫明。"""
+    from .sources import compute_url_for, dev_mode, safe_error, sensitive_problems, unreadable_columns, url_for
     from .store import visible_sources
     if dev_mode():
+        print("警告：開發模式（SEMANTIC_ALLOW_DEV_URL=1）：略過機密／個資欄位的資料庫權限檢查（D-058），"
+              "啟動後也不重查；正式環境不可設", file=sys.stderr)
         return []
     allow = os.environ.get("SEMANTIC_ALLOW_SENSITIVE_READ", "0") == "1"
     bad = []
@@ -109,30 +147,92 @@ def check_sensitive_reads(tools) -> list[str]:
             continue
         try:
             url = url_for(src, tools.store.root.parent)
-            readable = readable_columns(url, [(t, c) for t, c, _ in fields])
+            hit = sensitive_problems(url, fields)
         except Exception as e:  # noqa: BLE001  沒設連線已由 check_roles 擋下；連不上只警告
-            print(f"警告：Source {full} 現在連不上，沒有檢查機密欄位的資料庫權限（{safe_error(e)}）", file=sys.stderr)
+            print(f"警告：Source {full} 現在連不上，沒有檢查機密欄位的資料庫權限（{safe_error(e)}）；"
+                  "第一次查詢前會再檢查", file=sys.stderr)
             continue
-        if readable is None:
+        if hit is None:
             print(f"警告：Source {full} 的資料庫沒有欄位權限（例如 SQLite），機密／個資欄位只靠應用層遮罩；"
                   "正式環境請用 PostgreSQL 並 REVOKE（docs/deploy.md 1.1）", file=sys.stderr)
             continue
-        got = {(t.lower(), c.lower()) for t, c in readable}
-        hit = [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) in got]
-        # 資料庫裡找不到的表或欄（大小寫、schema 對不上）：無法確認讀不到，當成失敗（fail closed，T-021 V3-03）
-        unknown = {(t.lower(), c.lower()) for t, c in getattr(readable, "unresolved", [])}
-        hit += [f"{t}.{c}（{ff}，資料庫裡找不到這個表或欄，無法確認權限）" for t, c, ff in fields
-                if (t.lower(), c.lower()) in unknown]
-        if not hit:
+        if hit:
+            listed = "、".join(hit)
+            if allow:
+                print(f"警告：Source {full} 的資料庫帳號讀得到機密／個資欄位 {listed}；"
+                      "SEMANTIC_ALLOW_SENSITIVE_READ=1 已明確放行，只剩應用層遮罩", file=sys.stderr)
+            else:
+                bad.append(f"{full}：資料庫帳號讀得到（或無法確認讀不到）機密／個資欄位 {listed}；請對這個角色 REVOKE 這些欄位的 "
+                           "SELECT（docs/deploy.md 1.1），確定要放行請設 SEMANTIC_ALLOW_SENSITIVE_READ=1")
+        # 2. compute 角色（D-065）
+        need = metric_sensitive_fields(tools.store, tools.package, full)
+        if not need:
             continue
-        listed = "、".join(hit)
-        if allow:
-            print(f"警告：Source {full} 的資料庫帳號讀得到機密／個資欄位 {listed}；"
-                  "SEMANTIC_ALLOW_SENSITIVE_READ=1 已明確放行，只剩應用層遮罩", file=sys.stderr)
+        curl = compute_url_for(src, tools.store.root.parent)
+        if curl == url:
+            if not hit:
+                names = "、".join(f"{t}.{c}" for t, c, _ in need)
+                print(f"警告：Source {full} 的已核可指標用到機密欄位 {names}，受限角色讀不到，這些指標的 compute 會失敗；"
+                      "請設 compute_url_env 指向可讀這些欄位的角色（D-065，docs/deploy.md 1.2）", file=sys.stderr)
             continue
-        bad.append(f"{full}：資料庫帳號讀得到（或無法確認讀不到）機密／個資欄位 {listed}；請對這個角色 REVOKE 這些欄位的 SELECT"
-                   "（docs/deploy.md 1.1），確定要放行請設 SEMANTIC_ALLOW_SENSITIVE_READ=1")
+        try:
+            miss = unreadable_columns(curl, need)
+        except Exception as e:  # noqa: BLE001
+            print(f"警告：Source {full} 的 compute 角色現在連不上（{safe_error(e)}）", file=sys.stderr)
+            continue
+        if miss:
+            bad.append(f"{full}：compute 角色（{src.compute_url_env}）讀不到已核可指標用到的機密欄位 {'、'.join(miss)}；"
+                       "請授權這些欄位的 SELECT 給 compute 角色（docs/deploy.md 1.2）")
     return bad
+
+
+def register_guards(tools) -> None:
+    """正式模式：每個已核可 Source 的受限連線登記持續檢查（連線重建、每 N 分鐘；T-022 N-4）。
+    欄位清單每次檢查時重算（之後核可的 sensitivity 也會納入）。開發模式不登記。"""
+    from .sources import dev_mode, register_privilege_guard, url_for
+    from .store import visible_sources
+    if dev_mode():
+        return
+    for full in visible_sources(tools.store, tools.package):
+        src = tools.store.objects[full]
+        if src.status != "approved":
+            continue
+        try:
+            url = url_for(src, tools.store.root.parent)
+        except RuntimeError:
+            continue
+        register_privilege_guard(url, lambda full=full: sensitive_fields(tools.store, full), f"Source {full}")
+
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def host_warning(host: str) -> str | None:
+    """綁非本機位址（例如 0.0.0.0）時的警告（T-022 N-6）：server 只講 HTTP，token 會明文傳輸，SDK 也不檢查 Host。"""
+    if host in LOCAL_HOSTS:
+        return None
+    return (f"警告：HTTP 綁在 {host}（不只本機）。這個 server 只講 HTTP，token 會明文傳輸，SDK 也不檢查 Host 標頭；"
+            "正式環境請綁 127.0.0.1，前面放 TLS 反向代理，並用防火牆擋住這個 port（docs/deploy.md 第 3 節）")
+
+
+class HealthCheck:
+    """ASGI 中介層：GET／HEAD /healthz 不需 token，只回 {"status": "ok"}（不碰資料庫、不洩露設定；T-022 N-9）。"""
+
+    PATHS = ("/healthz",)
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path") in self.PATHS:
+            ok = scope.get("method") in ("GET", "HEAD")
+            body = b'{"status":"ok"}' if ok else b'{"error":"method not allowed"}'
+            await send({"type": "http.response.start", "status": 200 if ok else 405,
+                        "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store"),
+                                    (b"content-length", str(len(body)).encode())]})
+            await send({"type": "http.response.body", "body": body if scope.get("method") != "HEAD" else b""})
+            return
+        await self.app(scope, receive, send)
 
 
 def build_http_app(tools, gov, audit, table, host: str = "127.0.0.1"):
@@ -147,7 +247,7 @@ def build_http_app(tools, gov, audit, table, host: str = "127.0.0.1"):
     # issuer_url 只是 SDK 的必填欄位；這裡不提供 OAuth 授權端點，token 由 `semantic_mcp token` 發
     auth = AuthSettings(issuer_url="http://localhost", resource_server_url=None)
     server = build_server(tools, gov, hook=hook, token_verifier=TableTokenVerifier(table), auth=auth)
-    return AuthFailureLog(server.streamable_http_app(host=host), audit)   # 401 也寫稽核紀錄（V-05）
+    return HealthCheck(AuthFailureLog(server.streamable_http_app(host=host), audit))   # 401 也寫稽核紀錄（V-05）
 
 
 def build_stdio_server(tools, gov, audit):
@@ -166,6 +266,8 @@ def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
         return EXIT_CONFIG
     print(f"semantic-mcp：語意包 {tools.package}，稽核紀錄 {audit.path}"
           + (f"，HTTP http://{host}:{port}/mcp，{len(table.users)} 位使用者" if http else "，stdio"), file=sys.stderr)
+    if http and (w := host_warning(host)):
+        print(w, file=sys.stderr)
     if not http:
         build_stdio_server(tools, gov, audit).run("stdio")
         return 0
