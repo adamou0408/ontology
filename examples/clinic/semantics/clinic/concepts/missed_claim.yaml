@@ -28,6 +28,8 @@ uses:
 - claimable_visit_count
 - claim_case_count
 - visit_claim
+- his_claimable_visits
+- nhi_claim_lines_by_visit
 examples:
 - question: 6 月信義院漏報幾件
   correct: 應申報人次（r.RGDT LIKE '11506%' AND r.BRCD='01'）1402 − 申報件數（CLFM='2026-06' AND

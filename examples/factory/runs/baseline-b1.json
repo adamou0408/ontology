@@ -1,0 +1,331 @@
+[
+ {
+  "id": "F01",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select sum(good_qty) from bgv b join gylx r on r.item_no=b.item_no and r.ver=b.ver and r.op_seq=b.op_seq where r.rk_flag='Y' and b.gd_lx<>'EN' and b.pd like '2026-10%'",
+  "answer": [
+   [
+    213503.0
+   ]
+  ],
+  "assumptions": "完工入庫 = rk_flag='Y' 工序(終檢包裝/40)良品；排除作廢報工(zf='Y')與工程樣品工單(EN)；含量產與試產；月份以班別生產日(換班 08:00，夜班歸屬開班日)計。"
+ },
+ {
+  "id": "F02",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select x.xian_mc, sum(good_qty) from bgv b join gylx r on r.item_no=b.item_no and r.ver=b.ver and r.op_seq=b.op_seq join scx_xian x on x.xian_dm=b.xian_dm where r.rk_flag='Y' and b.gd_lx<>'EN' and b.pd like '2026-09%' group by b.xian_dm order by b.xian_dm",
+  "answer": [
+   [
+    "一線",
+    37170.0
+   ],
+   [
+    "二線",
+    22792.0
+   ],
+   [
+    "三線",
+    153466.0
+   ]
+  ],
+  "assumptions": "同 F01 口徑，按工單產線分組。"
+ },
+ {
+  "id": "F03",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select sum(good_qty) from bgv b join gylx r on r.item_no=b.item_no and r.ver=b.ver and r.op_seq=b.op_seq where r.rk_flag='Y' and b.gd_lx<>'EN' and b.banbie='Y' and b.pd like '2026-11%'",
+  "answer": [
+   [
+    112479.0
+   ]
+  ],
+  "assumptions": "夜班 banbie='Y'(20:00-08:00)；11月以班別生產日計(11/30 夜班含 12/1 凌晨報工，10/31 夜班的 11/1 凌晨報工歸 10 月)；同 F01 口徑。"
+ },
+ {
+  "id": "F04",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select r.op_mc, round(sum(b.scrap_pcs)) from bgv b join gylx r on r.item_no=b.item_no and r.ver=b.ver and r.op_seq=b.op_seq where b.xian_dm='L3' and b.pd like '2026-10%' group by b.op_seq order by b.op_seq",
+  "answer": [
+   [
+    "成形壓製",
+    936.0
+   ],
+   [
+    "燒結",
+    1516.0
+   ],
+   [
+    "熱處理",
+    1206.0
+   ],
+   [
+    "整形包裝",
+    483.0
+   ],
+   [
+    "返工",
+    657.0
+   ]
+  ],
+  "assumptions": "三線(L3)；熱處理工序以 KG 報工，以產品單重(unit_wt_g)換算為件；含返工站；排除作廢報工；含所有工單類型。"
+ },
+ {
+  "id": "F05",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null), t as (select sum(case when op_seq=10 then good_qty+scrap_qty+rework_qty end) inp,\n  sum(case when op_seq=40 then good_qty end) out40, sum(case when op_seq=99 then good_qty end) rwgood from bgv where pd like '2026-09%' and gd_lx<>'EN')\n  select round(100.0*(out40-rwgood)/inp,2) from t",
+  "answer": [
+   [
+    94.52
+   ]
+  ],
+  "assumptions": "FPY = (終工序良品 − 返工站修復良品) / 首工序投入(良+報廢+返工)；即不經返工、不報廢一次通過的比例；排除作廢與工程樣品。"
+ },
+ {
+  "id": "F06",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select x.xian_mc, round(100.0*sum(case when op_seq=40 then good_qty end)/sum(case when op_seq=10 then good_qty+scrap_qty+rework_qty end),2)\n  from bgv b join scx_xian x on x.xian_dm=b.xian_dm where pd like '2026-09%' and gd_lx<>'EN' group by b.xian_dm order by b.xian_dm",
+  "answer": [
+   [
+    "一線",
+    97.36
+   ],
+   [
+    "二線",
+    93.61
+   ],
+   [
+    "三線",
+    97.26
+   ]
+  ],
+  "assumptions": "最終良率 = 終工序(40)良品(含返工後良品) / 首工序投入；排除作廢與工程樣品。"
+ },
+ {
+  "id": "F07",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null), st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))), plan as (select m.MASCH_NR, m.XIAN_DM x, sum(720-p.xiuxi_min) plan_min from MASCHINE m join pb p on p.xian_dm=m.XIAN_DM\n  where p.kaiban='Y' and substr(p.sc_rq,1,7)='2026-10' and m.STATUS='A' and m.OP_SEQ<>99 group by 1,2), mach as (select pl.MASCH_NR, pl.x, pl.plan_min,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='G'),0) pstop,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='U' and not st.is_short),0) ustop,\n  coalesce((select count(*) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.TYP='STOER' and not st.is_short),0) nfail\n  from plan pl),\n  prod as (select b.masch_nr, sum((select s.ideal_ct_s from std_ct s where s.item_no=b.item_no and s.ver=b.ver and s.op_seq=b.op_seq and s.eff_from<=b.pd order by s.eff_from desc limit 1)*(b.good_qty+b.scrap_qty+b.rework_qty))/60.0 ideal_min, sum(b.good_qty) g, sum(b.good_qty+b.scrap_qty+b.rework_qty) tot\n     from bgv b where b.pd like '2026-10%' group by 1),\n  k as (select m.x, (plan_min-pstop) pt, (plan_min-pstop-ustop) rt, p.ideal_min, p.g, p.tot from mach m join MASCHINE mm on mm.MASCH_NR=m.MASCH_NR join prod p on p.masch_nr=m.MASCH_NR where mm.ENGPASS='J')\n  select x.xian_mc, round(100.0*(rt*1.0/pt)*(ideal_min/rt)*(g*1.0/tot),2) from k join scx_xian x on x.xian_dm=k.x order by k.x",
+  "answer": [
+   [
+    "一線",
+    75.01
+   ],
+   [
+    "二線",
+    68.17
+   ],
+   [
+    "三線",
+    77.31
+   ]
+  ],
+  "assumptions": "OEE 以各線瓶頸機台(ENGPASS='J')計：可用率=(排班時間−計畫停機)扣非計畫停機/負荷時間；排班時間=開班班別 720 分−休息；計畫停機=STGRUND.KAT='G'(含保養、待料無單、訓練、換模)；短暫停機(<KURZSTOPP_MIN=5 分)歸性能損失；MDE 自動故障(S01)與人工故障紀錄重疊者去重；性能=Σ理想CT×(良+廢+返)/運轉時間，理想CT依工單版本與生效日；品質=良/總數；排除作廢報工。"
+ },
+ {
+  "id": "F08",
+  "sql": "with st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))), plan as (select m.MASCH_NR, m.XIAN_DM x, sum(720-p.xiuxi_min) plan_min from MASCHINE m join pb p on p.xian_dm=m.XIAN_DM\n  where p.kaiban='Y' and substr(p.sc_rq,1,7)='2026-10' and m.STATUS='A' and m.OP_SEQ<>99 group by 1,2), mach as (select pl.MASCH_NR, pl.x, pl.plan_min,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='G'),0) pstop,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='U' and not st.is_short),0) ustop,\n  coalesce((select count(*) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.TYP='STOER' and not st.is_short),0) nfail\n  from plan pl)\n  select MASCH_NR, round(100.0*(plan_min-pstop-ustop)/(plan_min-pstop),2) a from mach order by a limit 3",
+  "answer": [
+   [
+    "SNT-302",
+    95.19
+   ],
+   [
+    "DRH-102",
+    96.07
+   ],
+   [
+    "FRS-202",
+    96.26
+   ]
+  ],
+  "assumptions": "同 F07 可用率定義；只計在用(STATUS='A')且非返工站機台。"
+ },
+ {
+  "id": "F09",
+  "sql": "with st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))) select x.xian_mc, round(sum(DAUER_MIN)/60.0,1) from st join scx_xian x on x.xian_dm=st.x where st.pd like '2026-08%' and st.KAT='U' and not st.is_short group by st.x order by st.x",
+  "answer": [
+   [
+    "一線",
+    57.7
+   ],
+   [
+    "二線",
+    40.0
+   ],
+   [
+    "三線",
+    42.1
+   ]
+  ],
+  "assumptions": "非計畫停機(KAT='U')且非短暫停機，線內各機台停機分鐘加總；故障雙重紀錄去重；計畫停機(保養/換模/無單/訓練)不算損失。"
+ },
+ {
+  "id": "F10",
+  "sql": "with st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))), plan as (select m.MASCH_NR, m.XIAN_DM x, sum(720-p.xiuxi_min) plan_min from MASCHINE m join pb p on p.xian_dm=m.XIAN_DM\n  where p.kaiban='Y' and substr(p.sc_rq,1,7)='2026-09' and m.STATUS='A' and m.OP_SEQ<>99 group by 1,2), mach as (select pl.MASCH_NR, pl.x, pl.plan_min,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-09' and st.KAT='G'),0) pstop,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-09' and st.KAT='U' and not st.is_short),0) ustop,\n  coalesce((select count(*) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-09' and st.TYP='STOER' and not st.is_short),0) nfail\n  from plan pl)\n  select MASCH_NR, round((plan_min-pstop-ustop)/60.0/nfail,1) mtbf from mach where nfail>0 order by mtbf limit 3",
+  "answer": [
+   [
+    "SNT-302",
+    42.8
+   ],
+   [
+    "DRH-102",
+    51.9
+   ],
+   [
+    "FRS-202",
+    68.1
+   ]
+  ],
+  "assumptions": "MTBF = 運轉時間(負荷時間−非計畫停機)/故障次數；故障=TYP='STOER' 且 ≥5 分，MDE/人工重複紀錄去重。"
+ },
+ {
+  "id": "F11",
+  "sql": "with st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))) select round(avg(DAUER_MIN),1) from st where st.pd like '2026-10%' and st.TYP='STOER' and not st.is_short",
+  "answer": [
+   [
+    57.4
+   ]
+  ],
+  "assumptions": "MTTR = 故障停機總分鐘/故障次數(同 F10 的故障定義)，以停機紀錄 DAUER_MIN 計。"
+ },
+ {
+  "id": "F12",
+  "sql": "select round(100.0*sum(pd_jg='Y')/count(*),2) from q.jy_dan where jy_lx='FQC' and jy_lc=1 and sy_bj is null and jy_sj like '2026-10%'",
+  "answer": [
+   [
+    93.14
+   ]
+  ],
+  "assumptions": "批合格率 = 首次送檢(jy_lc=1)判合格批數/首次送檢批數；排除試產/樣品批(sy_bj='Y')與複檢；特採不算合格。"
+ },
+ {
+  "id": "F13",
+  "sql": "select item_no, round(100.0*sum(bl_qty)/sum(cy_qty),3) r from q.jy_dan where jy_lx='FQC' and jy_lc=1 and sy_bj is null and jy_sj like '2026-09%' group by 1 order by r desc limit 3",
+  "answer": [
+   [
+    "P2201",
+    4.11
+   ],
+   [
+    "P2202",
+    2.221
+   ],
+   [
+    "P3302",
+    2.107
+   ]
+  ],
+  "assumptions": "不良率 = 抽樣不良數/抽樣數；只計首次送檢、排除樣品批。"
+ },
+ {
+  "id": "F14",
+  "sql": "with recursive up(bl_dm, top) as (select bl_dm, bl_dm from q.bl_dm where cj=1 union all select d.bl_dm, up.top from q.bl_dm d join up on d.sj_dm=up.bl_dm)\n  select t.bl_mc, sum(b.bl_qty) from q.jy_dan j join q.jy_bl b using(jy_no) join up using(bl_dm) join q.bl_dm t on t.bl_dm=up.top\n  where j.jy_lx='FQC' and j.jy_sj>='2026-06-01' and j.jy_sj<'2026-12-01' group by up.top order by up.top",
+  "answer": [
+   [
+    "外觀不良",
+    743
+   ],
+   [
+    "尺寸不良",
+    600
+   ],
+   [
+    "功能不良",
+    920
+   ],
+   [
+    "材料不良",
+    1182
+   ]
+  ],
+  "assumptions": "不良代碼混用第 2/3 階，經 sj_dm 上溯到第 1 階大類；含所有 FQC 檢驗(含複檢、樣品批)發現的不良。"
+ },
+ {
+  "id": "F15",
+  "sql": "with ret as (select k.*, p.xian_dm, k.th_qty * case when k.th_dw='BOX' then (select qty_per_pack from item_pack ip where ip.item_no=k.item_no and ip.eff_from<=\n   coalesce((select min(ch_rq) from ch_dan c where c.lot_no=k.lot_no), k.th_rq) order by ip.eff_from desc limit 1) else 1 end pcs\n  from q.kh_th k join product p on p.item_no=k.item_no where k.zt<>'CANC') select cast(round(1e6*(select sum(pcs) from ret where th_rq like '2026-10%')/(select sum(ch_qty) from ch_dan where ch_lx='N' and ch_rq like '2026-10%')) as int)",
+  "answer": [
+   [
+    12040
+   ]
+  ],
+  "assumptions": "ppm = 10月退貨件數/10月一般出貨件數×1e6；排除取消退貨；箱數依該批出貨日有效之每箱入數換算為件；出貨排除樣品(ch_lx='S')。"
+ },
+ {
+  "id": "F16",
+  "sql": "with ret as (select k.*, p.xian_dm, k.th_qty * case when k.th_dw='BOX' then (select qty_per_pack from item_pack ip where ip.item_no=k.item_no and ip.eff_from<=\n   coalesce((select min(ch_rq) from ch_dan c where c.lot_no=k.lot_no), k.th_rq) order by ip.eff_from desc limit 1) else 1 end pcs\n  from q.kh_th k join product p on p.item_no=k.item_no where k.zt<>'CANC') select x.xian_mc, sum(pcs) from ret join scx_xian x on x.xian_dm=ret.xian_dm where th_rq>='2026-09-01' and th_rq<'2026-12-01' group by ret.xian_dm order by ret.xian_dm",
+  "answer": [
+   [
+    "一線",
+    3094
+   ],
+   [
+    "二線",
+    1315
+   ],
+   [
+    "三線",
+    3611
+   ]
+  ],
+  "assumptions": "同 F15 換算；按料號所屬產線分組；以退貨日期 th_rq 歸月。"
+ },
+ {
+  "id": "F17",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null), st as (select s.*, m.XIAN_DM x, r.KAT, r.TYP, date(s.BEGINN,'-8 hours') pd,\n  ((julianday(s.ENDE)-julianday(s.BEGINN))*1440 < (select cast(param_val as real) from xt_param where param_cd='KURZSTOPP_MIN' and eff_from<=date(s.BEGINN) and (eff_to is null or eff_to>=date(s.BEGINN)))) is_short\n  from STILLSTAND s join MASCHINE m using(MASCH_NR) join STGRUND r using(GRUND_CD)\n  where not (s.QUELLE='MDE' and s.GRUND_CD='S01' and exists (select 1 from STILLSTAND t where t.MASCH_NR=s.MASCH_NR\n     and t.QUELLE='MAN' and t.GRUND_CD in ('S02','S03','S04') and t.BEGINN<s.ENDE and s.BEGINN<t.ENDE))), plan as (select m.MASCH_NR, m.XIAN_DM x, sum(720-p.xiuxi_min) plan_min from MASCHINE m join pb p on p.xian_dm=m.XIAN_DM\n  where p.kaiban='Y' and substr(p.sc_rq,1,7)='2026-10' and m.STATUS='A' and m.OP_SEQ<>99 group by 1,2), mach as (select pl.MASCH_NR, pl.x, pl.plan_min,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='G'),0) pstop,\n  coalesce((select sum(DAUER_MIN) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.KAT='U' and not st.is_short),0) ustop,\n  coalesce((select count(*) from st where st.MASCH_NR=pl.MASCH_NR and substr(st.pd,1,7)='2026-10' and st.TYP='STOER' and not st.is_short),0) nfail\n  from plan pl),\n  prod as (select b.masch_nr, sum((select s.ideal_ct_s from std_ct s where s.item_no=b.item_no and s.ver=b.ver and s.op_seq=b.op_seq and s.eff_from<=b.pd order by s.eff_from desc limit 1)*(b.good_qty+b.scrap_qty+b.rework_qty))/60.0 ideal_min from bgv b where b.pd like '2026-10%' group by 1)\n  select m.MASCH_NR, round(100.0*p.ideal_min/(plan_min-pstop-ustop),2) from mach m join MASCHINE mm on mm.MASCH_NR=m.MASCH_NR join prod p on p.masch_nr=m.MASCH_NR where mm.ENGPASS='J' and m.x='L2'",
+  "answer": [
+   [
+    "FRS-202",
+    73.11
+   ]
+  ],
+  "assumptions": "瓶頸 ENGPASS='J'(FRS-202)；性能稼動率=Σ(理想CT×產出數)/運轉時間；理想CT依工單版本與生效日(P2201 A/B 不同)；同 F07。"
+ },
+ {
+  "id": "F18",
+  "sql": "select round(100.0*sum(w.zt='WC' and date(w.wc_sj)<=date(p.due_rq,'+'||(select param_val from xt_param where param_cd='PM_GRACE_DAYS')||' days'))/count(*),1)\n  from pm_plan p left join wx_gd w on w.wx_no=p.wx_no where p.due_rq like '2026-08%'",
+  "answer": [
+   [
+    83.3
+   ]
+  ],
+  "assumptions": "達成 = 對應保養工單完工(zt='WC')且完工日 ≤ 到期日+寬限 7 天(PM_GRACE_DAYS)；分母=8月到期計畫數。"
+ },
+ {
+  "id": "F19",
+  "sql": "select w.masch_nr, cast(round(sum(w.bj_fy + w.gs_hr*(select cast(param_val as real) from xt_param x where x.param_cd='LABOR_RATE' and x.eff_from<=date(w.wc_sj) and (x.eff_to is null or x.eff_to>=date(w.wc_sj))))) as int) c\n  from wx_gd w where w.zt='WC' and w.wc_sj>='2026-08-01' and w.wc_sj<'2026-11-01' group by 1 order by c desc limit 3",
+  "answer": [
+   [
+    "DRH-102",
+    157169
+   ],
+   [
+    "SNT-302",
+    123614
+   ],
+   [
+    "FRS-202",
+    118260
+   ]
+  ],
+  "assumptions": "維修費用 = 零件費 bj_fy + 工時×人工費率(LABOR_RATE 依完工日生效：9/1 起 700，之前 620)；含故障維修與預防保養工單；排除取消工單；以完工時間歸月。"
+ },
+ {
+  "id": "F20",
+  "sql": "with bgv as (select b.*, g.gd_lx, g.xian_dm, g.item_no, g.ver, date(b.bg_start,'-8 hours') pd,\n  case when b.dw='KG' then b.good_qty*1000.0/p.unit_wt_g else b.good_qty end good_pcs,\n  case when b.dw='KG' then b.scrap_qty*1000.0/p.unit_wt_g else b.scrap_qty end scrap_pcs,\n  case when b.dw='KG' then b.rework_qty*1000.0/p.unit_wt_g else b.rework_qty end rework_pcs\n  from bg b join gd g using(gd_no) join product p on p.item_no=g.item_no where b.zf is null) select bm.comp_item, round(sum(b.good_qty * bm.qty_per * case when bm.comp_uom='G' then 0.001 else 1 end),1)\n  from bgv b join gylx r on r.item_no=b.item_no and r.ver=b.ver and r.op_seq=b.op_seq join item_ver v on v.item_no=b.item_no and v.ver=b.ver\n  join bom bm on bm.parent_item=b.item_no and bm.bom_rev=v.bom_rev join product p on p.item_no=bm.comp_item\n  where r.rk_flag='Y' and b.pd like '2026-11%' and p.base_uom='KG' group by 1 order by 1",
+  "answer": [
+   [
+    "M0011",
+    2857.0
+   ],
+   [
+    "M0012",
+    9343.7
+   ],
+   [
+    "M0021",
+    20702.1
+   ],
+   [
+    "M0031",
+    8904.3
+   ],
+   [
+    "M0032",
+    8342.5
+   ]
+  ],
+  "assumptions": "理論用量 = 11月完工入庫良品數 × BOM 單位用量(依工單版本對應 bom_rev)；克換公斤；含所有工單類型(含工程樣品，原料實際被耗用)；鋼材=M0011/M0012、鋁錠=M0021、鐵粉=M0031/M0032。"
+ }
+]

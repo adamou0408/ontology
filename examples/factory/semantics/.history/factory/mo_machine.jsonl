@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:09+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "mo_machine", "name": "維修機台", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:08+00:00"}], "table": "maint_orders", "column": "masch_nr", "meaning": "維修的機台", "semantic_type": "machine_id"}}

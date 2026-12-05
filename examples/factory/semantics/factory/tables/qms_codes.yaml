@@ -1,0 +1,12 @@
+id: qms_codes
+name: QMS 系統代碼表
+status: draft
+aliases:
+- QMS 代碼表
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:15+00:00'
+source: qms
+physical: xt_dm
+grain: 一個代碼類別的一個代碼

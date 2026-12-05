@@ -1,0 +1,12 @@
+id: mo_done_time
+name: 維修完工時間
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:12+00:00'
+table: maint_orders
+column: wc_sj
+meaning: 完工時間；人工費率依完工日、保養達成依完工日
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss

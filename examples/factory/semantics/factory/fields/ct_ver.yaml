@@ -1,0 +1,11 @@
+id: ct_ver
+name: 標準週期版本
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:05+00:00'
+table: std_cycle_times
+column: ver
+meaning: 產品版本
+semantic_type: item_version

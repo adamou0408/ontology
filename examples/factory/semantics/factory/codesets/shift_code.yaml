@@ -1,0 +1,19 @@
+id: shift_code
+name: 班別代碼
+status: draft
+description: MES xt_dm dm_lb=banbie
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:19+00:00'
+values:
+- code: B
+  label: 白班
+  aliases:
+  - 日班
+  description: 08:00–20:00
+- code: Y
+  label: 夜班
+  aliases:
+  - 晚班
+  description: 20:00–翌日 08:00，歸開班當天的生產日

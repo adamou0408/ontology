@@ -1,0 +1,9 @@
+id: operator_id
+name: 作業員編號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- OP001

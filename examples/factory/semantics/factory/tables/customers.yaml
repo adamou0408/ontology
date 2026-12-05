@@ -1,0 +1,16 @@
+id: customers
+name: 客戶
+status: draft
+aliases:
+- 客戶主檔
+- kehu
+description: 拼音 ke hu。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:12+00:00'
+source: mes
+physical: kehu
+grain: 一位客戶
+keys:
+- kh_dm

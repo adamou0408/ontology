@@ -1,0 +1,12 @@
+id: wo_finish_date
+name: 工單完工日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:42+00:00'
+table: work_orders
+column: wg_rq
+meaning: 完工日
+semantic_type: cal_date
+format: YYYY-MM-DD

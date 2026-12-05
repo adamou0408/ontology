@@ -1,0 +1,19 @@
+id: inspection_type
+name: 檢驗類型
+status: draft
+description: QMS xt_dm dm_lb=jy_lx
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:20+00:00'
+values:
+- code: FQC
+  label: 成品檢驗
+  aliases:
+  - 出貨檢驗
+  - 終檢
+- code: IPQC
+  label: 製程巡檢
+  aliases:
+  - 巡檢
+  description: 只做製程監控，不列入品質統計

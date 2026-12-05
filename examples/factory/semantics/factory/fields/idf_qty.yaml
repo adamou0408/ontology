@@ -1,0 +1,10 @@
+id: idf_qty
+name: 不良明細數量
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:28+00:00'
+table: inspection_defects
+column: bl_qty
+meaning: 該代碼不良數

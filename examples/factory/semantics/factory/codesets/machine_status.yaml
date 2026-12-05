@@ -1,0 +1,17 @@
+id: machine_status
+name: 機台狀態
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:20+00:00'
+values:
+- code: A
+  label: 使用中
+  aliases:
+  - aktiv
+- code: S
+  label: 停用
+  aliases:
+  - stillgelegt
+  description: 舊機或試驗機，沒有報工與停機資料

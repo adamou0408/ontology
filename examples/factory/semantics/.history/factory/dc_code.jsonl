@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:20+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "dc_code", "name": "不良代碼（主檔）", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:19+00:00"}], "table": "defect_codes", "column": "bl_dm", "meaning": "不良代碼主鍵", "semantic_type": "defect_code"}}

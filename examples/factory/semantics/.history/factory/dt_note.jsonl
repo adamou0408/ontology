@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:34+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "dt_note", "name": "停機備註", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:34+00:00"}], "table": "downtimes", "column": "BEMERKUNG", "meaning": "備註（Bemerkung），目前全空"}}

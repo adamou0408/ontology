@@ -1,0 +1,11 @@
+id: insp_no
+name: 檢驗單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:29+00:00'
+table: inspections
+column: jy_no
+meaning: 主鍵
+semantic_type: inspection_no

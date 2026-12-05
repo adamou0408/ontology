@@ -1,0 +1,10 @@
+id: sp_lot_max
+name: 批量上限
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:23+00:00'
+table: sampling_plan
+column: lot_max
+meaning: 批量區間上限

@@ -1,0 +1,10 @@
+id: rt_op_name
+name: 途程工序名稱
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:44+00:00'
+table: routings
+column: op_mc
+meaning: 工序名稱（下料、CNC車削…、返工）

@@ -1,6 +1,6 @@
 id: his
 name: 門診 HIS 系統
-status: draft
+status: approved
 aliases:
 - HIS
 - 門診系統
@@ -14,3 +14,4 @@ type: database
 dialect: sqlite
 url_env: CLINIC_HIS_URL
 dev_url: sqlite:////home/user/ontology/examples/clinic/mock/data/his.db
+refreshed: mock 資料：掛號 2026-06-01～2026-11-30（看診日），收費到 2026-12-01（隔日退費）；日期皆為民國年 7 碼字串。

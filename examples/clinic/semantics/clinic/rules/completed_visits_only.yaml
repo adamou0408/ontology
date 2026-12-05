@@ -22,6 +22,7 @@ applies_to:
 - claimable_visit_count
 - avg_fee_per_visit
 - cross_branch_support
+- drug_rx_quantity
 condition_sql: r.RGST = '2'
 sql_any:
 - rgst = '2'

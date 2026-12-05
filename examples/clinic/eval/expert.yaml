@@ -1,0 +1,140 @@
+context: 今天是 2026-12-05。
+package: clinic
+source: his
+note: 資料負責人（領域專家）的驗收題；gold 依內部真相與報表口徑。只含 HIS（server 一個題目檔只支援一個 Source），NHI 題（申報點數、申報金額、核刪率、藥費占率、申復成功率）待工具支援多 Source 後補。
+questions:
+- id: E01
+  uses: [visit_count]
+  question: 2026 年 10 月的門診人次是多少？【回答一個數字】
+  gold: |
+    SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: SELECT COUNT(*) FROM OPRG WHERE RGDT BETWEEN '1151001' AND '1151031'
+- id: E02
+  uses: [visit_count, branch_by_visit_site]
+  question: 2026 年 10 月各院區的門診人次？【院區代碼、人次】
+  gold: |
+    SELECT o.BRCD, COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031'
+    GROUP BY o.BRCD
+  naive: |
+    SELECT d.BRCD, COUNT(*) FROM OPRG o JOIN DRMA d ON d.DRID = o.DRID
+    WHERE o.RGST = '2' AND o.RGDT BETWEEN '1151001' AND '1151031' GROUP BY d.BRCD
+- id: E03
+  uses: [first_visit_count]
+  question: 2026 年 10 月的初診人次？【回答一個數字】
+  gold: |
+    SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND o.RGFV = '1' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: SELECT COUNT(*) FROM OPRG WHERE RGFV = '1' AND RGDT BETWEEN '1151001' AND '1151031'
+- id: E04
+  uses: [new_patient_count]
+  question: 2026 年 10 月各院區的新病人數（依建檔院區）？【院區代碼、人數】
+  gold: |
+    SELECT p.PTBR, COUNT(*) FROM PTMA p
+    WHERE p.PTFG <> 'T' AND p.PTRD BETWEEN '1151001' AND '1151031' GROUP BY p.PTBR
+  naive: |
+    SELECT o.BRCD, COUNT(DISTINCT o.PTNO) FROM OPRG o
+    WHERE o.RGFV = '1' AND o.RGDT BETWEEN '1151001' AND '1151031' GROUP BY o.BRCD
+- id: E05
+  uses: [net_receipts]
+  question: 2026 年 10 月的實收金額（依收費日，含退費沖銷）？【回答一個數字，元】
+  gold: |
+    SELECT SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTFG <> 'T' AND f.FEDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO
+    WHERE f.FEAM > 0 AND o.RGDT BETWEEN '1151001' AND '1151031'
+- id: E06
+  uses: [self_pay_revenue]
+  question: 2026 年 10 月的自費收入？【回答一個數字，元】
+  gold: |
+    SELECT SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTFG <> 'T' AND f.FETP = '3' AND f.FEDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTKD = '3' AND f.FEDT BETWEEN '1151001' AND '1151031'
+- id: E07
+  uses: [cancel_rate]
+  question: 2026 年 10 月的掛號取消率（取消＋退掛 ÷ 全部掛號）？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * SUM(CASE WHEN o.RGST IN ('C','R') THEN 1 ELSE 0 END) / COUNT(*)
+    FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT 1.0 * SUM(CASE WHEN RGST = 'C' THEN 1 ELSE 0 END) / COUNT(*) FROM OPRG
+    WHERE RGDT BETWEEN '1151001' AND '1151031'
+- id: E08
+  uses: [no_show_rate]
+  question: 2026 年 10 月的爽約率？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * SUM(CASE WHEN o.RGST = '0' THEN 1 ELSE 0 END) / COUNT(*)
+    FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTFG <> 'T' AND o.RGWY IN ('2','3') AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT 1.0 * SUM(CASE WHEN RGST = '0' THEN 1 ELSE 0 END) / COUNT(*) FROM OPRG
+    WHERE RGDT BETWEEN '1151001' AND '1151031'
+- id: E09
+  uses: [return_rate]
+  question: 2026 年 9 月門診人次的 30 日回診率（同病人同科、看診後 1–30 天內再看診完成，不限院區）？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * SUM(CASE WHEN EXISTS (
+        SELECT 1 FROM OPRG n WHERE n.PTNO = o.PTNO AND n.DPCD = o.DPCD AND n.RGST = '2'
+          AND julianday((CAST(substr(n.RGDT,1,3) AS INTEGER)+1911)||'-'||substr(n.RGDT,4,2)||'-'||substr(n.RGDT,6,2))
+            - julianday((CAST(substr(o.RGDT,1,3) AS INTEGER)+1911)||'-'||substr(o.RGDT,4,2)||'-'||substr(o.RGDT,6,2)) BETWEEN 1 AND 30)
+      THEN 1 ELSE 0 END) / COUNT(*)
+    FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150901' AND '1150930'
+  naive: |
+    SELECT 1.0 * SUM(CASE WHEN EXISTS (
+        SELECT 1 FROM OPRG n WHERE n.PTNO = o.PTNO AND n.RGDT > o.RGDT AND n.RGDT <= '1150930')
+      THEN 1 ELSE 0 END) / COUNT(*)
+    FROM OPRG o WHERE o.RGDT BETWEEN '1150901' AND '1150930'
+- id: E10
+  uses: [chronic_rx_count]
+  question: 2026 年 10 月開立的慢箋張數？【回答一個數字】
+  gold: |
+    SELECT COUNT(DISTINCT o.RGNO) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO JOIN OPRX x ON x.RGNO = o.RGNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND x.RXTP = '1' AND x.RXDY >= 28
+      AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: SELECT COUNT(*) FROM OPRX x JOIN OPRG o ON o.RGNO = x.RGNO WHERE x.RXDY >= 28 AND o.RGDT BETWEEN '1151001' AND '1151031'
+- id: E11
+  uses: [main_dx_visit_count]
+  question: 2026 年 10 月高血壓（I10）人次？【回答一個數字】
+  gold: |
+    SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO JOIN OPDX x ON x.RGNO = o.RGNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND x.DXPM = '1' AND x.ICCD = 'I10'
+      AND o.RGDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT COUNT(*) FROM OPRG o JOIN OPDX x ON x.RGNO = o.RGNO
+    WHERE x.ICCD = 'I10' AND o.RGDT BETWEEN '1151001' AND '1151031'
+- id: E12
+  uses: [avg_fee_per_visit]
+  question: 2026 年 10 月平均每人次費用（依收費日的實收 ÷ 門診人次）？【回答一個數字，元】
+  gold: |
+    SELECT 1.0 * (SELECT SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO JOIN PTMA p ON p.PTNO = o.PTNO
+                  WHERE p.PTFG <> 'T' AND f.FEDT BETWEEN '1151001' AND '1151031')
+         / (SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+            WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031')
+  naive: |
+    SELECT 1.0 * SUM(f.FEAM) / COUNT(DISTINCT f.RGNO) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO
+    WHERE o.RGDT BETWEEN '1151001' AND '1151031'
+- id: E13
+  uses: [refund_amount]
+  question: 2026 年 10 月的退費金額（依收費日）？【回答一個數字，元】
+  gold: |
+    SELECT -SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE p.PTFG <> 'T' AND f.FEAM < 0 AND f.FEDT BETWEEN '1151001' AND '1151031'
+  naive: |
+    SELECT -SUM(f.FEAM) FROM OPFE f JOIN OPRG o ON o.RGNO = f.RGNO
+    WHERE f.FEAM < 0 AND o.RGDT BETWEEN '1151001' AND '1151031'
+- id: E14
+  uses: [cross_branch_support]
+  question: 2026 年 8 月的支援看診人次（在醫師當時主院區以外看診；何宗霖 9/1 調院前主院區是信義）？【回答一個數字】
+  gold: |
+    SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO JOIN DRMA r ON r.DRID = o.DRID
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150801' AND '1150831'
+      AND o.BRCD <> CASE WHEN o.DRID = 'DR0124' AND o.RGDT < '1150901' THEN '01' ELSE r.BRCD END
+  naive: |
+    SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO JOIN DRMA r ON r.DRID = o.DRID
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150801' AND '1150831' AND o.BRCD <> r.BRCD

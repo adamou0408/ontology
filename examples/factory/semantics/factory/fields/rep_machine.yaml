@@ -1,0 +1,11 @@
+id: rep_machine
+name: 報工機台
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:35+00:00'
+table: prod_reports
+column: masch_nr
+meaning: 報工的機台
+semantic_type: machine_id

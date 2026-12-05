@@ -1,0 +1,12 @@
+id: bom_eff_to
+name: BOM 失效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:39+00:00'
+table: bom
+column: eff_to
+meaning: 參考用
+semantic_type: cal_date
+format: YYYY-MM-DD

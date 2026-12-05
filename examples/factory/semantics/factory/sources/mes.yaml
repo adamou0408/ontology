@@ -1,0 +1,15 @@
+id: mes
+name: MES 製造執行系統
+status: approved
+aliases:
+- MES
+- 生產報工系統
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:40:28+00:00'
+type: database
+dialect: sqlite
+url_env: FACTORY_MES_URL
+dev_url: sqlite:////home/user/ontology/examples/factory/mock/data/mes.db
+refreshed: mock 資料（SQLite），含報工、MDE 停機、保養

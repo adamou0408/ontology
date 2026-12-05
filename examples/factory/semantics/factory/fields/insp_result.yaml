@@ -1,0 +1,11 @@
+id: insp_result
+name: 檢驗判定
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:35+00:00'
+table: inspections
+column: pd_jg
+meaning: Y 合格、N 不合格；有複檢時以最後一次為準
+codeset: judgement

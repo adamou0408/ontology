@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:46:54+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "item_no", "name": "料號", "status": "draft", "aliases": ["品號", "產品編號"], "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:46:54+00:00"}], "examples": ["P1101", "M0011"]}}

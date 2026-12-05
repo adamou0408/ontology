@@ -1,0 +1,11 @@
+id: wo_no
+name: 工單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:40+00:00'
+table: work_orders
+column: gd_no
+meaning: 工單主鍵
+semantic_type: work_order_no

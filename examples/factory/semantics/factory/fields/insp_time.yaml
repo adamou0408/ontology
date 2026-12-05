@@ -1,0 +1,12 @@
+id: insp_time
+name: 檢驗時間
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:32+00:00'
+table: inspections
+column: jy_sj
+meaning: 檢驗時間；批合格率依第一次檢驗的日期歸月
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss

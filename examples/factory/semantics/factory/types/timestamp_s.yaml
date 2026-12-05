@@ -1,0 +1,13 @@
+id: timestamp_s
+name: 日期時間
+status: draft
+aliases:
+- 時間戳
+description: 到秒的日期時間字串
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+format: YYYY-MM-DD hh:mm:ss
+examples:
+- '2026-06-01 08:12:03'

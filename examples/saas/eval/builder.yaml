@@ -1,0 +1,9 @@
+context: 今天是 2026-12-01。
+package: saas
+source: billing
+note: 建置用的起始驗收題（lead 出的冒煙題），讓 Source 能過核可關卡；建置者可以自己加題。
+questions:
+- id: B01
+  uses: [billing]
+  question: accounts 資料表一共有幾列？【回答一個數字】
+  gold: SELECT COUNT(*) FROM accounts

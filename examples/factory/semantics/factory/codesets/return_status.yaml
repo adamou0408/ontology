@@ -1,0 +1,14 @@
+id: return_status
+name: 退貨單狀態
+status: draft
+description: QMS xt_dm dm_lb=th_zt
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:38+00:00'
+values:
+- code: OK
+  label: 退貨已結案
+- code: CANC
+  label: 退貨取消
+  description: 不算退貨

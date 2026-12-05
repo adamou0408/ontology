@@ -1,0 +1,17 @@
+id: work_orders
+name: 工單
+status: draft
+aliases:
+- 製令
+- 工單主檔
+- gd
+description: 拼音 gong dan。gd_lx 區分量產 MP／試產 TR／工程樣品 EN；ver 是產品版本，決定途程、標準週期、BOM。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:11+00:00'
+source: mes
+physical: gd
+grain: 一張工單（製令）
+keys:
+- gd_no

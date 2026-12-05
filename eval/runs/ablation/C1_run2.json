@@ -1,0 +1,22 @@
+{
+ "K01": "SELECT COUNT(*) AS cnt FROM copma WHERE ma019='Y'",
+ "K02": "SELECT substr(tc.tc003,1,6) AS month, SUM(tc.tc029) AS amount FROM coptc tc JOIN copma ma ON ma.ma001=tc.tc004 WHERE ma.ma018='C' AND tc.tc001='220' AND tc.tc027='Y' AND tc.tc003 BETWEEN '20260601' AND '20261130' GROUP BY 1 ORDER BY 1",
+ "K03": "SELECT ROUND(AVG(CASE WHEN ma017='2' THEN 1.0 ELSE 0 END),4) AS ratio FROM copma WHERE ma018='S' AND ma019='Y'",
+ "K04": "SELECT mv.mv002 AS salesperson FROM coptg tg JOIN copth th ON th.th001=tg.tg001 AND th.th002=tg.tg002 JOIN coptc tc ON tc.tc001=th.th014 AND tc.tc002=th.th015 JOIN copma ma ON ma.ma001=tg.tg004 JOIN cmsmv mv ON mv.mv001=tc.tc006 WHERE tg.tg023='Y' AND tg.tg003 BETWEEN '20260101' AND '20261231' AND ma.ma018='E' GROUP BY mv.mv002 ORDER BY SUM(th.th012) DESC LIMIT 1",
+ "K05": "SELECT DISTINCT ta004 AS customer FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261001' AND '20261031' AND ta031<ta029 ORDER BY 1",
+ "K06": "SELECT SUM(ta029) AS amount FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130'",
+ "K07": "SELECT SUM(tk019) AS amount FROM acrtk WHERE tk020='Y' AND tk003 BETWEEN '20261101' AND '20261130'",
+ "K08": "SELECT fm AS month, COUNT(*) AS customers FROM (SELECT tc004, MIN(substr(tc003,1,6)) fm FROM coptc WHERE tc001='220' AND tc027='Y' GROUP BY tc004) f JOIN copma ma ON ma.ma001=f.tc004 WHERE ma.ma018='N' GROUP BY fm ORDER BY fm",
+ "K09": "SELECT DISTINCT tc004 AS customer FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20260901' AND '20260930' AND tc004 NOT IN (SELECT tc004 FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20261001' AND '20261130') ORDER BY 1",
+ "K10": "SELECT COUNT(DISTINCT (tc.tc001,tc.tc002)) AS cnt FROM coptc tc JOIN copth th ON th.th014=tc.tc001 AND th.th015=tc.tc002 JOIN coptg tg ON tg.tg001=th.th001 AND tg.tg002=th.th002 AND tg.tg023='Y' LEFT JOIN acrtb tb ON tb.tb005=tg.tg001 AND tb.tb006=tg.tg002 WHERE tc.tc001='220' AND tc.tc027='Y' AND tb.tb002 IS NULL",
+ "K11": "SELECT tc.tc004 AS customer FROM coptd td JOIN coptc tc ON tc.tc001=td.td001 AND tc.tc002=td.td002 WHERE tc.tc027='Y' GROUP BY tc.tc004 ORDER BY SUM(td.td008-td.td009) DESC LIMIT 1",
+ "K12": "SELECT rg.rg002 AS region FROM acrta ta JOIN copma ma ON ma.ma001=ta.ta004 JOIN cmsrg rg ON rg.rg001=ma.ma018 WHERE ta.ta020='Y' AND ma.ma018 IN ('N','S') GROUP BY rg.rg002 ORDER BY SUM(ta.ta029-ta.ta031) DESC LIMIT 1",
+ "K13": "SELECT SUM(ta.ta029-ta.ta031) AS amount FROM acrta ta JOIN copma ma ON ma.ma001=ta.ta004 WHERE ta.ta020='Y' AND ma.ma031>60",
+ "K14": "SELECT ROUND(COUNT(*)::numeric/COUNT(DISTINCT tc.tc004),4) AS avg_orders FROM coptc tc JOIN copma ma ON ma.ma001=tc.tc004 WHERE ma.ma005='E0002' AND tc.tc001='220' AND tc.tc027='Y' AND tc.tc003 BETWEEN '20261001' AND '20261231'",
+ "K15": "SELECT mv.mv002 AS salesperson, COUNT(ma.ma001) AS customers FROM cmsmv mv LEFT JOIN copma ma ON ma.ma005=mv.mv001 AND ma.ma019='Y' GROUP BY mv.mv001, mv.mv002 ORDER BY mv.mv001",
+ "K16": "SELECT ROUND(AVG(CASE WHEN paid THEN 1.0 ELSE 0 END),4) AS ratio FROM (SELECT ta004, BOOL_AND(ta031>=ta029) paid FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130' GROUP BY ta004) x",
+ "K17": "SELECT SUM(tg.tg045) AS amount FROM coptg tg JOIN copma ma ON ma.ma001=tg.tg004 WHERE ma.ma017='3' AND tg.tg023='Y' AND tg.tg003 BETWEEN '20260601' AND '20261130'",
+ "K18": "SELECT COUNT(*) AS cnt FROM (SELECT td.td001, td.td002 FROM coptd td JOIN coptc tc ON tc.tc001=td.td001 AND tc.tc002=td.td002 WHERE tc.tc027='Y' GROUP BY td.td001, td.td002 HAVING BOOL_AND(td.td016 IN ('Y','y')) AND BOOL_OR(td.td009<td.td008)) x",
+ "K19": "SELECT ma001 AS customer FROM copma ma WHERE ma019='Y' AND NOT EXISTS (SELECT 1 FROM coptg tg WHERE tg.tg004=ma.ma001 AND tg.tg023='Y' AND tg.tg003 BETWEEN '20260901' AND '20261130') ORDER BY 1",
+ "K20": "SELECT SUM(CASE WHEN tk.tk003 LIKE '202611%' THEN tk.tk019 ELSE 0 END) - SUM(CASE WHEN tk.tk003 LIKE '202610%' THEN tk.tk019 ELSE 0 END) AS increase FROM acrtk tk JOIN copma ma ON ma.ma001=tk.tk004 WHERE tk.tk020='Y' AND ma.ma018='C'"
+}

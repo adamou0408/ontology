@@ -1,0 +1,11 @@
+id: con_no
+name: 特採單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:42+00:00'
+table: concessions
+column: tc_no
+meaning: 主鍵
+semantic_type: concession_no

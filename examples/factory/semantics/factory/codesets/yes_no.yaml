@@ -1,0 +1,13 @@
+id: yes_no
+name: 是否旗標
+status: draft
+description: Y/N（MASCHINE.ENGPASS 用 J/N，J＝是）
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:20+00:00'
+values:
+- code: Y
+  label: 是
+- code: N
+  label: 否

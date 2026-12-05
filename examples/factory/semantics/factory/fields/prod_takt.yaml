@@ -1,0 +1,10 @@
+id: prod_takt
+name: 節拍（秒）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:01+00:00'
+table: products
+column: takt_s
+meaning: 舊的節拍時間，不是 OEE 理想週期（理想週期在 std_ct，依版本與生效日）

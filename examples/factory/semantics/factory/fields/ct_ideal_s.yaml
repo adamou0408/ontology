@@ -1,0 +1,12 @@
+id: ct_ideal_s
+name: 理想週期（秒）
+status: draft
+aliases:
+- 理想週期秒
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:07+00:00'
+table: std_cycle_times
+column: ideal_ct_s
+meaning: 每件理想加工秒數；熱處理也是每件

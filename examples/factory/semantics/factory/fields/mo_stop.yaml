@@ -1,0 +1,11 @@
+id: mo_stop
+name: 維修對應停機紀錄
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:10+00:00'
+table: maint_orders
+column: stst_nr
+meaning: 對應的停機紀錄號（PM 指到 G01 計畫保養）
+semantic_type: stop_no

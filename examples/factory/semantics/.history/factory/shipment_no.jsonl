@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:46:55+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "shipment_no", "name": "出貨單號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:46:55+00:00"}], "examples": ["CH260600001"]}}

@@ -1,0 +1,12 @@
+id: iv_eff_from
+name: 版本生效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:49+00:00'
+table: item_versions
+column: eff_from
+meaning: 版本生效日
+semantic_type: cal_date
+format: YYYY-MM-DD

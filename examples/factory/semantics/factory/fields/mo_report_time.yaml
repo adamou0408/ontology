@@ -1,0 +1,12 @@
+id: mo_report_time
+name: 報修時間
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:11+00:00'
+table: maint_orders
+column: bx_sj
+meaning: 報修時間（拼音 bao xiu）
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:13+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "mo_hours", "name": "維修工時", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:13+00:00"}], "table": "maint_orders", "column": "gs_hr", "meaning": "維修人工小時（拼音 gong shi）；不是 MTTR"}}

@@ -1,0 +1,10 @@
+id: bom_uom
+name: BOM 用量單位
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:38+00:00'
+table: bom
+column: comp_uom
+meaning: KG、G、PCS

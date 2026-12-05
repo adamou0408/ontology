@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:14+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "mo_parts_cost", "name": "零件費", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:13+00:00"}], "table": "maint_orders", "column": "bj_fy", "meaning": "備件費用（元，拼音 bei jian fei yong）"}}

@@ -33,9 +33,12 @@ except ImportError:  # pragma: no cover - 依 T-004 是否已合併
 
 INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思）；讀取工具都是唯讀。
 回答資料問題的步驟：
-1. 先呼叫 context(問題)：拿到相關指標的定義、「不是什麼」、SQL 範本、必須套用的規則、欄位意思與代碼，以及今天日期等全域規則。
-2. 依簡報寫 SQL，用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
-3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
+1. 先呼叫 context(問題)：拿到相關指標的定義、「不是什麼」、必須套用的規則、欄位意思與代碼、今天日期等全域規則，以及「指標與業務用語目錄」（每個一行定義）。
+2. 選定義：context 的比對結果只是字面提示。問句用詞和名稱不同時（換了說法、同義字），從目錄依定義自己挑最符合的；不確定就用 get(id) 看完整定義，仍不確定就在答案裡說明採用的口徑。
+3. 指標問題（某指標、期間、分組、篩選、排名、佔比、比較）先用 compute：metric 從目錄挑，再給 period、group_by、filters、top、ratio_to、compare；可用維度用 list_dimensions(metric) 查。
+4. compute 表達不了時才自己寫 SQL，依簡報的 SQL 範本與規則用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
+5. 答案裡說明走的是哪條路（compute 或 query）與採用的指標口徑。
+有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
 FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
@@ -53,7 +56,6 @@ MAX_RESPONSE_BYTES = _env_int("SEMANTIC_MAX_RESPONSE_BYTES", 200_000)   # query 
 RESPONSE_SAMPLE_ROWS = 50
 MASK = "***"
 MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位在 query／fanout／profile 結果裡遮罩（D-034）
-MAX_OTHERS = 30   # context 末尾最多列幾個「沒直接提到」的指標與業務用語（只列名稱與 id）
 TOP_SUMMARY = 3   # 簡報開頭「最可能用到」列幾個
 _PLAIN = (str, int, float, bool, type(None))
 
@@ -699,17 +701,17 @@ class Tools:
         possible = [h for h in ranked if h.via != "exact" and h.id not in detailed][:matching.TOP_K]
         likely = [h for h in ranked if h.kind in ("metric", "concept")][:TOP_SUMMARY]
 
-        # 沒直接提到的指標與業務用語只列名稱與 id；和比對到的東西有交集的排前面
+        # 指標與業務用語目錄（T-014）：全部列出，比對到的依名次在前，其餘和簡報內容有交集的在前
         anchor = set(direct) | tables
-        shown = {h.id for h in possible}
-        others = []
+        rest = []
         for kind in ("metric", "concept"):
             for full in self.store.of_kind(kind):
-                if full in objs or full in shown or not self._approved(full) \
-                        or self.store.package_of(full) not in self._visible():
-                    continue
-                others.append((-len(set(self.store.closure(full)) & anchor), full))
-        others = [f for _, f in sorted(others)][:MAX_OTHERS]
+                if self._approved(full) and self.store.package_of(full) in self._visible():
+                    rest.append((-len(set(self.store.closure(full)) & anchor), full))
+        first = [h.id for h in ranked if h.kind in ("metric", "concept")] + \
+                [d for d in direct if self._obj(d).kind in ("metric", "concept")]
+        catalog = matching.catalog_sequence([f for _, f in sorted(rest)], first)
+        others = [f for f in catalog if f not in objs]
 
         # 回饋：沒有完整命中任何指標或業務用語時，記下問句（之後補同義詞用）
         logged = False
@@ -718,18 +720,22 @@ class Tools:
 
         md = self._render(question, matches, direct, objs, code_hits, sorted(tables), sorted(relations),
                           [r for r in rules if r not in global_rules and r not in period_rules], global_rules, drafts, others,
-                          likely=likely, possible=possible, period_rules=period_rules)
+                          likely=likely, possible=possible, period_rules=period_rules, catalog=catalog)
         return {"question": question, "today": self.today, "markdown": md,
                 "matched": [{"term": t, "id": o} for t, o in matches],
                 "objects": sorted(detailed),
                 "likely": [h.id for h in likely], "possible": [h.to_json() for h in possible],
                 "period_rules": period_rules, "unmatched_logged": logged,
-                "drafts_skipped": drafts, "other_candidates": others}
+                "drafts_skipped": drafts, "other_candidates": others, "catalog": catalog}
 
     def _render(self, question, matches, direct, objs, code_hits, tables, relations, rules, global_rules, drafts,
-                others, likely=(), possible=(), period_rules=()) -> str:
+                others, likely=(), possible=(), period_rules=(), catalog=()) -> str:
         S = self.store
-        L: list[str] = [f"# 語意簡報：{question}", ""]
+        L: list[str] = [f"# 語意簡報：{question}", "",
+                        "> 下面的比對結果只是字面提示。問句用詞不同時，從最後的「指標與業務用語目錄」依定義自己挑；"
+                        "不確定就用 get(id) 看完整定義，仍不確定就在答案裡說明採用的口徑。"
+                        "指標問題先用 compute（metric 從目錄挑，再給 period／group_by／filters／top／ratio_to／compare；"
+                        "維度用 list_dimensions 查），compute 表達不了才用 query 寫 SQL；答案裡說明走哪條路。", ""]
         if likely:
             L += ["## 最可能用到的指標／業務用語", ""]
             how = {"exact": "完整命中", "term": "名稱部分相符", "definition": "定義相符"}
@@ -759,7 +765,7 @@ class Tools:
             L += [f"- 「{t}」→ {o}" for t, o in matches]
             L.append("")
         else:
-            L += ["## 沒有比對到任何語意", "", "問題裡沒有已知的名稱或同義詞；請從最後一節的指標與業務用語挑，或用 search(詞) 換個說法找。", ""]
+            L += ["## 沒有比對到任何語意", "", "問題裡沒有已知的名稱或同義詞；請從最後的指標與業務用語目錄依定義挑，或用 search(詞) 換個說法找。", ""]
 
         for kind, title in (("metric", "指標"), ("concept", "業務用語")):
             items = [x for x in objs if self._obj(x).kind == kind]
@@ -855,16 +861,20 @@ class Tools:
                 L.append(f"- {o.name}（{h.id}，{o.kind}，分數 {h.score:.2f}，{how[h.via]}{frag}）：{self._summary(o)}")
             L.append("")
 
-        if others:
-            L += ["## 其他指標與業務用語（只列名稱；完整定義與 SQL 用 get(id)）", ""]
-            L += [f"- {self._obj(full).name}（{full}）" for full in others]
+        if catalog:
+            lines, names_only = matching.catalog_lines([(f, self._obj(f)) for f in catalog])
+            L += ["## 指標與業務用語目錄（比對到的在前；依定義挑，完整定義用 get(id)）", ""]
+            if names_only:
+                L += [f"共 {len(catalog)} 個，太多只列名稱；用 search(詞) 找候選、get(id) 看定義。", ""]
+            L += lines
             L.append("")
 
         if drafts:
             L += ["## 未核可（不可當作定義使用）", ""]
             L += [f"- {d}（{self._obj(d).status}）：{self._obj(d).name}" for d in drafts]
             L.append("")
-        L += ["---", "寫好 SQL 後用 query(sql) 執行；回應的 warnings 會提醒可能漏掉的規則。"]
+        L += ["---", "指標問題先用 compute；compute 表達不了才寫 SQL 用 query(sql) 執行（warnings 會提醒可能漏掉的規則）。"
+              "答案裡說明走哪條路與採用的口徑。"]
         return "\n".join(L)
 
     # ------------------------------------------------------------ compute（T-011；邏輯在 compute.py）
@@ -1008,7 +1018,7 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
         return tools.list_functions(input_type)
 
     def gaps() -> dict:
-        """語意空格清單：草稿物件還缺哪些核可前必填的內容。"""
+        """語意空格清單：草稿物件還缺哪些核可前必填的內容；另附最近 20 筆沒有比對到指標的問句（原文，可能含個資）。"""
         return tools.gaps()
 
     def compute(metric: str, period: str | dict | None = None, group_by: list[str] | None = None,

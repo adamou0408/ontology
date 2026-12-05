@@ -1,0 +1,12 @@
+id: param_eff_to
+name: 參數失效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:18+00:00'
+table: mes_params
+column: eff_to
+meaning: 空＝現行
+semantic_type: cal_date
+format: YYYY-MM-DD

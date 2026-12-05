@@ -540,12 +540,11 @@ class World:
             new(nm, None, "customer", True, ctry, rng.choice(["SMB", "Mid-Market", "Enterprise"]),
                 created_in(date(2024, 6, 1), date(2026, 5, 20)))
         # flagged test group whose children are NOT flagged
-        for gname in ("QA Holdings (TEST)", "Perf Bench Group"):
-            ctry = rng.choice(["TW", "US"])
+        for gname, ctry in (("QA Holdings (TEST)", "TW"), ("Perf Bench Group", "JP")):
             root = new(gname, None, "customer", True, ctry, "Enterprise", created_in(date(2024, 9, 1), date(2025, 6, 1)))
             for k in range(3):
                 nm = f"{name_for(ctry)}"  # realistic-looking child names
-                new(nm, root.id, "customer", False, pick_country(ctry), None, root.created + timedelta(days=k * 15 + 3))
+                new(nm, root.id, "customer", False, ctry, None, root.created + timedelta(days=k * 15 + 3))
         # internal accounts
         for nm in ("Lumen Cloud – Engineering", "Lumen Cloud – Load Testing", "Lumen Cloud – Sales Demo",
                    "Lumen Cloud – Customer Success", "Lumen Cloud – Data Platform", "Lumen Cloud – Finance",
@@ -640,7 +639,7 @@ class World:
         q = rng.randint(*qty)
         return plan, q
 
-    def make_core(self, a: Account, start: date | None = None, reactivation=False):
+    def make_core(self, a: Account, start: date | None = None, reactivation=False, followup=False):
         rng = self.rng
         migrated = start is None and a.created < tpe(BILLING_START)
         if start is None:
@@ -651,14 +650,22 @@ class World:
         plan, qty = self.pick_plan(a, start, migrated)
         if a.type == "internal":
             plan, qty = 9, rng.randint(50, 300)
+        perf = a.parent is not None and self.byid[a.root].name == "Perf Bench Group"
+        if perf:  # performance-benchmark tenants under a flagged test parent (children themselves not flagged)
+            plan, qty = 9, rng.randint(600, 1200)
         tier = PL[plan][6]
         seg = a.eff_segment
         collection = "send_invoice" if (plan == 9 or (PLAN_KIND[plan] == "y" and seg != "SMB" and rng.random() < 0.5)) \
             else "charge_automatically"
+        contract = collection == "send_invoice" and not migrated
+        if contract and start.day != 1:  # contracts take effect on the 1st of the following month
+            start = next_month(start)
+            if start > END_D - timedelta(days=2):
+                start = start.replace(day=1) if start.replace(day=1) <= END_D - timedelta(days=2) else END_D - timedelta(days=2)
         coupon = None
         if a.type == "partner":
             coupon = 4
-        elif not migrated and not reactivation and a.type != "internal":
+        elif not migrated and not reactivation and not followup and a.type != "internal":
             x = rng.random()
             if date(2026, 7, 1) <= start <= date(2026, 9, 30) and x < 0.28:
                 coupon = 2
@@ -668,7 +675,8 @@ class World:
                 coupon = 3
             elif PLAN_KIND[plan] == "y" and seg == "Mid-Market" and x < 0.20:
                 coupon = 5
-        created = tpe(BILLING_START, 60) if migrated else tpe(start, rng.randint(9 * 3600, 19 * 3600))
+        created = tpe(BILLING_START, 60) if migrated else (
+            tpe(start, rng.randint(0, 600)) if contract else tpe(start, rng.randint(9 * 3600, 19 * 3600)))
         s = self.new_sub(a, "core", cur, collection, coupon, created)
         price = self.price_for(plan, cur, start if not migrated else date(2024, 12, 31))
         override = None
@@ -686,7 +694,7 @@ class World:
         lp = self.price_amt[price] * qty / (12 if PL[plan][4] == "year" else 1)
         s.legacy_mrr = round(lp, 2)
         s.usage_factor = math.exp(rng.gauss(-0.25, 0.55))
-        trial = (not migrated and not reactivation and a.type in ("customer", "partner", "sandbox")
+        trial = (not migrated and not reactivation and not followup and not contract and a.type in ("customer", "partner", "sandbox")
                  and tier in (1, 2, 3) and rng.random() < 0.45)
         if trial:
             tdays = 14 if rng.random() < 0.85 else 28
@@ -698,11 +706,14 @@ class World:
                 self.add_version(s, t0, None, cfg, "trialing", "new")
                 return s
             self.add_version(s, t0, te, cfg, "trialing", "new")
-            conv_p = 0.62 if not a.is_test else 0.5
+            conv_p = 0.5 if a.is_test else (0.9 if a.parent is not None else 0.62)
             if rng.random() >= conv_p:
                 s.ended_at = te
                 s.canceled_at = te
                 s.cancel_reason = "trial_expired"
+                if not a.is_test and rng.random() < 0.3:
+                    # converted by checking out a different plan instead of the trial subscription
+                    self.make_core(a, start=ted + timedelta(days=rng.randint(0, 4)), followup=True)
                 return s
             paid_d, paid_t, reason = ted, te, "trial_converted"
         else:
@@ -713,6 +724,8 @@ class World:
         if migrated:
             back = {12: 365, 3: 91, 1: 30}[n]
             s.anchor = date(2025, 1, 1) - timedelta(days=rng.randint(0, back - 1))
+            if collection == "send_invoice":
+                s.anchor = s.anchor.replace(day=1)
         else:
             s.anchor = paid_d
         self.simulate(s, paid_t, cfg, reason, migrated)
@@ -723,7 +736,10 @@ class World:
                                override=cfg["override"], disc=cfg["disc"], state=state, reason=reason))
 
     def switch(self, s, t, cfg, state, reason):
-        s.versions[-1]["vt"] = t
+        if s.versions[-1]["vf"] == t:  # change at the same instant: replace instead of a zero-length version
+            s.versions.pop()
+        else:
+            s.versions[-1]["vt"] = t
         self.add_version(s, t, None, cfg, state, reason)
 
     def end_sub(self, s, t, req, reason, at_period_end):
@@ -802,8 +818,7 @@ class World:
             # dunning failure (monthly card)
             if (not first and n == 1 and s.collection == "charge_automatically" and a.type != "internal"
                     and rng.random() < 0.005):
-                s.versions[-1]["vt"] = bt
-                self.add_version(s, bt, None, cfg, "past_due", "payment_failed")
+                self.switch(s, bt, cfg, "past_due", "payment_failed")
                 endt = bt + timedelta(days=14, seconds=rng.randint(0, 20000))
                 s.periods.append(dict(b=b, nb=nb, kind="cycle", cfg=dict(cfg), fail=True, first=first))
                 if endt < END_T:
@@ -1248,6 +1263,8 @@ def build_usage(world: World, out):
                 monthly = 40_000_000 if "Load" in a.name else 3_000_000
             if a.type == "sandbox":
                 monthly *= 2.5
+            if a.parent is not None and world.byid[a.root].name == "Perf Bench Group":
+                monthly = 150_000_000
             nev_base = {1: 1.4, 2: 2.4, 3: 4.0, 4: 7.0}.get(PL[plan][6] or 2, 2.4)
             billable = v["state"] in ("active", "past_due") and a.type != "internal"
             d0 = max(tdate(vf), USAGE_START)

@@ -1,6 +1,6 @@
 id: nhi
 name: 健保申報系統
-status: draft
+status: approved
 aliases:
 - 健保申報
 - 申報系統
@@ -14,3 +14,5 @@ type: database
 dialect: sqlite
 url_env: CLINIC_NHI_URL
 dev_url: sqlite:////home/user/ontology/examples/clinic/mock/data/nhi.db
+refreshed: mock 資料：費用年月 2026-06～2026-10；2026-10 批次審查中（CLST=1）、2026-11 尚未申報（每月 20 日前申報上月）；點值登錄到
+  2026-10。

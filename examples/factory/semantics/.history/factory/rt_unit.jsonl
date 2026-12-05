@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:45+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "rt_unit", "name": "途程報工單位", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:45+00:00"}], "table": "routings", "column": "bg_dw", "meaning": "該工序報工單位；熱處理為 KG", "codeset": "report_unit"}}

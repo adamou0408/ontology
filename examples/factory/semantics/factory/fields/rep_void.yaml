@@ -1,0 +1,13 @@
+id: rep_void
+name: 報工作廢旗標
+status: draft
+aliases:
+- 作廢
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:37+00:00'
+table: prod_reports
+column: zf
+meaning: Y＝作廢（拼音 zuo fei），已被同時段更正單取代，一律排除；空＝有效
+codeset: yes_no

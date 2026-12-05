@@ -9,13 +9,22 @@
     定義重疊（依問句被定義覆蓋的比例）          覆蓋率（< 1）
   所以完整命中 ＞ 同義詞部分命中 ＞ 定義命中；同分時指標／業務用語排在欄位前面。
 
-另外提供：問句是否提到期間（期間詞）、未命中問句的回饋紀錄（<語意根目錄>/.feedback/unmatched.jsonl）。
+T-014 補強：
+- 通用片段（在 ≥ 30% 物件的名稱／同義詞裡出現的 2-gram，或固定的通用虛詞表）不單獨計分：
+  一個詞至少要有一個非通用片段命中，才算部分命中；定義命中也至少要有 DEF_MIN_GRAMS 個非通用片段。
+- 同一物件多個詞的部分命中，依各詞覆蓋的不同片段加總後再比門檻（借書＋次數 → 借書量＋借閱次數）。
+- 比對結果只是提示：context 另附「指標與業務用語目錄」（catalog_lines），讓作答的模型依定義自己挑。
+
+另外提供：問句是否提到期間（期間詞）、未命中問句的回饋紀錄（<語意根目錄>/.feedback/unmatched.jsonl，
+超過 SEMANTIC_FEEDBACK_MAX_LINES 行輪替成 .1；問句原文可能含個資）。
 """
 from __future__ import annotations
 
 import json
 import math
+import os
 import re
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,6 +43,19 @@ DEF_MIN_GRAMS = 2                     # 定義命中至少要重疊幾個 gram
 KIND_RANK = {"metric": 0, "concept": 0, "field": 2}   # 同分時的順序；其他種類為 1
 SKIP_KINDS = {"source"}
 TEXT_ATTRS = ("definition", "statement", "meaning", "grain", "use_when", "description")
+COMMON_SHARE = 0.3                    # 在這個比例以上的物件詞彙裡出現的 2-gram 視為通用片段
+COMMON_MIN_OBJECTS = 3                # 物件太少時不用比例判斷（避免小語意包把每個片段都當通用）
+# 通用虛詞與問句用語（不分行業）：單獨命中不算證據
+GENERIC_GRAMS = frozenset("""
+我們 你們 他們 大家 多少 了多 有多 是多 少錢 的是 是什 什麼 哪些 哪個 哪一 幾個 幾家 幾次 一個 這個 那個 每個 各個
+目前 現在 總共 一共 是否 有沒 沒有 可以 如何 怎麼 為什 麼樣 的人 的話 一下 請問 告訴 給我 我想 想知 知道 還有 已經
+所有 全部 是誰 了嗎 有哪 列出 一些 多久 的數 個月 上個 這個 最近
+""".split())
+CATALOG_MAX = 150                     # 目錄超過這麼多個指標／業務用語時只列名稱（SEMANTIC_CATALOG_MAX）
+CATALOG_ALIASES = 3                   # 目錄每行最多列幾個同義詞
+CATALOG_DEF_CHARS = 40                # 目錄每行定義取前幾個字
+FEEDBACK_MAX_LINES = 5000             # 未命中紀錄超過這麼多行就輪替成 .1（SEMANTIC_FEEDBACK_MAX_LINES）
+TAIL_BLOCK = 64 * 1024                # gaps 讀檔尾的區塊大小
 
 _CJK = re.compile(r"[぀-ヿ㐀-鿿豈-﫿가-힯]+")
 _WORD = re.compile(r"[a-z0-9_]+")
@@ -42,11 +64,15 @@ _WORD = re.compile(r"[a-z0-9_]+")
 _PERIOD = re.compile(
     r"\d+\s*(年|月|日|號|季|週|周|天)"
     r"|第[一二三四1-4]\s*季|[上下前後]半年|半年|全年|整年|今年|去年|明年|前年|年度|季度|月份|年初|年底|月初|月底|年中"
-    r"|[本這上下前]個?(月|季|週|周|年)|最近|近\s*[一二三四五六七八九十\d]+|過去|以來|迄今|至今|截至|截止|期間"
+    r"|[本這上下前]個?(月|季|週|周|年)|最近|近\s*[一二三四五六七八九十兩幾半\d]+"
+    r"|過去(?=\s*的?\s*[一二三四五六七八九十兩幾半\d]|\s*的?\s*個?(年|季|月|週|周|天|日|期間))"
+    r"|以來|迄今|至今|截至|截止|期間"
     r"|每(月|季|年|週|周|天|日)|今天|昨天|明天|上旬|中旬|下旬"
     r"|(?<![a-z0-9])(q[1-4]|h[12]|ytd|mtd|qtd|yoy|mom)(?![a-z0-9])"
     r"|(?<!\d)(19|20)\d\d[-/.]?(0[1-9]|1[0-2])"
-    r"|(?<![a-z])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?![a-z])"
+    r"|(?<![a-z])(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august"
+    r"|september|october|november|december)(?![a-z])"
+    r"|(?<![a-z])may(?=\s*\d)|\d\s*may(?![a-z])"
     r"|(?<![a-z])(year|quarter|month|week|daily|monthly|weekly|period)s?(?![a-z])")
 
 
@@ -133,6 +159,14 @@ class Index:
         n = max(len(self.entries), 1)
         self._idf = {g: math.log(1 + n / c) for g, c in df.items()}
         self._unseen = math.log(1 + n)
+        # 通用片段：固定虛詞表＋在 ≥ COMMON_SHARE 物件的名稱／同義詞裡出現的片段
+        tdf: dict[str, int] = {}
+        for e in self.entries:
+            for g in set().union(*e.term_grams):
+                tdf[g] = tdf.get(g, 0) + 1
+        self.common = set(GENERIC_GRAMS)
+        if len(self.entries) >= COMMON_MIN_OBJECTS:
+            self.common |= {g for g, c in tdf.items() if c / n >= COMMON_SHARE}
 
     def idf(self, g: str) -> float:
         return self._idf.get(g, self._unseen)
@@ -158,28 +192,38 @@ class Index:
             if full_terms:
                 hits.append(Hit(e.full, e.kind, 3.0, "exact", full_terms[:3]))
                 continue
-            best = None
-            for t, tg in zip(e.terms, e.term_grams):
-                common = tg & qset
-                if not common:
-                    continue
-                cov = self._w(common) / self._w(tg)
-                if cov >= TERM_MIN and (best is None or cov > best[0]):
-                    best = (cov, common)
-            if best:
-                hits.append(Hit(e.full, e.kind, 1 + 0.99 * best[0], "term", _fragments(q, qg, best[1])))
+            cov, used = self._term_cover(e, qset)
+            if cov >= TERM_MIN:
+                hits.append(Hit(e.full, e.kind, 1 + 0.99 * min(cov, 1.0), "term", _fragments(q, qg, used)))
                 continue
             gapped = [(t, m) for t in e.terms if (m := _gapped(t, q))]
             if gapped:
                 hits.append(Hit(e.full, e.kind, 1 + 0.99 * GAPPED_COV, "term", [m for _, m in gapped[:3]]))
                 continue
             common = e.text_grams & qset
-            if len(common) >= DEF_MIN_GRAMS and qw > 0:
+            if len(common - self.common) >= DEF_MIN_GRAMS and qw > 0:
                 cov = self._w(common) / qw
                 if cov >= DEF_MIN:
                     hits.append(Hit(e.full, e.kind, 0.99 * cov, "definition", _fragments(q, qg, common)))
         hits.sort(key=lambda h: (-round(h.score, 6), KIND_RANK.get(h.kind, 1), h.id))
         return hits
+
+
+    def _term_cover(self, e: Entry, qset: set[str]) -> tuple[float, set[str]]:
+        """名稱／同義詞的部分命中：每個詞的覆蓋率（依權重）由高到低加總，同一片段只算一次（T9-V4）；
+        只命中通用片段的詞不算（T9-V2）。回傳（加總覆蓋率, 用到的片段）。"""
+        per = []
+        for tg in e.term_grams:
+            hit = tg & qset
+            if hit and hit - self.common:
+                per.append((self._w(hit) / self._w(tg), hit, tg))
+        total, used = 0.0, set()
+        for _, hit, tg in sorted(per, key=lambda x: -x[0]):
+            new = hit - used
+            if new and new - self.common:
+                total += self._w(new) / self._w(tg)
+                used |= new
+        return total, used
 
 
 def _gapped(term: str, q: str) -> str | None:
@@ -214,40 +258,109 @@ def _fragments(q: str, qg: list[tuple[str, int, int]], common: set[str]) -> list
     return sorted(dict.fromkeys(out), key=lambda s: (-len(s), q.find(s)))[:5]
 
 
+# ------------------------------------------------------------ 指標與業務用語目錄（T-014）
+
+def env_int(name: str, default: int, lo: int = 1) -> int:
+    try:
+        return max(lo, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+def catalog_sequence(ids: list[str], first: list[str]) -> list[str]:
+    """目錄順序：first（比對到的，依名次）在前，其餘照原順序；重複的只留一次。"""
+    pool = set(ids)
+    head = [i for i in dict.fromkeys(first) if i in pool]
+    return head + [i for i in ids if i not in set(head)]
+
+
+def catalog_lines(objs: list[tuple[str, Semantic]], max_items: int | None = None) -> tuple[list[str], bool]:
+    """每個指標／業務用語一行：名稱（id）｜又稱 最多 3 個同義詞：定義前 40 字。
+    超過 max_items（預設 SEMANTIC_CATALOG_MAX，150）個時只列名稱與 id。回傳（行, 是否只列名稱）。"""
+    cap = max_items if max_items is not None else env_int("SEMANTIC_CATALOG_MAX", CATALOG_MAX)
+    names_only = len(objs) > cap
+    out = []
+    for full, o in objs:
+        if names_only:
+            out.append(f"- {o.name}（{full}）")
+            continue
+        al = [a for a in (getattr(o, "aliases", None) or []) if a.strip()][:CATALOG_ALIASES]
+        d = " ".join(str(getattr(o, "definition", "") or "").split())
+        d = d[:CATALOG_DEF_CHARS] + ("…" if len(d) > CATALOG_DEF_CHARS else "")
+        out.append(f"- {o.name}（{full}）" + (f"｜又稱 {'、'.join(al)}" if al else "") + (f"：{d}" if d else ""))
+    return out, names_only
+
+
 # ------------------------------------------------------------ 未命中回饋（H-004 學習迴圈）
 
 def feedback_path(root: Path | str) -> Path:
     return Path(root) / FEEDBACK_DIR / UNMATCHED_FILE
 
 
+_LOG_LOCK = threading.Lock()
+_LINE_COUNT: dict[str, int] = {}      # 每個紀錄檔目前的行數（第一次寫入時數一次，之後累加）
+
+
+def _count_lines(p: Path) -> int:
+    try:
+        with p.open("rb") as f:
+            return sum(chunk.count(b"\n") for chunk in iter(lambda: f.read(1 << 20), b""))
+    except OSError:
+        return 0
+
+
 def log_unmatched(root: Path | str, question: str, package: str, candidates: list[str]) -> bool:
-    """把沒有完整命中的問句記下來，供之後補同義詞。任何錯誤都吞掉（不影響 context），回傳是否寫入成功。"""
+    """把沒有完整命中的問句記下來，供之後補同義詞。任何錯誤都吞掉（不影響 context），回傳是否寫入成功。
+    超過 SEMANTIC_FEEDBACK_MAX_LINES（預設 5000）行就把舊檔輪替成 unmatched.jsonl.1（只留一份舊檔）。
+    問句原文照存，可能含個資：保存期限與存取權限見 docs/deploy.md。"""
     try:
         p = feedback_path(root)
         p.parent.mkdir(parents=True, exist_ok=True)
         rec = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "package": package,
                "question": question[:2000], "candidates": candidates}
-        with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        cap = env_int("SEMANTIC_FEEDBACK_MAX_LINES", FEEDBACK_MAX_LINES)
+        key = str(p.resolve())
+        with _LOG_LOCK:
+            n = _LINE_COUNT.get(key)
+            if n is None or not p.exists():
+                n = _count_lines(p)
+            if n >= cap:
+                os.replace(p, p.with_name(p.name + ".1"))
+                n = 0
+            with p.open("a", encoding="utf-8") as f:
+                f.write(line)
+            _LINE_COUNT[key] = n + 1
         return True
     except Exception:  # noqa: BLE001  紀錄失敗不可讓 context 失敗
         return False
 
 
 def recent_unmatched(root: Path | str, n: int = 20) -> list[dict]:
-    """最近 n 筆未命中問句（新的在前）；檔案不存在或壞行都略過。"""
+    """最近 n 筆未命中問句（新的在前）；只讀檔尾（不足時往前多讀），檔案不存在或壞行都略過。"""
     try:
-        lines = feedback_path(root).read_text(encoding="utf-8").splitlines()
+        p = feedback_path(root)
+        with p.open("rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            block = TAIL_BLOCK
+            while True:
+                start = max(0, size - block)
+                f.seek(start)
+                lines = f.read(size - start).split(b"\n")
+                if start > 0:
+                    lines = lines[1:]            # 第一行可能被切半
+                out = []
+                for ln in reversed(lines):
+                    try:
+                        rec = json.loads(ln.decode("utf-8"))
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    if isinstance(rec, dict):
+                        out.append(rec)
+                    if len(out) >= n:
+                        return out
+                if start == 0:
+                    return out
+                block *= 4
     except Exception:  # noqa: BLE001
         return []
-    out = []
-    for ln in reversed(lines):
-        try:
-            rec = json.loads(ln)
-        except ValueError:
-            continue
-        if isinstance(rec, dict):
-            out.append(rec)
-        if len(out) >= n:
-            break
-    return out

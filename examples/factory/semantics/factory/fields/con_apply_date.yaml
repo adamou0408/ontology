@@ -1,0 +1,12 @@
+id: con_apply_date
+name: 特採申請日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:44+00:00'
+table: concessions
+column: sq_rq
+meaning: 申請日
+semantic_type: cal_date
+format: YYYY-MM-DD

@@ -1,0 +1,10 @@
+id: rep_rework
+name: 報工返工數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:37+00:00'
+table: prod_reports
+column: rework_qty
+meaning: 判定送返工數；單位見 dw。返工站（99）上的返工數是返工站自己的處理量（＝各工序送返工合計），不可再加一次

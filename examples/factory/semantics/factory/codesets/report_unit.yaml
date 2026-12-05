@@ -1,0 +1,13 @@
+id: report_unit
+name: 報工單位
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:20+00:00'
+values:
+- code: PCS
+  label: 件
+- code: KG
+  label: 公斤
+  description: 熱處理工序以重量報工；換件數＝公斤×1000÷單重(g)

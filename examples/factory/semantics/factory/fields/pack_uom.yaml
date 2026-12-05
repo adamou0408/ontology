@@ -1,0 +1,10 @@
+id: pack_uom
+name: 包裝單位
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:46+00:00'
+table: item_packs
+column: pack_uom
+meaning: 目前都是 BOX

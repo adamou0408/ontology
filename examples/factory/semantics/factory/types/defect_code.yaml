@@ -1,0 +1,11 @@
+id: defect_code
+name: 不良代碼
+status: draft
+aliases:
+- 不良原因碼
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- D101

@@ -1,0 +1,13 @@
+id: machine_id
+name: 機台編號
+status: draft
+aliases:
+- 機台
+- 設備編號
+- Maschinennummer
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- DRH-102

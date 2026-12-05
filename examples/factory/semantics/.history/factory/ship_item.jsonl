@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:39+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ship_item", "name": "出貨料號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:39+00:00"}], "table": "shipments", "column": "item_no", "meaning": "出貨的成品", "semantic_type": "item_no"}}

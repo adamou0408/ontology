@@ -1,6 +1,6 @@
 id: dept_code
 name: 院內科別代碼
-status: draft
+status: approved
 description: HIS 院內科別代碼，與健保科別代碼不同。
 provenance:
 - source: profiling

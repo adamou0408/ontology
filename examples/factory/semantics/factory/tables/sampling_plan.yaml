@@ -1,0 +1,14 @@
+id: sampling_plan
+name: 抽樣規則
+status: draft
+aliases:
+- 抽樣計畫
+- AQL 表
+description: 拼音 chou yang gui ze。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:14+00:00'
+source: qms
+physical: cy_gz
+grain: 一個批量區間的抽樣數與允收/拒收數

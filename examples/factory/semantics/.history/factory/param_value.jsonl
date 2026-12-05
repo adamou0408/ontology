@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:17+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "param_value", "name": "參數值", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:17+00:00"}], "table": "mes_params", "column": "param_val", "meaning": "文字型；數值參數要 CAST"}}

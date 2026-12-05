@@ -1,0 +1,42 @@
+id: his_visit_details
+name: 掛號明細
+status: draft
+aliases:
+- 看診明細查詢
+description: 給掛號序號，回傳 HIS 的看診院區、科別、醫師、狀態、病人身分、主診斷（DXPM='1'）。用於把健保申報案件連回 HIS。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:39:10+00:00'
+source: his
+params:
+- name: visits
+  type: visit_no
+  description: 掛號序號
+outputs:
+- column: RGNO
+  type: visit_no
+- column: RGDT
+  type: roc_date
+- column: BRCD
+  type: branch_code
+- column: DPCD
+  type: dept_code
+- column: DRID
+  type: doctor_id
+- column: DRNM
+  description: 醫師姓名
+- column: RGST
+  description: 掛號狀態
+- column: PTKD
+  description: 病人身分別
+- column: main_icd
+  type: icd10_code
+  description: 主診斷
+- column: main_icd_name
+  description: 主診斷名稱
+sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, dr.DRNM, r.RGST, p.PTKD, d.ICCD\
+  \ AS main_icd, i.ICNM AS main_icd_name\nFROM OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\n\
+  JOIN DRMA dr ON dr.DRID = r.DRID\nLEFT JOIN OPDX d ON d.RGNO = r.RGNO AND d.DXPM\
+  \ = '1'\nLEFT JOIN ICMA i ON i.ICCD = d.ICCD\nWHERE COALESCE(p.PTFG,'') <> 'T'\n\
+  \  AND r.RGNO IN :visits"

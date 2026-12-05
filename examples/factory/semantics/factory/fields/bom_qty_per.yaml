@@ -1,0 +1,10 @@
+id: bom_qty_per
+name: BOM 單位用量
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:38+00:00'
+table: bom
+column: qty_per
+meaning: 每件成品用量，單位見 comp_uom（KG、G、PCS 混用）

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:06+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ct_op", "name": "標準週期工序", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:06+00:00"}], "table": "std_cycle_times", "column": "op_seq", "meaning": "工序號", "semantic_type": "op_seq"}}

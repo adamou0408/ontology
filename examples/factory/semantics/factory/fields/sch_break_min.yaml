@@ -1,0 +1,10 @@
+id: sch_break_min
+name: 休息分鐘
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:56+00:00'
+table: shift_schedule
+column: xiuxi_min
+meaning: 該班休息時間（分）；計畫生產時間＝720－休息－計畫停機

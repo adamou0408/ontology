@@ -1,6 +1,6 @@
 id: nhi_hosp_code
 name: 醫事機構代碼
-status: draft
+status: approved
 aliases:
 - 健保機構代碼
 - 特約代碼

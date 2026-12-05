@@ -1,6 +1,6 @@
 id: iso_date
 name: 西元日期
-status: draft
+status: approved
 aliases:
 - 西元年日期
 description: 健保申報系統的就醫日期、送件日、審查日期都是西元 ISO 字串。

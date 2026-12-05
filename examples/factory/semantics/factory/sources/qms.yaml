@@ -1,0 +1,15 @@
+id: qms
+name: QMS 品質管理系統
+status: approved
+aliases:
+- QMS
+- 品質系統
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:40:28+00:00'
+type: database
+dialect: sqlite
+url_env: FACTORY_QMS_URL
+dev_url: sqlite:////home/user/ontology/examples/factory/mock/data/qms.db
+refreshed: mock 資料（SQLite），含檢驗、特採、客訴退貨
