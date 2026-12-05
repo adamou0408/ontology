@@ -37,6 +37,8 @@ MAX_HOPS = 3            # 從錨點表最多沿幾條關聯
 MAX_ROWS = 10_000
 OPS = {"=": exp.EQ, "!=": exp.NEQ, ">": exp.GT, ">=": exp.GTE, "<": exp.LT, "<=": exp.LTE, "in": None, "not_in": None}
 ADDITIVE = ("sum", "count", "count_distinct")
+MASK = "***"
+MASKED_SENSITIVITY = {"confidential", "pii"}    # 與 server.MASKED_SENSITIVITY 相同（D-034）
 RESULT_COLUMNS = {"value", "rank", "numerator", "denominator", "compare_value", "diff", "growth"}
 PERIOD_FORMS = ("YYYY", "YYYYQn", "YYYYHn", "YYYYMM", "YYYY-MM", "YYYYMMDD", "YYYY-MM-DD",
                 "{'from': …, 'to': …}（兩端都含）", "'起..迄'")
@@ -202,6 +204,8 @@ class MetricInfo:
     time_fmt: str
     time_base: str
     declared: bool                    # True＝有 outputs 宣告；False＝退回慣例
+    source: str = ""                  # Source 全名
+    leaky: set | None = None          # 值源自機密／個資欄位的輸出欄（延後計算）
     problems: list[str] = field(default_factory=list)
 
 
@@ -235,7 +239,9 @@ class Computer:
         return bool(full) and self._obj(full).kind == "semantic_type"
 
     def metric(self, ref: str) -> MetricInfo:
-        full = self._res(ref) or (ref if ref in self.store.objects else None)
+        if not isinstance(ref, str) or not ref.strip():
+            raise ComputeError(f"指標要是字串（指標 id、全名或名稱），收到 {ref!r}")
+        full = self._res(ref)          # 全名也受可見範圍限制（imports），不退回到全部物件（V-03）
         if not full:
             for t in self.store.find(ref, self.package):
                 if t in self.store.objects and self._obj(t).kind == "metric":
@@ -253,8 +259,11 @@ class Computer:
         if not obj.sql.strip():
             raise ComputeError(f"指標 {full} 沒有 sql")
         src = self._res(obj.source, full)
-        if not src:
+        if not src or self._obj(src).kind != "source":
             raise ComputeError(f"指標 {full} 的 source {obj.source} 找不到")
+        if self._obj(src).status != "approved":    # 與 query 相同：草稿 Source 不連線（V-02）
+            raise ComputeError(f"指標 {full} 的 Source {src} 狀態是 {self._obj(src).status}，還沒核可，"
+                               "compute 不連線；請先 approve 這個 Source")
         url = url_for(self._obj(src), self.store.root.parent)
         dialect = dialect_of(url)
         selected = self._selects(full, obj.sql, self._obj(src).dialect or dialect)
@@ -283,7 +292,7 @@ class Computer:
             cols = selected
             time_col = next((c for c in ((self._obj(tf).id, TIME_COLUMN) if tf else ()) if c in cols), None)
             keys = {c: t for c in cols if c != time_col and self._is_type(t := self._res(c, full))}
-        mi = MetricInfo(full, obj, url, dialect, cols, keys, time_col, fmt, base, declared)
+        mi = MetricInfo(full, obj, url, dialect, cols, keys, time_col, fmt, base, declared, src)
         if not tf:
             mi.problems.append(f"指標 {full} 沒有 time_field，不能依期間過濾或依時間分組")
         elif not time_col:
@@ -366,12 +375,22 @@ class Computer:
                     if t2 in seen or t2 == t:
                         continue
                     on = tuple((self._obj(a).column, self._obj(b).column) for a, b in zip(sf, df))
+                    # 不只信宣告的 cardinality：目的端欄位要剛好是目的表的鍵，才保證每列最多接到一列（V-01）
+                    if {b for _, b in on} != set(self._obj(t2).keys) or len(on) != len(self._obj(t2).keys):
+                        msg = (f"關聯 {rfull} 宣告為 {r.cardinality}，但目的端欄位 {[b for _, b in on]} 不是表 "
+                               f"{t2} 的鍵 {list(self._obj(t2).keys)}，沿它走會重複計算，所以不提供經過它的維度")
+                        if msg not in mi.problems:
+                            mi.problems.append(msg)
+                        continue
                     queue.append((t2, hops + ((t2, on),), f"{path} → {r.id} → {self._obj(t2).id}",
                                   via + (r.id, self._obj(t2).id)))
         self._dims[mi.full] = dims
         return dims
 
     def _dim(self, mi: MetricInfo, ref: str, via: list[str]) -> Dim:
+        if not isinstance(ref, str) or not ref.strip():
+            raise ComputeError(f"維度要是字串（維度 id 或欄位名稱），收到 {ref!r}",
+                               available_dimensions=self._dim_list(mi))
         dims = self.dimensions(mi)
         cands = dims.get(ref)
         if not cands:
@@ -379,7 +398,9 @@ class Computer:
             cands = next((ds for ds in dims.values() if ds[0].field and ds[0].field in want), None)
         if not cands:
             hint = "（存量型指標不能依時間分組）" if ref in GRAINS and mi.obj.additivity == "snapshot" else ""
-            raise ComputeError(f"維度 {ref} 從指標 {mi.full} 到不了{hint}", available_dimensions=self._dim_list(mi))
+            extra = {"problems": mi.problems} if mi.problems else {}
+            raise ComputeError(f"維度 {ref} 從指標 {mi.full} 到不了{hint}", available_dimensions=self._dim_list(mi),
+                               **extra)
         if len(cands) > 1 and via:
             picked = [d for d in cands if set(via) & set(d.via)]
             cands = picked or cands
@@ -413,6 +434,37 @@ class Computer:
             out["problems"] = mi.problems
         return out
 
+    # ---------------------------------------------------------- 機密／個資（D-034、D-038）
+
+    def _sensitive_physical(self, src: str) -> set[str]:
+        """這個 Source 底下 confidential／pii 欄位的實體欄名（小寫）。"""
+        out = set()
+        for ffull, f in self.store.of_kind("field").items():
+            if f.sensitivity in MASKED_SENSITIVITY:
+                t = self._res(f.table, ffull)
+                if t and t in self.store.objects and self._res(self._obj(t).source, t) == src:
+                    out.add(f.column.lower())
+        return out
+
+    def _leaky_outputs(self, mi: MetricInfo) -> set[str]:
+        """指標 sql 的輸出欄裡，值源自機密／個資欄位的（依欄位血緣；解析不了就全部算）。"""
+        if mi.leaky is None:
+            from .server import masked_columns   # 避免循環匯入
+            sel = self._selects(mi.full, mi.obj.sql, mi.dialect)
+            sens = self._sensitive_physical(mi.source)
+            mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel)} if sens else set()
+        return mi.leaky
+
+    def _sensitive(self, mi: MetricInfo, d: Dim) -> bool:
+        """維度的值是否機密／個資：欄位維度看欄位本身的 sensitivity；直接取指標輸出欄的看血緣。"""
+        if d.field and self._obj(d.field).sensitivity in MASKED_SENSITIVITY:
+            return True
+        if d.kind == "time":
+            return mi.time_col in self._leaky_outputs(mi)
+        if d.kind == "column" or not d.hops:
+            return d.column in self._leaky_outputs(mi)
+        return False
+
     # ---------------------------------------------------------- 組 SQL（sqlglot AST）
 
     def _joins(self, dims: list[Dim]) -> tuple[list[tuple[str, str, exp.Expression]], dict]:
@@ -432,12 +484,16 @@ class Computer:
                 joins.append((self._obj(t).physical, a, cond))
         return joins, aliases
 
-    def _expr(self, mi: MetricInfo, d: Dim, aliases: dict) -> exp.Expression:
+    def _expr(self, mi: MetricInfo, d: Dim, aliases: dict, remap: dict | None = None) -> exp.Expression:
         if d.kind == "time":
             try:
-                return time_bucket(_col(mi.time_col, "m"), d.grain, mi.time_fmt, mi.time_base)
-            except ValueError as e:
-                raise ComputeError(f"指標 {mi.full}：{e}") from e
+                e = time_bucket(_col(mi.time_col, "m"), d.grain, mi.time_fmt, mi.time_base)
+            except ValueError as err:
+                raise ComputeError(f"指標 {mi.full}：{err}") from err
+            if remap and d.id in remap:     # 比較期的桶位換成本期對應的桶位（依順序對齊，V-06）
+                e = exp.Case(this=e, ifs=[exp.If(this=exp.Literal.string(a), true=exp.Literal.string(b))
+                                          for a, b in remap[d.id].items()])
+            return e
         if d.kind == "column" or not d.hops:
             return _col(d.column, "m")
         return _col(d.column, aliases[d.hops])
@@ -477,8 +533,8 @@ class Computer:
         return exp.And(this=exp.GTE(this=c, expression=_param(f"{tag}_from")),
                        expression=exp.LT(this=c.copy(), expression=_param(f"{tag}_to")))
 
-    def _code(self, d: Dim, v):
-        """代碼欄位：值可以是代碼、代碼名稱或代碼同義詞。"""
+    def _code(self, d: Dim, v, op: str = "="):
+        """代碼欄位：值可以是代碼、代碼名稱或代碼同義詞；=／!=／in／not_in 對不到任何代碼時報錯並列出可用代碼（V-09）。"""
         if not d.codeset or not isinstance(v, str):
             return v
         t = norm_term(v)
@@ -489,6 +545,9 @@ class Computer:
         for cv in vals:
             if t in {norm_term(cv.label), *(norm_term(a) for a in cv.aliases)}:
                 return cv.code
+        if op in ("=", "!=", "in", "not_in"):
+            raise ComputeError(f"篩選 {d.id} 的值 {v!r} 不是代碼表 {d.codeset} 裡的代碼、名稱或同義詞",
+                               valid_codes=[{"code": cv.code, "label": cv.label} for cv in vals])
         return v
 
     def _filters(self, mi, filters, aliases, params) -> list[exp.Expression]:
@@ -497,21 +556,21 @@ class Computer:
             e = self._expr(mi, d, aliases)
             n = f"f{i}"
             if op in ("in", "not_in"):
-                vals = [self._code(d, x) for x in (val if isinstance(val, (list, tuple)) else [val])]
+                vals = [self._code(d, x, op) for x in (val if isinstance(val, (list, tuple)) else [val])]
                 if not vals:
                     raise ComputeError(f"篩選 {d.id} 的 {op} 清單是空的")
                 params[n] = vals
                 cond = exp.In(this=e, field=_param(n))
                 out.append(exp.Not(this=cond) if op == "not_in" else cond)
             else:
-                params[n] = self._code(d, val)
+                params[n] = self._code(d, val, op)
                 out.append(OPS[op](this=e, expression=_param(n)))
         return out
 
-    def _series(self, mi, cte, dims, filters, period, tag, params) -> exp.Select:
+    def _series(self, mi, cte, dims, filters, period, tag, params, remap=None) -> exp.Select:
         """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。"""
         sel, aliases = self._base(mi, cte, dims + [d for d, _, _ in filters])
-        exprs = [self._expr(mi, d, aliases) for d in dims]
+        exprs = [self._expr(mi, d, aliases, remap) for d in dims]
         sel = sel.select(*[e.as_(_id(d.id)) for e, d in zip(exprs, dims)], self._agg(mi).as_(_id("value")))
         where = self._filters(mi, filters, aliases, params)
         if period:
@@ -545,6 +604,8 @@ class Computer:
             raise ComputeError("filters 要是物件：{維度: 值} 或 {維度: [值…]} 或 {維度: {\"op\": \">=\", \"value\": 值}}")
         for k, v in filters.items():
             d = self._dim(mi, k, via)
+            if self._sensitive(mi, d):   # 篩選會洩漏遮罩的值（範圍二分、= 列舉都行），一律不收（V-04）
+                raise ComputeError(f"維度 {d.id} 是機密／個資欄位，不能當篩選條件（分組時值會遮罩）")
             if isinstance(v, dict):
                 op, val = str(v.get("op", "=")).lower(), v.get("value")
                 if op not in OPS or set(v) - {"op", "value"}:
@@ -570,9 +631,11 @@ class Computer:
     def _compute(self, metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit,
                  via) -> dict:
         from .server import jsonable   # 避免循環匯入
-        via = [via] if isinstance(via, str) else list(via or [])
+        via = [via] if isinstance(via, str) else _str_list(via, "via")
         mi = self.metric(metric)
-        group_by = [group_by] if isinstance(group_by, str) else list(group_by or [])
+        group_by = [group_by] if isinstance(group_by, str) else _str_list(group_by, "group_by")
+        top = None if top is None else _int(top, "top")
+        limit = _int(limit, "limit")
         dims = [self._dim(mi, g, via) for g in group_by]
         ids = [d.id for d in dims]
         if len(set(ids)) != len(ids):
@@ -602,26 +665,47 @@ class Computer:
             dims2 = [self._dim(mi2, g, via) for g in ids]
             flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
         if top is not None:
-            top = int(top)
             if top < 1:
                 raise ComputeError("top 要是正整數")
+        if order is not None and not isinstance(order, str):
+            raise ComputeError(f"order 要是字串（desc／asc），收到 {order!r}")
         order = (order or ("desc" if top else "")).lower()
         if order not in ("", "desc", "asc"):
             raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
         additive = mi.obj.aggregate in ADDITIVE and not mi2
 
         params: dict = {}
-        ctes: list[tuple[str, exp.Expression]] = [("m1", self._parse(mi.obj.sql, mi.dialect))]
-        if mi2:
-            ctes.append(("m2", self._parse(mi2.obj.sql, mi2.dialect)))
+        ctes: list[tuple[str, exp.Expression]] = []
         if any(":as_of" in m.obj.sql for m in (mi, mi2) if m):
             params["as_of"] = time_bound(mi.dialect, self.today, "", "date")
 
+        def metric_cte(m: MetricInfo, name: str) -> str:
+            # 每次使用各給一份指標 CTE：只被引用一次，PostgreSQL 會內聯，期間條件下推到來源表（V-08）
+            ctes.append((name, self._parse(m.obj.sql, m.dialect)))
+            return name
+
+        remap = None
+        if cmp_p and any(d.kind == "time" for d in dims):
+            remap = {}
+            for d in dims:
+                if d.kind != "time":
+                    continue
+                bu, bc = buckets(cur, d.grain), buckets(cmp_p, d.grain)
+                if len(bu) >= 5000 or len(bc) >= 5000:
+                    raise ComputeError(f"compare 搭配時間分組 {d.id} 時，period 與 compare 都要是有起迄的期間")
+                if len(bu) != len(bc):
+                    raise ComputeError(f"compare 搭配時間分組 {d.id}：本期有 {len(bu)} 個桶位、比較期有 {len(bc)} 個，"
+                                       "無法依順序一對一對齊；請給長度相同的兩段期間，或改用較粗的粒度、或不依時間分組")
+                remap[d.id] = dict(zip(bc, bu))
+
         def one(p: Period | None, tag: str) -> str:
-            ctes.append((f"{tag}_a", self._series(mi, "m1", dims, flt, p, tag, params)))
+            rm = remap if tag == "cmp" else None
+            name = "m1" if tag == "cur" else f"m1_{tag}"
+            ctes.append((f"{tag}_a", self._series(mi, metric_cte(mi, name), dims, flt, p, tag, params, rm)))
             if not mi2:
                 return f"{tag}_a"
-            ctes.append((f"{tag}_b", self._series(mi2, "m2", dims2, flt2, p, tag, params)))
+            name2 = "m2" if tag == "cur" else f"m2_{tag}"
+            ctes.append((f"{tag}_b", self._series(mi2, metric_cte(mi2, name2), dims2, flt2, p, tag, params, rm)))
             ctes.append((tag, self._combine(f"{tag}_a", f"{tag}_b", ids, [
                 _col("value", "l").as_(_id("numerator")), _col("value", "r").as_(_id("denominator")),
                 _div(_coalesce0(_col("value", "l")), _col("value", "r")).as_(_id("value"))])))
@@ -653,7 +737,7 @@ class Computer:
                     for b in bs[1:]:
                         g = exp.union(g, exp.select(exp.Literal.string(b)), distinct=False)
                 else:
-                    g, aliases = self._base(mi, "m1", [d] + [x for x, _, _ in flt])
+                    g, aliases = self._base(mi, metric_cte(mi, f"m1_g{i}"), [d] + [x for x, _, _ in flt])
                     g = g.select(self._expr(mi, d, aliases).as_(_id(d.id))).distinct()
                     for w in self._filters(mi, flt, aliases, params):
                         g = g.where(w)
@@ -699,7 +783,7 @@ class Computer:
             final = final.with_(name, as_=q)
         sql = final.sql(dialect=parse_dialect(mi.dialect), pretty=True)
 
-        limit = min(max(1, int(limit)), MAX_ROWS)
+        limit = min(max(1, limit), MAX_ROWS)
         try:
             cols, rows = run(mi.url, sql, params, limit=limit + 1)
         except Exception as e:  # noqa: BLE001
@@ -707,6 +791,10 @@ class Computer:
                     "params": jsonable_params(params)}
         truncated = len(rows) > limit
         rows = [list(r) for r in rows[:limit]]
+        # 機密／個資維度遮罩（D-034）：只看維度欄，彙總後的指標值不遮（V-07）
+        hidden = {d.id for d in dims if self._sensitive(mi, d)}
+        if mi2:
+            hidden |= {d.id for d in dims2 if self._sensitive(mi2, d)}
         for d in reversed(dims):     # 代碼欄位附上代碼名稱
             if d.codeset and d.id in cols:
                 i = cols.index(d.id)
@@ -714,6 +802,15 @@ class Computer:
                 cols.insert(i + 1, f"{d.id}_label")
                 for r in rows:
                     r.insert(i + 1, lab.get(r[i]) if r[i] is not None else None)
+                if d.id in hidden:
+                    hidden.add(f"{d.id}_label")
+        masked = [c for c in cols if c in hidden]
+        if masked:
+            rows = [[MASK if c in hidden and v is not None else v for c, v in zip(cols, r)] for r in rows]
+        if mi.obj.value_column in self._leaky_outputs(mi) or (mi2 and mi2.obj.value_column in self._leaky_outputs(mi2)):
+            applied.append("指標值源自機密／個資欄位，依 D-034 只提供彙總值（不遮罩）")
+        if remap:
+            applied.append("比較期的時間桶位依順序對齊本期（第 i 個對第 i 個）；對應見 compare_buckets")
         if cmp_p:
             applied.append("growth＝(value − compare_value) ÷ compare_value（小數；要百分比請 ×100）")
         if mi2:
@@ -738,8 +835,12 @@ class Computer:
             "rules": [f"{self._obj(r).name}（{r}）：{self._obj(r).statement}" for r in rule_ids],
             "applied": applied,
         }
+        if masked:
+            out["masked"] = masked
         if cmp_p:
             out["compare_period"] = cmp_p.to_json()
+        if remap:
+            out["compare_buckets"] = {k: {b: a for a, b in v.items()} for k, v in remap.items()}
         if mi2:
             out["ratio_to"] = {"metric": mi2.full, "name": mi2.obj.name, "definition": _first_line(mi2.obj.definition)}
         if flt:
@@ -748,6 +849,19 @@ class Computer:
         if not mi.declared:
             out["conventions"] = "指標沒有宣告 outputs，時間欄與鍵欄依慣例推得"
         return out
+
+
+def _int(v, name: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, str)) or not str(v).strip().lstrip("-").isdigit():
+        raise ComputeError(f"{name} 要是整數，收到 {v!r}")
+    return int(v)
+
+
+def _str_list(v, name: str) -> list[str]:
+    items = list(v or []) if isinstance(v, (list, tuple)) or v is None else None
+    if items is None or not all(isinstance(x, str) for x in items):
+        raise ComputeError(f"{name} 要是字串清單，收到 {v!r}")
+    return items
 
 
 def _first_line(s: str) -> str:

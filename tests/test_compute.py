@@ -279,6 +279,29 @@ def test_query_marks_free_sql_and_tools_registered(lib):
     assert {"compute", "list_dimensions"} <= names
 
 
+def test_compare_with_time_grouping_aligns_buckets_by_offset(lib):
+    """T-016 V-06：比較期的桶位依順序對齊本期，長度不同就拒絕；V-08：每次使用各給一份指標 CTE。"""
+    t, url = lib
+    r = t.compute("fees", period="2026-10..2026-11", compare="2026-08..2026-09", group_by=["month"])
+    assert [r2[:3] for r2 in rows(r)] == [["202610", 80.0, 0.0], ["202611", 20.0, 10.0]]
+    assert r["compare_buckets"] == {"month": {"202610": "202608", "202611": "202609"}}
+    assert "WITH m1 AS (" in r["sql"] and "m1_cmp AS (" in r["sql"]
+    e = t.compute("fees", period="202611", compare="202610", group_by=["day"])
+    assert "無法依順序一對一對齊" in e["error"]
+
+
+def test_filters_on_sensitive_or_unknown_codes_and_bad_types_rejected(lib):
+    """T-016 V-04／V-09／V-05。"""
+    t, _ = lib
+    assert "不能當篩選條件" in t.compute("fees", group_by=["member_id"], filters={"member_phone": "0911"})["error"]
+    e = t.compute("fees", filters={"member_kind": "火星"})
+    assert "不是代碼表" in e["error"] and {"code": "S", "label": "學生"} in e["valid_codes"]
+    assert "error" not in t.compute("fees", filters={"member_kind": {"op": ">=", "value": "S"}})
+    for kw in (dict(top="x"), dict(limit="1; drop"), dict(group_by=[1]), dict(via=[{"x": 1}]), dict(order=3)):
+        r = t.compute("fees", **{"group_by": ["member_id"], **kw})
+        assert r["path"] == "compute" and "error" in r, kw
+
+
 def test_no_industry_terms_in_compute_module():
     src = (ROOT / "src" / "semantic_mcp" / "compute.py").read_text(encoding="utf-8")
     for w in ("營收", "訂單", "客戶", "copma", "coptc", "acrta", "出貨", "應收"):
