@@ -19,8 +19,8 @@
 
 | 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
 | --- | --- | --- | --- | --- |
-| T-001 需求訪談 | lead | claude/eloquent-faraday-o5nh8z | 進行中（第 1 輪） | 等使用者回答主題 1–3 |
-| P0 元模型 | lead | claude/eloquent-faraday-o5nh8z | 暫停 | 等 T-001 完成、requirements.md 確認 |
+| T-001 需求訪談 | lead | claude/eloquent-faraday-o5nh8z | 待確認 | 使用者確認 docs/requirements.md |
+| P0 基礎（第 1 週） | lead | claude/eloquent-faraday-o5nh8z | 暫停 | 等 requirements.md 確認 |
 
 ## 下一步（依序）
 
@@ -31,9 +31,8 @@
 
 ## 等使用者
 
-- OQ-015 同一個詞跨部門不同義：並存還是統一
-- OQ-016 部門現有哪些語意來源
-- OQ-007、OQ-008（期限 2026-12-12，逾期照預設）
+- 確認 docs/requirements.md
+- OQ-031 dashboard、OQ-032 真實資料怎麼接近
 
 ## 注意
 
