@@ -15,12 +15,13 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
   （清單裡寫 "*" 代表全部語意包）
 
 角色（D-038）：工具白名單與每包權限兩者都要通過才能用。
-  business  不含自由 SQL（query）、profile 與治理寫入工具；fanout 一定要給 target
+  business  不含自由 SQL（query）、profile、evaluate 與治理寫入工具；fanout 一定要給 target（T-018：拿掉 evaluate）
   analyst   全部讀取工具（含 query、profile、evaluate、collect），不含治理寫入工具
   steward   全部工具（寫入仍看 propose／approve 的語意包清單）
 
-設定檔改了會自動重新載入（依檔案的修改時間與大小）；新檔案有錯時沿用上一版並在 stderr 警告。
-名稱一律正規化（NFKC、去頭尾空白、不分大小寫），正規化後重複就拒絕載入。
+設定檔改了會自動重新載入（依檔案的修改時間與大小）；新檔案有錯（YAML、欄位）時沿用上一版，在 stderr 警告並寫一筆
+稽核紀錄（status config_error）。檔案被刪除、改名或讀不到時 fail closed：所有 token 都無效（T-018，T12V-03）。
+名稱一律正規化（NFKC、去掉零寬等格式字元、去頭尾空白、不分大小寫），正規化後重複就拒絕載入。
 
 發 token：`python -m semantic_mcp token <name>`，印出 token（交給本人）與要貼進設定檔的 token_sha256。
 stdio 模式不檢查權限（單人開發用），身分照舊來自 SEMANTIC_USER；兩種模式都寫稽核紀錄。
@@ -50,7 +51,7 @@ APPROVE_TOOLS = frozenset({"approve", "revert"})
 WRITE_TOOLS = PROPOSE_TOOLS | APPROVE_TOOLS
 RIGHTS = ("read", "propose", "approve")
 ROLES = ("business", "analyst", "steward")
-BUSINESS_EXCLUDED = frozenset({"query", "profile"}) | WRITE_TOOLS     # 其餘工具（含之後新增的 compute）都可用
+BUSINESS_EXCLUDED = frozenset({"query", "profile", "evaluate"}) | WRITE_TOOLS   # 其餘工具（含 compute）都可用
 ANALYST_EXCLUDED = WRITE_TOOLS
 FIELDS = frozenset({"name", "token_sha256", "role", "tools", "expires", *RIGHTS})
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -70,9 +71,14 @@ def new_token() -> tuple[str, str]:
     return tok, hash_token(tok)
 
 
+def strip_format_chars(s: str) -> str:
+    """去掉 Unicode 格式字元（類別 Cf：零寬空白、零寬連接字、BOM、方向控制…）；它們看不見，卻會變成另一個身分（T12V-06）。"""
+    return "".join(c for c in s if unicodedata.category(c) != "Cf")
+
+
 def norm_name(name: str) -> str:
-    """和治理身分（governance.norm_user）同一套正規化：NFKC、去頭尾空白、不分大小寫（V-06）。"""
-    return unicodedata.normalize("NFKC", name).strip().casefold()
+    """和治理身分（governance.norm_user）同一套正規化：NFKC、去格式字元、去頭尾空白、不分大小寫（V-06）。"""
+    return strip_format_chars(unicodedata.normalize("NFKC", name)).strip().casefold()
 
 
 def _expiry(v: Any, where: str) -> date | datetime | None:
@@ -124,11 +130,19 @@ class User:
         return now.date() > self.expires          # 只寫日期：當天結束前都有效
 
 
+class AuthFileUnreadable(AuthConfigError):
+    """授權設定檔不存在或讀不到（刪除、改名、權限）：fail closed（T12V-03）。"""
+
+
 def _parse(p: Path) -> list[User]:
     try:
-        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as e:
-        raise AuthConfigError(f"讀不到授權設定檔 {p}：{e}") from e
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise AuthFileUnreadable(f"讀不到授權設定檔 {p}：{e}") from e
+    try:
+        raw = yaml.safe_load(text) or {}
+    except yaml.YAMLError as e:
+        raise AuthConfigError(f"讀不到授權設定檔 {p}（不是合法的 YAML）：{e}") from e
     items = raw.get("users") if isinstance(raw, dict) else None
     if not isinstance(items, list) or not items:
         raise AuthConfigError(f"授權設定檔 {p} 要有 users: 清單")
@@ -172,12 +186,14 @@ def _parse(p: Path) -> list[User]:
 
 
 class AuthTable:
-    """使用者表。從檔案載入時記住路徑：每次查詢前看檔案的修改時間與大小，變了就重新載入（撤銷、改權限不用重啟）。"""
+    """使用者表。從檔案載入時記住路徑：每次查詢前看檔案的修改時間與大小，變了就重新載入（撤銷、改權限不用重啟）。
+    on_config_error：新檔案有錯、沿用上一版或停權時呼叫（ToolHook 接到稽核紀錄）。"""
 
     def __init__(self, users: list[User], path: Path | None = None, stamp: tuple | None = None):
         self.path = path
         self._stamp = stamp
         self._lock = threading.Lock()
+        self.on_config_error: Callable[[str], None] | None = None
         self._set(users)
 
     def _set(self, users: list[User]):
@@ -198,8 +214,18 @@ class AuthTable:
         stamp = cls._stat(p)
         return cls(_parse(p), p, stamp)
 
+    def _report(self, msg: str) -> None:
+        print(msg, file=sys.stderr)
+        if self.on_config_error is not None:
+            try:
+                self.on_config_error(msg)
+            except Exception:  # noqa: BLE001 — 稽核寫不了也不影響驗證
+                pass
+
     def refresh(self) -> None:
-        """檔案變了就重新載入；新檔案有錯時沿用目前的表，並在 stderr 警告（不讓打錯字把所有人擋在外面）。"""
+        """檔案變了就重新載入。
+        - 檔案不存在或讀不到（刪除、改名、權限）：fail closed，所有 token 無效，直到檔案回來（T12V-03）
+        - 檔案讀得到但內容有錯：沿用目前的表（不讓打錯字把所有人擋在外面，D-044），stderr 警告並寫稽核"""
         if self.path is None:
             return
         stamp = self._stat(self.path)
@@ -211,8 +237,12 @@ class AuthTable:
             self._stamp = stamp
             try:
                 users = _parse(self.path)
+            except AuthFileUnreadable as e:
+                self._set([])
+                self._report(f"授權設定檔不見或讀不到，全部 token 停用（fail closed）：{e}")
+                return
             except AuthConfigError as e:
-                print(f"授權設定檔改過但有錯，沿用上一版：{e}", file=sys.stderr)
+                self._report(f"授權設定檔改過但有錯，沿用上一版：{e}")
                 return
             self._set(users)
 
@@ -260,7 +290,9 @@ def _denied(msg: str) -> dict:
     return {"error": msg, "denied": True}
 
 
-ID_ARGS = ("id", "doc_id")       # 這些參數指到的物件所在的語意包也要有讀取權限（V-01）
+# 這些參數指到的物件所在的語意包也要有讀取權限（V-01；T12V-04 加 compute／list_dimensions 的 metric、ratio_to，
+# fanout 的 fn、target）
+ID_ARGS = ("id", "doc_id", "metric", "ratio_to", "fn", "target")
 
 
 class ToolHook:
@@ -274,6 +306,8 @@ class ToolHook:
         self.gov = gov
         if table is not None and gov is not None:
             gov.authorize = self.authorize_write    # 寫入工具在語意包的鎖內、refresh 後再檢查一次（V-03）
+        if table is not None and audit is not None:
+            table.on_config_error = self._config_error   # 授權檔壞掉／不見也寫稽核（T12V-03）
 
     def identity(self) -> str | None:
         if self.table is not None:
@@ -395,6 +429,10 @@ class ToolHook:
             self._log(user, name, args, status, out, t0, err)
             return out
         return wrapper
+
+    def _config_error(self, msg: str) -> None:
+        self.audit.write(user=None, tool="(auth)", args={"file": str(self.table.path)}, status="config_error",
+                         rows=None, ms=0.0, error=msg[:500])
 
     def _log(self, user, tool, args, status, out, t0, error):
         if self.audit is None:

@@ -5,14 +5,14 @@ aliases:
 - 有效客戶
 - 活客
 source: erp_pg
-definition: 往來中（ma019 = 'Y'）、不是關係企業，且最近 90 天（2026-09-02 到 2026-11-30）有已確認一般銷貨的客戶。
+definition: 往來中（ma019 = 'Y'）、不是關係企業，且最近 90 天（基準日 :as_of 前 90 天到前一天；基準日 2026-12-01 時是 2026-09-02 到 2026-11-30）有已確認一般銷貨的客戶。
 not_:
 - 往來狀態 Y 的所有客戶
 - 最近只有下單、沒有出貨的客戶
 sql: |-
   SELECT c.ma001 AS customer_id FROM copma c
   WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND EXISTS (
-    SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001 AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260902' AND g.tg003 < '20261201')
+    SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001 AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= to_char(:as_of - 90, 'YYYYMMDD') AND g.tg003 < to_char(:as_of, 'YYYYMMDD'))
 uses:
 - customers
 - shipment_headers

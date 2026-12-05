@@ -93,7 +93,13 @@ class Tools:
         """package 沒給時：環境變數 SEMANTIC_PACKAGE，再沒有就用唯一的語意包（多個時丟 ValueError）。"""
         self.store = store
         self.package = pick_package(store, package)
-        self.today = today or date.today().isoformat()
+        self._today = today or None
+
+    @property
+    def today(self) -> str:
+        """基準日：建構時給的值（from_env 的 SEMANTIC_TODAY）；沒給就每次呼叫取當天（T12V-02：長駐 server 過午夜不凍結，
+        和 sources.run 自動綁的 :as_of 一致）。"""
+        return self._today or date.today().isoformat()
 
     # ------------------------------------------------------------ 共用
 
@@ -786,11 +792,17 @@ class Tools:
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
         # 遮罩在 compute.py 依維度判斷（D-034；T-016 V-07：只遮維度欄，彙總後的指標值不遮）
-        return Computer(self.store, self.package, self.today).compute(
-            metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+        try:
+            return Computer(self.store, self.package, self.today).compute(
+                metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+        except RuntimeError as e:      # Source 沒有連線（url_for）等：回錯誤，不丟例外（T12V-08）
+            return {"error": safe_error(e)}
 
     def list_dimensions(self, metric: str) -> dict:
-        return Computer(self.store, self.package, self.today).list_dimensions(metric)
+        try:
+            return Computer(self.store, self.package, self.today).list_dimensions(metric)
+        except RuntimeError as e:
+            return {"error": safe_error(e)}
 
     # ------------------------------------------------------------ fanout（T-004）
 

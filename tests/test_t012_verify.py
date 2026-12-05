@@ -2,7 +2,7 @@
 token 到期與授權檔重載、跨語意包讀取、401 稽核、每題 Source、空白起步、文件雜湊。
 
 所有寫入都在 tmp_path（SQLite 小語意）；PostgreSQL erp_mock 只讀（連不上就 skip）。
-strict xfail＝已確認、尚未修的問題（編號對應驗收報告 T12V-xx）。"""
+strict xfail＝已確認、尚未修的問題（編號對應驗收報告 T12V-xx）；T-018 修好後已移除。"""
 import json
 import os
 import threading
@@ -75,15 +75,16 @@ def test_check_cli_warns_but_does_not_fail_on_date_literal(root, tmp_path, capsy
     assert "core.late" in out and ":as_of" in out
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-01：check 的寫死日期警告只認 DATE '…'／'…'::date，"
-                   "抓不到 ERP 慣用的 'YYYYMMDD' 字串、CAST、to_date；core.active_customer 仍寫死 90 天窗到 2026-12-01")
-def test_check_catches_yyyymmdd_string_dates_like_active_customer():
-    s = Store(ROOT / "semantics")
+def test_check_catches_yyyymmdd_string_dates_like_active_customer(root):
+    # T-018：core.active_customer 已改成 :as_of（test_t012 要求 core 沒有警告），這裡改用它修正前的 SQL 形式重現
+    write(root, "core/concepts/active_customer.yaml", {
+        "name": "活躍客戶", "source": "db", "definition": "x",
+        "sql": "SELECT cust FROM orders WHERE ok = 'Y' AND d >= '20260902' AND d < '20261201'"})
+    s = Store(root)
     ws = date_literal_warnings(s)
     assert any("core.active_customer" in w for w in ws), ws
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-01：CAST／to_date 形式的寫死日期沒有警告")
 @pytest.mark.parametrize("expr", ["CAST('2026-12-01' AS DATE)", "to_date('20261201', 'YYYYMMDD')"])
 def test_check_catches_cast_and_to_date_literals(root, expr):
     write(root, "core/concepts/late.yaml", {"name": "逾期單", "source": "db", "definition": "x",
@@ -91,8 +92,6 @@ def test_check_catches_cast_and_to_date_literals(root, expr):
     assert any("core.late" in w for w in date_literal_warnings(Store(root)))
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-02：Tools.today 在啟動時凍結；沒設 SEMANTIC_TODAY 的長駐 server 過午夜後，"
-                   "query／compute 的 :as_of 仍是啟動那天，而 evaluate／approve／fanout（sources.run）用當天，兩邊不一致")
 def test_tools_today_follows_calendar_when_semantic_today_unset(root, monkeypatch):
     import semantic_mcp.server as srv
     import semantic_mcp.sources as src
@@ -358,8 +357,6 @@ def test_broken_auth_file_keeps_previous_table_documented_fail_open(tmp_path, ca
     assert "沿用上一版" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-03：授權檔被刪除（或改名、權限變成讀不到）時沿用上一版，所有 token 繼續有效；"
-                   "刪檔是最直覺的「全部停權」操作，應 fail closed")
 def test_deleted_auth_file_rejects_everyone(tmp_path):
     p = _auth(tmp_path / "a.yaml", [{"name": "a", "token_sha256": hash_token("t-a"), "read": ["core"]}])
     t = AuthTable.load(p)
@@ -390,10 +387,11 @@ def test_author_name_variants_cannot_self_approve(root, variant):
 
 
 def test_zero_width_variant_is_a_different_identity_in_stdio(root):
-    """資訊：U+200B 不被 NFKC 去掉，stdio 模式可用 'alice\\u200b' 自核。HTTP 模式身分來自授權檔，不受影響。"""
+    """資訊：U+200B 不被 NFKC 去掉，stdio 模式曾可用 'alice\\u200b' 自核。T-018（T12V-06）起 norm_user 去掉 Cf 字元，
+    記錄目前行為改為：視為同一人，自核被擋。"""
     write(root, "core/package.yaml", {"approvals_required": 1})
     assert gov(root, "alice").propose("concept", "vip", NEW_CONCEPT)["ok"]
-    assert gov(root, "alice​").approve("vip").get("effective") is True
+    assert gov(root, "alice​").approve("vip").get("effective") is not True
 
 
 def test_every_co_author_blocked_after_multi_author_edits_and_reset_after_effective(root):
@@ -483,8 +481,6 @@ def test_imported_package_by_id_is_denied(root, tmp_path):
         assert out and out["denied"], (tool, args)
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-04：只有 id／doc_id 參數會檢查所屬語意包；compute／list_dimensions 的 metric、"
-                   "ratio_to，fanout 的 fn／target 指到沒有讀取權限的 imports 語意包時照樣放行（get 同一物件會被擋）")
 @pytest.mark.parametrize("tool,args", [("compute", {"metric": "core.intake"}), ("compute", {"metric": "intake"}),
                                        ("list_dimensions", {"metric": "intake"}),
                                        ("fanout", {"fn": "core.all_orders", "inputs": {}, "target": "orders_by_cust"})])
@@ -515,8 +511,6 @@ def test_broken_eval_file_does_not_unlock_structural_approval(root, tmp_path):
     assert gov(root, "bob").approve("crm")["ok"] is False
 
 
-@pytest.mark.xfail(strict=True, reason="T12V-05：題目檔不存在（例如 SEMANTIC_EVAL 路徑打錯）時，已生效 Source 的修改"
-                   "（換 dev_url）也能不跑任何驗收直接核可；空白起步的放寬應只限新物件或真的還沒有題目的語意包")
 def test_missing_eval_file_does_not_unlock_update_of_live_source(root, tmp_path):
     write(root, "core/package.yaml", {"approvals_required": 1})
     (tmp_path / "eval/questions.yaml").unlink()

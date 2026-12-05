@@ -340,7 +340,6 @@ def test_compare_with_time_filter_aligns_or_refuses(shop):
     assert "error" in r or pick(r, ["month", "value", "compare_value"]) == [("202607", 35, 70)], r
 
 
-@pytest.mark.xfail(strict=True, reason="VC-4：Source 沒有連線設定時 compute 直接丟 RuntimeError，不像 query 回 {error}")
 def test_compute_missing_url_returns_error(shop, monkeypatch):
     t, _ = shop
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "0")
