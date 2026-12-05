@@ -51,6 +51,17 @@ def gap(label: str, *, min: int = 1, default: Any = None):
     return Field(default=default, json_schema_extra={"gap": label, "gap_min": min})
 
 
+def content_hash(path_field: str = "path"):
+    """宣告一個內容雜湊欄位：check 時重算 path_field 指的檔案（語意包內）的 sha256，不符就提醒重新核對。
+    核可前必填。"""
+    return Field(default="", json_schema_extra={"content_hash": path_field, "gap": "內容雜湊（sha256）", "gap_min": 1})
+
+
+def section_of(ref_field: str = "document"):
+    """宣告一個段落編號欄位：值必須是 ref_field 指到的文件裡存在的段落（例如 §2、p3）。"""
+    return Field(json_schema_extra={"section_of": ref_field})
+
+
 def executable(source_field: str = "source", *, required_for_approval: bool = False, **kw):
     """宣告一個 SQL 欄位：檢查時要真的執行；required_for_approval=True 時，核可前必須有 SQL。"""
     extra = {"executable": source_field}
@@ -84,6 +95,14 @@ class Example(BaseModel):
     wrong: str = ""
 
 
+class BasisRef(BaseModel):
+    """依據：這個定義出自哪份文件的哪一段（例如「收款管理辦法 §2」）。文件改版時靠它找出要重新核對的物件。"""
+    model_config = ConfigDict(extra="forbid")
+    document: Ref["document"]
+    section: str = section_of("document")
+    quote: str = ""
+
+
 # ---------------------------------------------------------------- 基底類別與註冊表
 
 REGISTRY: dict[str, type["Semantic"]] = {}
@@ -105,6 +124,7 @@ class Semantic(BaseModel):
     status: Status = "draft"
     replaced_by: Annotated[str | None, RefTo("*")] = None
     provenance: list[Provenance] = []
+    basis: list[BasisRef] = []
 
     @property
     def terms(self) -> list[str]:
@@ -223,3 +243,31 @@ def iter_executables(obj: BaseModel) -> Iterator[tuple[str, str, str]]:
             sql = getattr(obj, name)
             if sql:
                 yield name, sql, str(extra["executable"])
+
+
+def _walk(obj: BaseModel, path: str = "") -> Iterator[tuple[str, BaseModel, str, dict]]:
+    """走訪物件與內嵌物件的每個欄位：(欄位路徑, 所屬物件, 欄位名, json_schema_extra)。"""
+    for name, info in type(obj).model_fields.items():
+        extra = info.json_schema_extra if isinstance(info.json_schema_extra, dict) else {}
+        here = f"{path}{name}"
+        yield here, obj, name, extra
+        value = getattr(obj, name)
+        items = value if isinstance(value, list) else [value]
+        for i, item in enumerate(items):
+            if isinstance(item, BaseModel):
+                sub = f"{here}[{i}]." if isinstance(value, list) else f"{here}."
+                yield from _walk(item, sub)
+
+
+def iter_content_hashes(obj: BaseModel) -> Iterator[tuple[str, str, str]]:
+    """列出要核對的內容雜湊：(欄位路徑, 記錄的雜湊, 檔案相對路徑)。"""
+    for here, owner, name, extra in _walk(obj):
+        if "content_hash" in extra:
+            yield here, getattr(owner, name) or "", getattr(owner, str(extra["content_hash"])) or ""
+
+
+def iter_sections(obj: BaseModel) -> Iterator[tuple[str, str, str]]:
+    """列出段落參照：(欄位路徑, 段落編號, 文件參照)。"""
+    for here, owner, name, extra in _walk(obj):
+        if "section_of" in extra:
+            yield here, getattr(owner, name) or "", getattr(owner, str(extra["section_of"])) or ""

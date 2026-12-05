@@ -37,3 +37,10 @@ provenance:
   by: 使用者定義「準時＝收款日 ≤ 結帳日＋收款天數」；lead 寫 SQL
   at: '2026-12-05'
   confidence: high
+basis:
+- document: collection_sop
+  section: §2.1
+  quote: 收款天數指客戶主檔約定的天數，從結帳日期起算，不從銷貨日或訂單日起算。到期日＝結帳日期＋收款天數。
+- document: collection_sop
+  section: §2.2
+  quote: 準時收款係指收款日在到期日當天或之前的沖銷金額。一張收款單可能沖多張結帳單，應逐筆沖銷判斷，不以整張收款單判斷。

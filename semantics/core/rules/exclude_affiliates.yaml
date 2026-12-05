@@ -21,3 +21,7 @@ provenance:
   confidence: high
 sql_any:
 - ma017 <> '3'
+basis:
+- document: collection_sop
+  section: §4
+  quote: 關係企業（客戶類型 3）不列入客戶數、營收、接單等業務統計。應收與收款屬財務事實，關係企業照列，不排除。
