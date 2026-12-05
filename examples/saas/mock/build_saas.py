@@ -639,7 +639,7 @@ class World:
         q = rng.randint(*qty)
         return plan, q
 
-    def make_core(self, a: Account, start: date | None = None, reactivation=False):
+    def make_core(self, a: Account, start: date | None = None, reactivation=False, followup=False):
         rng = self.rng
         migrated = start is None and a.created < tpe(BILLING_START)
         if start is None:
@@ -657,10 +657,15 @@ class World:
         seg = a.eff_segment
         collection = "send_invoice" if (plan == 9 or (PLAN_KIND[plan] == "y" and seg != "SMB" and rng.random() < 0.5)) \
             else "charge_automatically"
+        contract = collection == "send_invoice" and not migrated
+        if contract and start.day != 1:  # contracts take effect on the 1st of the following month
+            start = next_month(start)
+            if start > END_D - timedelta(days=2):
+                start = start.replace(day=1) if start.replace(day=1) <= END_D - timedelta(days=2) else END_D - timedelta(days=2)
         coupon = None
         if a.type == "partner":
             coupon = 4
-        elif not migrated and not reactivation and a.type != "internal":
+        elif not migrated and not reactivation and not followup and a.type != "internal":
             x = rng.random()
             if date(2026, 7, 1) <= start <= date(2026, 9, 30) and x < 0.28:
                 coupon = 2
@@ -670,7 +675,8 @@ class World:
                 coupon = 3
             elif PLAN_KIND[plan] == "y" and seg == "Mid-Market" and x < 0.20:
                 coupon = 5
-        created = tpe(BILLING_START, 60) if migrated else tpe(start, rng.randint(9 * 3600, 19 * 3600))
+        created = tpe(BILLING_START, 60) if migrated else (
+            tpe(start, rng.randint(0, 600)) if contract else tpe(start, rng.randint(9 * 3600, 19 * 3600)))
         s = self.new_sub(a, "core", cur, collection, coupon, created)
         price = self.price_for(plan, cur, start if not migrated else date(2024, 12, 31))
         override = None
@@ -688,7 +694,7 @@ class World:
         lp = self.price_amt[price] * qty / (12 if PL[plan][4] == "year" else 1)
         s.legacy_mrr = round(lp, 2)
         s.usage_factor = math.exp(rng.gauss(-0.25, 0.55))
-        trial = (not migrated and not reactivation and a.type in ("customer", "partner", "sandbox")
+        trial = (not migrated and not reactivation and not followup and not contract and a.type in ("customer", "partner", "sandbox")
                  and tier in (1, 2, 3) and rng.random() < 0.45)
         if trial:
             tdays = 14 if rng.random() < 0.85 else 28
@@ -705,6 +711,9 @@ class World:
                 s.ended_at = te
                 s.canceled_at = te
                 s.cancel_reason = "trial_expired"
+                if not a.is_test and rng.random() < 0.3:
+                    # converted by checking out a different plan instead of the trial subscription
+                    self.make_core(a, start=ted + timedelta(days=rng.randint(0, 4)), followup=True)
                 return s
             paid_d, paid_t, reason = ted, te, "trial_converted"
         else:
@@ -715,6 +724,8 @@ class World:
         if migrated:
             back = {12: 365, 3: 91, 1: 30}[n]
             s.anchor = date(2025, 1, 1) - timedelta(days=rng.randint(0, back - 1))
+            if collection == "send_invoice":
+                s.anchor = s.anchor.replace(day=1)
         else:
             s.anchor = paid_d
         self.simulate(s, paid_t, cfg, reason, migrated)

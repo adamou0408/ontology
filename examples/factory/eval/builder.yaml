@@ -1,3 +1,9 @@
 context: 今天是 2026-12-05。
 package: factory
-questions: []
+source: mes
+note: 建置用的起始驗收題（lead 出的冒煙題）：先確認連得上資料庫；之後由專家補正式驗收題
+questions:
+- id: B01
+  uses: [mes]
+  question: 生產報工資料表一共有幾列？【回答一個數字】
+  gold: SELECT COUNT(*) FROM bg
