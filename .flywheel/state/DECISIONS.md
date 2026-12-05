@@ -30,3 +30,4 @@
 | D-023 | 2026-12-05 | B | query 語法層封鎖危險函式（pg_read_file、pg_sleep、dblink、lo_*、set_config…）；PostgreSQL 連線加 statement_timeout 30 秒；query 每次最多 10,000 列；get 預設精簡模式 | T-003 獨立驗收與只經 MCP 作答的回饋 | lead | 是 | — | T-003 |
 | D-024 | 2026-12-05 | B | 經 MCP 寫語意：先以「變更後的 Store」驗證，有新錯誤或 SQL 執行失敗就不寫檔；改 approved 物件時草稿另存 `.drafts/`，現行版本照常生效；每次寫入記在 `.history/<包>/<id>.jsonl`（第一次改人寫的物件先記 baseline）；新版本會作廢先前的核可；同人同版本不能核可兩次；作者可以核可自己的修改（OQ-024 人人可核可）；任一驗收題由對轉錯就拒絕核可（比「總分退步」嚴格） | T-006 實作；保持 SSOT 與可還原 | lead | 是 | — | T-006、architecture 3.11 |
 | D-025 | 2026-12-05 | B | 正式環境以 SEMANTIC_ALLOW_DEV_URL=0 執行：連線字串只能來自伺服器環境變數，不能由語意檔的 dev_url 決定 | 語意檔人人可提案修改，不能讓它決定連到哪個資料庫（T-002 遺留項） | lead | 是 | — | docs/deploy.md |
+| D-026 | 2026-12-05 | A | 這次 /goal 期間，遇到問題不問使用者：B／C 級照常自己決定；A 級用 flywheel 的 decision-card／oq 流程取預設值直接進行並標記 assumed，事後在報告中列出供使用者推翻 | 使用者授權「不需要問過我」 | 使用者 | 是 | — | /goal、T-007、T-008 |
