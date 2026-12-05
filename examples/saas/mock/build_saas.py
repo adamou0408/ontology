@@ -540,12 +540,11 @@ class World:
             new(nm, None, "customer", True, ctry, rng.choice(["SMB", "Mid-Market", "Enterprise"]),
                 created_in(date(2024, 6, 1), date(2026, 5, 20)))
         # flagged test group whose children are NOT flagged
-        for gname in ("QA Holdings (TEST)", "Perf Bench Group"):
-            ctry = rng.choice(["TW", "US"])
+        for gname, ctry in (("QA Holdings (TEST)", "TW"), ("Perf Bench Group", "JP")):
             root = new(gname, None, "customer", True, ctry, "Enterprise", created_in(date(2024, 9, 1), date(2025, 6, 1)))
             for k in range(3):
                 nm = f"{name_for(ctry)}"  # realistic-looking child names
-                new(nm, root.id, "customer", False, pick_country(ctry), None, root.created + timedelta(days=k * 15 + 3))
+                new(nm, root.id, "customer", False, ctry, None, root.created + timedelta(days=k * 15 + 3))
         # internal accounts
         for nm in ("Lumen Cloud – Engineering", "Lumen Cloud – Load Testing", "Lumen Cloud – Sales Demo",
                    "Lumen Cloud – Customer Success", "Lumen Cloud – Data Platform", "Lumen Cloud – Finance",
@@ -651,6 +650,9 @@ class World:
         plan, qty = self.pick_plan(a, start, migrated)
         if a.type == "internal":
             plan, qty = 9, rng.randint(50, 300)
+        perf = a.parent is not None and self.byid[a.root].name == "Perf Bench Group"
+        if perf:  # performance-benchmark tenants under a flagged test parent (children themselves not flagged)
+            plan, qty = 9, rng.randint(600, 1200)
         tier = PL[plan][6]
         seg = a.eff_segment
         collection = "send_invoice" if (plan == 9 or (PLAN_KIND[plan] == "y" and seg != "SMB" and rng.random() < 0.5)) \
@@ -698,7 +700,7 @@ class World:
                 self.add_version(s, t0, None, cfg, "trialing", "new")
                 return s
             self.add_version(s, t0, te, cfg, "trialing", "new")
-            conv_p = 0.62 if not a.is_test else 0.5
+            conv_p = 0.5 if a.is_test else (0.9 if a.parent is not None else 0.62)
             if rng.random() >= conv_p:
                 s.ended_at = te
                 s.canceled_at = te
@@ -1248,6 +1250,8 @@ def build_usage(world: World, out):
                 monthly = 40_000_000 if "Load" in a.name else 3_000_000
             if a.type == "sandbox":
                 monthly *= 2.5
+            if a.parent is not None and world.byid[a.root].name == "Perf Bench Group":
+                monthly = 150_000_000
             nev_base = {1: 1.4, 2: 2.4, 3: 4.0, 4: 7.0}.get(PL[plan][6] or 2, 2.4)
             billable = v["state"] in ("active", "past_due") and a.type != "internal"
             d0 = max(tdate(vf), USAGE_START)
