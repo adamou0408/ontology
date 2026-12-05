@@ -21,13 +21,18 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO semantic_mcp
 
 | 變數 | 用途 | 正式環境 |
 | --- | --- | --- |
-| `ERP_PG_URL` | 鼎新抄寫庫連線字串（Source `erp_pg` 的 url_env） | 必填，用上面的唯讀帳號 |
+| 各 Source 的 `url_env` | 連線字串；變數名稱寫在語意包的 Source 裡（本 repo 的範例是 `ERP_PG_URL`，Source `erp_pg`） | 必填，用上面的唯讀帳號 |
 | `SEMANTIC_ALLOW_DEV_URL` | `0` 時不使用語意檔裡的 dev_url | **設 0**（語意檔人人可提案修改，連線不能由它決定） |
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
-| `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | `core`（各部門可各開一個） |
+| `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
 | `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用） | 不設，用系統日期 |
 | `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時 | 預設 30000 |
 | `SEMANTIC_USER` | 寫入語意時的身分（T-006；之後換公司登入） | 每人一個 |
+
+程式碼不綁行業、不綁系統（T-007）：換一套資料庫與語意包，只改語意內容與上面這些環境變數。
+沒指定 Source 時，語意包看得到的 Source 只有一個就用它；有多個時工具回錯誤並列出可選的。
+驗收題檔最上層可寫 `package`、`source`；沒寫就用 `SEMANTIC_PACKAGE`（或唯一的語意包）與唯一的 Source。
+從空白開始：建一個只有 `package.yaml` 的語意包資料夾即可啟動，再用 `propose` 建第一個 Source，`profile`、`gaps` 引導補齊。
 
 ## 3. 掛到 agent 上
 

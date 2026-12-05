@@ -2,6 +2,9 @@
 
 比對方式：不看欄位名稱與列的順序；數字相對誤差 0.5% 以內算相同；
 每一列標準答案都要在作答結果中找到一列「包含它所有值」的列，且列數相同。
+
+題目檔最上層可寫 `package`（在哪個語意包解析 uses）與 `source`（gold 在哪個 Source 執行）；
+沒寫時語意包用呼叫端給的（server 的 SEMANTIC_PACKAGE）或唯一的語意包，Source 用該語意包看得到的唯一 Source。
 """
 from __future__ import annotations
 
@@ -13,16 +16,23 @@ from pathlib import Path
 
 import yaml
 
-from .sources import run, url_for
-from .store import Problem, Store
+from .sources import columns, run, url_for
+from .store import Problem, Store, pick_package, pick_source
 
 
 def load(eval_file: Path) -> dict:
     return yaml.safe_load(eval_file.read_text(encoding="utf-8"))
 
 
-def _url(store: Store, data: dict) -> str:
-    src = store.resolve(data.get("source", "erp_pg"), "core")
+def target(store: Store, data: dict, package: str | None = None) -> tuple[str, str]:
+    """(語意包, Source 全名)：題目檔的 package／source 優先，其次呼叫端的語意包與唯一的 Source。
+    決定不了就丟 ValueError（不猜）。"""
+    pkg = pick_package(store, data.get("package") or package)
+    return pkg, pick_source(store, pkg, data.get("source"))
+
+
+def _url(store: Store, data: dict, package: str | None = None) -> str:
+    _, src = target(store, data, package)
     return url_for(store.objects[src], store.root.parent)
 
 
@@ -74,9 +84,13 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
     return True
 
 
-def check_questions(store: Store, eval_file: Path) -> tuple[list[Problem], int]:
+def check_questions(store: Store, eval_file: Path, package: str | None = None) -> tuple[list[Problem], int]:
     data = load(eval_file)
-    url = _url(store, data)
+    try:
+        pkg, _ = target(store, data, package)
+        url = _url(store, data, package)
+    except ValueError as e:
+        return [Problem(str(eval_file.name), str(e))], len(data.get("questions") or [])
     problems, ids = [], set()
     for q in data["questions"]:
         qid = q.get("id", "?")
@@ -87,7 +101,7 @@ def check_questions(store: Store, eval_file: Path) -> tuple[list[Problem], int]:
             if not q.get(k):
                 problems.append(Problem(qid, f"缺 {k}"))
         for u in q.get("uses", []):
-            if not store.resolve(u, "core"):
+            if not store.resolve(u, pkg):
                 problems.append(Problem(qid, f"uses 指到不存在的語意「{u}」"))
         try:
             g = rows(url, q["gold"])
@@ -102,9 +116,9 @@ def check_questions(store: Store, eval_file: Path) -> tuple[list[Problem], int]:
     return problems, len(data["questions"])
 
 
-def score(store: Store, eval_file: Path, answers_file: Path) -> int:
+def score(store: Store, eval_file: Path, answers_file: Path, package: str | None = None) -> int:
     data = load(eval_file)
-    url = _url(store, data)
+    url = _url(store, data, package)
     answers = json.loads(answers_file.read_text(encoding="utf-8"))
     ok, by_use = 0, {}
     print("| 題 | 用到的語意 | 結果 | 說明 |\n| --- | --- | --- | --- |")
@@ -134,27 +148,22 @@ def score(store: Store, eval_file: Path, answers_file: Path) -> int:
 
 
 def schema_ddl(url: str) -> str:
-    cols, rs = run(url, """SELECT table_name, column_name, data_type, character_maximum_length
-        FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position""")
-    out, cur = [], None
-    for t, c, typ, ln in rs:
-        if t != cur:
-            if cur:
-                out.append(");\n")
-            out.append(f"CREATE TABLE {t} (")
-            cur = t
-        out.append(f"  {c} {typ}{f'({ln})' if ln else ''},")
-    out.append(");")
-    return "\n".join(out)
+    """實體結構的 DDL 摘要（讀結構的方言差異在 sources.columns）。"""
+    out = []
+    for t, cols in sorted(columns(url).items()):
+        out.append(f"CREATE TABLE {t} (")
+        out += [f"  {c} {typ}," for c, typ in cols]
+        out.append(");\n")
+    return "\n".join(out).rstrip()
 
 
-def export(store: Store, eval_file: Path, out: Path, with_semantics: bool) -> int:
+def export(store: Store, eval_file: Path, out: Path, with_semantics: bool, package: str | None = None) -> int:
     """匯出給作答 agent 的題本：資料表結構＋問題（不含答案）；可附上語意內容。"""
     data = load(eval_file)
-    url = _url(store, data)
+    url = _url(store, data, package)
     out.mkdir(parents=True, exist_ok=True)
     (out / "schema.sql").write_text(schema_ddl(url), encoding="utf-8")
-    lines = [f"# 問數題本\n\n{data['context']}\n"]
+    lines = [f"# 問數題本\n\n{data.get('context', '')}\n"]
     lines += [f"- {q['id']}：{q['question']}" for q in data["questions"]]
     (out / "questions.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (out / "connection.txt").write_text(url + "\n", encoding="utf-8")

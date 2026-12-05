@@ -33,11 +33,11 @@ def setup(tmp_path: Path) -> Path:
 
 
 def gov(root: Path, user: str | None = "alice") -> Governance:
-    return Governance(root, user=user, eval_file=root.parent / "eval" / "questions.yaml")
+    return Governance(root, "core", user=user, eval_file=root.parent / "eval" / "questions.yaml")
 
 
 def as_user(g: Governance, user: str | None) -> Governance:
-    return Governance(g.root, user=user, eval_file=g.eval_file)
+    return Governance(g.root, "core", user=user, eval_file=g.eval_file)
 
 
 def snapshot(root: Path) -> dict[str, str]:
@@ -72,6 +72,7 @@ def test_no_identity_rejects_every_write(root):
 def test_identity_from_env(root, monkeypatch):
     monkeypatch.setenv("SEMANTIC_ROOT", str(root))
     monkeypatch.setenv("SEMANTIC_USER", "carol")
+    monkeypatch.setenv("SEMANTIC_PACKAGE", "core")
     assert Governance.from_env().user == "carol"
     monkeypatch.setenv("SEMANTIC_USER", "  ")
     assert Governance.from_env().user is None
@@ -123,7 +124,7 @@ def test_update_approved_creates_draft_and_keeps_current_version(root):
     assert (root / ".drafts/core/intake.yaml").exists()
     fresh = Store(root)
     assert fresh.objects["core.intake"].definition == "已確認訂單的金額" and fresh.objects["core.intake"].status == "approved"
-    t = Tools(fresh)
+    t = Tools(fresh, "core")
     assert "已確認訂單的金額" in t.context("接單金額")["markdown"]
     item = next(i for i in g.pending()["items"] if i["id"] == "core.intake")
     assert item["action"] == "update" and item["becomes"] == "approved"
@@ -367,7 +368,7 @@ def test_real_core_evaluates_clean():
 
 def test_server_registers_governance_tools_with_pending_count(root):
     g = gov(root)
-    tools = Tools(g.store)
+    tools = Tools(g.store, "core")
     g.tools = tools
     server = build_server(tools, g)
     names = {t.name for t in anyio.run(server.list_tools)}
@@ -407,7 +408,7 @@ def test_stale_draft_is_refused_at_approve(root):
 
 def test_other_process_write_is_seen_by_read_tools(root):
     g = gov(root, "alice")
-    tools = Tools(g.store)
+    tools = Tools(g.store, "core")
     g.tools = tools
     server = build_server(tools, g)
     gov(root, "bob").propose("concept", "vip", NEW_CONCEPT)  # 另一個行程寫入

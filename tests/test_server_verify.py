@@ -287,7 +287,7 @@ def test_stdio_rejections_fanout_and_errors(root, tmp_path):
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
-    env = {"SEMANTIC_ROOT": str(root), "SEMANTIC_TODAY": "2026-12-01",
+    env = {"SEMANTIC_ROOT": str(root), "SEMANTIC_PACKAGE": "core", "SEMANTIC_TODAY": "2026-12-01",
            "PYTHONPATH": os.pathsep.join([str(SRC), os.environ.get("PYTHONPATH", "")])}
     params = StdioServerParameters(command=sys.executable, args=["-m", "semantic_mcp", "serve"], env=env, cwd=str(tmp_path))
 
