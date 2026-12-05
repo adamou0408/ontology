@@ -1,6 +1,6 @@
 id: billings
 name: 開票金額
-status: draft
+status: approved
 aliases:
 - 開票金額
 - billings

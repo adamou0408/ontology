@@ -1,6 +1,6 @@
 id: tax_is_not_revenue
 name: 稅金不是營收
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

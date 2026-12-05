@@ -1,6 +1,6 @@
 id: excluded_account
 name: 排除帳號
-status: draft
+status: approved
 aliases:
 - 測試帳號
 - 內部與測試帳號

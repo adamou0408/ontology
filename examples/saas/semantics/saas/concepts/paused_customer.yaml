@@ -1,6 +1,6 @@
 id: paused_customer
 name: 暫停中客戶
-status: draft
+status: approved
 aliases:
 - 暫停客戶
 - paused customer
