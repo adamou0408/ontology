@@ -35,8 +35,8 @@ questions:
   - ranking_ties
   question: 東區今年哪一位業務員的出貨金額最高？【回答一個業務姓名】
   gold: "SELECT n FROM (SELECT m.mv002 AS n, RANK() OVER (ORDER BY SUM(g.tg045) DESC) AS rk FROM coptg g JOIN copma c ON c.ma001 = g.tg004 JOIN cmsmv m ON m.mv001 = c.ma005\n  WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3' AND c.ma018 = 'E' AND g.tg003 >= '20260101' AND g.tg003 < '20270101' GROUP BY m.mv002) x WHERE rk = 1"
-  naive: SELECT m.mv002 FROM coptg g JOIN copth h ON h.th001 = g.tg001 AND h.th002 = g.tg002 JOIN coptc o ON o.tc001 = h.th014 AND o.tc002 = h.th015 JOIN cmsmv m ON m.mv001 = o.tc006 JOIN copma c ON c.ma001 = g.tg004 WHERE c.ma018 = 'E' GROUP BY m.mv002 ORDER BY SUM(h.th012) DESC LIMIT 1
-  note: 業務員依客戶目前的負責業務員（ma005）歸屬，不用訂單上的 tc006
+  naive: SELECT o.tc006 FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE c.ma018 = 'E' AND o.tc003 >= '20260101' GROUP BY o.tc006 ORDER BY SUM(o.tc029) DESC LIMIT 1
+  note: 業務員依客戶目前的負責業務員（ma005）歸屬，不用訂單上的 tc006；今年＝2026。第一名 業務07 2,450,320 對第二名 業務10 2,042,670，無同分。鑑別力弱：常見錯法（用訂單、用 tc006、不過濾確認碼）也得到業務07，naive 只差在回業務員代號
 - id: K05
   uses:
   - ar_balance
@@ -103,7 +103,8 @@ questions:
   - region_name
   question: 北區跟南區相比，哪一區的未收帳款比較高？【回答一個區域名稱】
   gold: SELECT g.rg002 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 JOIN cmsrg g ON g.rg001 = c.ma018 WHERE a.ta020 = 'Y' AND c.ma018 IN ('N', 'S') GROUP BY g.rg002 ORDER BY SUM(a.ta029 - a.ta031) DESC LIMIT 1
-  naive: SELECT g.rg002 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 JOIN cmsrg g ON g.rg001 = c.ma018 WHERE c.ma018 IN ('N', 'S') GROUP BY g.rg002 ORDER BY SUM(a.ta029) DESC LIMIT 1
+  naive: SELECT c.ma018 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE c.ma018 IN ('N', 'S') GROUP BY c.ma018 ORDER BY SUM(a.ta029) DESC LIMIT 1
+  note: 未收帳款＝應收餘額（含關係企業）：北區 31,413,165、南區 26,473,965。鑑別力弱：用 SUM(ta029) 也是北區，naive 只差在回地區代號
 - id: K13
   uses:
   - ar_balance
@@ -158,7 +159,7 @@ questions:
   question: 訂單已經結案但實際出貨量沒達到訂購量的，有幾張？【回答一個數字】
   gold: "SELECT COUNT(*) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3'\n  AND NOT EXISTS (SELECT 1 FROM coptd d WHERE d.td001 = o.tc001 AND d.td002 = o.tc002 AND d.td016 = 'N')\n  AND EXISTS (SELECT 1 FROM coptd d WHERE d.td001 = o.tc001 AND d.td002 = o.tc002 AND d.td009 < d.td008)"
   naive: SELECT COUNT(*) FROM coptd WHERE td016 IN ('Y', 'y') AND td009 < td008
-  note: 語意層沒有訂單層級的「結案」：取＝訂單每一行結案碼都不是 N（Y 自動結案或 y 指定結案），且至少一行已交數量 < 訂單數量；只算已確認一般訂單、排除關係企業
+  note: 語意層沒有訂單層級的「結案」：取＝訂單每一行結案碼都不是 N（Y 自動結案或 y 指定結案），且至少一行已交數量 < 訂單數量；只算已確認一般訂單、排除關係企業。若改用「任一行指定結案且短交」會是 60 張
 - id: K19
   uses:
   - trading_customer
@@ -167,7 +168,7 @@ questions:
   question: 最近三個月都沒有出貨給他的往來客戶有哪些？【列出客戶代號】
   gold: "SELECT c.ma001 FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3'\n  AND NOT EXISTS (SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001 AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260901' AND g.tg003 < '20261201')"
   naive: SELECT ma001 FROM copma WHERE ma019 = 'Y' AND ma001 NOT IN (SELECT tg004 FROM coptg WHERE tg003 >= '20260901')
-  note: 往來客戶＝trading_customer；最近三個月＝9–11 月（period_terms）；出貨＝已確認一般銷貨 230
+  note: 往來客戶＝trading_customer；最近三個月＝9–11 月（period_terms）；出貨＝已確認一般銷貨 230。若照 active_customer 的 90 天窗（9/02 起）會是 87 家，不是 85 家
 - id: K20
   uses:
   - receipts

@@ -21,8 +21,8 @@ Q = [
   "分母＝客戶主檔中南區、非關係企業的客戶（含停止往來；題目沒說「往來中」）"),
  ("K04", "東區今年哪一位業務員的出貨金額最高？【回答一個業務姓名】", ["gross_shipments", "customer_region_link", "customer_salesperson_link", "salesperson_name", "ranking_ties"],
   "SELECT n FROM (SELECT m.mv002 AS n, RANK() OVER (ORDER BY SUM(g.tg045) DESC) AS rk FROM coptg g JOIN copma c ON c.ma001 = g.tg004 JOIN cmsmv m ON m.mv001 = c.ma005\n  WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3' AND c.ma018 = 'E' AND g.tg003 >= '20260101' AND g.tg003 < '20270101' GROUP BY m.mv002) x WHERE rk = 1",
-  "SELECT m.mv002 FROM coptg g JOIN copth h ON h.th001 = g.tg001 AND h.th002 = g.tg002 JOIN coptc o ON o.tc001 = h.th014 AND o.tc002 = h.th015 JOIN cmsmv m ON m.mv001 = o.tc006 JOIN copma c ON c.ma001 = g.tg004 WHERE c.ma018 = 'E' GROUP BY m.mv002 ORDER BY SUM(h.th012) DESC LIMIT 1",
-  "業務員依客戶目前的負責業務員（ma005）歸屬，不用訂單上的 tc006"),
+  "SELECT o.tc006 FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE c.ma018 = 'E' AND o.tc003 >= '20260101' GROUP BY o.tc006 ORDER BY SUM(o.tc029) DESC LIMIT 1",
+  "業務員依客戶目前的負責業務員（ma005）歸屬，不用訂單上的 tc006；今年＝2026。第一名 業務07 2,450,320 對第二名 業務10 2,042,670，無同分。鑑別力弱：常見錯法（用訂單、用 tc006、不過濾確認碼）也得到業務07，naive 只差在回業務員代號"),
  ("K05", "10月份開的對帳單，到現在還有哪些客戶沒收齊？【列出客戶代號】", ["ar_balance", "ar_date"],
   "SELECT DISTINCT a.ta004 FROM acrta a WHERE a.ta020 = 'Y' AND a.ta003 >= '20261001' AND a.ta003 < '20261101' AND a.ta029 - a.ta031 > 0",
   "SELECT DISTINCT a.ta004 FROM acrta a WHERE a.ta003 LIKE '202610%' AND NOT EXISTS (SELECT 1 FROM acrtk k WHERE k.tk004 = a.ta004 AND k.tk003 >= '20261101')",
@@ -52,8 +52,8 @@ Q = [
   "差＝已確認一般訂單各行（訂單數量 − 已交數量）加總，不論結案碼（指定結案的短交也算差）；排除關係企業"),
  ("K12", "北區跟南區相比，哪一區的未收帳款比較高？【回答一個區域名稱】", ["ar_balance", "customer_region_link", "region_name"],
   "SELECT g.rg002 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 JOIN cmsrg g ON g.rg001 = c.ma018 WHERE a.ta020 = 'Y' AND c.ma018 IN ('N', 'S') GROUP BY g.rg002 ORDER BY SUM(a.ta029 - a.ta031) DESC LIMIT 1",
-  "SELECT g.rg002 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 JOIN cmsrg g ON g.rg001 = c.ma018 WHERE c.ma018 IN ('N', 'S') GROUP BY g.rg002 ORDER BY SUM(a.ta029) DESC LIMIT 1",
-  None),
+  "SELECT c.ma018 FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE c.ma018 IN ('N', 'S') GROUP BY c.ma018 ORDER BY SUM(a.ta029) DESC LIMIT 1",
+  "未收帳款＝應收餘額（含關係企業）：北區 31,413,165、南區 26,473,965。鑑別力弱：用 SUM(ta029) 也是北區，naive 只差在回地區代號"),
  ("K13", "約定收款天數超過60天的客戶，目前未收總額是多少？【回答一個數字】", ["ar_balance", "customer_pay_days"],
   "SELECT SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE a.ta020 = 'Y' AND c.ma031 > 60",
   "SELECT SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE c.ma031 >= 60",
@@ -77,11 +77,11 @@ Q = [
  ("K18", "訂單已經結案但實際出貨量沒達到訂購量的，有幾張？【回答一個數字】", ["order_line_close", "close_code", "order_intake"],
   f"SELECT COUNT(*) FROM {OI}\n  AND NOT EXISTS (SELECT 1 FROM coptd d WHERE d.td001 = o.tc001 AND d.td002 = o.tc002 AND d.td016 = 'N')\n  AND EXISTS (SELECT 1 FROM coptd d WHERE d.td001 = o.tc001 AND d.td002 = o.tc002 AND d.td009 < d.td008)",
   "SELECT COUNT(*) FROM coptd WHERE td016 IN ('Y', 'y') AND td009 < td008",
-  "語意層沒有訂單層級的「結案」：取＝訂單每一行結案碼都不是 N（Y 自動結案或 y 指定結案），且至少一行已交數量 < 訂單數量；只算已確認一般訂單、排除關係企業"),
+  "語意層沒有訂單層級的「結案」：取＝訂單每一行結案碼都不是 N（Y 自動結案或 y 指定結案），且至少一行已交數量 < 訂單數量；只算已確認一般訂單、排除關係企業。若改用「任一行指定結案且短交」會是 60 張"),
  ("K19", "最近三個月都沒有出貨給他的往來客戶有哪些？【列出客戶代號】", ["trading_customer", "gross_shipments", "period_terms"],
   "SELECT c.ma001 FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3'\n  AND NOT EXISTS (SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001 AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260901' AND g.tg003 < '20261201')",
   "SELECT ma001 FROM copma WHERE ma019 = 'Y' AND ma001 NOT IN (SELECT tg004 FROM coptg WHERE tg003 >= '20260901')",
-  "往來客戶＝trading_customer；最近三個月＝9–11 月（period_terms）；出貨＝已確認一般銷貨 230"),
+  "往來客戶＝trading_customer；最近三個月＝9–11 月（period_terms）；出貨＝已確認一般銷貨 230。若照 active_customer 的 90 天窗（9/02 起）會是 87 家，不是 85 家"),
  ("K20", "十月跟十一月比，中區的收款金額增加了多少？【回答一個數字】", ["receipts", "customer_region_link"],
   "SELECT SUM(CASE WHEN k.tk003 LIKE '202611%' THEN k.tk019 ELSE 0 END) - SUM(CASE WHEN k.tk003 LIKE '202610%' THEN k.tk019 ELSE 0 END)\n  FROM acrtk k JOIN copma c ON c.ma001 = k.tk004 WHERE k.tk020 = 'Y' AND c.ma018 = 'C'",
   "SELECT SUM(CASE WHEN k.tk003 LIKE '202611%' THEN k.tk019 ELSE 0 END) - SUM(CASE WHEN k.tk003 LIKE '202610%' THEN k.tk019 ELSE 0 END) FROM acrtk k JOIN copma c ON c.ma001 = k.tk004 WHERE c.ma018 = 'C'",
@@ -89,7 +89,7 @@ Q = [
 ]
 for qid, q, u, g, n, note in Q:
     gr, nr = rows(URL, g), rows(URL, n)
-    print(qid, len(gr), gr[:5], "| naive", len(nr), nr[:3])
+    print(qid, len(gr), gr if len(gr) <= 12 else gr[:3], "| naive", len(nr), nr[:3])
 out = {"context": "今天是 2026-12-01。資料庫是 PostgreSQL（鼎新 ERP 的抄寫）。", "source": "erp_pg",
        "note": "holdout 第三批：另一個 AI 出題（口語、不寫口徑）；gold 由 gold 撰寫 agent 依語意層與資料庫寫成；語意層沒定義的詞（對帳單、第一次下單、結案）在各題 note 記下取的口徑；K14 改寫問法（拿掉「我們區」、補分母提示）。未經使用者審。",
        "questions": [{"id": a, "uses": u, "question": b, "gold": g, "naive": n, **({"note": t} if t else {})} for a, b, u, g, n, t in Q]}
