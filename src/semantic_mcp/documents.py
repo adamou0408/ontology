@@ -42,10 +42,12 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 def _md(text: str) -> list[Section]:
     lines = text.splitlines()
     heads: list[tuple[int, int, str]] = []   # (行索引, 層級, 標題)
-    fence = False
+    fence = ""                                   # 目前圍欄的符號（``` 或 ~~~）；只有同一種符號才能關閉
     for i, ln in enumerate(lines):
-        if ln.lstrip().startswith(("```", "~~~")):
-            fence = not fence
+        s = ln.lstrip()
+        mark = "```" if s.startswith("```") else "~~~" if s.startswith("~~~") else ""
+        if mark and (not fence or fence == mark):
+            fence = "" if fence else mark
             continue
         m = None if fence else _HEADING.match(ln)
         if m:
@@ -63,10 +65,13 @@ def _md(text: str) -> list[Section]:
         out.append(Section("§0", "前言", "\n".join(pre).strip(), 0, 1))
     if not heads:
         return out
-    base = min(h[1] for h in heads)
     counters: list[int] = []
+    stack: list[int] = []                        # 目前開著的標題層級；跳級（## 後接 ####）只算深一層
     for n, (i, lvl, title) in enumerate(heads):
-        depth = lvl - base + 1
+        while stack and stack[-1] >= lvl:
+            stack.pop()
+        stack.append(lvl)
+        depth = len(stack)
         while len(counters) < depth:
             counters.append(0)
         del counters[depth:]
@@ -112,17 +117,20 @@ def sections(path: Path | str) -> list[Section]:
     suffix = p.suffix.lower()
     if suffix == ".pdf":
         return _pdf(p)
-    if suffix in (".md", ".markdown"):
-        return _md(p.read_text(encoding="utf-8"))
-    if suffix == ".txt":
-        return _txt(p.read_text(encoding="utf-8"))
+    if suffix in (".md", ".markdown", ".txt"):
+        try:
+            text = p.read_text(encoding="utf-8-sig")   # 容許 BOM
+        except UnicodeDecodeError as e:
+            raise UnsupportedDocument(f"{p.name}：不是 UTF-8 編碼（例如 Big5），請另存成 UTF-8") from e
+        return _md(text) if suffix != ".txt" else _txt(text)
     raise UnsupportedDocument(f"{p.name}：不支援的文件格式 {suffix or '（沒有副檔名）'}；支援 .md、.txt、.pdf（需 pypdf）")
 
 
 def find_section(secs: list[Section], key: str) -> Section | None:
-    """依編號（§2.1、2.1、p3）或完整標題找段落。"""
+    """依編號（§2.1、2.1、p3）或完整標題找段落。編號優先；標題重複時視為找不到（要改用編號）。"""
     k = key.strip()
     for s in secs:
-        if k in (s.id, s.id.lstrip("§"), s.title):
+        if k in (s.id, s.id.lstrip("§")):
             return s
-    return None
+    hits = [s for s in secs if s.title == k]
+    return hits[0] if len(hits) == 1 else None

@@ -306,6 +306,11 @@ class Store:
                 if not f.is_file():
                     self.problems.append(Problem(where, f"找不到檔案 {rel}"))
                     continue
+                if obj.kind == "document":
+                    try:
+                        self.sections(full)
+                    except UnsupportedDocument as e:
+                        self.problems.append(Problem(where, f"文件無法切段：{e}"))
                 actual = sha256(f)
                 if recorded and recorded != actual:
                     users = "、".join(f"{u}（{p}）" for u, p in self.impact(full, transitive=True)) or "（目前沒有物件引用）"
