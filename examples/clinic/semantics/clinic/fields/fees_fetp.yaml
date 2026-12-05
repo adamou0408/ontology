@@ -1,6 +1,6 @@
 id: fees_fetp
 name: 收費類別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

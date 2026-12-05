@@ -9,4 +9,4 @@ table: prod_reports
 column: bg_start
 meaning: 該段作業開始時間；生產日＝date(bg_start,'-8 hours')
 semantic_type: timestamp_s
-format: YYYY-MM-DD hh:mm:ss
+format: YYYY-MM-DD

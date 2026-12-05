@@ -1,0 +1,53 @@
+id: failure_count
+name: 故障次數
+status: draft
+aliases:
+- 故障件數
+- 故障次數（MTBF/MTTR）
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:55:58+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §5
+  quote: MTBF = 運轉時間 ÷ 故障次數；MTTR = 故障停機時間合計 ÷ 故障次數。
+source: mes
+definition: 故障類停機（STGRUND.TYP=STOER：S01–S04）在同一機台重疊的紀錄先合併成一次事件，合併後時長大於短暫停機門檻（xt_param.KURZSTOPP_MIN，依日期）才算一次故障；依事件開始的生產日歸屬。含試產班次。
+not_:
+- 停機紀錄筆數（MDE 與人工重疊會算兩次）
+- 含缺料、品質異常、換模、K01 短暫停機
+- 維修工單（CM）張數
+sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COALESCE(eff_to,\
+  \ '9999-12-31') AS eff_to\n  FROM xt_param WHERE param_cd = 'KURZSTOPP_MIN'),\n\
+  f AS (\n  SELECT s.MASCH_NR, s.BEGINN, s.ENDE\n  FROM STILLSTAND s JOIN STGRUND\
+  \ r ON r.GRUND_CD = s.GRUND_CD\n  WHERE r.TYP = 'STOER'),\nf_ord AS (\n  SELECT\
+  \ f.*, MAX(ENDE) OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE ROWS BETWEEN\
+  \ UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end\n  FROM f),\nf_grp AS (\n  SELECT\
+  \ f_ord.*, SUM(CASE WHEN prev_end IS NULL OR BEGINN >= prev_end THEN 1 ELSE 0 END)\n\
+  \         OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE) AS grp\n  FROM f_ord),\n\
+  ev AS (\n  SELECT MASCH_NR, MIN(BEGINN) AS ev_begin, MAX(ENDE) AS ev_end FROM f_grp\
+  \ GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin, '-8 hours') AS prod_date, ev.MASCH_NR\
+  \ AS machine_id, ev.ev_begin, ev.ev_end,\n       1 AS value\nFROM ev JOIN par ON\
+  \ date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from AND par.eff_to\nWHERE (julianday(ev.ev_end)\
+  \ - julianday(ev.ev_begin)) * 1440 > par.thr_min"
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: machine_id
+  type: machine_id
+- column: ev_begin
+  description: 事件開始
+- column: ev_end
+  description: 事件結束
+- column: value
+uses:
+- downtimes
+- stop_reasons
+- mes_params
+examples:
+- question: SNT-302 11 月故障幾次
+  correct: compute(failure_count, period=202611, filters={machine_id:SNT-302})
+  wrong: COUNT(*) FROM STILLSTAND WHERE GRUND_CD LIKE 'S%'

@@ -55,7 +55,5 @@ values:
   aliases:
   - Qualitätsproblem
 - code: K01
-  label: 短暫停機
-  aliases:
-  - Kurzstopp
+  label: 短暫停機（MDE K01）
   description: MDE 自動；最長 10 分，是否算損失依時長與門檻判斷，不依代碼

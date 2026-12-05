@@ -9,4 +9,4 @@ table: downtimes
 column: BEGINN
 meaning: 停機開始時間（Beginn）；歸屬生產日＝date(BEGINN,'-8 hours')
 semantic_type: timestamp_s
-format: YYYY-MM-DD hh:mm:ss
+format: YYYY-MM-DD

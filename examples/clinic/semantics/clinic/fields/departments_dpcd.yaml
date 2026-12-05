@@ -1,6 +1,6 @@
 id: departments_dpcd
 name: 科別主檔.科別代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

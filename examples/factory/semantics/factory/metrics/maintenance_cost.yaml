@@ -1,0 +1,45 @@
+id: maintenance_cost
+name: 維修費用
+status: draft
+aliases:
+- 維修成本
+- 保養費用
+- 維修費
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:56:01+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §6
+  quote: 維修費用 = 零件費 + 維修工時 × 人工費率。人工費率依完工日適用的費率（見系統參數）。
+source: mes
+definition: 完工（WC）的維修工單（故障維修與預防保養）：零件費 bj_fy＋維修工時 gs_hr×人工費率；人工費率依完工日在 xt_param.LABOR_RATE
+  生效的值（2026-08-31 前 620 元/時，2026-09-01 起 700 元/時）。依完工時間歸月。單位：元。
+not_:
+- 只算零件費
+- 人工費率用現行 700 套全部期間
+- 含取消 QX 工單
+sql: "SELECT w.wc_sj AS done_time, w.masch_nr AS machine_id, w.wx_no AS maint_order_no,\
+  \ w.wx_lx,\n       w.bj_fy + w.gs_hr * CAST(r.param_val AS REAL) AS value\nFROM\
+  \ wx_gd w\nJOIN xt_param r ON r.param_cd = 'LABOR_RATE' AND date(w.wc_sj) BETWEEN\
+  \ r.eff_from AND COALESCE(r.eff_to, '9999-12-31')\nWHERE w.zt = 'WC'"
+time_field: mo_done_time
+outputs:
+- column: done_time
+  type: timestamp_s
+  description: 完工時間
+- column: machine_id
+  type: machine_id
+- column: maint_order_no
+  type: maint_order_no
+- column: wx_lx
+  description: CM 故障維修／PM 預防保養
+- column: value
+uses:
+- maint_orders
+- mes_params
+examples:
+- question: 9 月維修費用
+  correct: compute(maintenance_cost, period=202609)
+  wrong: SUM(bj_fy + gs_hr*700)

@@ -1,6 +1,6 @@
 id: drugs_dgnp
 name: 藥品健保支付價
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -12,12 +12,10 @@ values:
   aliases:
   - 正式生產
 - code: TR
-  label: 試產
-  aliases:
-  - 試產工單
+  label: 試產（TR）
   description: 不列入產出、良率、OEE、品質統計；材料照算
 - code: EN
-  label: 工程樣品
+  label: 工程樣品（EN）
   aliases:
   - 樣品工單
   description: 同試產處理

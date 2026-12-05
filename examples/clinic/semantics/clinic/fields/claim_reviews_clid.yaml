@@ -1,6 +1,6 @@
 id: claim_reviews_clid
 name: 審查所屬批次
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

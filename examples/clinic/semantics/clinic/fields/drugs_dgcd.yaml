@@ -1,6 +1,6 @@
 id: drugs_dgcd
 name: 藥品主檔.藥品代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

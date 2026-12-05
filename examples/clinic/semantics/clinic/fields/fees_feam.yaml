@@ -1,6 +1,6 @@
 id: fees_feam
 name: 收費金額
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

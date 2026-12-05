@@ -1,6 +1,6 @@
 id: diagnoses_rgno
 name: 診斷所屬掛號序號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

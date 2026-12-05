@@ -1,6 +1,6 @@
 id: claim_reviews_rvtp
 name: 審查結果類別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

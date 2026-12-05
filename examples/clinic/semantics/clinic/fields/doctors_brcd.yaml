@@ -1,6 +1,6 @@
 id: doctors_brcd
 name: 醫師目前主院區
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

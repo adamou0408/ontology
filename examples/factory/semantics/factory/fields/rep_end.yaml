@@ -9,4 +9,4 @@ table: prod_reports
 column: bg_end
 meaning: 該段作業結束時間
 semantic_type: timestamp_s
-format: YYYY-MM-DD hh:mm:ss
+format: YYYY-MM-DD

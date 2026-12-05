@@ -9,4 +9,4 @@ table: downtimes
 column: ENDE
 meaning: 恢復生產時間（Ende）
 semantic_type: timestamp_s
-format: YYYY-MM-DD hh:mm:ss
+format: YYYY-MM-DD

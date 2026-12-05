@@ -1,6 +1,6 @@
 id: drugs_dgnm
 name: 藥品名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

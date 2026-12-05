@@ -1,0 +1,50 @@
+id: pm_ontime_count
+name: 如期完成保養計畫數
+status: draft
+aliases:
+- 保養達成數
+- 如期保養數
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:56:00+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §6
+  quote: 預防保養達成率 = 到期日後 7 天內完工的保養計畫數 ÷ 當月到期的保養計畫數。提前做完也算達成。
+source: mes
+definition: 到期保養計畫中，執行維修工單已完工（WC）且完工日（wc_sj 日期）不晚於到期日＋寬限天數（xt_param.PM_GRACE_DAYS，目前
+  7 天）者；提前完成也算。未開單或取消（QX）不算。依到期日歸月。預防保養達成率分子。
+not_:
+- 只算當月完工的 PM 工單
+- 超過寬限才完工也算
+- 寬限天數寫死
+sql: 'SELECT p.due_rq AS doc_date, p.masch_nr AS machine_id, p.plan_id, 1 AS value
+
+  FROM pm_plan p
+
+  JOIN wx_gd w ON w.wx_no = p.wx_no
+
+  JOIN xt_param g ON g.param_cd = ''PM_GRACE_DAYS'' AND p.due_rq BETWEEN g.eff_from
+  AND COALESCE(g.eff_to, ''9999-12-31'')
+
+  WHERE w.zt = ''WC'' AND date(w.wc_sj) <= date(p.due_rq, ''+'' || g.param_val ||
+  '' days'')'
+time_field: pm_due
+outputs:
+- column: doc_date
+  type: cal_date
+  description: 到期日
+- column: machine_id
+  type: machine_id
+- column: plan_id
+  type: pm_plan_id
+- column: value
+uses:
+- pm_plans
+- maint_orders
+- mes_params
+examples:
+- question: 10 月預防保養達成率
+  correct: compute(pm_ontime_count, period=202610, ratio_to=pm_due_count) → 75%
+  wrong: WC 工單數 ÷ 計畫數（不看寬限）

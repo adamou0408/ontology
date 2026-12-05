@@ -1,6 +1,6 @@
 id: diagnoses_iccd
 name: 診斷碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

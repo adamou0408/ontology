@@ -1,0 +1,33 @@
+id: production_day
+name: 生產日（08:00 換日）
+status: draft
+aliases:
+- 生產日期歸屬
+- 班別歸屬日
+- 08:00 換日
+description: 換班時間存在 xt_param.SHIFT_CHANGE='08:00'。
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:57:16+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §1
+  quote: 生產日以 08:00 換日。
+- document: plant_kpi_manual
+  section: §1
+  quote: 報工單上的「報工日期」是系統登打日期，不是生產日，月報不可直接用它歸月。
+source: mes
+definition: 報工、停機的時間減 8 小時後的日期；白班 08:00–20:00 與當晚夜班 20:00–翌日 08:00 屬於同一個生產日。月報、日報一律依生產日歸屬。
+not_:
+- 報工單上的報工日期 bg_rq（那是登打日＝結束時間的日期）
+- 日曆日（00:00 換日）
+sql: SELECT b.bg_id, date(b.bg_start, '-8 hours') AS prod_date, b.banbie FROM bg b
+  WHERE b.zf IS NULL
+uses:
+- prod_reports
+- mes_params
+examples:
+- question: 10/31 夜班 11/1 凌晨 02:00 報的工屬於哪個月
+  correct: date('2026-11-01 02:00:00','-8 hours') = 2026-10-31 → 10 月
+  wrong: 依 bg_rq=2026-11-01 歸 11 月

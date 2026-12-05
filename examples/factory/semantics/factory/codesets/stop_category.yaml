@@ -8,8 +8,6 @@ provenance:
 values:
 - code: G
   label: geplant 計畫內
-  aliases:
-  - 計畫停機
   description: 注意：R01 換模換線雖歸 G，本廠視為停機損失
 - code: U
   label: ungeplant 非計畫

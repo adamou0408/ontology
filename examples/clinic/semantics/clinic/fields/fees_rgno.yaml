@@ -1,6 +1,6 @@
 id: fees_rgno
 name: 收費所屬掛號序號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

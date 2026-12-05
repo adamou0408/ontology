@@ -1,0 +1,26 @@
+id: stock_point_operation
+name: 入庫點工序
+status: draft
+aliases:
+- 入庫點
+- 完工入庫站
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:57:19+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §2
+  quote: 產出只算途程上標示為入庫點的工序所報的良品數。
+source: mes
+definition: 途程 gylx 中 rk_flag=Y 的工序（目前各產品都是工序 40 終檢包裝／氣密測試包裝／整形包裝）。產出只算這站良品。
+not_:
+- 最後一個工序號（返工站 99 才是最大號）
+- 中間工序
+sql: SELECT r.item_no, r.ver, r.op_seq FROM gylx r WHERE r.rk_flag = 'Y'
+uses:
+- routings
+examples:
+- question: 產出怎麼算
+  correct: 入庫點工序良品
+  wrong: 四站良品加總

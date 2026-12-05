@@ -1,6 +1,6 @@
 id: departments_dpnm
 name: 科別名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

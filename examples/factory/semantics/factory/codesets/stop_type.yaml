@@ -16,8 +16,6 @@ values:
   label: Rüsten 換模換線
 - code: STOER
   label: Störung 故障
-  aliases:
-  - 故障
 - code: MAT
   label: Material 缺料
 - code: QUAL

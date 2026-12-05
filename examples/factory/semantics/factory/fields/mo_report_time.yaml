@@ -9,4 +9,4 @@ table: maint_orders
 column: bx_sj
 meaning: 報修時間（拼音 bao xiu）
 semantic_type: timestamp_s
-format: YYYY-MM-DD hh:mm:ss
+format: YYYY-MM-DD

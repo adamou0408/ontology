@@ -1,0 +1,53 @@
+id: fqc_sample_qty
+name: FQC 抽樣檢驗數
+status: draft
+aliases:
+- 抽樣檢驗數
+- 抽驗數
+- 檢驗數
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:56:05+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §7
+  quote: 不良率 = 不良數 ÷ 抽樣檢驗數。分母是實際檢驗的數量，不是批量，也不是生產數。
+- document: plant_kpi_manual
+  section: §7
+  quote: 一批有複檢時，以最後一次檢驗的判定為準，原檢驗結果作廢（不良數也以最後一次為準）。
+source: qms
+definition: FQC 每批最後一次檢驗的實際抽樣數 cy_qty（複檢時原檢驗作廢，不加），排除試產批，依第一次檢驗日期歸月。不良率分母。單位：件。
+not_:
+- 批量 lot_qty
+- 生產數
+- 首次＋複檢抽樣數相加
+sql: "WITH f AS (\n  SELECT * FROM jy_dan WHERE jy_lx = 'FQC' AND sy_bj IS NULL),\n\
+  first_insp AS (\n  SELECT lot_no, MIN(jy_sj) AS first_jy_sj FROM f GROUP BY lot_no),\n\
+  final_insp AS (\n  SELECT f.* FROM f WHERE NOT EXISTS (SELECT 1 FROM f r WHERE r.yjy_no\
+  \ = f.jy_no))\nSELECT fi.first_jy_sj AS first_insp_time, z.lot_no, z.gd_no, z.item_no,\
+  \ z.jy_no AS inspection_no,\n       z.cy_qty AS value\nFROM final_insp z\nJOIN first_insp\
+  \ fi ON fi.lot_no = z.lot_no\nLEFT JOIN tc_dan t ON t.jy_no = z.jy_no AND t.zt =\
+  \ 'APPR'"
+time_field: insp_time
+outputs:
+- column: first_insp_time
+  type: timestamp_s
+  description: 該批第一次 FQC 檢驗時間（歸月依此）
+- column: lot_no
+- column: gd_no
+  description: 工單號（MES，跨庫）
+- column: item_no
+  description: 料號
+- column: inspection_no
+  type: inspection_no
+  description: 最後一次檢驗單
+- column: value
+uses:
+- inspections
+- concessions
+examples:
+- question: 11 月不良率
+  correct: compute(fqc_defect_qty, period=202611, ratio_to=fqc_sample_qty) → 493 ÷
+    20,914 ≈ 2.36%
+  wrong: 不良數 ÷ 批量，或含 IPQC

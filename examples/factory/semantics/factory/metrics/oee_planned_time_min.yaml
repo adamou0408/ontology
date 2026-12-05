@@ -1,0 +1,84 @@
+id: oee_planned_time_min
+name: 計畫生產時間（OEE）
+status: draft
+aliases:
+- 計畫生產時間
+- 負荷時間
+- OEE 分母時間
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:55:53+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §1
+  quote: 生產日以 08:00 換日。夜班從開班當天 20:00 做到隔天 08:00，整班都算開班那一天的產量。
+- document: plant_kpi_manual
+  section: §4
+  quote: 計畫生產時間 = 開班時間 − 休息時間 − 計畫停機。
+- document: plant_kpi_manual
+  section: §4
+  quote: 產線 OEE 以該線的瓶頸機台計算，不是四台平均。全廠 OEE 是三條線的 OEE 以計畫生產時間加權平均。
+source: mes
+definition: 每台機台、每個開班班次（pb.kaiban=Y）：720 分－該班休息分鐘－計畫停機（只有 G01 計畫保養、G02 無排程待機、G03 教育訓練）。排除試產班次（該線該班有試產／工程樣品工單報工就整班不算）、返工站與停用機台。換模換線
+  R01 不從這裡扣。單位：分鐘。可用率分母。
+not_:
+- 日曆時間或 24 小時
+- 把換模換線 R01 當計畫停機扣掉
+- 含試產班次
+- 含 kaiban=N 沒開班的班次
+sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COALESCE(eff_to,\
+  \ '9999-12-31') AS eff_to\n  FROM xt_param WHERE param_cd = 'KURZSTOPP_MIN'),\n\
+  shift AS (\n  SELECT p.sc_rq AS prod_date, p.banbie, m.MASCH_NR AS machine_id, m.ENGPASS\
+  \ AS engpass,\n         720 - p.xiuxi_min AS open_min\n  FROM pb p JOIN MASCHINE\
+  \ m ON m.XIAN_DM = p.xian_dm AND m.OP_SEQ <> 99 AND m.STATUS = 'A'\n  WHERE p.kaiban\
+  \ = 'Y'\n    AND NOT EXISTS (SELECT 1 FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN\
+  \ MASCHINE bm ON bm.MASCH_NR = b.masch_nr\n                    WHERE bm.XIAN_DM\
+  \ = p.xian_dm AND b.banbie = p.banbie AND b.zf IS NULL\n                      AND\
+  \ date(b.bg_start, '-8 hours') = p.sc_rq AND g.gd_lx <> 'MP')),\nst AS (\n  SELECT\
+  \ s.MASCH_NR, s.BEGINN, s.ENDE, s.GRUND_CD, date(s.BEGINN, '-8 hours') AS prod_date,\n\
+  \         CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00'\
+  \ THEN 'B' ELSE 'Y' END AS banbie\n  FROM STILLSTAND s),\nplanned_stop AS (\n  SELECT\
+  \ MASCH_NR, prod_date, banbie, SUM((julianday(ENDE) - julianday(BEGINN)) * 1440)\
+  \ AS min\n  FROM st WHERE GRUND_CD IN ('G01','G02','G03') GROUP BY 1, 2, 3),\nloss_ord\
+  \ AS (\n  SELECT st.*, MAX(ENDE) OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE\
+  \ ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end\n  FROM st WHERE\
+  \ GRUND_CD NOT IN ('G01','G02','G03')),\nloss_grp AS (\n  SELECT loss_ord.*, SUM(CASE\
+  \ WHEN prev_end IS NULL OR BEGINN >= prev_end THEN 1 ELSE 0 END)\n         OVER\
+  \ (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE) AS grp\n  FROM loss_ord),\nloss_ev\
+  \ AS (\n  SELECT MASCH_NR, MIN(BEGINN) AS ev_begin, MAX(ENDE) AS ev_end FROM loss_grp\
+  \ GROUP BY MASCH_NR, grp),\nloss AS (\n  SELECT e.MASCH_NR, date(e.ev_begin, '-8\
+  \ hours') AS prod_date,\n         CASE WHEN time(e.ev_begin) >= '08:00:00' AND time(e.ev_begin)\
+  \ < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end)\
+  \ - julianday(e.ev_begin)) * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin,\
+  \ '-8 hours') BETWEEN par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end)\
+  \ - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
+  \ sh.banbie, sh.machine_id, sh.engpass,\n       sh.open_min - COALESCE(ps.min, 0)\
+  \ AS value\nFROM shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR = sh.machine_id\
+  \ AND ps.prod_date = sh.prod_date AND ps.banbie = sh.banbie\nLEFT JOIN loss l ON\
+  \ l.MASCH_NR = sh.machine_id AND l.prod_date = sh.prod_date AND l.banbie = sh.banbie"
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: banbie
+  description: 班別 B 白班／Y 夜班
+- column: machine_id
+  type: machine_id
+- column: engpass
+  description: J＝瓶頸機台；產線 OEE 篩 engpass=J
+- column: value
+uses:
+- downtimes
+- shift_schedule
+- machines
+- stop_reasons
+- mes_params
+- prod_reports
+- work_orders
+examples:
+- question: 11 月產線二 OEE
+  correct: 依瓶頸機台 FRS-202：可用率＝run/planned、性能＝ideal/run、品質＝good/processed 三者相乘；compute
+    各指標加 filters={engpass:J} 依 machine_line 分組
+  wrong: 四台機台 OEE 平均，或用 bg 的報工時間當運轉時間

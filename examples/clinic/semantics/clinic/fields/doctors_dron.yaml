@@ -1,6 +1,6 @@
 id: doctors_dron
 name: 醫師到職日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

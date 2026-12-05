@@ -2,13 +2,13 @@
 usage: PYTHONPATH=src python eval/runs/ablation/score_rows.py QUESTIONS.yaml answers.json [more.json ...]
 env: SCORE_URL (default erp_mock), SCORE_GOLD_KEY (gold | gold_sql), SCORE_BATCH (filter on `batch`).
 Same rule as the eval gate: evaluation.match (multiset rows, relative 0.5%)."""
-import json, os, sys, yaml
+import json, os, re, sys, yaml
 os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")  # dev mock DBs only
 from semantic_mcp import evaluation as ev
 
 def coerce(v):
     if isinstance(v, str):
-        s = v.replace(",", "").strip()
+        s = re.sub(r"^(NT\$|US\$|\$|TWD|USD)\s*|\s*(元|%|TWD|USD)$", "", v.replace(",", "").strip())
         try:
             return int(s) if s.lstrip("-").isdigit() else float(s)
         except ValueError:

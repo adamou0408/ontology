@@ -1,0 +1,55 @@
+id: fqc_lot_pass_count
+name: FQC 合格批數
+status: draft
+aliases:
+- 合格批數
+- 允收批數
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:56:04+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §7
+  quote: 批合格率 = 判定合格的批數 ÷ 檢驗批數，依該批第一次檢驗的日期歸月。
+- document: plant_kpi_manual
+  section: §7
+  quote: 一批有複檢時，以最後一次檢驗的判定為準，原檢驗結果作廢（不良數也以最後一次為準）。
+- document: plant_kpi_manual
+  section: §7
+  quote: 判定不合格、但特採經核准放行的批，視同合格。簽核中或被駁回的不算。
+source: qms
+definition: FQC 批中，最後一次檢驗判定合格（pd_jg=Y），或判定不合格但特採已核准（tc_dan.zt=APPR）者；簽核中、駁回不算。排除試產批，依第一次檢驗日期歸月。批合格率分子。
+not_:
+- 只看第一次檢驗結果
+- 特採簽核中也算合格
+- 依最後一次檢驗日期歸月
+sql: "WITH f AS (\n  SELECT * FROM jy_dan WHERE jy_lx = 'FQC' AND sy_bj IS NULL),\n\
+  first_insp AS (\n  SELECT lot_no, MIN(jy_sj) AS first_jy_sj FROM f GROUP BY lot_no),\n\
+  final_insp AS (\n  SELECT f.* FROM f WHERE NOT EXISTS (SELECT 1 FROM f r WHERE r.yjy_no\
+  \ = f.jy_no))\nSELECT fi.first_jy_sj AS first_insp_time, z.lot_no, z.gd_no, z.item_no,\
+  \ z.jy_no AS inspection_no,\n       CASE WHEN z.pd_jg = 'Y' OR t.tc_no IS NOT NULL\
+  \ THEN 1 ELSE 0 END AS value\nFROM final_insp z\nJOIN first_insp fi ON fi.lot_no\
+  \ = z.lot_no\nLEFT JOIN tc_dan t ON t.jy_no = z.jy_no AND t.zt = 'APPR'"
+time_field: insp_time
+outputs:
+- column: first_insp_time
+  type: timestamp_s
+  description: 該批第一次 FQC 檢驗時間（歸月依此）
+- column: lot_no
+- column: gd_no
+  description: 工單號（MES，跨庫）
+- column: item_no
+  description: 料號
+- column: inspection_no
+  type: inspection_no
+  description: 最後一次檢驗單
+- column: value
+uses:
+- inspections
+- concessions
+examples:
+- question: 11 月批合格率
+  correct: compute(fqc_lot_pass_count, period=202611, ratio_to=fqc_lot_count) → 264
+    ÷ 277 ≈ 95.3%
+  wrong: COUNT(pd_jg='Y')÷COUNT(*) 全部檢驗單（含 IPQC、原檢驗、試產，未計特採）

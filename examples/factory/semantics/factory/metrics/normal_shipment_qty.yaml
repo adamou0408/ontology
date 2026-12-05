@@ -1,0 +1,44 @@
+id: normal_shipment_qty
+name: 一般出貨件數
+status: draft
+aliases:
+- 出貨件數
+- 出貨量
+- 一般出貨量
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:56:13+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §8
+  quote: 客戶退貨率（ppm） = 當月有責退貨件數 ÷ 當月一般出貨件數 × 1,000,000。樣品出貨不算在分母。
+source: mes
+definition: 出貨單中出貨類型為一般出貨（ch_lx=N）的件數，依出貨日歸月；樣品出貨（S）不算。客戶退貨率 ppm 分母。
+not_:
+- 含樣品出貨
+- 產出量
+sql: 'SELECT c.ch_rq AS doc_date, c.kh_dm AS customer_id, c.item_no, c.lot_no, c.ch_qty
+  AS value
+
+  FROM ch_dan c
+
+  WHERE c.ch_lx = ''N'''
+time_field: ship_date
+outputs:
+- column: doc_date
+  type: cal_date
+  description: 出貨日
+- column: customer_id
+  type: customer_id
+- column: item_no
+  type: item_no
+- column: lot_no
+- column: value
+uses:
+- shipments
+examples:
+- question: 11 月客戶退貨率 ppm
+  correct: responsible_return_qty（QMS）÷ normal_shipment_qty（MES）× 1,000,000；兩個指標在不同
+    Source，分別 compute 後相除 → 1,060 ÷ 226,595 × 10⁶ ≈ 4,678 ppm
+  wrong: 所有退貨 ÷ 所有出貨

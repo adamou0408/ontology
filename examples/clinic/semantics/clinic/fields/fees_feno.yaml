@@ -1,6 +1,6 @@
 id: fees_feno
 name: 收費單號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

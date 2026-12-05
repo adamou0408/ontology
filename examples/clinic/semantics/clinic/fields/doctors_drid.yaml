@@ -1,6 +1,6 @@
 id: doctors_drid
 name: 醫師主檔.醫師代號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

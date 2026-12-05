@@ -1,6 +1,6 @@
 id: departments_dpnh
 name: 科別健保代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
