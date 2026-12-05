@@ -1,0 +1,295 @@
+# 語意維護指南（資料部門）
+
+> 讀者：透過 MCP 建置、整理、核可語意的資料部門同仁。
+> 前提：MCP server 啟動時設了 `SEMANTIC_USER`（你的身分）；沒有身分時只能讀，所有寫入都會被拒絕。
+> 其他環境變數見 `docs/deploy.md`；設計背景見 `docs/architecture.md` 3.9–3.11。
+
+## 1. 語意物件有哪些
+
+所有種類只定義在兩個檔案：`src/semantic_mcp/entities.py`（有哪些種類、各有什麼欄位）與
+`src/semantic_mcp/meta.py`（共同欄位與標記）。驗證、空格清單、MCP 工具的 schema 都從這兩個檔推得。
+
+**共同欄位**（每種都有）：`id`、`name`、`aliases`（同義詞）、`description`、`status`（draft／approved／deprecated）、
+`replaced_by`、`provenance`（出處：誰、何時、從哪來）、`basis`（依據哪份文件哪一段）。
+
+**三個標記**，決定核可前要填什麼：
+
+| 標記 | 意思 | 例子 |
+| --- | --- | --- |
+| `gap(...)` | 草稿可空，核可前必填；空著會出現在 `gaps()` | `Metric.definition`、`not_`、`examples` |
+| `executable(...)` | SQL 欄位，檢查時真的在 Source 上執行一次 | `Metric.sql`（核可前必填）、`Concept.sql` |
+| `Ref["kind"]` | 參照另一個物件，參照不到就驗證失敗 | `Field.table`、`Rule.applies_to` |
+
+**同義詞分三層**（`layer`），同一層內不能撞名：business（指標、概念等業務用語）、schema（Source、表、欄位、關聯）、type（語意型別）。
+
+| 種類 | 資料夾 | 用途 | 實例 |
+| --- | --- | --- | --- |
+| source | `sources/` | 一個原生系統；只寫連線字串的環境變數名 | `semantics/core/sources/erp_pg.yaml` |
+| semantic_type | `types/` | 跨表跨系統是同一種值；函式靠它串接 | `types/customer_id.yaml` |
+| codeset | `codesets/` | 代碼對照，代碼值也可有同義詞 | `codesets/confirm_code.yaml` |
+| table | `tables/` | 實體表與「一列代表什麼」 | `tables/customers.yaml` |
+| field | `fields/` | 實體欄位的業務意思、代碼、敏感度 | `fields/order_confirm.yaml` |
+| relation | `relations/` | 關聯路徑與什麼情況走這條 | `relations/order_customer_link.yaml` |
+| concept | `concepts/` | 非數值的業務用語（活躍客戶…） | `concepts/active_customer.yaml` |
+| metric | `metrics/` | 可計算的指標（口徑） | `metrics/revenue.yaml` |
+| rule | `rules/` | 共通規則，自動附到 applies_to 的物件 | `rules/confirmed_only.yaml` |
+| function | `functions/` | 參數化 SQL，參數是一組值 | `functions/orders_by_customer.yaml` |
+| document | `documents/` | SOP、定義書；可被 basis 引用 | `documents/collection_sop.yaml` |
+| action | `actions/` | 可對系統做的事；寫入要人確認 | core 目前沒有 |
+| shortcut | `shortcuts/` | 常用組合（例如週報） | core 目前沒有 |
+
+以下例子都節錄自 `semantics/core/`（省略 `provenance`）。
+
+**source**
+```yaml
+id: erp_pg
+name: ERP 資料庫
+aliases: [ERP, 鼎新]
+type: database
+dialect: postgresql
+url_env: ERP_PG_URL            # 正式連線字串所在的環境變數
+dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
+refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
+```
+
+**semantic_type**
+```yaml
+id: customer_id
+name: 客戶代號
+aliases: [客戶編號]
+base: string
+examples: [C00001]
+```
+
+**codeset**
+```yaml
+id: confirm_code
+name: 確認碼
+values:
+- {code: Y, label: 已確認}
+- {code: N, label: 未確認}
+- {code: V, label: 作廢, aliases: [取消]}
+```
+
+**table**
+```yaml
+id: customers
+name: 客戶基本資料
+aliases: [客戶主檔]
+source: erp_pg
+physical: copma
+grain: 一位客戶
+keys: [ma001]
+```
+
+**field**
+```yaml
+id: order_confirm
+name: 訂單確認碼
+table: order_headers
+column: tc027
+meaning: 只有 Y 已確認的訂單才算數
+codeset: confirm_code
+```
+
+**relation**
+```yaml
+id: order_customer_link
+name: 訂單 → 客戶
+from_fields: [order_customer]
+to_fields: [customer_code]
+cardinality: n-1
+use_when: 查訂單屬於哪位客戶
+```
+
+**concept**（`sql` 回傳符合概念的對象；`not_` 與 `examples` 寫最常見的錯法）
+```yaml
+id: active_customer
+name: 活躍客戶
+aliases: [活躍, 有效客戶, 活客]
+source: erp_pg
+definition: 往來中（ma019 = 'Y'）、不是關係企業，且最近 90 天有已確認一般銷貨的客戶。
+not_: [往來狀態 Y 的所有客戶, 最近只有下單、沒有出貨的客戶]
+sql: |-
+  SELECT c.ma001 AS customer_id FROM copma c
+  WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND EXISTS (...)
+uses: [customers, shipment_headers, exclude_affiliates]
+examples:
+- {question: 北區活躍客戶幾家, correct: 上面 SQL 再加 c.ma018 = 'N', wrong: "COUNT(*) WHERE ma019 = 'Y'"}
+```
+
+**metric**（`sql` 回傳「每筆貢獻一列」的明細，彙總寫在 `aggregate`，期間依 `time_field`）
+```yaml
+id: revenue
+name: 營收
+aliases: [業績, 銷貨收入, 出貨淨額, 銷售額, 營業額]
+source: erp_pg
+definition: 已確認的一般銷貨（230）未稅金額，減去已確認的銷退金額；…排除關係企業。
+not_: [訂單金額（那是接單，還沒出貨）, 含稅金額或應收金額, 依訂單日期歸屬]
+sql: |-
+  SELECT g.tg003 AS doc_date, g.tg004 AS customer_id, g.tg045 AS value
+  FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+  WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+  UNION ALL ...
+value_column: value
+aggregate: sum
+time_field: shipment_date
+uses: [shipment_headers, returns, customers, exclude_affiliates, confirmed_only, exclude_samples]
+```
+
+**rule**（見第 3 節）
+```yaml
+id: confirmed_only
+name: 只算已確認單據
+statement: 訂單、銷貨、銷退、結帳、收款都只算確認碼為 Y 的單據；N 未確認與 V 作廢一律不算。
+applies_to: [confirm_code, order_headers, shipment_headers, returns, ar_headers, receipt_headers]
+condition_sql: 確認碼欄位 = 'Y'
+sql_any: ["tg023 = 'Y'", "tc027 = 'Y'", "ti019 = 'Y'", "ta020 = 'Y'", "tk020 = 'Y'"]
+```
+
+**function**（`:customers` 是一組值，依方言展開成 IN 清單）
+```yaml
+id: orders_by_customer
+name: 客戶的訂單
+source: erp_pg
+params: [{name: customers, type: customer_id}]
+outputs: [{column: order_key, type: order_key}, {column: customer_id, type: customer_id}]
+sql: SELECT o.tc001 || '-' || o.tc002 AS order_key, o.tc004 AS customer_id, ... FROM coptc o
+  WHERE o.tc027 = 'Y' AND o.tc004 IN :customers
+```
+
+**document**（`sha256` 在 check 時重算；檔案在 `semantics/core/docs/`）
+```yaml
+id: collection_sop
+name: 收款管理辦法
+aliases: [收款SOP]
+path: docs/collection_sop.md
+version: 第 3 版
+owner: 財務部
+sha256: eb007ce8...
+```
+
+## 2. 建置流程（全部經 MCP）
+
+工具清單與說明在 `src/semantic_mcp/server.py` 的 `_governance_tools`，邏輯在 `src/semantic_mcp/governance.py`。
+
+```mermaid
+flowchart LR
+    A[describe_source<br/>profile] --> B[gaps]
+    B --> C[propose / update<br/>草稿]
+    C --> D[evaluate<br/>impact]
+    D --> E[approve<br/>第 1 人]
+    E --> F[approve<br/>第 2 人]
+    F --> G[生效]
+```
+
+| 步驟 | 工具 | 你看什麼 |
+| --- | --- | --- |
+| 看資料 | `describe_source(table=...)`、`profile(table, columns)` | 哪些欄位「未定義」；常見值、非空比例、最小最大，用來猜代碼與日期格式 |
+| 找空格 | `gaps()` | 草稿還缺哪些核可前必填欄位 |
+| 寫草稿 | `propose(kind, id, data)`、`update(id, patch)` | 先驗證（欄位、參照、撞名、規則覆蓋、SQL 可執行）才寫檔；一律存成 draft，自動補出處 |
+| 從文件找線索 | `list_documents`、`read_document(id, section)`、`collect(doc_id)` | 定義句、排除條件、還沒被引用的段落；只是線索，要寫成語意仍用 propose |
+| 試算影響 | `impact(id)`、`evaluate()` | 誰引用它、哪些驗收題用到它、目前驗收題分數 |
+| 核可 | `pending()`、`approve(id, accept_change)` | 見第 5 節 |
+| 停用、刪除 | `deprecate(id, replaced_by)`、`delete(id)` | 被引用的物件不能刪，回傳影響清單 |
+| 改錯了 | `history(id)`、`revert(id, version)` | 還原也記一筆，並回到草稿，要重新核可 |
+
+要點：
+
+- **改已生效的物件不會立刻生效。** 變更另存在 `semantics/.drafts/<語意包>/<id>.yaml`，核可前大家照用現行版本。
+- **每次寫入都有版本**，記在 `semantics/.history/<語意包>/<id>.jsonl`。
+- 每個工具回應都帶 `pending_count`（待核可筆數），不為 0 就提醒核可人。
+- 業務同仁在對話中說「這個數字不對」「以後『大客戶』就是…」時，作答的 Claude 會用 `propose(..., source="conversation")` 記成草稿；你的工作是補齊空格、核對、核可。
+
+## 3. 規則與 `sql_any`
+
+規則寫一次，自動附到 `applies_to` 列出的物件，以及**用到它們**的物件（例如 `confirmed_only` 套到 `shipment_headers`，
+所以用到銷貨單頭的 `revenue` 也受約束）。`context` 會把規則放進簡報，`query` 發現 SQL 可能漏了規則會回 warnings。
+
+**每條規則都要寫 `sql_any`**：受約束的 SQL 至少要含其中一段。`fly check` 與核可時的驗收題評分都會驗證。
+
+為什麼：`statement`（說明文字）和 `applies_to`（套用對象）是兩個欄位，會各自被改，人讀不出它們不一致。
+T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`）。有了 `sql_any`，機器能直接檢查
+「這個指標的 SQL 真的有排除關係企業嗎」。
+
+寫法：
+
+- 每個實體欄位寫一段，例如 `confirmed_only` 列出五種單據各自的確認碼欄位。
+- 比對前會正規化空白與運算子（`<>`／`!=`），但不處理別名，所以只寫 `ma017 <> '3'`，不要寫 `c.ma017 <> '3'`。
+- 有例外的規則（例如 `exclude_affiliates`：問到關係企業本身時要算進去），例外寫在 `statement`；
+  驗收題若正是問例外，把規則直接列在題目的 `uses` 裡，評分就不會要求 gold 含排除條件。
+
+## 4. 文件當依據（basis）與來源
+
+- 文件放在語意包的 `docs/`（例如 `semantics/core/docs/collection_sop.md`），再建一個 document 物件登記它。
+- 定義出自文件時，在物件上寫 `basis`：`document`、`section`（必須是文件裡存在的段落，例如 `§2.3`）、`quote`（原句）。
+  例子：`metrics/overdue_ar.yaml` 引用 §2.1、§2.3；`rules/exclude_affiliates.yaml` 引用 §4。
+- 文件改版時，檔案的 sha256 和登記的不符，`fly check` 會提醒；`list_documents` 會標出改版的文件與引用它的物件，逐一核對後用 `update` 更新 `sha256` 與 `version`。
+- 新文件進來：`collect(doc_id)` 列出候選與尚未被引用的段落，逐段決定要不要寫成語意。
+
+## 5. 驗收題與核可關卡
+
+驗收題在 `eval/questions.yaml`（受保護檔，改動要經 lead）。每題：
+
+```yaml
+- id: Q01
+  uses: [revenue]                 # 回答需要的語意
+  question: 11 月的營收是多少？
+  gold: |                         # 依 core 語意寫的標準答案
+    WITH rev AS (...) SELECT SUM(v) FROM rev WHERE d >= '20261101' AND d < '20261201'
+  naive: SELECT SUM(tc029) FROM coptc WHERE ...   # 只看欄位名的直覺寫法；check 確認兩者結果不同
+```
+
+`approve` 依序做這些事，任何一關沒過就拒絕：
+
+1. 同一人不能核可同一版兩次；草稿若建在舊版本上（別人已核可新版），要重新 `update`。
+2. 驗收題跑不了（沒有題目檔、資料庫連不上）時一律拒絕。
+3. 套用變更後的語意要通過驗證。
+4. **驗收題不能退步**：有題目從對變錯，列出題號與原因（uses 指到草稿、套用的規則 gold 沒含、gold 跑不出結果…）。
+5. **口徑變了要明確確認**：被驗收題用到的指標或概念，SQL 結果前後不同時，回報前後數字，要 `approve(id, accept_change=true)`。
+6. 核可人數：依語意包的 `approvals_required`，`core` 是 2，要兩個不同身分。
+
+新增一個語意時，建議同時補一題用到它的驗收題，否則它沒有關卡保護。
+
+## 6. 語意包與 imports
+
+- 一個資料夾就是一個語意包：`semantics/<名稱>/package.yaml`。目前只有 `semantics/core/package.yaml`：
+
+```yaml
+description: 公司共通語意（鼎新 ERP 抄寫到 PostgreSQL，mock v2）
+imports: []
+approvals_required: 2
+```
+
+- `imports` 列出引用的語意包；引用是遞迴的，不能引用自己或循環引用（`src/semantic_mcp/store.py`）。
+- 同一個詞在同一包內只能有一個意思；不同包可以不同（業務的「業績」＝營收、財務的「業績」＝毛利）。
+- 參照可以寫短名（`revenue`）或全名（`core.revenue`）；都只能指到看得到的包（自己＋imports）。
+- agent 掛哪個包由 `SEMANTIC_PACKAGE` 決定。
+
+## 7. 新增一個系統（Source）
+
+1. 請管理員在部署環境設好連線字串環境變數（例如 `CRM_PG_URL`）；正式環境用**只有 SELECT 權限**的帳號，並設 `SEMANTIC_ALLOW_DEV_URL=0`（`docs/deploy.md`）。
+2. `propose("source", "crm_pg", {name, type: database, dialect, url_env: CRM_PG_URL, refreshed})`。
+3. `describe_source(source="crm_pg")` 看有哪些表；挑回答問題需要的表，`profile` 後逐一 propose `table`、`field`。
+4. 跨系統的同一種值（例如客戶代號）指到同一個 `semantic_type`，函式才串得起來；必要時建 `relation`。
+5. 補規則（確認碼、作廢等）與 `sql_any`，再補指標與驗收題。Source 的核可會重跑全部語意的 SQL 檢查。
+
+## 8. 新增一個部門語意包
+
+1. 建 `semantics/sales/package.yaml`：`imports: [core]`，`approvals_required` 依部門決定（建議至少 1）。
+   建資料夾與 package.yaml 是檔案操作，請 lead 經 PR 加入。
+2. 之後的物件都用 `propose(..., package="sales")`。部門專屬口徑（例如「業績獎金口徑」）放部門包，不要改 core。
+3. 部門的 agent 以 `SEMANTIC_PACKAGE=sales` 啟動，就同時看得到 sales 與 core。
+4. 部門定義證明全公司通用時，再提案搬到 core（走 core 的兩人核可）。
+
+## 9. 核可前檢查清單
+
+- [ ] `gaps()` 裡這個物件沒有空格；`definition` 讀起來業務同仁看得懂。
+- [ ] `not_` 至少寫一個最常見的錯誤口徑；`examples` 有一組正反例。
+- [ ] SQL 自己用 `query` 跑過，抽查幾筆明細合理；metric 的明細「每筆貢獻一列」，彙總寫在 `aggregate`。
+- [ ] 用到的表都有對應規則，SQL 含每條規則的 `sql_any` 其中一段；新規則有寫 `sql_any`。
+- [ ] 同義詞不和既有物件撞名，也不會把常用說法誤導到這裡（`search(詞)` 看候選）。
+- [ ] 出自文件的有寫 `basis`，段落與原句對得上。
+- [ ] `impact(id)` 看過誰受影響；改口徑時通知用到它的部門。
+- [ ] `evaluate()` 分數沒有下降；需要 `accept_change` 時，確定是**要改口徑**而不是 SQL 寫錯。
+- [ ] 你不是提案人，或提案人之外還有另一位核可人（core 需兩人）。
