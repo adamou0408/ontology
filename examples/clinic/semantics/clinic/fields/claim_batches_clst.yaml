@@ -1,0 +1,11 @@
+id: claim_batches_clst
+name: 申報批次狀態
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:47+00:00'
+table: claim_batches
+column: CLST
+meaning: 1 已送件審查中、2 審查完成、X 撤回（不可計入）
+codeset: claim_status
