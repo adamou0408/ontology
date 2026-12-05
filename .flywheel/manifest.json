@@ -1,0 +1,59 @@
+{
+  "files": {
+    ".claude/skills/fly-resume/SKILL.md": "073f72dc3523c620a85371fe8e20c7b90c2c314b4be854acd851dcfd7627c963",
+    ".claude/skills/fly-handoff/SKILL.md": "a15f7036c6defd78e887eeb5ff6b0d06fb260137603efa602652f3c723beb57a",
+    ".claude/skills/fly-brief/SKILL.md": "4bea955b05f2b234ac2c619a54ad325dc217088668bf75b46a1b5c2228c42db1",
+    ".claude/skills/fly-inbox-triage/SKILL.md": "48f76379c276d48b4f935a61b8a8992d98fc99504812bf51ffca47ec5cca8783",
+    ".claude/skills/fly-oq/SKILL.md": "ff6d1c978324ca2944a41d4ec14b414f3f0d191da6b62ec4f46d20323d30533f",
+    ".claude/skills/fly-adopt/SKILL.md": "12e0ffdeabe1961f93bc3f422b6ebf7212aa87748cc568296b91d35ea1ddebf4",
+    ".claude/skills/fly-onboard/SKILL.md": "a6faace83a8bd9bab9e2d31289a4dc947e3a852fb4b9b729ef78937dc9c5b2d9",
+    ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c"
+  },
+  "shared": {
+    "AGENTS.md": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "51db52e73302f1cae3e7614e0a6f3283eb9427a1a5ee6016701d774e977fb50a"
+    },
+    "CLAUDE.md": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "a83c2ad662d21fecfcd387c80eb963f8afc107e1cec1d24c244e4b0a9ae00fbe"
+    },
+    ".claude/settings.json": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "66e46599e99201163c8d98619f6bb4c3de9e0d9e926f2fc98a3156aee1feae57"
+    }
+  },
+  "settings_added": {
+    "allow": [
+      "Bash(python3 .flywheel/bin/flywheel.py *)",
+      "Bash(python .flywheel/bin/flywheel.py *)",
+      "Bash(git status *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git diff)",
+      "Bash(git log *)",
+      "Bash(git branch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch *)",
+      "Bash(git worktree *)"
+    ],
+    "ask": [
+      "Edit(/.flywheel/project.json)",
+      "Bash(git push *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push --force *)",
+      "Bash(git reset --hard *)"
+    ]
+  },
+  "version": "0.5.1",
+  "profile": "core",
+  "target": "claude",
+  "installed_at": "2026-12-05T09:35:59"
+}
