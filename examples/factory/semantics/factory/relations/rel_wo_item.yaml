@@ -1,6 +1,6 @@
 id: rel_wo_item
 name: 工單 → 料件
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

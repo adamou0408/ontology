@@ -1,6 +1,6 @@
 id: rt_op_name
 name: 途程工序名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: rep_id
 name: 報工單號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

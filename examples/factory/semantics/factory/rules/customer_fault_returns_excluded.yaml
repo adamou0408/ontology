@@ -9,10 +9,11 @@ basis:
 - document: plant_kpi_manual
   section: §8
   quote: 責任判定為「客戶端」的退貨不算有責。
-statement: 責任單位 zr_dw=KH 客戶端的退貨不算有責退貨；製程、供應商、物流都算。
+statement: 有責退貨（客戶退貨率 ppm 的分子）不含責任單位 zr_dw=KH 客戶端的退貨；製程、供應商、物流都算。單純問退貨件數時客戶端責任也要算（只排除取消單）。
 applies_to:
-- customer_returns
+- responsible_return_qty
 - responsible_return
+- kpi_return_ppm
 condition_sql: kh_th.zr_dw <> 'KH'
 sql_any:
 - zr_dw <> 'KH'

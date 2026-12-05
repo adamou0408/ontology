@@ -1,6 +1,6 @@
 id: prod_uom
 name: 基本單位
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

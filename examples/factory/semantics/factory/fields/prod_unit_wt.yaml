@@ -1,6 +1,6 @@
 id: prod_unit_wt
 name: 單重（克）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

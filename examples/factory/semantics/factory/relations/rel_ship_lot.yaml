@@ -1,6 +1,6 @@
 id: rel_ship_lot
 name: 出貨 → 入庫報工（批號）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

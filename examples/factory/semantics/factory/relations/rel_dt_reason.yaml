@@ -1,6 +1,6 @@
 id: rel_dt_reason
 name: 停機紀錄 → 停機原因
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -13,7 +13,8 @@ basis:
   section: §5
   quote: MTBF = 運轉時間 ÷ 故障次數；MTTR = 故障停機時間合計 ÷ 故障次數。
 source: mes
-definition: 故障類停機（STGRUND.TYP=STOER：S01–S04）在同一機台重疊的紀錄先合併成一次事件，合併後時長大於短暫停機門檻（xt_param.KURZSTOPP_MIN，依日期）才算一次故障；依事件開始的生產日歸屬。含試產班次。
+definition: 故障類停機（STGRUND.TYP=STOER：S01–S04）在同一機台重疊的紀錄先合併成一次事件，合併後時長大於或等於短暫停機門檻（2026
+  起 ≥ 5 分）（xt_param.KURZSTOPP_MIN，依日期）才算一次故障；依事件開始的生產日歸屬。含試產班次。
 not_:
 - 停機紀錄筆數（MDE 與人工重疊會算兩次）
 - 含缺料、品質異常、換模、K01 短暫停機
@@ -30,7 +31,7 @@ sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COAL
   \ GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin, '-8 hours') AS prod_date, ev.MASCH_NR\
   \ AS machine_id, ev.ev_begin, ev.ev_end,\n       1 AS value\nFROM ev JOIN par ON\
   \ date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from AND par.eff_to\nWHERE (julianday(ev.ev_end)\
-  \ - julianday(ev.ev_begin)) * 1440 > par.thr_min"
+  \ - julianday(ev.ev_begin)) * 1440 >= par.thr_min"
 time_field: sch_prod_date
 outputs:
 - column: prod_date

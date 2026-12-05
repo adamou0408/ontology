@@ -1,6 +1,6 @@
 id: ret_lot
 name: 退貨批號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

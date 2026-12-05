@@ -1,6 +1,6 @@
 id: wo_line
 name: 工單產線
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

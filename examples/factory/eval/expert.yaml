@@ -190,6 +190,7 @@ questions:
 - id: E09
   uses:
   - microstop
+  - microstop_count
   question: 2026 年 11 月全廠發生幾次微停機？【回答一個數字】
   gold: |-
     WITH ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND 1=1),
@@ -254,7 +255,7 @@ questions:
 - id: E14
   source: qms
   uses:
-  - responsible_return_qty
+  - return_qty
   question: 2026 年 11 月客戶退貨（不含取消單、各種責任都算）一共多少件？【回答一個數字】
   gold: |-
     WITH pack(item_no, qty_per_pack, eff_from) AS (VALUES ('P1101', 50, '2025-01-01'), ('P1101', 40, '2026-09-01'), ('P1102', 120, '2024-01-01'), ('P1109', 10, '2026-07-01'),

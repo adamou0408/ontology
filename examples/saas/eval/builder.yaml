@@ -220,7 +220,7 @@ questions:
   - opening_paying_customers
   question: 2026 年 10 月的客戶流失率是多少？【回答一個比率，小數】
   gold: |-
-    SELECT ROUND(((SELECT SUM(value) FROM (
+    SELECT ROUND(((SELECT SUM(value)::numeric FROM (
     WITH RECURSIVE tree AS (
       SELECT a.account_id, a.account_id AS customer_id,
              (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
@@ -358,7 +358,7 @@ questions:
   - grr_base_mrr
   question: 2026 年 11 月的 GRR（毛收入留存率）是多少？【回答一個比率，小數】
   gold: |-
-    SELECT ROUND(((SELECT SUM(value) FROM (
+    SELECT ROUND(((SELECT SUM(value)::numeric FROM (
     WITH RECURSIVE tree AS (
       SELECT a.account_id, a.account_id AS customer_id,
              (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
@@ -496,7 +496,7 @@ questions:
   - nrr_base_mrr
   question: 截至 2026 年 11 月底的 NRR（淨收入留存率）是多少？【回答一個比率，小數】
   gold: |-
-    SELECT ROUND(((SELECT SUM(value) FROM (
+    SELECT ROUND(((SELECT SUM(value)::numeric FROM (
     WITH RECURSIVE tree AS (
       SELECT a.account_id, a.account_id AS customer_id,
              (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
@@ -614,7 +614,7 @@ questions:
   - new_customer_trials
   question: 2026 年 9 月開始的新客戶試用，轉換率是多少？【回答一個比率，小數】
   gold: |-
-    SELECT ROUND(((SELECT SUM(value) FROM (
+    SELECT ROUND(((SELECT SUM(value)::numeric FROM (
     WITH RECURSIVE tree AS (
       SELECT a.account_id, a.account_id AS customer_id,
              (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
@@ -870,7 +870,7 @@ questions:
   - card_first_attempts
   question: 2026 年 11 月信用卡扣款失敗率是多少？【回答一個比率，小數】
   gold: |-
-    SELECT ROUND(((SELECT SUM(value) FROM (
+    SELECT ROUND(((SELECT SUM(value)::numeric FROM (
     WITH RECURSIVE tree AS (
       SELECT a.account_id, a.account_id AS customer_id,
              (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded

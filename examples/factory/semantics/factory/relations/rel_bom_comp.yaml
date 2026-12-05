@@ -1,6 +1,6 @@
 id: rel_bom_comp
 name: BOM → 元件料件
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -5,7 +5,7 @@ aliases:
 - 短暫停機
 - Kurzstopp
 - 微小停機
-description: 本 SQL 只列沒有和其他紀錄重疊的單筆微停機；有重疊的要先合併再判斷（見 downtime_loss_min）。
+description: SQL 列出每一段合併後的微停機（與 microstop_count 同口徑）。
 provenance:
 - source: document
   by: builder
@@ -15,18 +15,30 @@ basis:
   section: §4
   quote: 3 分鐘以下的短暫停機（微停機）不列入停機損失，歸到性能損失。
 source: mes
-definition: 同一機台重疊停機合併後，時長（實際秒數）小於等於短暫停機門檻的停機；門檻取 xt_param.KURZSTOPP_MIN 依日期生效值：2025
-  年以前 3 分，2026-01-01 起 5 分。微停機不算停機損失、不算故障，歸性能損失。依時長判斷，不依代碼 K01。
+definition: 非計畫停機（KAT=U）與換模換線（R01）在同一機台重疊的紀錄先合併，合併後時長（實際秒數）未達（小於）短暫停機門檻的停機；門檻取 xt_param.KURZSTOPP_MIN
+  依生產日生效值：2025 年以前 3 分，2026-01-01 起 5 分（手冊的 3 分已過時）。剛好等於門檻的算停機損失。微停機不算停機損失、不算故障，歸性能損失。依合併後時長判斷，不依代碼
+  K01。次數用 microstop_count；含試產班次。
 not_:
 - 手冊寫的 3 分鐘（已過時，2026 起系統參數為 5 分）
 - 所有 K01 紀錄（K01 有 6–10 分的，超過門檻要算損失）
 - DAUER_MIN（無條件進位的分鐘）≤ 門檻
-sql: "SELECT s.STST_NR AS stop_no, s.MASCH_NR AS machine_id\nFROM STILLSTAND s JOIN\
-  \ xt_param p ON p.param_cd = 'KURZSTOPP_MIN'\n  AND date(s.BEGINN, '-8 hours') BETWEEN\
-  \ p.eff_from AND COALESCE(p.eff_to, '9999-12-31')\nWHERE (julianday(s.ENDE) - julianday(s.BEGINN))\
-  \ * 1440 <= CAST(p.param_val AS REAL)\n  AND NOT EXISTS (SELECT 1 FROM STILLSTAND\
-  \ o WHERE o.MASCH_NR = s.MASCH_NR AND o.STST_NR <> s.STST_NR AND o.BEGINN < s.ENDE\
-  \ AND s.BEGINN < o.ENDE)"
+sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COALESCE(eff_to,\
+  \ '9999-12-31') AS eff_to\n  FROM xt_param WHERE param_cd = 'KURZSTOPP_MIN'),\n\
+  st AS (\n  SELECT s.MASCH_NR, s.BEGINN, s.ENDE\n  FROM STILLSTAND s JOIN STGRUND\
+  \ r ON r.GRUND_CD = s.GRUND_CD\n  WHERE r.KAT = 'U' OR r.TYP = 'RUEST'),\nst_ord\
+  \ AS (\n  SELECT st.*, MAX(ENDE) OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE\
+  \ ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end\n  FROM st),\nst_grp\
+  \ AS (\n  SELECT st_ord.*, SUM(CASE WHEN prev_end IS NULL OR BEGINN >= prev_end\
+  \ THEN 1 ELSE 0 END)\n         OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE)\
+  \ AS grp\n  FROM st_ord),\nev AS (\n  SELECT MASCH_NR, MIN(BEGINN) AS ev_begin,\
+  \ MAX(ENDE) AS ev_end FROM st_grp GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin,\
+  \ '-8 hours') AS prod_date,\n       CASE WHEN time(ev.ev_begin) >= '08:00:00' AND\
+  \ time(ev.ev_begin) < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n       ev.MASCH_NR\
+  \ AS machine_id, m.XIAN_DM AS line_id, ev.ev_begin, ev.ev_end,\n       ROUND((julianday(ev.ev_end)\
+  \ - julianday(ev.ev_begin)) * 1440, 2) AS dur_min,\n       1 AS value\nFROM ev\n\
+  JOIN par ON date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from AND par.eff_to\n\
+  JOIN MASCHINE m ON m.MASCH_NR = ev.MASCH_NR\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin))\
+  \ * 1440 < par.thr_min"
 uses:
 - downtimes
 - mes_params

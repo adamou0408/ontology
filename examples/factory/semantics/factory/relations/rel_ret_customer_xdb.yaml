@@ -1,6 +1,6 @@
 id: rel_ret_customer_xdb
 name: QMS 退貨 → MES 客戶（跨庫）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

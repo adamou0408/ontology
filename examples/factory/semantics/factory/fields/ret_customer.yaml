@@ -1,6 +1,6 @@
 id: ret_customer
 name: 退貨客戶
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

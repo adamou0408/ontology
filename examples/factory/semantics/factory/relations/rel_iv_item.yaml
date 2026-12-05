@@ -1,6 +1,6 @@
 id: rel_iv_item
 name: 產品版本 → 料件
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: rep_scrap
 name: 報工報廢數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

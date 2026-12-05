@@ -1,6 +1,6 @@
 id: rel_idf_code
 name: 不良明細 → 不良代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

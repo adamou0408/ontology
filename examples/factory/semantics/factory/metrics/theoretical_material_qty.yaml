@@ -17,17 +17,20 @@ basis:
   section: §1
   quote: 生產日以 08:00 換日。夜班從開班當天 20:00 做到隔天 08:00，整班都算開班那一天的產量。
 source: mes
-definition: 首站（工序 10）投入數（良品＋報廢＋返工）× BOM 單位用量；BOM 版次依工單產品版本對應（item_ver.bom_rev），不依日期挑；試產與工程樣品工單照算（材料確實用掉）；排除作廢報工；依生產日。單位依元件（comp_uom：KG、G、PCS），一定要依
-  comp_item 分組，不可跨元件加總。
+definition: 首站（工序 10）投入數（良品＋報廢＋返工）× BOM 單位用量；BOM 版次依工單產品版本對應（item_ver.bom_rev），不依日期挑；試產與工程樣品工單照算（材料確實用掉）；排除作廢報工；依生產日。BOM
+  以克（comp_uom=G）記的用量一律 ÷1000 換成公斤，輸出單位只有 KG 與 PCS；仍要依 comp_item 分組，不可跨元件加總。
 not_:
 - 依生產日挑 BOM eff_from
 - 排除試產工單
 - 不同單位元件直接加總
+- 以 G 記的元件不換算直接當公斤
 sql: "SELECT date(b.bg_start, '-8 hours') AS prod_date, b.gd_no AS work_order_no,\
-  \ bm.comp_item, bm.comp_uom,\n       (b.good_qty + b.scrap_qty + b.rework_qty) *\
-  \ bm.qty_per AS value\nFROM bg b\nJOIN gd g ON g.gd_no = b.gd_no\nJOIN item_ver\
-  \ v ON v.item_no = g.item_no AND v.ver = g.ver\nJOIN bom bm ON bm.parent_item =\
-  \ g.item_no AND bm.bom_rev = v.bom_rev\nWHERE b.zf IS NULL AND b.op_seq = 10"
+  \ bm.comp_item,\n       CASE WHEN bm.comp_uom = 'G' THEN 'KG' ELSE bm.comp_uom END\
+  \ AS comp_uom,\n       (b.good_qty + b.scrap_qty + b.rework_qty)\n         * CASE\
+  \ WHEN bm.comp_uom = 'G' THEN bm.qty_per / 1000.0 ELSE bm.qty_per END AS value\n\
+  FROM bg b\nJOIN gd g ON g.gd_no = b.gd_no\nJOIN item_ver v ON v.item_no = g.item_no\
+  \ AND v.ver = g.ver\nJOIN bom bm ON bm.parent_item = g.item_no AND bm.bom_rev =\
+  \ v.bom_rev\nWHERE b.zf IS NULL AND b.op_seq = 10"
 time_field: sch_prod_date
 outputs:
 - column: prod_date
@@ -38,7 +41,7 @@ outputs:
 - column: comp_item
   description: 元件料號
 - column: comp_uom
-  description: 元件單位
+  description: 元件單位（KG 或 PCS；G 已換成 KG）
 - column: value
 uses:
 - prod_reports

@@ -1,6 +1,6 @@
 id: prod_type
 name: 料件類型
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

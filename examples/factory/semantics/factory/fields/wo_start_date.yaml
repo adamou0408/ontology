@@ -1,6 +1,6 @@
 id: wo_start_date
 name: 工單開工日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
