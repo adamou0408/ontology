@@ -40,3 +40,6 @@
 | D-033 | 2026-12-05 | A（使用者 2026-12-05 明確要求） | 答題改以「受控計算」為主：新增 `compute` 工具，AI 只選核可過的指標、期間、分組維度、篩選與排名，由伺服器用指標的核可 SQL 組出查詢並自動套用規則；`query` 自由 SQL 保留為備援，回應標示「未走受控計算」並記入紀錄。驗收時統計每題走哪條路 | 使用者：「我希望是固定 sql function 讓語言模型出錯的機會下降」；目前答題者把指標 SQL 抄進自己的 SQL，複雜庫易錯 |
 | D-035 | 2026-12-05 | B | 對不到的問句紀錄 `<root>/.feedback/unmatched.jsonl` 是執行期資料，不進 git、不觸發語意重載；資料部門定期看 `gaps()` 補同義詞 | T-009；避免每個問句都改動版本庫 |
 | D-036 | 2026-12-05 | B | flywheel kit 0.5.1 → 0.5.3（來源：flywheel repo 的 dogfood-flywheel 分支，尚未合進 main）；只換 kit/ 與 bin/，狀態檔不動，可由 git 還原 | 使用者：「請善用 flywheel(應該有更新對吧)」；0.5.2 加入升級時保護改過的 kit |
+| D-037 | 2026-12-05 | B | compute 的語意模型：指標可宣告 outputs（時間欄、鍵欄型別、度量欄），維度只沿多對一關聯解析，比率改為「衍生指標＝分子指標÷分母指標」（廢除 aggregate: ratio），期間條件轉成欄位原生格式比較，基準日以 :as_of 參數綁定，存量型指標標 additivity: snapshot；SQL 用 sqlglot AST 組；範圍限單指標＋衍生比率＋n-1 維度＋期間比較＋排名 | Fable 架構審查（eval/runs/2026-12-05-architecture-review.md）第 2 節 |
+| D-038 | 2026-12-05 | A（assumed，依 D-026） | 角色分流：業務角色 token 預設只開讀語意、compute 與有 target 的 fanout，不開自由 SQL query；資料部門／分析師角色保留 query；compute 表達不了的問題記入 gaps 由資料部門補指標 | 使用者要「固定 sql function 讓語言模型出錯的機會下降」；架構審查第 1、2 節；自由 SQL 存在時應用層遮罩可被繞過 |
+| D-039 | 2026-12-05 | B | 延後：Action、Shortcut、API 來源、merge、文件收集器自動草稿、mssql／oracle 支援宣稱；規則改可執行過濾器排在 compute 上線後 | 架構審查第 4 節；先把上線必要的做穩 |
