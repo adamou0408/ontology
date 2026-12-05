@@ -99,6 +99,9 @@ def _timeout_ms() -> int:
 def url_for(src: Source, base: Path) -> str:
     if src.url_env and os.environ.get(src.url_env):
         return os.environ[src.url_env]
+    if os.environ.get("SEMANTIC_ALLOW_DEV_URL", "1") == "0":
+        # 正式環境：連線字串只能來自伺服器端的環境變數，不能用語意檔裡寫的 dev_url（任何人都能提案修改語意檔）
+        raise RuntimeError(f"Source {src.id} 沒有連線：正式環境必須設定環境變數 {src.url_env or '(Source 未指定 url_env)'}")
     url = src.dev_url
     if url.startswith("sqlite:///") and not url.startswith("sqlite:////"):
         url = "sqlite:///" + str((base / url[len("sqlite:///"):]).resolve())

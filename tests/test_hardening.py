@@ -234,3 +234,15 @@ def test_colon_word_inside_string_literal_is_not_a_param(tmp_path):
     con.execute("insert into t values ('x')")
     con.commit()
     assert run(f"sqlite:///{db}", "select 'note :abc' as n, 'it''s :x' as m from t where a in :ids", {"ids": ["x"]})[1] == [("note :abc", "it's :x")]
+
+
+def test_production_mode_refuses_dev_url(tmp_path, monkeypatch):
+    from semantic_mcp.entities import Source
+    from semantic_mcp.sources import url_for
+    src = Source(id="db", name="DB", type="database", url_env="X_DB_URL", dev_url="sqlite:///x.db")
+    monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "0")
+    monkeypatch.delenv("X_DB_URL", raising=False)
+    with pytest.raises(RuntimeError):
+        url_for(src, tmp_path)
+    monkeypatch.setenv("X_DB_URL", "postgresql://u@h/d")
+    assert url_for(src, tmp_path) == "postgresql://u@h/d"
