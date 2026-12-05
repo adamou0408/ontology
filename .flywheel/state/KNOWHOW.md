@@ -39,3 +39,5 @@
 - 唯讀交易擋得住寫入，但擋不住「讀」：superuser 可經 SELECT 呼叫 pg_read_file 讀伺服器檔案、pg_sleep 佔住連線 → 語法層封鎖危險函式＋statement_timeout；正式環境一定要用只有 SELECT 權限的一般角色 → 來源：T-003 獨立驗收 2026-12-05
 - 預設語意包與預設 Source 一律經 `store.pick_package`／`store.pick_source`（指定 > SEMANTIC_PACKAGE > 唯一一個；多個就回錯誤列出可選的，不猜）；讀實體結構、識別字引號、抽樣列數一律用 `sources.columns`／`quote`／`sample_sql`，別在其他模組判斷方言 → 來源：T-007 執行者 2026-12-05
 - 測試夾具有 core＋sales 兩個語意包時，`Tools(...)`、`Governance(...)` 要明確傳 `"core"`，stdio 測試的 env 要設 `SEMANTIC_PACKAGE`；governance.profile 的參數叫 `columns`，該檔別 import 同名函式（會被遮蔽，錯誤訊息是 'NoneType' object is not callable）→ 來源：T-007 執行者 2026-12-05
+- mcp SDK 2.3 的 HTTP 驗證：`MCPServer(token_verifier=…, auth=AuthSettings(issuer_url=…, resource_server_url=None))` 就會掛 Bearer 驗證（沒 token 回 401、session 綁定開啟它的 token）；工具裡用 `mcp.server.auth.middleware.auth_context.get_access_token()` 取身分，SDK 會把 contextvar 帶到同步工具的 worker 執行緒（已以真 HTTP 測試驗證）→ 身分掛勾在 `Governance.identity`，權限與稽核在 `auth.ToolHook`（server.build_server 的 hook）→ 來源：T-010b 執行者 2026-12-05
+- 稽核紀錄不要寫在語意目錄裡：Governance 以整個語意目錄的檔案指紋判斷要不要重新載入，寫在裡面會讓每次呼叫都重載 → 預設放 `<語意目錄上一層>/.audit/` → 來源：T-010b 執行者 2026-12-05
