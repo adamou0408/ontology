@@ -23,7 +23,7 @@
 
 ## 下一步（依序）
 
-1. P0：pyproject、元模型（@entity、Ref、required、rule_applies_to、aliases、語意包、SemanticType、Function、Action）、YAML 儲存、檢查
+1. P0：pyproject、元模型（@entity、Ref、required、rule_applies_to、aliases、語意包、Provenance、SemanticType、Function、Action）、YAML 儲存、檢查
 2. P1：讀取工具，agent 只經 MCP 作答，目標 ≥ 19/20
 3. P1b：函式池 fan-out、動作執行器
 4. P2：建置工具，從空白由 AI 建語意
@@ -31,6 +31,7 @@
 ## 等使用者
 
 - OQ-015 同一個詞跨部門不同義：並存還是統一
+- OQ-016 部門現有哪些語意來源
 - OQ-007、OQ-008（期限 2026-12-12，逾期照預設）
 
 ## 注意

@@ -15,6 +15,7 @@
 - 2026-12-05 使用者：「1. 要核可 2. 我們用postgresql 3. 要 4. 元模型與語意內容的關係是？ 5. 那若action 跟api有關，或者action 是查sql 語法，或者action 要設計的那個環節執行呢？ 6. 加上一個功能是寫sql function，並且有sql function pool，然後規定每個sql function（fn）的output可以distinct 後接到其他fn 的input，達到輸入第一個fn的input 就可以fanout 後面的所有fn 的 dataframe。」→ OQ-009/010/011 answered、D-007；4、5 回答於 architecture 3.5、3.6；6 → H-003
 - 2026-12-05 使用者：「7. 如此可以做到跨db 的function 可以一連串查找」→ H-003 R7、architecture 3.7 跨資料庫段落、OQ-014
 - 2026-12-05 使用者：「編號一樣，其他照預設 那有同義詞的功能嗎？ 以及不同agent的semantic 是可以merge的嗎？ 或者可以移除？」→ OQ-012/013/014 answered；architecture 3.8、3.9；H-002 R6–R8；OQ-015
+- 2026-12-05 使用者：「那語意層的資料累積來源有哪些可能呢?」→ architecture 3.10、D-011、OQ-016
 
 ## 已分類
 
