@@ -1,0 +1,16 @@
+id: stop_reasons
+name: 停機原因對照
+status: draft
+aliases:
+- Stillstandsgrund
+- 停機原因表
+description: KAT=G 計畫內（geplant）/U 非計畫；TYP 型態。R01 換模換線 KAT=G 但本廠算停機損失。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:10+00:00'
+source: mes
+physical: STGRUND
+grain: 一個停機原因碼
+keys:
+- GRUND_CD

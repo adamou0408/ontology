@@ -1,0 +1,17 @@
+id: judgement
+name: 檢驗判定
+status: draft
+description: QMS xt_dm dm_lb=pd_jg
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:20+00:00'
+values:
+- code: Y
+  label: 合格
+  aliases:
+  - 允收
+- code: N
+  label: 不合格
+  aliases:
+  - 拒收

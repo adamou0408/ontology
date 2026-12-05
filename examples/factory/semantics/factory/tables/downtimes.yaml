@@ -1,0 +1,17 @@
+id: downtimes
+name: 停機紀錄（MDE）
+status: draft
+aliases:
+- Stillstand
+- MDE 停機紀錄
+- 停機明細
+description: 同一停機事件常有 MDE 自動 S01 與人工 S02–S04 兩筆重疊，重疊時段要合併後才算一次。所有紀錄不跨班別。資料 2026-06-01～2026-12-01。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:10+00:00'
+source: mes
+physical: STILLSTAND
+grain: 一筆停機紀錄（MDE 自動或人工登錄）
+keys:
+- STST_NR

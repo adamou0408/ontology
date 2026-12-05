@@ -1,0 +1,17 @@
+id: products
+name: 料件主檔
+status: draft
+aliases:
+- 產品主檔
+- 品號主檔
+- 料號主檔
+description: unit_wt_g 單重（克）用於熱處理公斤換件數；takt_s 是舊節拍，不是 OEE 用的理想週期（見 std_ct）。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:12+00:00'
+source: mes
+physical: product
+grain: 一個料號（成品或原物料）
+keys:
+- item_no

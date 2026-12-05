@@ -1,11 +1,10 @@
-"""Score row answers {id: {path, rows, note}} against gold SQL in an eval yaml.
-usage: PYTHONPATH=src python eval/runs/ablation/score_rows.py eval/holdout3.yaml answers.json [more.json ...]
+"""Score row answers {id: {path, rows, note}} against gold SQL in a question yaml.
+usage: PYTHONPATH=src python eval/runs/ablation/score_rows.py QUESTIONS.yaml answers.json [more.json ...]
+env: SCORE_URL (default erp_mock), SCORE_GOLD_KEY (gold | gold_sql), SCORE_BATCH (filter on `batch`).
 Same rule as the eval gate: evaluation.match (multiset rows, relative 0.5%)."""
 import json, os, sys, yaml
-os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")  # dev mock DB only
+os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")  # dev mock DBs only
 from semantic_mcp import evaluation as ev
-
-URL = "postgresql://dev:dev@localhost/erp_mock"
 
 def coerce(v):
     if isinstance(v, str):
@@ -22,8 +21,11 @@ def load_rows(a):
     if r and not isinstance(r[0], (list, tuple, dict)): r = [r]
     return [tuple(coerce(x) for x in (row.values() if isinstance(row, dict) else row)) for row in r]
 
-qs = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))["questions"]
-gold = {q["id"]: [tuple(ev.norm(x) for x in row) for row in ev.rows(URL, q["gold"], strict=False)] for q in qs}
+doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+url = os.environ.get("SCORE_URL") or doc.get("dsn") or "postgresql://dev:dev@localhost/erp_mock"
+key = os.environ.get("SCORE_GOLD_KEY") or ("gold_sql" if "gold_sql" in doc["questions"][0] else "gold")
+qs = [q for q in doc["questions"] if not os.environ.get("SCORE_BATCH") or str(q.get("batch")) == os.environ["SCORE_BATCH"]]
+gold = {q["id"]: [tuple(coerce(ev.norm(x)) for x in row) for row in ev.rows(url, q[key], strict=False)] for q in qs}
 for f in sys.argv[2:]:
     ans = json.load(open(f, encoding="utf-8"))
     ok, paths, bad = 0, {}, []

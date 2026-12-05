@@ -1,0 +1,23 @@
+id: wo_type
+name: 工單類型
+status: draft
+description: MES xt_dm dm_lb=gd_lx
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:19+00:00'
+values:
+- code: MP
+  label: 量產
+  aliases:
+  - 正式生產
+- code: TR
+  label: 試產
+  aliases:
+  - 試產工單
+  description: 不列入產出、良率、OEE、品質統計；材料照算
+- code: EN
+  label: 工程樣品
+  aliases:
+  - 樣品工單
+  description: 同試產處理

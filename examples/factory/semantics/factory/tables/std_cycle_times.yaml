@@ -1,0 +1,15 @@
+id: std_cycle_times
+name: 標準週期
+status: draft
+aliases:
+- 理想週期
+- 標準工時
+- std_ct
+description: 依工單的產品版本＋工序，取生產日當時 eff_from 最大者。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:13+00:00'
+source: mes
+physical: std_ct
+grain: 一個產品版本、一個工序、一個生效日起的理想週期（秒/件）
