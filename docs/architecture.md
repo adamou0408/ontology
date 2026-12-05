@@ -140,6 +140,26 @@ flowchart LR
 
 需要時可以把函式匯出成 PostgreSQL 的 `CREATE FUNCTION`，但第一版不要求寫入客戶資料庫。
 
+### 跨資料庫、跨 API 串接
+
+串接靠語意型別，不靠資料庫內的 join，所以每個函式可以各自屬於不同的 Source（不同的 PostgreSQL、MySQL，或一個 API 端點）。值在 MCP server 的記憶體裡傳遞：上一個 Source 的結果 DISTINCT 後，變成下一個 Source 查詢的參數。
+
+```mermaid
+flowchart LR
+    I([region = N]) --> F1[CRM 資料庫<br/>customers_by_region<br/>→ CrmCustomerId]
+    F1 -->|DISTINCT| X[對照函式<br/>CrmCustomerId → ErpCustomerId]
+    X -->|DISTINCT| F2[ERP 資料庫<br/>orders_by_customer<br/>→ OrderId]
+    F2 -->|DISTINCT| F3[物流 API<br/>GET /shipments?orderIds=<br/>→ ShipmentStatus]
+```
+
+| 要處理的事 | 做法 |
+| --- | --- |
+| 同一個東西在不同系統的編號不同（CRM 的 `C00123`、ERP 的 `123`） | 各自是不同的語意型別，用一個「對照函式」接起來；對照函式也放在函式池，一樣要核可。格式只差前綴或補零時，可在語意型別上宣告轉換規則 |
+| 一次傳太多值 | 參數超過上限（預設 5,000 個）自動分批查詢再合併 |
+| 不同系統的資料時間點不同 | 每個 DataFrame 附上來源與查詢時間；需要時可指定「截至某時間」 |
+| 不同資料庫的 SQL 寫法不同 | 每個函式宣告自己的 Source 與方言；檢查時在該 Source 上實際執行 |
+| 權限 | 每個 Source 各自設定唯讀連線；MCP 不把一個系統的帳密用到另一個系統 |
+
 ## 4. SSOT 怎麼做到：修飾符與關聯
 
 ```python
