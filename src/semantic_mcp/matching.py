@@ -258,40 +258,109 @@ def _fragments(q: str, qg: list[tuple[str, int, int]], common: set[str]) -> list
     return sorted(dict.fromkeys(out), key=lambda s: (-len(s), q.find(s)))[:5]
 
 
+# ------------------------------------------------------------ 指標與業務用語目錄（T-014）
+
+def env_int(name: str, default: int, lo: int = 1) -> int:
+    try:
+        return max(lo, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+def catalog_sequence(ids: list[str], first: list[str]) -> list[str]:
+    """目錄順序：first（比對到的，依名次）在前，其餘照原順序；重複的只留一次。"""
+    pool = set(ids)
+    head = [i for i in dict.fromkeys(first) if i in pool]
+    return head + [i for i in ids if i not in set(head)]
+
+
+def catalog_lines(objs: list[tuple[str, Semantic]], max_items: int | None = None) -> tuple[list[str], bool]:
+    """每個指標／業務用語一行：名稱（id）｜又稱 最多 3 個同義詞：定義前 40 字。
+    超過 max_items（預設 SEMANTIC_CATALOG_MAX，150）個時只列名稱與 id。回傳（行, 是否只列名稱）。"""
+    cap = max_items if max_items is not None else env_int("SEMANTIC_CATALOG_MAX", CATALOG_MAX)
+    names_only = len(objs) > cap
+    out = []
+    for full, o in objs:
+        if names_only:
+            out.append(f"- {o.name}（{full}）")
+            continue
+        al = [a for a in (getattr(o, "aliases", None) or []) if a.strip()][:CATALOG_ALIASES]
+        d = " ".join(str(getattr(o, "definition", "") or "").split())
+        d = d[:CATALOG_DEF_CHARS] + ("…" if len(d) > CATALOG_DEF_CHARS else "")
+        out.append(f"- {o.name}（{full}）" + (f"｜又稱 {'、'.join(al)}" if al else "") + (f"：{d}" if d else ""))
+    return out, names_only
+
+
 # ------------------------------------------------------------ 未命中回饋（H-004 學習迴圈）
 
 def feedback_path(root: Path | str) -> Path:
     return Path(root) / FEEDBACK_DIR / UNMATCHED_FILE
 
 
+_LOG_LOCK = threading.Lock()
+_LINE_COUNT: dict[str, int] = {}      # 每個紀錄檔目前的行數（第一次寫入時數一次，之後累加）
+
+
+def _count_lines(p: Path) -> int:
+    try:
+        with p.open("rb") as f:
+            return sum(chunk.count(b"\n") for chunk in iter(lambda: f.read(1 << 20), b""))
+    except OSError:
+        return 0
+
+
 def log_unmatched(root: Path | str, question: str, package: str, candidates: list[str]) -> bool:
-    """把沒有完整命中的問句記下來，供之後補同義詞。任何錯誤都吞掉（不影響 context），回傳是否寫入成功。"""
+    """把沒有完整命中的問句記下來，供之後補同義詞。任何錯誤都吞掉（不影響 context），回傳是否寫入成功。
+    超過 SEMANTIC_FEEDBACK_MAX_LINES（預設 5000）行就把舊檔輪替成 unmatched.jsonl.1（只留一份舊檔）。
+    問句原文照存，可能含個資：保存期限與存取權限見 docs/deploy.md。"""
     try:
         p = feedback_path(root)
         p.parent.mkdir(parents=True, exist_ok=True)
         rec = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "package": package,
                "question": question[:2000], "candidates": candidates}
-        with p.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        cap = env_int("SEMANTIC_FEEDBACK_MAX_LINES", FEEDBACK_MAX_LINES)
+        key = str(p.resolve())
+        with _LOG_LOCK:
+            n = _LINE_COUNT.get(key)
+            if n is None or not p.exists():
+                n = _count_lines(p)
+            if n >= cap:
+                os.replace(p, p.with_name(p.name + ".1"))
+                n = 0
+            with p.open("a", encoding="utf-8") as f:
+                f.write(line)
+            _LINE_COUNT[key] = n + 1
         return True
     except Exception:  # noqa: BLE001  紀錄失敗不可讓 context 失敗
         return False
 
 
 def recent_unmatched(root: Path | str, n: int = 20) -> list[dict]:
-    """最近 n 筆未命中問句（新的在前）；檔案不存在或壞行都略過。"""
+    """最近 n 筆未命中問句（新的在前）；只讀檔尾（不足時往前多讀），檔案不存在或壞行都略過。"""
     try:
-        lines = feedback_path(root).read_text(encoding="utf-8").splitlines()
+        p = feedback_path(root)
+        with p.open("rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            block = TAIL_BLOCK
+            while True:
+                start = max(0, size - block)
+                f.seek(start)
+                lines = f.read(size - start).split(b"\n")
+                if start > 0:
+                    lines = lines[1:]            # 第一行可能被切半
+                out = []
+                for ln in reversed(lines):
+                    try:
+                        rec = json.loads(ln.decode("utf-8"))
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    if isinstance(rec, dict):
+                        out.append(rec)
+                    if len(out) >= n:
+                        return out
+                if start == 0:
+                    return out
+                block *= 4
     except Exception:  # noqa: BLE001
         return []
-    out = []
-    for ln in reversed(lines):
-        try:
-            rec = json.loads(ln)
-        except ValueError:
-            continue
-        if isinstance(rec, dict):
-            out.append(rec)
-        if len(out) >= n:
-            break
-    return out
