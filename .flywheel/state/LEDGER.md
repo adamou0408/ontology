@@ -34,3 +34,4 @@
 | 2026-12-05 | T-028（T25V-3、T25V-4） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7269825；tests/test_t028.py 58 項；12 萬筆差異比對無新增誤遮 |
 | 2026-12-05 | T-028 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t028-verify.md；PASS WITH ISSUES（T28V-1～3 低），198 passed |
 | 2026-12-05 | T-029（T28V-1～3） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 9836f2e；tests/test_t029.py 51 項；worktree fly check 1933 passed |
+| 2026-12-05 | T-029 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t029-verify.md；PASS WITH ISSUES（T29V-1 中、T29V-2 低），196 passed |
