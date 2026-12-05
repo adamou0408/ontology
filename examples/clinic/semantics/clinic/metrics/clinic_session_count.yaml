@@ -1,6 +1,6 @@
 id: clinic_session_count
 name: 開診數
-status: draft
+status: approved
 aliases:
 - 診數
 - 開診診數

@@ -1,0 +1,29 @@
+id: drug_copay_amount
+name: 藥品部分負擔
+status: approved
+aliases:
+- 藥品部分負擔金額
+- 藥品部分負擔收入
+provenance:
+- source: human
+  by: expert
+  at: '2026-12-05T19:02:56+00:00'
+source: his
+definition: 部分負擔收費列（FETP='2'）每筆金額減掉基本部分負擔 50 元後加總：一筆 FETP 2＝基本 50＋藥品部分負擔，資料沒有分開的欄位。排除測試病歷，依收費日
+  FEDT 歸屬。（SOP §3.1；資料負責人政策 P15）
+not_:
+- 部分負擔收入全額（含基本 50 元）
+- 用藥費點數 × 20% 推算
+sql: "SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM\
+  \ - 50 AS value\nFROM OPFE f\nJOIN OPRG r ON r.RGNO = f.RGNO\nJOIN PTMA p ON p.PTNO\
+  \ = r.PTNO\nWHERE COALESCE(p.PTFG,'') <> 'T'\n  AND f.FETP = '2'"
+time_field: fees_fedt
+uses:
+- fees
+- registrations
+- patients
+- copay_revenue
+examples:
+- question: 2026 年 10 月藥品部分負擔
+  correct: 上面 SQL 加 f.FEDT BETWEEN '1151001' AND '1151031' 的 SUM(value)（57,590）
+  wrong: SUM(FEAM) WHERE FETP='2'（含基本部分負擔）

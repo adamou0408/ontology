@@ -1,6 +1,6 @@
 id: appointment_show_rate
 name: 預約到診率
-status: draft
+status: approved
 aliases:
 - 預約報到率
 - 到診率

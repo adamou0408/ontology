@@ -1,0 +1,82 @@
+id: nrr_current_mrr
+name: NRR 分子：世代現在 MRR
+status: draft
+aliases:
+- NRR
+- 淨收入留存
+- 淨收入留存率
+- net revenue retention
+- net dollar retention
+- NDR
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:07:34+00:00'
+basis:
+- document: finance_handbook
+  section: §4
+source: billing
+definition: 12 個月前月底的付費客戶（固定世代，最上層母公司）在 month_end 當時的 MRR 合計（含擴充、子公司新增、扣掉流失降級；之後才加入的新客戶不納入）；兩端都用較晚那一年的預算匯率。NRR
+  ＝ compute(metric=nrr_current_mrr, ratio_to=nrr_base_mrr)，period 給單月。
+not_:
+- 本月底 MRR ÷ 12 個月前 MRR（含新客戶）
+- GRR
+sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_id,\n\
+  \         (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded\n\
+  \  FROM accounts a WHERE a.parent_account_id IS NULL\n  UNION ALL\n  SELECT c.account_id,\
+  \ t.customer_id,\n         (t.excluded OR c.is_test OR c.account_type IN ('internal',\
+  \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
+  ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
+  \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
+  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
+  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
+  \ month') AS m\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id, s.subscription_id,\
+  \ v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n         COALESCE(v.unit_amount_override,\
+  \ pp.unit_amount) * v.quantity\n           * (1 - v.discount_pct / 100.0)\n    \
+  \       * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE\
+  \ 0 END)\n           / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count\
+  \ ELSE p.interval_count END\n           / power(10, cu.exponent) AS mrr_local\n\
+  \  FROM snaps sn\n  JOIN subscription_versions v\n    ON (CASE WHEN v.change_reason\
+  \ = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at\n\
+  \   AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)\n  JOIN subscriptions s\
+  \ ON s.subscription_id = v.subscription_id\n  JOIN tree tr ON tr.account_id = s.account_id\
+  \ AND NOT tr.excluded\n  JOIN plans p ON p.plan_id = v.plan_id AND p.product_line\
+  \ IN ('core', 'addon')\n  JOIN plan_prices pp ON pp.price_id = v.price_id\n  JOIN\
+  \ currencies cu ON cu.currency_code = s.currency\n  LEFT JOIN coupons cp ON cp.coupon_id\
+  \ = s.coupon_id\n),\ncc AS (\n  SELECT snapshot_date, customer_id, currency,\n \
+  \        SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END)\
+  \ AS mrr_local,\n         BOOL_OR(state IN ('active', 'past_due', 'paused')) AS\
+  \ live\n  FROM ver GROUP BY snapshot_date, customer_id, currency\n)\n, nrr AS (\n\
+  \  SELECT x.month_end, x.customer_id, SUM(x.base_local / bfx.rate) AS base_mrr,\
+  \ SUM(x.cur_local / bfx.rate) AS cur_mrr\n  FROM (\n    SELECT (date_trunc('month',\
+  \ c.snapshot_date) + INTERVAL '13 month' - INTERVAL '1 day')::date AS month_end,\n\
+  \           c.customer_id, c.currency, c.mrr_local AS base_local, 0 AS cur_local\n\
+  \    FROM cc c\n    UNION ALL\n    SELECT c.snapshot_date, c.customer_id, c.currency,\
+  \ 0, c.mrr_local FROM cc c\n  ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency\
+  \ AND bfx.rate_type = 'budget'\n   AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR\
+  \ FROM x.month_end)::int, 2025), 1, 1)\n  WHERE x.month_end IN (SELECT snapshot_date\
+  \ FROM snaps)\n  GROUP BY x.month_end, x.customer_id\n)\nSELECT month_end, customer_id,\
+  \ cur_mrr AS value FROM nrr WHERE base_mrr > 0"
+time_field: subver_valid_from
+outputs:
+- column: month_end
+  type: taipei_date
+- column: customer_id
+  type: account_id
+  description: 客戶＝最上層母公司 account_id
+- column: value
+additivity: snapshot
+uses:
+- subscription_versions
+- subscriptions
+- plans
+- plan_prices
+- coupons
+- currencies
+- fx_rates
+- accounts
+examples:
+- question: 2026 年 10 月 NRR？
+  correct: compute(metric=nrr_current_mrr, period=2026-10, ratio_to=nrr_base_mrr)
+    ≈ 104.7%
+  wrong: 10 月底 MRR / 2025 年 10 月底 MRR（≈ 147%）
