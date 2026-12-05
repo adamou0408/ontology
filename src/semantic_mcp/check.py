@@ -12,7 +12,7 @@ from pathlib import Path
 from .meta import iter_executables
 import logging
 
-from .sources import RejectedSQL, clean, guard, run, url_for
+from .sources import RejectedSQL, clean, dialect_of, guard, run, url_for
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 from .store import Problem, Store
@@ -37,7 +37,7 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
                 for p in getattr(obj, "params", []):  # 用語意型別的例子當測試參數
                     t = store.resolve(p.type, store.package_of(full))
                     params[p.name] = list(store.objects[t].examples or [""]) if t else [""]
-                guard(sql, store.objects[src_full].dialect or "postgresql")
+                guard(sql, store.objects[src_full].dialect or dialect_of(url))
                 wrapped = f"SELECT * FROM (\n{clean(sql)}\n) q LIMIT 0" if not params else sql
                 run(url, wrapped, params, limit=0)
             except RejectedSQL as e:

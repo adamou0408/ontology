@@ -1,7 +1,7 @@
 """用 MCP stdio client 呼叫語意層 server 的一個工具（給沒有掛 MCP 的 agent 或手動測試用）。
 
   python tools/mcp_call.py --list                 列出 server 說明與工具
-  python tools/mcp_call.py context '{"question": "11 月營收"}'
+  python tools/mcp_call.py context '{"question": "上個月的總金額"}'
 
 server 由 `python -m semantic_mcp serve` 啟動，環境變數照傳（SEMANTIC_ROOT、SEMANTIC_TODAY…）。
 這條路徑和真正的 MCP 用戶端完全相同：只看得到 server 暴露的工具。

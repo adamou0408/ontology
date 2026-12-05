@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from .documents import find_section, sha256
 from .meta import Provenance, iter_content_hashes, iter_sections, norm_term
-from .store import Store
+from .store import Store, pick_package
 
 COLLECTORS: dict[str, Callable[..., dict[str, Any]]] = {}
 SOURCES = typing.get_args(Provenance.model_fields["source"].annotation)
@@ -102,9 +102,10 @@ def cited_sections(store: Store, doc: str) -> dict[str, list[str]]:
 
 
 @collector("document")
-def collect_document(store: Store, doc_id: str, pkg: str = "core") -> dict[str, Any]:
+def collect_document(store: Store, doc_id: str, pkg: str | None = None) -> dict[str, Any]:
     """把文件切段，找出可能的定義句與排除條件、提到的已知語意物件，以及哪些段落還沒有語意引用。
     回傳的是候選，給 AI 判斷要不要寫成 draft；provenance 已經指回文件與段落。"""
+    pkg = pick_package(store, pkg)   # 沒給：SEMANTIC_PACKAGE 或唯一的語意包
     doc = _resolve_doc(store, doc_id, pkg)
     dpkg = store.package_of(doc)
     obj = store.objects[doc]

@@ -3,7 +3,7 @@
 工具邏輯都寫在 `Tools` 的一般方法裡（可直接單元測試）；`build_server` 只把它們包成 MCP 工具。
 設定只從環境變數讀：
   SEMANTIC_ROOT     語意目錄（預設 semantics）
-  SEMANTIC_PACKAGE  agent 掛載的語意包（預設 core）
+  SEMANTIC_PACKAGE  agent 掛載的語意包（沒設時：只有一個語意包就用它，有多個就啟動失敗並列出）
   SEMANTIC_TODAY    「今天」（YYYY-MM-DD；預設系統日期）
   SEMANTIC_USER     寫入與核可用的身分（T-006；沒有時拒絕所有寫入）
   SEMANTIC_EVAL     驗收題檔案（預設 <語意目錄>/../eval/questions.yaml）
@@ -20,15 +20,15 @@ from decimal import Decimal
 from typing import Any
 
 from .meta import Semantic, norm_term
-from .sources import RejectedSQL, run, url_for
-from .store import Store, norm_sql
+from .sources import RejectedSQL, columns, run, url_for
+from .store import Store, norm_sql, pick_package, pick_source
 
 try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
     from . import fanout as _fanout_mod
 except ImportError:  # pragma: no cover - 依 T-004 是否已合併
     _fanout_mod = None
 
-INSTRUCTIONS = """這個 server 提供公司資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思）；讀取工具都是唯讀。
+INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思）；讀取工具都是唯讀。
 回答資料問題的步驟：
 1. 先呼叫 context(問題)：拿到相關指標的定義、「不是什麼」、SQL 範本、必須套用的規則、欄位意思與代碼，以及今天日期等全域規則。
 2. 依簡報寫 SQL，用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
@@ -72,9 +72,10 @@ def _spans(term: str, text: str) -> list[tuple[int, int]]:
 class Tools:
     """MCP 讀取工具的邏輯。每個方法回傳 JSON 可序列化的 dict。"""
 
-    def __init__(self, store: Store, package: str = "core", today: str | None = None):
+    def __init__(self, store: Store, package: str | None = None, today: str | None = None):
+        """package 沒給時：環境變數 SEMANTIC_PACKAGE，再沒有就用唯一的語意包（多個時丟 ValueError）。"""
         self.store = store
-        self.package = package
+        self.package = pick_package(store, package)
         self.today = today or date.today().isoformat()
 
     # ------------------------------------------------------------ 共用
@@ -82,7 +83,7 @@ class Tools:
     @classmethod
     def from_env(cls) -> "Tools":
         root = os.environ.get("SEMANTIC_ROOT", "semantics")
-        return cls(Store(root), os.environ.get("SEMANTIC_PACKAGE", "core"), os.environ.get("SEMANTIC_TODAY") or None)
+        return cls(Store(root), None, os.environ.get("SEMANTIC_TODAY") or None)
 
     def _visible(self) -> list[str]:
         return self.store.visible(self.package)
@@ -117,7 +118,7 @@ class Tools:
         return out
 
     def _code_brief(self, key: str) -> dict:
-        """代碼值的候選：key 形如 core.region=N。"""
+        """代碼值的候選：key 形如 <語意包>.<代碼表>=<代碼>。"""
         cs_full, code = key.split("=", 1)
         cs = self._obj(cs_full)
         val = next((v for v in cs.values if v.code == code), None)
@@ -145,16 +146,12 @@ class Tools:
         return [{"code": v.code, "label": v.label, **({"aliases": v.aliases} if v.aliases else {})}
                 for v in self._obj(cs).values]
 
-    def default_source(self) -> str:
-        """沒指定 Source 時：可見範圍內只有一個就用它，否則用 erp_pg。"""
-        srcs = [f for f in self.store.of_kind("source") if self.store.package_of(f) in self._visible()]
-        return srcs[0] if len(srcs) == 1 else "erp_pg"
-
     def _source_url(self, source: str | None) -> tuple[str | None, str]:
-        source = source or self.default_source()
-        full = self._resolve(source)
-        if not full or self._obj(full).kind != "source":
-            return None, f"沒有這個 Source：{source}"
+        """(Source 全名, 連線字串)；找不到或沒指定又有多個時回傳 (None, 錯誤訊息)。連不上丟 RuntimeError。"""
+        try:
+            full = pick_source(self.store, self.package, source)
+        except ValueError as e:
+            return None, str(e)
         return full, url_for(self._obj(full), self.store.root.parent)
 
     def _global_rules(self) -> list[str]:
@@ -264,10 +261,10 @@ class Tools:
         import sqlglot
         from sqlglot import exp
 
-        from .sources import _DIALECT, _PARAM
-        dialect = self._obj(source_full).dialect or "postgresql"
+        from .sources import _PARAM, parse_dialect
+        dialect = self._obj(source_full).dialect or None
         try:
-            trees = sqlglot.parse(_PARAM.sub("NULL", sql), read=_DIALECT.get(dialect, dialect))
+            trees = sqlglot.parse(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
         except Exception:  # noqa: BLE001  解析不了就不警告（執行時 guard 也會擋）
             return []
         names: set[str] = set()
@@ -315,16 +312,7 @@ class Tools:
     # ------------------------------------------------------------ describe_source
 
     def _physical_columns(self, url: str) -> dict[str, list[tuple[str, str]]]:
-        if url.startswith("sqlite"):
-            sql = ("SELECT m.name, p.name, p.type FROM sqlite_master m JOIN pragma_table_info(m.name) p "
-                   "WHERE m.type = 'table' ORDER BY m.name, p.cid")
-        else:
-            sql = ("SELECT table_name, column_name, data_type FROM information_schema.columns "
-                   "WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position")
-        out: dict[str, list[tuple[str, str]]] = {}
-        for t, c, typ in run(url, sql)[1]:
-            out.setdefault(str(t).lower(), []).append((str(c), str(typ)))
-        return out
+        return columns(url)   # 方言差異在 sources.py
 
     def _field_info(self, ffull: str) -> dict:
         f = self._obj(ffull)
@@ -345,11 +333,10 @@ class Tools:
         return d
 
     def describe_source(self, source: str | None = None, table: str | None = None) -> dict:
-        source = source or self.default_source()
         try:
             src, url = self._source_url(source)
         except RuntimeError as e:
-            src, url = self._resolve(source), None
+            src, url = pick_source(self.store, self.package, source), None
             db_error = str(e)
         else:
             db_error = None
@@ -662,7 +649,7 @@ class Tools:
 GOV_INSTRUCTIONS = """
 建置與治理（T-006）：寫入只經這些工具，一律先驗證、存成草稿、記錄版本；核可前不生效。
 建置順序：profile(source, table) 看資料 → gaps() 看空格 → propose／update 寫草稿 → 請人 approve。
-approve 會先跑驗收題，退步就拒絕；core 要兩個不同身分核可。每個回應的 pending_count 是待核可筆數，pending() 看清單。
+approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語意包的 package.yaml（approvals_required）決定。每個回應的 pending_count 是待核可筆數，pending() 看清單。
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
@@ -694,7 +681,7 @@ def build_server(tools: Tools, gov=None):
         return tools.search(text, package)
 
     def get(id: str, detail: str = "brief") -> dict:
-        """取得一個語意物件的定義與套用的規則。id 可用短名（revenue）或全名（core.revenue）。
+        """取得一個語意物件的定義與套用的規則。id 可用短名（id）或全名（語意包.id）。
         detail="brief"（預設）：定義、不是什麼、SQL、彙總、例子、規則一行說明；"full"：再加出處、規則全文與條件、參照與被參照。"""
         return tools.get(id, detail)
 
@@ -709,7 +696,7 @@ def build_server(tools: Tools, gov=None):
 
     def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
         """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。
-        limit 最多 10000 列（超過會被夾住）；source 預設 erp_pg。"""
+        limit 最多 10000 列（超過會被夾住）；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
         return tools.query(sql, limit, source)
 
     def list_functions(input_type: str | None = None) -> dict:
@@ -742,8 +729,8 @@ def _governance_tools(gov) -> list:
         """欄位統計（唯讀，大表抽樣）：非空比例、相異值數、前 20 常見值與次數、最小最大、樣本 5 筆。table 可用語意表 id 或實體表名。"""
         return gov.profile(source, table, columns)
 
-    def propose(kind: str, id: str, data: dict, package: str = "core", source: str = "conversation") -> dict:
-        """新增語意草稿：先用元模型驗證（欄位、參照、撞名、規則覆蓋、SQL 可執行），通過才寫入；一律存成 draft，自動補出處（by、at、source）。"""
+    def propose(kind: str, id: str, data: dict, package: str | None = None, source: str = "conversation") -> dict:
+        """新增語意草稿（package 沒給時用這個 server 掛載的語意包）：先用元模型驗證（欄位、參照、撞名、規則覆蓋、SQL 可執行），通過才寫入；一律存成 draft，自動補出處（by、at、source）。"""
         return gov.propose(kind, id, data, package, source)
 
     def update(id: str, patch: dict) -> dict:
@@ -764,7 +751,7 @@ def _governance_tools(gov) -> list:
 
     def approve(id: str, accept_change: bool = False) -> dict:
         """核可待核可的變更：先跑驗收題，有題目變錯就拒絕並列出；被驗收題用到的指標 SQL 結果會變時，要 accept_change=true 明確確認。
-        core 需兩個不同身分，同一人兩次無效；草稿建在舊版本上（別人已核可新版）會被拒絕。"""
+        需要幾個不同身分由語意包的 approvals_required 決定，同一人兩次無效；草稿建在舊版本上（別人已核可新版）會被拒絕。"""
         return gov.approve(id, accept_change)
 
     def pending() -> dict:
@@ -801,7 +788,11 @@ def _governance_tools(gov) -> list:
 
 def main() -> int:
     import sys
-    tools = Tools.from_env()
+    try:
+        tools = Tools.from_env()
+    except ValueError as e:
+        print(f"無法啟動：{e}", file=sys.stderr)
+        return 2
     for p in tools.store.errors():
         print(f"語意錯誤：{p}", file=sys.stderr)
     from .governance import Governance

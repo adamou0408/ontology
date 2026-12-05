@@ -236,7 +236,7 @@ def test_list_functions_marks_draft_functions(tmp_path):
     root = sem(tmp_path)
     write(root, "core/functions/draft_fn.yaml", {"name": "草稿函式", "source": "db", "params": [{"name": "c", "type": "cust_id"}],
                                                  "sql": "SELECT 1"})
-    fs = {f["id"]: f for f in Tools(Store(root)).list_functions("cust_id")["functions"]}
+    fs = {f["id"]: f for f in Tools(Store(root), "core").list_functions("cust_id")["functions"]}
     assert fs["core.draft_fn"]["status"] == "draft" and fs["core.orders_by_cust"]["status"] == "approved"
 
 
@@ -248,7 +248,7 @@ def test_gaps_lists_draft_holes(tools):
 
 def test_gaps_empty_on_real_semantics():
     root = Path(__file__).resolve().parent.parent / "semantics"
-    assert Tools(Store(root)).gaps()["count"] == len(Store(root).gaps())
+    assert Tools(Store(root), "core").gaps()["count"] == len(Store(root).gaps())
 
 
 # ---------------------------------------------------------------- MCP 包裝
@@ -266,7 +266,7 @@ def test_stdio_integration_context(tmp_path):
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     root = sem(tmp_path)
-    env = {"SEMANTIC_ROOT": str(root), "SEMANTIC_TODAY": "2026-12-01",
+    env = {"SEMANTIC_ROOT": str(root), "SEMANTIC_PACKAGE": "core", "SEMANTIC_TODAY": "2026-12-01",
            "PYTHONPATH": os.pathsep.join([str(SRC), os.environ.get("PYTHONPATH", "")])}
     params = StdioServerParameters(command=sys.executable, args=["-m", "semantic_mcp", "serve"], env=env, cwd=str(tmp_path))
 

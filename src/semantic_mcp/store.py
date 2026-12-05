@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -371,9 +372,11 @@ class Store:
                     out.append(Problem(full, f"缺「{label}」（{path}）", "gap"))
         return out
 
-    def find(self, term: str, pkg: str = "core") -> list[str]:
+    def find(self, term: str, pkg: str | None = None) -> list[str]:
         """依名稱或同義詞找物件（含引用的語意包）。業務用語優先，其次語意型別、結構；
-        同一個詞在不同語意包有不同意思時回傳全部候選。代碼值以「代碼表全名=代碼」表示。"""
+        同一個詞在不同語意包有不同意思時回傳全部候選。代碼值以「代碼表全名=代碼」表示。
+        pkg 沒給：SEMANTIC_PACKAGE 或唯一的語意包（見 pick_package）。"""
+        pkg = pkg or pick_package(self)
         t = norm_term(term)
         out: list[str] = []
         for layer in ("business", "type", "schema"):
@@ -386,7 +389,7 @@ class Store:
     def closure(self, full: str) -> list[str]:
         """沿參照（不含 replaced_by）遞迴走到的所有物件，包含自己；有循環也會停。"""
         if full not in self.objects:
-            raise KeyError(f"沒有這個語意物件：{full}（請用全名，例如 core.revenue）")
+            raise KeyError(f"沒有這個語意物件：{full}（請用全名：語意包.id）")
         seen, todo = [full], [full]
         while todo:
             cur = todo.pop()
@@ -404,7 +407,7 @@ class Store:
         只有 accepts_rules 的物件會被套用；草稿與停用的規則不套用。"""
         obj = self.objects.get(full)
         if obj is None:
-            raise KeyError(f"沒有這個語意物件：{full}（請用全名，例如 core.revenue）")
+            raise KeyError(f"沒有這個語意物件：{full}（請用全名：語意包.id）")
         if not obj.accepts_rules:
             return []
         reach = set(self.closure(full))
@@ -423,7 +426,7 @@ class Store:
     def impact(self, full: str, transitive: bool = False) -> list[tuple[str, str]]:
         """刪除或改名前看影響範圍：誰參照了它；transitive=True 時包含間接參照（H-002 R8）。"""
         if full not in self.objects:
-            raise KeyError(f"沒有這個語意物件：{full}（請用全名，例如 core.revenue）")
+            raise KeyError(f"沒有這個語意物件：{full}（請用全名：語意包.id）")
         out = list(self.used_by.get(full, []))
         if transitive:
             seen = {full} | {u for u, _ in out}
@@ -446,3 +449,42 @@ class Store:
         if kind not in REGISTRY:
             raise KeyError(kind)
         return {k: v for k, v in self.objects.items() if v.kind == kind}
+
+
+# ------------------------------------------------------------ 預設語意包與 Source（T-007：不寫死任何名稱）
+
+def pick_package(store: Store, package: str | None = None) -> str:
+    """要用的語意包：呼叫端指定 > 環境變數 SEMANTIC_PACKAGE > 只有一個語意包時用它。
+    都沒有（或有多個語意包卻沒指定）就丟 ValueError 並列出可選的，不猜。"""
+    pkg = package or os.environ.get("SEMANTIC_PACKAGE") or None
+    names = sorted(store.packages)
+    if pkg is None:
+        if len(names) == 1:
+            return names[0]
+        if not names:
+            raise ValueError(f"語意目錄 {store.root} 裡沒有任何語意包；先建一個資料夾並放 package.yaml")
+        raise ValueError(f"有多個語意包（{'、'.join(names)}），請用環境變數 SEMANTIC_PACKAGE 指定要用哪一個")
+    if pkg not in store.packages:
+        raise ValueError(f"沒有語意包 {pkg}；有的：{'、'.join(names) or '（無）'}")
+    return pkg
+
+
+def visible_sources(store: Store, package: str) -> list[str]:
+    vis = store.visible(package)
+    return sorted(f for f in store.of_kind("source") if store.package_of(f) in vis)
+
+
+def pick_source(store: Store, package: str, source: str | None = None) -> str:
+    """要連的 Source（全名）：有指定就在可見範圍解析；沒指定時可見範圍只有一個就用它，
+    沒有或有多個就丟 ValueError（多個時列出可選的），不猜。"""
+    if source:
+        full = store.resolve(source, package)
+        if not full or store.objects[full].kind != "source":
+            raise ValueError(f"沒有這個 Source：{source}；可用的：{'、'.join(visible_sources(store, package)) or '（無）'}")
+        return full
+    srcs = visible_sources(store, package)
+    if len(srcs) == 1:
+        return srcs[0]
+    if not srcs:
+        raise ValueError(f"語意包 {package} 看得到的範圍裡還沒有 Source；先用 propose(kind=\"source\", …) 建一個")
+    raise ValueError(f"有多個 Source（{'、'.join(srcs)}），請用 source 參數指定要用哪一個")

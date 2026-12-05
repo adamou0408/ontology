@@ -37,3 +37,5 @@
 - 容器或 worker 重啟後，本機 PostgreSQL 不會自己起來（驗收題、export 會連不上）→ 先跑 `tools/dev-setup.sh`（資料庫有資料時不會重建）→ 來源：lead 2026-12-05 兩次遇到
 - venv 以 editable 安裝 semantic_mcp，指向主 repo 的 src/；在 git worktree 裡跑測試會測到主 repo 的程式 → worktree 內執行要加 `PYTHONPATH=$PWD/src` → 來源：T-005 執行者 2026-12-05
 - 唯讀交易擋得住寫入，但擋不住「讀」：superuser 可經 SELECT 呼叫 pg_read_file 讀伺服器檔案、pg_sleep 佔住連線 → 語法層封鎖危險函式＋statement_timeout；正式環境一定要用只有 SELECT 權限的一般角色 → 來源：T-003 獨立驗收 2026-12-05
+- 預設語意包與預設 Source 一律經 `store.pick_package`／`store.pick_source`（指定 > SEMANTIC_PACKAGE > 唯一一個；多個就回錯誤列出可選的，不猜）；讀實體結構、識別字引號、抽樣列數一律用 `sources.columns`／`quote`／`sample_sql`，別在其他模組判斷方言 → 來源：T-007 執行者 2026-12-05
+- 測試夾具有 core＋sales 兩個語意包時，`Tools(...)`、`Governance(...)` 要明確傳 `"core"`，stdio 測試的 env 要設 `SEMANTIC_PACKAGE`；governance.profile 的參數叫 `columns`，該檔別 import 同名函式（會被遮蔽，錯誤訊息是 'NoneType' object is not callable）→ 來源：T-007 執行者 2026-12-05
