@@ -39,3 +39,5 @@
 - 唯讀交易擋得住寫入，但擋不住「讀」：superuser 可經 SELECT 呼叫 pg_read_file 讀伺服器檔案、pg_sleep 佔住連線 → 語法層封鎖危險函式＋statement_timeout；正式環境一定要用只有 SELECT 權限的一般角色 → 來源：T-003 獨立驗收 2026-12-05
 - 預設語意包與預設 Source 一律經 `store.pick_package`／`store.pick_source`（指定 > SEMANTIC_PACKAGE > 唯一一個；多個就回錯誤列出可選的，不猜）；讀實體結構、識別字引號、抽樣列數一律用 `sources.columns`／`quote`／`sample_sql`，別在其他模組判斷方言 → 來源：T-007 執行者 2026-12-05
 - 測試夾具有 core＋sales 兩個語意包時，`Tools(...)`、`Governance(...)` 要明確傳 `"core"`，stdio 測試的 env 要設 `SEMANTIC_PACKAGE`；governance.profile 的參數叫 `columns`，該檔別 import 同名函式（會被遮蔽，錯誤訊息是 'NoneType' object is not callable）→ 來源：T-007 執行者 2026-12-05
+- worktree 裡沒有 .venv，`fly check` 會報 `.venv/bin/python: not found` → 在 worktree 建符號連結 `ln -s /home/user/ontology/.venv .venv`（不要 commit），再加 `PYTHONPATH=$PWD/src` 跑 → 來源：T-009 執行者 2026-12-05
+- 寫在語意根目錄下的執行期檔案（例如 `.feedback/`）會改到 governance 的指紋、讓每次呼叫都重新載入 → 新增這類資料夾時同步排除在 `_fingerprint` 之外 → 來源：T-009 執行者 2026-12-05

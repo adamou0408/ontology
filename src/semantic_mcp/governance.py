@@ -32,6 +32,7 @@ from typing import Any
 import yaml
 
 from .check import check_sql
+from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import columns as physical_columns, run, sample_sql, url_for
 from .store import Problem, Store, norm_sql, pick_package
@@ -115,7 +116,7 @@ class Governance:
         h = hashlib.sha256()
         if self.root.is_dir():
             for f in sorted(self.root.rglob("*")):
-                if f.is_file():
+                if f.is_file() and f.relative_to(self.root).parts[0] != FEEDBACK_DIR:   # 回饋紀錄不是語意
                     st = f.stat()
                     h.update(f"{f.relative_to(self.root).as_posix()}|{st.st_mtime_ns}|{st.st_size}\n".encode())
         return h.hexdigest()
