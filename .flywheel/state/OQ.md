@@ -44,3 +44,4 @@
 | OQ-035 | 正式鼎新資料的訂單「已交數量」（TD009）是銷貨單確認時才回寫，還是存檔就回寫？ | 技術 | holdout H12；mock 錯誤 | 確認時才回寫（mock 已照此修正）；拿到真實結構與樣本後核對 | lead | 2026-12-19 | open | |
 | OQ-036 | 財務說「帳款還沒收完、已經超過一個月」是從哪天算？例：11/30 結帳、客戶約定 30 天收款，到 12/01 還沒收：A 從結帳日算（帳齡 1 天，不算超過一個月）；B 從到期日算（還沒到期，也不算）。若 10/15 結帳、約定 60 天：A 算（帳齡 47 天）；B 不算（還沒逾期） | 業務 | holdout2 G09；decision-card | A 從結帳日算（帳齡）；「逾期」才從到期日算 | 使用者 | 2026-12-12 | assumed | 依 D-026 照預設；可逆（改一張語意卡） |
 | OQ-037 | 公司帳號登入要接哪一套（例：Google Workspace、Azure AD、自建 LDAP）？ | 業務 | 上線時 token 換成公司帳號（D-029） | 先用伺服器上的 token 表，每人一個 token，由資料部門發放 | 使用者 | 2026-12-12 | open | |
+| OQ-038 | 受保護的 `eval/questions.yaml` 沒有題目覆蓋 order_count、return_rate、trading_customer、ar_aging、avg_order_amount、ar_collection_rate；要不要依 L06／L07／L09／L15／L16 補 5 題驗收題？ | 業務 | 這 6 個物件日後改 SQL 不會被核可關卡擋 | 要補；由使用者（專家）核對 gold 後加入，lead 不自行改受保護檔 | 使用者 | 2026-12-12 | open | |
