@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:41+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "wo_item", "name": "工單料號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:41+00:00"}], "table": "work_orders", "column": "item_no", "meaning": "工單生產的成品", "semantic_type": "item_no"}}

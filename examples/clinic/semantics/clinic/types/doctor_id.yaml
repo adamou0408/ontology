@@ -1,6 +1,6 @@
 id: doctor_id
 name: 醫師代號
-status: draft
+status: approved
 aliases:
 - 醫師編號
 description: 醫師的唯一識別；HIS 與健保申報共用。

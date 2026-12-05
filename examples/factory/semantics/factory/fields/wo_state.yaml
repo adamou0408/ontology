@@ -1,0 +1,11 @@
+id: wo_state
+name: 工單狀態
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:02+00:00'
+table: work_orders
+column: zt
+meaning: REL 已發放、CLSD 已結案、CANC 取消（沒有報工）
+codeset: wo_status

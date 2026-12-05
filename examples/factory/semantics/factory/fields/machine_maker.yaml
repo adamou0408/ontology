@@ -1,0 +1,12 @@
+id: machine_maker
+name: 機台製造商
+status: draft
+aliases:
+- Hersteller
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:29+00:00'
+table: machines
+column: HERSTELLER
+meaning: 設備廠牌（德文 Hersteller）

@@ -1,0 +1,12 @@
+id: bom_eff_from
+name: BOM 生效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:38+00:00'
+table: bom
+column: eff_from
+meaning: 參考用；挑 BOM 不依日期，依工單產品版本
+semantic_type: cal_date
+format: YYYY-MM-DD

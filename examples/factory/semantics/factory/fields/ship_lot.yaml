@@ -1,0 +1,11 @@
+id: ship_lot
+name: 出貨批號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:39+00:00'
+table: shipments
+column: lot_no
+meaning: 出貨的生產批號（連到 QMS 檢驗、退貨）
+semantic_type: lot_no

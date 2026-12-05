@@ -1,0 +1,10 @@
+id: mcode_code
+name: MES 代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:15+00:00'
+table: mes_codes
+column: dm
+meaning: 代碼值

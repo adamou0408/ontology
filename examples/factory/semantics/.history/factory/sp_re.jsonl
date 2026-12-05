@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:26+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "sp_re", "name": "拒收數", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:26+00:00"}], "table": "sampling_plan", "column": "re", "meaning": "Re"}}

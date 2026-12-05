@@ -1,0 +1,11 @@
+id: bom_rev_no
+name: BOM 版次
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:38+00:00'
+table: bom
+column: bom_rev
+meaning: BOM 版次；由產品版本對應（item_ver.bom_rev）
+semantic_type: bom_rev

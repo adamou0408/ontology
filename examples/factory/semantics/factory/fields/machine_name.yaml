@@ -1,0 +1,12 @@
+id: machine_name
+name: 機台名稱
+status: draft
+aliases:
+- Bezeichnung
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:27+00:00'
+table: machines
+column: BEZEICHNUNG
+meaning: 機台名稱（德文 Bezeichnung），含廠牌與用途

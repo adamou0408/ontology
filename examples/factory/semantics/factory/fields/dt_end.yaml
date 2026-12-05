@@ -1,0 +1,12 @@
+id: dt_end
+name: 停機結束
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:32+00:00'
+table: downtimes
+column: ENDE
+meaning: 恢復生產時間（Ende）
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss

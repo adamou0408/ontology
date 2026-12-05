@@ -1,0 +1,14 @@
+id: rep_entry_date
+name: 報工登打日期
+status: draft
+aliases:
+- 報工日期
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:36+00:00'
+table: prod_reports
+column: bg_rq
+meaning: 系統登打日期（＝bg_end 的日期），不是生產日；月報不可用它歸月
+semantic_type: cal_date
+format: YYYY-MM-DD

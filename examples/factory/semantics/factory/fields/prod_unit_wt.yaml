@@ -1,0 +1,10 @@
+id: prod_unit_wt
+name: 單重（克）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:00+00:00'
+table: products
+column: unit_wt_g
+meaning: 每件重量（g）；熱處理公斤換件數用

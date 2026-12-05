@@ -1,0 +1,11 @@
+id: mo_no
+name: 維修工單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:08+00:00'
+table: maint_orders
+column: wx_no
+meaning: 主鍵
+semantic_type: maint_order_no

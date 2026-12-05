@@ -1,0 +1,12 @@
+id: ret_date
+name: 退貨日期
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:38+00:00'
+table: customer_returns
+column: th_rq
+meaning: 退貨日；退貨率依退貨日歸月
+semantic_type: cal_date
+format: YYYY-MM-DD

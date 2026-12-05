@@ -1,0 +1,11 @@
+id: rt_version
+name: 途程版本
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:43+00:00'
+table: routings
+column: ver
+meaning: 產品版本
+semantic_type: item_version

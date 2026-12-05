@@ -1,0 +1,11 @@
+id: ret_status
+name: 退貨單狀態
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:41+00:00'
+table: customer_returns
+column: zt
+meaning: OK 已結案、CANC 取消（不算）
+codeset: return_status

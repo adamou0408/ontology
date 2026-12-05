@@ -1,0 +1,12 @@
+id: param_eff_from
+name: 參數生效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:18+00:00'
+table: mes_params
+column: eff_from
+meaning: 生效日
+semantic_type: cal_date
+format: YYYY-MM-DD

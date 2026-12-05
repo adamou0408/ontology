@@ -1,0 +1,11 @@
+id: ret_lot
+name: 退貨批號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:39+00:00'
+table: customer_returns
+column: lot_no
+meaning: 退回的生產批號
+semantic_type: lot_no

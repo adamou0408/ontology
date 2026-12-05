@@ -1,0 +1,10 @@
+id: dc_level
+name: 不良代碼階層
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:22+00:00'
+table: defect_codes
+column: cj
+meaning: 1 大類、2 中類、3 細項

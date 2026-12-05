@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:00+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "prod_line", "name": "產品產線", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:00+00:00"}], "table": "products", "column": "xian_dm", "meaning": "成品在哪條線生產", "semantic_type": "line_id"}}

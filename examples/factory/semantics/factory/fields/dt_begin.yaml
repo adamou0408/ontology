@@ -1,0 +1,12 @@
+id: dt_begin
+name: 停機開始
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:32+00:00'
+table: downtimes
+column: BEGINN
+meaning: 停機開始時間（Beginn）；歸屬生產日＝date(BEGINN,'-8 hours')
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss

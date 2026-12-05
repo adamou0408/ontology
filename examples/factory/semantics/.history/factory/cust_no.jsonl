@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:52+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cust_no", "name": "客戶代號（主檔）", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:52+00:00"}], "table": "customers", "column": "kh_dm", "meaning": "客戶主鍵", "semantic_type": "customer_id"}}

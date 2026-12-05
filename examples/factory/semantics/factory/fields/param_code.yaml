@@ -1,0 +1,10 @@
+id: param_code
+name: 參數代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:17+00:00'
+table: mes_params
+column: param_cd
+meaning: KURZSTOPP_MIN、LABOR_RATE、PM_GRACE_DAYS、SHIFT_CHANGE

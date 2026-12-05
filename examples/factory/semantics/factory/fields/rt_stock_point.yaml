@@ -1,0 +1,13 @@
+id: rt_stock_point
+name: 入庫點旗標
+status: draft
+aliases:
+- 入庫點
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:45+00:00'
+table: routings
+column: rk_flag
+meaning: Y＝入庫點工序（拼音 ru ku）；產出只算這站良品
+codeset: yes_no

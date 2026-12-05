@@ -1,0 +1,12 @@
+id: insp_sample_qty
+name: 抽樣檢驗數
+status: draft
+aliases:
+- 抽樣數
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:34+00:00'
+table: inspections
+column: cy_qty
+meaning: 實際抽驗數；不良率分母

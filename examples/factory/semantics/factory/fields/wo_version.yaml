@@ -1,0 +1,11 @@
+id: wo_version
+name: 工單產品版本
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:41+00:00'
+table: work_orders
+column: ver
+meaning: 工單指定的產品版本；途程、理想週期、BOM 都依它
+semantic_type: item_version

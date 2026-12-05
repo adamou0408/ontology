@@ -1,0 +1,11 @@
+id: rep_shift
+name: 報工班別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:35+00:00'
+table: prod_reports
+column: banbie
+meaning: B 白班、Y 夜班（拼音 ban bie）
+codeset: shift_code

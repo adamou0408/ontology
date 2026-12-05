@@ -1,0 +1,10 @@
+id: rep_id
+name: 報工單號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:34+00:00'
+table: prod_reports
+column: bg_id
+meaning: 報工主鍵

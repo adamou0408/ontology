@@ -1,0 +1,11 @@
+id: pm_id
+name: 保養計畫編號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:56+00:00'
+table: pm_plans
+column: plan_id
+meaning: 主鍵
+semantic_type: pm_plan_id

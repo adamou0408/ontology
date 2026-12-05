@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:28+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "machine_line", "name": "機台所屬產線", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:28+00:00"}], "table": "machines", "column": "XIAN_DM", "meaning": "機台裝在哪條產線", "semantic_type": "line_id"}}

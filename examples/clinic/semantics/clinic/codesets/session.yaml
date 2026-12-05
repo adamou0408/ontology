@@ -3,8 +3,7 @@ name: 診別
 status: draft
 aliases:
 - 時段
-- 診次
-description: OPRG.RGSN（推測：1 上午、2 下午、3 夜診；待確認）。
+description: OPRG.RGSN 診別（資料負責人確認：1 上午診、2 下午診、3 夜診；週六無夜診）。注意『診數／開診數／診次』是指標 clinic_session_count（同一醫師同一天同一診別有看診完成＝一診），不是這個代碼。
 provenance:
 - source: profiling
   by: builder
@@ -25,3 +24,4 @@ values:
   aliases:
   - 晚診
   - 晚上
+  description: 週六無夜診

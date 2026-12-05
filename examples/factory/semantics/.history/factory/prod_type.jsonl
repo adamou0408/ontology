@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:59+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "prod_type", "name": "料件類型", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:59+00:00"}], "table": "products", "column": "item_type", "meaning": "FG 成品、RM 原物料", "codeset": "item_type"}}

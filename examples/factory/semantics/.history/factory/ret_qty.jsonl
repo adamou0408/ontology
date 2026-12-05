@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:40+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ret_qty", "name": "退貨數量", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:40+00:00"}], "table": "customer_returns", "column": "th_qty", "meaning": "數量；單位見 th_dw（BOX 要換件）"}}

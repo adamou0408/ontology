@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:19+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "param_note", "name": "參數說明", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:19+00:00"}], "table": "mes_params", "column": "bz", "meaning": "說明"}}

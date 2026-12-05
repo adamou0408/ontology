@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:44+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "rt_op", "name": "途程工序", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:44+00:00"}], "table": "routings", "column": "op_seq", "meaning": "工序號", "semantic_type": "op_seq"}}

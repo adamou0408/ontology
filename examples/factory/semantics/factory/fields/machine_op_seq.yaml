@@ -1,0 +1,11 @@
+id: machine_op_seq
+name: 機台工序
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:28+00:00'
+table: machines
+column: OP_SEQ
+meaning: 機台負責的工序號；99＝返工站
+semantic_type: op_seq
