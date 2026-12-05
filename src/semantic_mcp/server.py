@@ -88,15 +88,40 @@ from .masking import masked_columns  # noqa: E402,F401  （test_query_safety 從
 
 
 
-def _real_table(t, ctes: set[str], dialect: str | None) -> bool:
-    """FROM／JOIN 的這個表是真正的表，不是 CTE（T-031 T30V-1）。
-    帶 schema／資料庫前綴的一律算真表（CTE 名稱不能加前綴）。沒有前綴、又和某個 CTE 同名時，看它所在位置看得到哪些 CTE：
-    非遞迴 WITH 裡，CTE 內文只看得到排在它前面的 CTE（PostgreSQL、SQLite、MySQL），同名或排在後面的就是真表；
-    WITH RECURSIVE（以及 SQL Server：CTE 引用自己就是遞迴）裡看得到自己。"""
+def cte_key(ident, dialect: str | None):
+    """CTE 名稱／表名的比對鍵（T-032 T31V-3）。ident 是 sqlglot 的 Identifier（或 CTE、Table）。
+    postgresql：沒加引號的轉小寫，加引號的照原樣（分大小寫）；mssql、sqlite：不分大小寫；
+    mysql：照原樣（CTE 名稱大小寫規則依伺服器設定，比不出來就當真表）；方言不明：PostgreSQL 規則與原樣都要相同。"""
     from sqlglot import exp
 
     from .store import canonical_dialect
-    name = t.name.lower()
+    if isinstance(ident, exp.CTE):
+        ident = ident.args.get("alias")
+    if isinstance(ident, (exp.TableAlias, exp.Table)):
+        ident = ident.this
+    name = ident.name if ident is not None else ""
+    quoted = bool(isinstance(ident, exp.Identifier) and ident.quoted)
+    d = canonical_dialect(dialect)
+    pg = name if quoted else name.lower()
+    if d == "postgresql":
+        return pg
+    if d in ("mssql", "sqlite"):
+        return name.lower()
+    if d == "mysql":
+        return name
+    return pg, name
+
+
+def _real_table(t, ctes: set, dialect: str | None) -> bool:
+    """FROM／JOIN 的這個表是真正的表，不是 CTE（T-031 T30V-1）。
+    帶 schema／資料庫前綴的一律算真表（CTE 名稱不能加前綴）。沒有前綴、又和某個 CTE 同名時，看它所在位置看得到哪些 CTE：
+    非遞迴 WITH 裡，CTE 內文只看得到排在它前面的 CTE（PostgreSQL、SQLite、MySQL），同名或排在後面的就是真表；
+    WITH RECURSIVE（以及 SQL Server：CTE 引用自己就是遞迴）裡看得到自己。
+    名稱比對用 cte_key（T-032 T31V-3：PostgreSQL 的引號識別字分大小寫）。"""
+    from sqlglot import exp
+
+    from .store import canonical_dialect
+    name = cte_key(t, dialect)
     if t.args.get("db") or t.args.get("catalog") or name not in ctes:
         return True
     always_rec = canonical_dialect(dialect) == "mssql"
@@ -104,7 +129,7 @@ def _real_table(t, ctes: set[str], dialect: str | None) -> bool:
     while node is not None:
         if isinstance(node, exp.CTE) and isinstance(node.parent, exp.With):
             w = node.parent
-            names = [c.alias_or_name.lower() for c in w.expressions]
+            names = [cte_key(c, dialect) for c in w.expressions]
             if name in names:
                 idx = next(i for i, c in enumerate(w.expressions) if c is node)
                 visible = names[:idx + 1] if (w.args.get("recursive") or always_rec) else names[:idx]
@@ -112,7 +137,7 @@ def _real_table(t, ctes: set[str], dialect: str | None) -> bool:
             child, node = w, w.parent
             continue
         w = node.args.get("with_") or node.args.get("with")
-        if isinstance(w, exp.With) and child is not w and name in {c.alias_or_name.lower() for c in w.expressions}:
+        if isinstance(w, exp.With) and child is not w and name in {cte_key(c, dialect) for c in w.expressions}:
             return False
         child, node = node, node.parent
     return True
@@ -393,7 +418,7 @@ class Tools:
         for tree in trees:
             if tree is None:
                 continue
-            ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+            ctes = {cte_key(c, dialect) for c in tree.find_all(exp.CTE)}
             names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and _real_table(t, ctes, dialect)}
         phys = {full: self.store._physical_name(full) for full in mine}   # 去掉 schema、引號、[..]（T-030 T29V-1）
         out = {full for full, p in phys.items() if p in names}

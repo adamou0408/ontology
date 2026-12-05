@@ -33,6 +33,11 @@ T-031 起連線層也有防護：每條新連線送 `SET SESSION TRANSACTION REA
 每段查詢以 `START TRANSACTION READ ONLY` 開始、結束後 rollback。語法層另外拒絕 `FOR UPDATE`／`FOR SHARE`／`LOCK IN SHARE MODE`、
 `mysql.*`／`performance_schema.*`／`sys.*`／`information_schema.processlist`，以及字串裡的反斜線讓字串邊界隨 `sql_mode`
 （`NO_BACKSLASH_ESCAPES`／`ANSI_QUOTES`）改變、而另一種讀法下字串外有危險函式或寫法的查詢（單引號請用 `''` 跳脫）。
+T-032 起每條新連線會讀 `@@SESSION.sql_mode`，查詢照伺服器實際的字串讀法檢查（反斜線跳脫的字串不再誤擋）；
+讀不到、或 `sql_mode` 含 `ORACLE`／`MSSQL` 等不認得的相容模式時，每一種讀法都檢查（較保守）。
+另外拒絕會蓋掉語句時限的優化器提示 `/*+ MAX_EXECUTION_TIME(…) */`、`/*+ SET_VAR(…) */`。
+SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
+一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。
 Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名，會正規化成 `postgresql`、`mssql`、`mysql`。
 

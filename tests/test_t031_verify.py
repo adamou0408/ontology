@@ -192,7 +192,6 @@ def test_other_reading_more_forms_rejected(dialect, sql):
 
 # 標準讀法（NO_BACKSLASH_ESCAPES）下，'a\' 是字串、後面的 -- \' 是註解，下一行就在字串外；
 # _code_part 不把 -- ／# 當註解，卻把註解裡的 ' 當字串開頭，把下一行包進「字串」，兩種讀法都看不到危險字
-@pytest.mark.xfail(strict=True, reason="T31V-1：-- ／# 註解裡的引號讓 _code_part 誤判字串邊界，另一種讀法的危險字漏檢")
 @pytest.mark.parametrize("sql", [
     "SELECT 'a\\' -- \\'\n, SLEEP(5) -- '",
     "SELECT 'a\\' # \\'\n, LOAD_FILE(0x2f6574632f706173737764) # '",
@@ -205,7 +204,6 @@ def test_t31v1_comment_quote_hides_other_reading(dialect, sql):
     assert _rejected(sql, dialect)
 
 
-@pytest.mark.xfail(strict=True, reason="T31V-2：MySQL 優化器提示 /*+ MAX_EXECUTION_TIME ／ SET_VAR */ 可蓋過連線設的語句時限")
 @pytest.mark.parametrize("sql", [
     "SELECT /*+ MAX_EXECUTION_TIME(4294967295) */ a FROM t",
     "SELECT /*+ SET_VAR(max_execution_time=0) */ a FROM t",
@@ -234,7 +232,6 @@ def test_legit_more_not_blocked(dialect, sql):
     assert not _rejected(sql, dialect)
 
 
-@pytest.mark.xfail(strict=True, reason="T31V-4：反斜線跳脫的引號＋後面字串裡的危險字（'sleep'、';'、'mysql.user'）被誤擋")
 @pytest.mark.parametrize("sql", [
     "SELECT a FROM t WHERE b = 'O\\'Brien' AND c = 'sleep'",
     "SELECT a FROM t WHERE b = 'O\\'Brien' AND c = 'mysql.user'",
@@ -270,7 +267,6 @@ def test_cte_outer_scope_no_false_warning(tmp_path, sql):
     assert _tools(tmp_path, PG, physical="ch_dan").rule_warnings(sql, "s.a") == []
 
 
-@pytest.mark.xfail(strict=True, reason="T31V-3：PG 引號 CTE \"CH_DAN\" 與真表 ch_dan 是不同名稱，_real_table 以小寫比對把真表當 CTE")
 def test_t31v3_quoted_cte_case_hides_real_table(tmp_path):
     sql = 'WITH "CH_DAN" AS (SELECT 1 AS ch_qty) SELECT ch_qty FROM ch_dan'
     assert _tools(tmp_path, PG, physical="ch_dan").rule_warnings(sql, "s.a")
