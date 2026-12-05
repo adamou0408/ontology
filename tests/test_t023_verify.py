@@ -136,10 +136,10 @@ def test_non_sensitive_metrics_never_masked(tmp_path, dev):
     assert MASK not in json.dumps(rows(out)) and "__rows_" not in out["sql"]
 
 
-def test_rank_order_of_masked_groups_still_reveals_ordering(tmp_path, dev):
-    """D-073 不採納 B4（→ T-024）：目前小組仍參與排名，rank 洩漏大小順序。記錄現況，不計入本次問題。"""
+def test_masked_groups_do_not_take_part_in_ranking(tmp_path, dev):
+    """D-073 不採納 B4，T-024 修正：被最小分組遮掉的小組不參與排名（rank 空白、排在後面），不再洩漏大小順序。"""
     out = C(_k_store(tmp_path)).compute("amount", period=NOV, group_by=["cat"], top=5)
-    assert {r[0]: r[2] for r in rows(out)} == {"B": 1, "A": 2}      # B（50，被遮）排在 A（30）前
+    assert {r[0]: r[2] for r in rows(out)} == {"A": 1, "B": None}
 
 
 def test_complement_differencing_is_residual_risk(tmp_path, dev):

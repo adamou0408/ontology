@@ -22,3 +22,4 @@
 | 2026-12-05 | T-021 驗收第三輪修正（V3-01～10、T20V-1～4、SQLite 雙引號） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t021.py 41 個；移除 12 個 xfail；fly check 1154 passed |
 | 2026-12-05 | T-022 上線審查第二輪修正（N-3～N-11、snapshot_field、T21V-1～7） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t022.py 49 個；移除 16 個 xfail；fly check 1266 passed |
 | 2026-12-05 | T-023 核可走 compute 角色、最小分組、規則覆蓋只看直接引用（D-069～D-071）；fly check 納入 3 個 examples 包 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t023.py 21 個；工廠包恢復可啟動 |
+| 2026-12-05 | T-024 驗收第五輪修正（T22V-2～8、gold 規則檢查依 D-071、小組不參與排名） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t024.py 27 個；工廠 expert 16/16；fly check 1391 passed |

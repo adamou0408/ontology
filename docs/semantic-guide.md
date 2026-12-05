@@ -172,6 +172,9 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     沒寫時，time_field 的實體欄若在表的**複合**主鍵裡（例如 `keys: [snap, cust]`）也推論為快照日；
     否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
   - 不給 period 時當成 `..今天`：只取今天以前的最後狀態，不把所有快照相加；整段在今天之後的 period 拒絕（T-022）。
+    時間欄是事件日、SQL 沒有 `:as_of` 時，不給 period 算的是今天以前所有事件日的列（目前的存量），`applied` 照實寫。
+  - 存量型指標**沒有可用的時間欄**（沒寫 `time_field`，或 `snapshot_field` 的欄沒在 SQL 輸出／outputs 宣告）：
+    分不出各次快照，不給 period 時 compute 直接拒絕，不會把所有快照相加（T-024）。請把快照日欄輸出並在 outputs 宣告型別。
   - 事件日＋`:as_of` 的期末求值也保留上界：期末之後的事件不算（SQL 只寫下界時也正確）。
     ```yaml
     time_field: balance_snapshot_date
@@ -287,6 +290,8 @@ flowchart LR
 要求含條件的只有：`applies_to` 直接列出的物件、`uses` 直接寫了這條規則的物件，以及**自己的 SQL（去註解後）用到規則約束之表**的物件（D-071）。
 只經 `uses` 間接連到、自己 SQL 沒碰那些表的物件（例如跨 Source 比率只算分子的概念）不要求，由被用到的物件自己負責；
 規則仍會出現在它的簡報裡。規則約束的表＝`applies_to` 的表、欄位所在的表，或指標／概念等目標自己 SQL 與 `uses` 用到的表。
+驗收題的標準答案（gold）同樣：只有 gold SQL（去註解後）用到規則約束的表時才要求含條件；
+例如分母在另一個 Source、只在註解寫出算法的題目不要求，gold 直接讀受約束的表卻沒寫條件仍算不一致（T-024）。
 
 為什麼：`statement`（說明文字）和 `applies_to`（套用對象）是兩個欄位，會各自被改，人讀不出它們不一致。
 T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`）。有了 `sql_any`，機器能直接檢查

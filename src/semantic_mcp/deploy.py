@@ -83,11 +83,12 @@ def prepare(http: bool = False):
 
 
 def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
-    """Source 底下 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。"""
+    """Source 底下已核可的 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。
+    權限檢查只看已核可欄位：草稿（可能欄名打錯）不讓整個 Source fail closed（T-024 T22V-7）；遮罩另外保守含草稿。"""
     from .compute import MASKED_SENSITIVITY
     out = []
     for ffull, f in sorted(store.of_kind("field").items()):
-        if f.sensitivity not in MASKED_SENSITIVITY:
+        if f.sensitivity not in MASKED_SENSITIVITY or f.status != "approved":
             continue
         t = store.resolve(f.table, store.package_of(ffull)) if f.table else None
         if not t or t not in store.objects:
@@ -101,13 +102,13 @@ def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
 def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple[str, str, str]]:
     """已核可、看得到的指標 SQL 用到的這個 Source 的機密／個資欄位（依實體欄名比對；D-065 compute 角色要讀得到）。"""
     import sqlglot
-    from sqlglot import exp
 
     from .sources import parse_dialect
     fields = sensitive_fields(store, source_full)
     if not fields:
         return []
-    used: set[str] = set()
+    from .compute import physical_key, reads_columns
+    used: set[tuple] = set()
     vis = set(store.visible(package))
     dialect = parse_dialect(store.objects[source_full].dialect or None)
     for mfull, m in store.of_kind("metric").items():
@@ -119,8 +120,9 @@ def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple
             tree = sqlglot.parse_one(m.sql.strip().rstrip(";"), read=dialect)
         except Exception:  # noqa: BLE001  解析不了的指標由 check 報錯，這裡略過
             continue
-        used |= {c.name.lower() for c in tree.find_all(exp.Column)}
-    return [f for f in fields if f[1].lower() in used]
+        # 寫出欄名，或 `別名.*`／整列參照（to_jsonb(別名)）讀到整張表（T-024 T22V-8）
+        used |= {f for f in fields if reads_columns(tree, {f[1].lower()}, {physical_key(f[0])})}
+    return [f for f in fields if f in used]
 
 
 def check_sensitive_reads(tools) -> list[str]:

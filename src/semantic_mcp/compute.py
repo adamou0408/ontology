@@ -573,7 +573,17 @@ class Computer:
             tree = self._parse(mi.obj.sql, mi.dialect)
         except Exception:  # noqa: BLE001
             return True
-        return any(c.name.lower() in sens for c in tree.find_all(exp.Column))
+        return reads_columns(tree, sens, self._sensitive_tables(mi.source))
+
+    def _sensitive_tables(self, src: str) -> set[str]:
+        """這個 Source 底下有機密／個資欄位的實體表名（小寫、去 schema 與引號；整列參照判斷用，T-024 T22V-8）。"""
+        out = set()
+        for ffull, f in self.store.of_kind("field").items():
+            if f.sensitivity in MASKED_SENSITIVITY:
+                t = self._res(f.table, ffull)
+                if t and t in self.store.objects and self._res(self._obj(t).source, t) == src:
+                    out.add(physical_key(self._obj(t).physical or self._obj(t).id))
+        return out
 
     def _fine_dims(self, mi: MetricInfo, dims: list[Dim]) -> list[str]:
         """細粒度維度（D-065）：欄位宣告 grain: row、單獨就是表主鍵的欄位、指標的鍵欄（接到某表主鍵），
@@ -605,6 +615,17 @@ class Computer:
         if not mi or not self.restricted or not self._reads_sensitive(mi):
             return None
         return int(getattr(self._obj(mi.source), "min_group_rows", 3) or 3)
+
+    def _check_sensitive_dims(self, mi: MetricInfo, dims: list[Dim]) -> None:
+        """受細粒度限制的身分不能以機密／個資欄位當分組維度（T-024 T22V-2）：值雖然遮成 ***，結果的排序、
+        fill_zero 的組合、各組的值仍會洩漏機密值的大小順序；這段 SQL 又跑在讀得到機密欄的 compute 角色上。"""
+        if not self.restricted:
+            return
+        bad = [d.id for d in dims if self._sensitive(mi, d)]
+        if bad:
+            raise ComputeError(f"維度 {'、'.join(bad)} 是機密／個資欄位；你的角色不能依它分組（值會遮罩，"
+                               "但分組結果的順序與各組的值仍會洩漏機密值的大小；T-024）。請改用其他維度",
+                               sensitive_dimensions=bad)
 
     def _check_fine(self, mi: MetricInfo, dims: list[Dim]) -> None:
         if not self.restricted or not self._reads_sensitive(mi):
@@ -810,6 +831,7 @@ class Computer:
         if RESULT_COLUMNS & set(ids):
             raise ComputeError(f"維度 {sorted(RESULT_COLUMNS & set(ids))} 與結果欄位同名，請改用欄位 id")
         flt = self._parse_filters(mi, filters, via)
+        self._check_sensitive_dims(mi, dims)
         self._check_fine(mi, dims + [d for d, _, _ in flt])
         cur = parse_period(period)
         cmp_p = parse_period(compare)
@@ -842,6 +864,7 @@ class Computer:
             if cmp_p:
                 self._check_per_period(mi2, cmp_p, dims2, "compare")
             flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
+            self._check_sensitive_dims(mi2, dims2)
             self._check_fine(mi2, dims2 + [d for d, _, _ in flt2])
             for d2, _, _ in flt2:   # 分母指標同名的維度也可能源自機密欄位（T-019 VC-1）
                 if self._sensitive(mi2, d2):
@@ -856,6 +879,16 @@ class Computer:
             raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
         additive = mi.obj.aggregate in ADDITIVE and not mi2
 
+        # 存量型沒給 period 又沒有可用的時間欄（沒寫 time_field、snapshot_field 不在輸出欄）：沒辦法只取最後一個
+        # 快照，直接相加會把所有快照加在一起，拒絕（T-024 T22V-3）
+        if not cur:
+            for m in (mi, mi2):
+                if m and m.obj.additivity == "snapshot" and not m.time_col:
+                    why = m.problems[0] if m.problems else f"指標 {m.full} 沒有時間欄"
+                    raise ComputeError(f"指標 {m.full} 是存量型（additivity: snapshot），沒有可用的時間欄，又沒有給 period："
+                                       "分不出各次快照，直接相加會把所有快照加在一起，所以不算（T-024）。"
+                                       f"原因：{why}。請在 sql 輸出並在 outputs 宣告快照日欄，或給 period",
+                                       problems=m.problems)
         # 存量型沒給 period（T-022 T21V-1）：當成「..今天」，只取今天以前的最後狀態，不把所有快照相加
         implicit = None
         if (not cur and any(m and m.obj.additivity == "snapshot" for m in (mi, mi2))
@@ -976,23 +1009,56 @@ class Computer:
                 applied.append("沒有給 period：時間桶位只列資料裡出現過的")
 
         dim_order = [exp.Ordered(this=_col(i)) for i in ids]
+
+        def small_cond(alias: str | None = None) -> exp.Expression | None:
+            """最小分組（D-070）會遮掉的組：任一列數欄在 1～門檻-1（NULL 當 0，與 Python 端一致）。"""
+            conds = [exp.Paren(this=_and([exp.GT(this=_coalesce0(_col(c, alias)), expression=_num(0)),
+                                          exp.LT(this=_coalesce0(_col(c, alias)), expression=_num(k))]))
+                     for c, k in counts.items()]
+            if not conds:
+                return None
+            e = conds[0]
+            for c in conds[1:]:
+                e = exp.Or(this=e, expression=c)
+            return exp.Paren(this=e)
+        small_rank = small_cond("x")
+        small_last = small_cond()
         if top:
             params["top"] = top
             desc = order != "asc"
             v = _col("value", "x")
-            rank = exp.Window(this=exp.Anonymous(this="RANK"), order=exp.Order(expressions=[
-                exp.Ordered(this=v.copy(), desc=desc, nulls_first=not desc)]))
+            keys = [exp.Ordered(this=v.copy(), desc=desc, nulls_first=not desc)]
+            nonzero = _and([exp.Not(this=exp.Is(this=v.copy(), expression=exp.Null())),
+                            exp.NEQ(this=v.copy(), expression=_num(0))])
+            if small_rank is not None:
+                # 被最小分組遮掉的組不參與排名（T-024；D-073 不採納 B4）：排序鍵先放「是否小組」，小組全排在
+                # 一般組之後，一般組的名次不受小組影響；小組的 rank 為 NULL、列在最後（依維度），不依真實值過濾或排序
+                keys.insert(0, exp.Ordered(this=exp.Case(ifs=[exp.If(this=small_rank.copy(), true=_num(1))],
+                                                         default=_num(0))))
+                rank = exp.Case(ifs=[exp.If(this=small_rank.copy(), true=exp.Null())], default=exp.Window(
+                    this=exp.Anonymous(this="RANK"), order=exp.Order(expressions=keys)))
+                keep = exp.Or(this=small_rank.copy(), expression=exp.Paren(this=nonzero))
+            else:
+                rank = exp.Window(this=exp.Anonymous(this="RANK"), order=exp.Order(expressions=keys))
+                keep = nonzero
             inner = exp.select(exp.Column(this=exp.Star(), table=exp.to_identifier("x")), rank.as_(_id("rank")))
-            inner = inner.from_(_tbl(res, "x", False)).where(exp.Not(this=exp.Is(this=v.copy(), expression=exp.Null())))
-            inner = inner.where(exp.NEQ(this=v.copy(), expression=_num(0)))
-            final = exp.select("*").from_(inner.subquery("t")).where(
-                exp.LTE(this=_col("rank", "t"), expression=_param("top")))
-            final = final.order_by(exp.Ordered(this=_col("rank", "t")), *dim_order)
+            inner = inner.from_(_tbl(res, "x", False)).where(keep)
+            cond = exp.LTE(this=_col("rank", "t"), expression=_param("top"))
+            if small_rank is not None:
+                cond = exp.Or(this=cond, expression=exp.Is(this=_col("rank", "t"), expression=exp.Null()))
+            final = exp.select("*").from_(inner.subquery("t")).where(cond)
+            final = final.order_by(exp.Ordered(this=_col("rank", "t"), nulls_first=False), *dim_order)
             out_cols.append("rank")
-            applied.append(f"排名用 RANK（同值並列），取前 {top} 名；值為 0 或空的不列入排名")
+            applied.append(f"排名用 RANK（同值並列），取前 {top} 名；值為 0 或空的不列入排名"
+                           + ("；明細列數少於最小分組門檻的組不參與排名（rank 留空，列在最後）"
+                              if small_rank is not None else ""))
         elif order:
+            last = []
+            if small_last is not None:   # 被遮掉的組排到最後（依維度），不以真實值排序（T-024）
+                last = [exp.Ordered(this=exp.Case(ifs=[exp.If(this=small_last, true=_num(1))], default=_num(0)))]
+                applied.append("明細列數少於最小分組門檻的組排在最後（依維度排序），不依值排序")
             final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res))).order_by(
-                exp.Ordered(this=_col("value"), desc=order == "desc"), *dim_order)
+                *last, exp.Ordered(this=_col("value"), desc=order == "desc"), *dim_order)
         else:
             final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res)))
             if ids:
@@ -1052,8 +1118,16 @@ class Computer:
         elif "as_of" in params:
             applied.append(f"基準日 :as_of＝{period_end.isoformat()}（存量型指標的期末）")
         if implicit:
-            applied.append(f"沒有給 period：存量型指標取 {self.today.isoformat()}（今天）以前的最後狀態，不把各期相加")
+            for full, mode in snap.items():
+                if mode == "event":   # 事件日模式：實際是「今天以前所有事件日的列」（T-024 T22V-4）
+                    applied.append(f"沒有給 period：{full} 算 {self.today.isoformat()}（今天）以前所有事件日的列"
+                                   "（時間欄是事件日、不是快照日；結果是目前的存量，不是取某一天的快照）")
+                else:
+                    applied.append(f"沒有給 period：{full} 取 {self.today.isoformat()}（今天）以前的最後狀態，"
+                                   "不把各期相加")
         for full, mode in snap.items():
+            if implicit and mode == "event":
+                continue
             if mode == "event":
                 applied.append(f"存量：{full} 的時間欄是事件日、sql 沒有 :as_of，period 篩的是事件日（目前的餘額），"
                                "不是期末那天的存量")
@@ -1100,6 +1174,42 @@ class Computer:
         if not mi.declared:
             out["conventions"] = "指標沒有宣告 outputs，時間欄與鍵欄依慣例推得"
         return out
+
+
+def physical_key(name: str) -> str:
+    """實體表名比對用：去 schema、引號，小寫。"""
+    return (name or "").split(".")[-1].strip('"[]`').lower()
+
+
+def reads_columns(tree: exp.Expression, cols: set[str], tables: set[str]) -> bool:
+    """SQL 是否讀到 cols（小寫實體欄名）；tables＝含這些欄的實體表（physical_key）。
+    寫出欄名之外，也認 `別名.*`、整列參照（to_jsonb(別名)、row_to_json(別名)）與 SELECT *（COUNT(*) 不算）：
+    指到 tables 的表或指不出是哪張表（子查詢別名等）都當成有讀（保守；T-024 T22V-8）。"""
+    refs: dict[str, str] = {}
+    for t in tree.find_all(exp.Table):
+        key = physical_key(t.name)
+        refs[key] = key
+        if t.alias:
+            refs[t.alias.lower()] = key
+    has_sensitive_table = any(v in tables for v in refs.values())
+
+    def hit(ref: str) -> bool:
+        key = refs.get(ref.lower())
+        return key is None or key in tables
+    for c in tree.find_all(exp.Column):
+        if isinstance(c.this, exp.Star):
+            if not c.table or hit(c.table):
+                return True
+        elif c.name.lower() in cols:
+            return True
+        elif not c.table and c.name.lower() in refs and refs[c.name.lower()] in tables:
+            return True       # 以表別名當值（整列）
+    for st in tree.find_all(exp.Star):
+        if isinstance(st.parent, exp.Column) or isinstance(st.parent, exp.Count):
+            continue
+        if has_sensitive_table:
+            return True
+    return False
 
 
 def _int(v, name: str) -> int:

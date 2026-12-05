@@ -42,9 +42,10 @@ class Package:
     require_eval: bool = False              # true：沒有驗收題覆蓋的物件不得核可（T-012）
 
 
-_IDENT_CHAR = re.compile(r"[\w$]")       # Unicode 字母也算（PG 識別字與 $tag$ 可用非 ASCII 字母；T-022 T21V-5）
+# PG lexer：識別字與 $tag$ 可用任何非 ASCII 字元（不只字母：全形數字、emoji、U+3000、・都算；T-024 T22V-5）
+_IDENT_CHAR = re.compile("[A-Za-z0-9_$\u0080-\U0010FFFF]")
 _SIMPLE_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
-_DOLLAR_TAG = re.compile(r"\$([^\W\d]\w*)?\$")
+_DOLLAR_TAG = re.compile("\\$([A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_\u0080-\U0010FFFF]*)?\\$")
 _QMARK = "\x01"          # 雙引號識別字的暫時標記（norm_sql 用）
 
 
@@ -471,6 +472,12 @@ class Store:
             return True
         obj = self.objects[full]
         return any(self._sql_tables(sql, self.dialect_of(full, sf), tables) for _, sql, sf in iter_executables(obj))
+
+    def sql_binds_rule(self, sql: str, dialect: str | None, rfull: str) -> bool:
+        """一段獨立的 SQL（例如驗收題的標準答案）是否要含規則的 sql_any（D-071 延伸到 gold，T-024）：
+        SQL（去註解後）用到規則約束的表才要求；判斷不了約束哪些表時保守要求。"""
+        tables = self.rule_tables(rfull)
+        return not tables or bool(self._sql_tables(sql, dialect, tables))
 
     def dialect_of(self, full: str, src_field: str = "source") -> str | None:
         """物件的 SQL 跑在哪種資料庫（它的 Source 的 dialect）；不知道回傳 None（規則比對用，T-021）。"""
