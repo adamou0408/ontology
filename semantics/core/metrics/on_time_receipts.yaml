@@ -1,0 +1,39 @@
+id: on_time_receipts
+name: 準時收款金額
+aliases:
+- 準時收款
+- 準時收到的錢
+- 如期收款
+source: erp_pg
+definition: 已確認收款單沖到已確認結帳單的沖銷金額中，收款日 ≤ 結帳日期 + 客戶收款天數 的部分；依收款日期歸屬。含關係企業（與收款金額同口徑）。
+not_:
+- 收款單整張判斷（一張收款單可能沖多張結帳單，有的準時有的逾期，要逐筆沖銷判斷）
+- 從銷貨日或訂單日起算收款天數
+sql: |-
+  SELECT k.tk003 AS doc_date, k.tk004 AS customer_id, l.tl007 AS value
+  FROM acrtl l
+  JOIN acrtk k ON k.tk001 = l.tl001 AND k.tk002 = l.tl002
+  JOIN acrta a ON a.ta001 = l.tl005 AND a.ta002 = l.tl006
+  JOIN copma c ON c.ma001 = a.ta004
+  WHERE k.tk020 = 'Y' AND a.ta020 = 'Y'
+    AND to_date(k.tk003, 'YYYYMMDD') <= to_date(a.ta003, 'YYYYMMDD') + c.ma031::int
+value_column: value
+aggregate: sum
+time_field: receipt_date
+uses:
+- receipts
+- receipt_ar_link
+- receipt_line_amount
+- customer_pay_days
+- confirmed_only
+- date_strings
+examples:
+- question: 11 月收款中準時收到多少
+  correct: 上面 SQL 依 doc_date 落在 11 月加總
+  wrong: 整張收款單的 tk019 依收款日與客戶收款天數比較（沒有對到結帳日）
+status: approved
+provenance:
+- source: human
+  by: 使用者定義「準時＝收款日 ≤ 結帳日＋收款天數」；lead 寫 SQL
+  at: '2026-12-05'
+  confidence: high

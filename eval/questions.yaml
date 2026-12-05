@@ -208,3 +208,186 @@ questions:
   gold: |
     SELECT SUM(o.tc029) * 1.0 / COUNT(*) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' AND o.tc003 >= '20261101' AND o.tc003 < '20261201'
   naive: SELECT AVG(tc029) FROM coptc WHERE tc003 >= '20261101' AND tc003 < '20261201'
+- id: Q23
+  uses:
+  - revenue
+  question: 11 月的營收比 10 月多或少多少？回答 11 月減 10 月的差額（負數代表減少）。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT SUM(CASE WHEN d >= '20261101' AND d < '20261201' THEN v ELSE 0 END) - SUM(CASE WHEN d >= '20261001' AND d < '20261101' THEN v ELSE 0 END) FROM rev
+  naive: |
+    SELECT SUM(CASE WHEN tc003 LIKE '202611%' THEN tc029 ELSE 0 END) - SUM(CASE WHEN tc003 LIKE '202610%' THEN tc029 ELSE 0 END) FROM coptc
+  origin: 另一個 AI 出題 A1b，使用者 2026-12-05 審過
+- id: Q24
+  uses:
+  - order_intake
+  - exclude_samples
+  - confirmed_only
+  question: 9 到 11 月每個月接到的一般訂單（不算樣品、不算作廢）各有幾張、金額多少？每月一列：月份、張數、金額。
+  gold: |
+    SELECT COUNT(*), SUM(o.tc029) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' AND o.tc003 >= '20260901' AND o.tc003 < '20261201' GROUP BY substr(o.tc003, 1, 6)
+  naive: |
+    SELECT COUNT(*), SUM(tc029) FROM coptc WHERE tc003 >= '20260901' AND tc003 < '20261201' AND tc027 <> 'V' GROUP BY substr(tc003, 1, 6)
+  origin: 另一個 AI 出題 A2，使用者 2026-12-05 審過
+- id: Q25
+  uses:
+  - unshipped_order
+  - unshipped_amount
+  question: 截至 11 月底，已確認但還沒出完貨的一般訂單有哪些？每張訂單一列：客戶代號、訂單單號（tc002）、還沒出貨的金額。
+  gold: |
+    SELECT o.tc004, o.tc002, SUM((d.td008 - d.td009) * d.td011) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009 AND c.ma017 <> '3' GROUP BY o.tc004, o.tc002
+  naive: |
+    SELECT o.tc004, o.tc002, SUM((d.td008 - d.td009) * d.td011) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 WHERE d.td008 > d.td009 GROUP BY o.tc004, o.tc002
+  origin: 另一個 AI 出題 A3，使用者 2026-12-05 審過
+- id: Q26
+  uses:
+  - returns_amount
+  - customer_type
+  question: 6 到 11 月，哪一種客戶類型的銷退金額最高？回答客戶類型名稱（例如：一般客戶）。
+  gold: |
+    SELECT CASE c.ma017 WHEN '1' THEN '一般客戶' WHEN '2' THEN '經銷商' WHEN '3' THEN '關係企業' END FROM copti r JOIN copma c ON c.ma001 = r.ti004 WHERE r.ti019 = 'Y' AND c.ma017 <> '3' AND r.ti003 >= '20260601' AND r.ti003 < '20261201' GROUP BY c.ma017 ORDER BY SUM(r.ti010) DESC LIMIT 1
+  naive: |
+    SELECT CASE c.ma017 WHEN '1' THEN '一般客戶' WHEN '2' THEN '經銷商' WHEN '3' THEN '關係企業' END FROM copti r JOIN copma c ON c.ma001 = r.ti004 GROUP BY c.ma017 ORDER BY COUNT(*) DESC LIMIT 1
+  origin: 另一個 AI 出題 A4a，使用者 2026-12-05 審過
+- id: Q27
+  uses:
+  - ar_balance
+  question: 11 月底結帳完，應收餘額最高的前 10 家客戶是誰？各欠多少？每家一列：客戶代號、應收餘額。
+  gold: |
+    SELECT a.ta004, SUM(a.ta029 - a.ta031) FROM acrta a WHERE a.ta020 = 'Y' GROUP BY a.ta004 ORDER BY 2 DESC LIMIT 10
+  naive: |
+    SELECT ta004, SUM(ta029) FROM acrta GROUP BY ta004 ORDER BY 2 DESC LIMIT 10
+  origin: 另一個 AI 出題 A5，使用者 2026-12-05 審過
+- id: Q28
+  uses:
+  - overdue_ar
+  - customer_pay_days
+  question: 以 2026-11-30 為基準，超過收款天數還沒收到的應收有多少？依逾期 1–30 天、31–60 天、60 天以上分成三列，每列：區間、金額。逾期天數 = 2026-11-30 − (結帳日期 + 客戶收款天數)。
+  gold: |
+    WITH od AS (SELECT a.ta029 - a.ta031 AS v, DATE '2026-11-30' - (to_date(a.ta003, 'YYYYMMDD') + c.ma031::int) AS days
+      FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0)
+    SELECT SUM(v) FROM od WHERE days > 0 GROUP BY CASE WHEN days <= 30 THEN 1 WHEN days <= 60 THEN 2 ELSE 3 END
+  naive: |
+    WITH od AS (SELECT a.ta029 AS v, DATE '2026-11-30' - to_date(a.ta003, 'YYYYMMDD') AS days FROM acrta a)
+    SELECT SUM(v) FROM od WHERE days > 0 GROUP BY CASE WHEN days <= 30 THEN 1 WHEN days <= 60 THEN 2 ELSE 3 END
+  origin: 另一個 AI 出題 A6，使用者 2026-12-05 審過
+- id: Q29
+  uses:
+  - receipts
+  question: 11 月實際收進來多少錢？
+  gold: |
+    SELECT SUM(k.tk019) FROM acrtk k WHERE k.tk020 = 'Y' AND k.tk003 >= '20261101' AND k.tk003 < '20261201'
+  naive: |
+    SELECT SUM(ta031) FROM acrta WHERE ta003 >= '20261101' AND ta003 < '20261201'
+  origin: 另一個 AI 出題 A7a，使用者 2026-12-05 審過
+- id: Q30
+  uses:
+  - on_time_receipts
+  question: 11 月收到的錢裡，有多少是在收款天數內準時收到的？
+  gold: |
+    SELECT SUM(l.tl007) FROM acrtl l JOIN acrtk k ON k.tk001 = l.tl001 AND k.tk002 = l.tl002
+    JOIN acrta a ON a.ta001 = l.tl005 AND a.ta002 = l.tl006 JOIN copma c ON c.ma001 = a.ta004
+    WHERE k.tk020 = 'Y' AND a.ta020 = 'Y' AND k.tk003 >= '20261101' AND k.tk003 < '20261201'
+      AND to_date(k.tk003, 'YYYYMMDD') <= to_date(a.ta003, 'YYYYMMDD') + c.ma031::int
+  naive: |
+    SELECT SUM(k.tk019) FROM acrtk k JOIN copma c ON c.ma001 = k.tk004 WHERE k.tk003 >= '20261101' AND k.tk003 < '20261201' AND to_date(k.tk003, 'YYYYMMDD') - DATE '2026-11-01' <= c.ma031::int
+  origin: 另一個 AI 出題 A7b，使用者 2026-12-05 審過
+- id: Q31
+  uses:
+  - active_flag
+  - exclude_affiliates
+  - order_intake
+  question: 仍在往來的客戶中，9 到 11 月完全沒有下過一般訂單的有幾家？
+  gold: |
+    SELECT COUNT(*) FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND NOT EXISTS (SELECT 1 FROM coptc o WHERE o.tc004 = c.ma001 AND o.tc027 = 'Y' AND o.tc001 = '220' AND o.tc003 >= '20260901' AND o.tc003 < '20261201')
+  naive: |
+    SELECT COUNT(*) FROM copma c WHERE c.ma019 = 'Y' AND NOT EXISTS (SELECT 1 FROM coptc o WHERE o.tc004 = c.ma001 AND o.tc003 >= '20260901' AND o.tc003 < '20261201')
+  origin: 另一個 AI 出題 A8a，使用者 2026-12-05 審過
+- id: Q32
+  uses:
+  - revenue
+  - customer_region_link
+  question: 6 到 11 月各地區的營收是多少？每區一列：地區名稱、營收。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT g.rg002, SUM(v) FROM rev JOIN copma c ON c.ma001 = rev.cust JOIN cmsrg g ON g.rg001 = c.ma018 WHERE d >= '20260601' AND d < '20261201' GROUP BY g.rg002
+  naive: |
+    SELECT r.rg002, SUM(g.tg045) FROM coptg g JOIN copma c ON c.ma001 = g.tg004 JOIN cmsrg r ON r.rg001 = c.ma018 GROUP BY r.rg002
+  origin: 另一個 AI 出題 A9a，使用者 2026-12-05 審過
+- id: Q33
+  uses:
+  - revenue
+  - customer_region_link
+  - customer_salesperson_link
+  question: 6 到 11 月，每個地區營收最高的業務員是誰？每區一列：地區名稱、業務員姓名。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    , s AS (SELECT g.rg002 AS region, m.mv002 AS rep, SUM(v) AS amt FROM rev JOIN copma c ON c.ma001 = rev.cust
+      JOIN cmsrg g ON g.rg001 = c.ma018 JOIN cmsmv m ON m.mv001 = c.ma005 WHERE d >= '20260601' AND d < '20261201' GROUP BY g.rg002, m.mv002)
+    SELECT region, rep FROM (SELECT s.*, RANK() OVER (PARTITION BY region ORDER BY amt DESC) AS rk FROM s) t WHERE rk = 1
+  naive: |
+    WITH s AS (SELECT r.rg002 AS region, m.mv002 AS rep, SUM(o.tc029) AS amt FROM coptc o JOIN copma c ON c.ma001 = o.tc004
+      JOIN cmsrg r ON r.rg001 = c.ma018 JOIN cmsmv m ON m.mv001 = o.tc006 GROUP BY r.rg002, m.mv002)
+    SELECT region, rep FROM (SELECT s.*, RANK() OVER (PARTITION BY region ORDER BY amt DESC) AS rk FROM s) t WHERE rk = 1
+  origin: 另一個 AI 出題 A9b，使用者 2026-12-05 審過
+- id: Q34
+  uses:
+  - revenue
+  - customer_region_link
+  - customer_type
+  question: 6 到 11 月，各地區營收中經銷商占多少比例？每區一列：地區名稱、比例（0 到 1 的小數）。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT g.rg002, SUM(CASE WHEN c.ma017 = '2' THEN v ELSE 0 END) / SUM(v) FROM rev JOIN copma c ON c.ma001 = rev.cust JOIN cmsrg g ON g.rg001 = c.ma018 WHERE d >= '20260601' AND d < '20261201' GROUP BY g.rg002
+  naive: |
+    SELECT r.rg002, SUM(CASE WHEN c.ma017 = '2' THEN g.tg045 ELSE 0 END) / SUM(g.tg045) FROM coptg g JOIN copma c ON c.ma001 = g.tg004 JOIN cmsrg r ON r.rg001 = c.ma018 GROUP BY r.rg002
+  origin: 另一個 AI 出題 A9c，使用者 2026-12-05 審過
+- id: Q35
+  uses:
+  - revenue
+  - order_intake
+  - returns_amount
+  - ar_balance
+  - receipts
+  question: 6 到 11 月營收第一名的客戶，從頭追一遍：一列列出客戶代號、下了幾張一般訂單、出貨金額（未稅）、銷退金額、目前應收餘額、最後一次收款日期（YYYYMMDD）。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    , top AS (SELECT cust FROM rev WHERE d >= '20260601' AND d < '20261201' GROUP BY cust ORDER BY SUM(v) DESC LIMIT 1)
+    SELECT t.cust,
+      (SELECT COUNT(*) FROM coptc o WHERE o.tc004 = t.cust AND o.tc027 = 'Y' AND o.tc001 = '220'),
+      (SELECT SUM(g.tg045) FROM coptg g WHERE g.tg004 = t.cust AND g.tg023 = 'Y' AND g.tg001 = '230'),
+      (SELECT COALESCE(SUM(r.ti010), 0) FROM copti r WHERE r.ti004 = t.cust AND r.ti019 = 'Y'),
+      (SELECT SUM(a.ta029 - a.ta031) FROM acrta a WHERE a.ta004 = t.cust AND a.ta020 = 'Y'),
+      (SELECT MAX(k.tk003) FROM acrtk k WHERE k.tk004 = t.cust AND k.tk020 = 'Y')
+    FROM top t
+  naive: |
+    WITH top AS (SELECT tc004 AS cust FROM coptc GROUP BY tc004 ORDER BY SUM(tc029) DESC LIMIT 1)
+    SELECT t.cust, (SELECT COUNT(*) FROM coptc o WHERE o.tc004 = t.cust), (SELECT SUM(g.tg045) FROM coptg g WHERE g.tg004 = t.cust),
+      (SELECT COALESCE(SUM(r.ti010), 0) FROM copti r WHERE r.ti004 = t.cust), (SELECT SUM(a.ta029) FROM acrta a WHERE a.ta004 = t.cust),
+      (SELECT MAX(k.tk003) FROM acrtk k WHERE k.tk004 = t.cust) FROM top t
+  origin: 另一個 AI 出題 A10，使用者 2026-12-05 審過

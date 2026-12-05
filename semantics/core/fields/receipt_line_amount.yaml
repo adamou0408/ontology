@@ -1,0 +1,11 @@
+id: receipt_line_amount
+name: 沖銷金額
+table: receipt_lines
+column: tl007
+meaning: 這筆收款沖到該張結帳單的金額（含稅）；一張收款單的沖銷金額加總等於收款金額
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high
