@@ -736,7 +736,10 @@ class World:
                                override=cfg["override"], disc=cfg["disc"], state=state, reason=reason))
 
     def switch(self, s, t, cfg, state, reason):
-        s.versions[-1]["vt"] = t
+        if s.versions[-1]["vf"] == t:  # change at the same instant: replace instead of a zero-length version
+            s.versions.pop()
+        else:
+            s.versions[-1]["vt"] = t
         self.add_version(s, t, None, cfg, state, reason)
 
     def end_sub(self, s, t, req, reason, at_period_end):
@@ -815,8 +818,7 @@ class World:
             # dunning failure (monthly card)
             if (not first and n == 1 and s.collection == "charge_automatically" and a.type != "internal"
                     and rng.random() < 0.005):
-                s.versions[-1]["vt"] = bt
-                self.add_version(s, bt, None, cfg, "past_due", "payment_failed")
+                self.switch(s, bt, cfg, "past_due", "payment_failed")
                 endt = bt + timedelta(days=14, seconds=rng.randint(0, 20000))
                 s.periods.append(dict(b=b, nb=nb, kind="cycle", cfg=dict(cfg), fail=True, first=first))
                 if endt < END_T:

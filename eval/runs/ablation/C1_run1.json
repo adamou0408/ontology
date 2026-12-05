@@ -1,0 +1,22 @@
+{
+ "K01": "SELECT count(*) AS cnt FROM copma WHERE ma019='Y'",
+ "K02": "SELECT substr(c.tc003,1,6) AS month, sum(c.tc029) AS amount\nFROM coptc c JOIN copma m ON m.ma001=c.tc004\nWHERE m.ma018='C' AND c.tc027='Y' AND c.tc003 BETWEEN '20260601' AND '20261130'\nGROUP BY 1 ORDER BY 1",
+ "K03": "SELECT round(avg((ma017='2')::int),4) AS ratio FROM copma WHERE ma018='S' AND ma019='Y'",
+ "K04": "SELECT v.mv002 AS salesperson\nFROM coptg g JOIN copma m ON m.ma001=g.tg004\nJOIN (SELECT DISTINCT th001,th002,th014,th015 FROM copth) h ON h.th001=g.tg001 AND h.th002=g.tg002\nJOIN coptc c ON c.tc001=h.th014 AND c.tc002=h.th015\nJOIN cmsmv v ON v.mv001=c.tc006\nWHERE m.ma018='E' AND g.tg023='Y' AND g.tg001='230' AND g.tg003 BETWEEN '20260101' AND '20261231'\nGROUP BY v.mv002 ORDER BY sum(g.tg045) DESC LIMIT 1",
+ "K05": "SELECT DISTINCT ta004 AS customer FROM acrta\nWHERE ta020='Y' AND ta003 BETWEEN '20261001' AND '20261031' AND ta031<ta029 ORDER BY 1",
+ "K06": "SELECT sum(ta029) AS amount FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130'",
+ "K07": "SELECT sum(tk019) AS amount FROM acrtk WHERE tk020='Y' AND tk003 BETWEEN '20261101' AND '20261130'",
+ "K08": "WITH f AS (SELECT c.tc004, min(c.tc003) d FROM coptc c WHERE c.tc001='220' AND c.tc027='Y' GROUP BY 1),\nmo AS (SELECT to_char(generate_series('2026-06-01'::date,'2026-11-01'::date,'1 month'),'YYYYMM') m)\nSELECT mo.m AS month, count(m.ma001) AS customers\nFROM mo LEFT JOIN f ON substr(f.d,1,6)=mo.m LEFT JOIN copma m ON m.ma001=f.tc004 AND m.ma018='N'\nGROUP BY mo.m ORDER BY mo.m",
+ "K09": "SELECT DISTINCT tc004 AS customer FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20260901' AND '20260930'\nEXCEPT SELECT tc004 FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20261001' AND '20261130'\nORDER BY 1",
+ "K10": "SELECT count(DISTINCT (h.th014,h.th015)) AS cnt\nFROM copth h JOIN coptg g ON g.tg001=h.th001 AND g.tg002=h.th002\nWHERE g.tg001='230' AND g.tg023='Y'\nAND NOT EXISTS (SELECT 1 FROM acrtb b JOIN acrta a ON a.ta001=b.tb001 AND a.ta002=b.tb002 AND a.ta020='Y' WHERE b.tb005=g.tg001 AND b.tb006=g.tg002)",
+ "K11": "SELECT c.tc004 AS customer FROM coptd d JOIN coptc c ON c.tc001=d.td001 AND c.tc002=d.td002\nWHERE c.tc027='Y' GROUP BY c.tc004 ORDER BY sum(d.td008-d.td009) DESC LIMIT 1",
+ "K12": "SELECT r.rg002 AS region FROM acrta a JOIN copma m ON m.ma001=a.ta004 JOIN cmsrg r ON r.rg001=m.ma018\nWHERE a.ta020='Y' AND m.ma018 IN ('N','S') GROUP BY r.rg002 ORDER BY sum(a.ta029-a.ta031) DESC LIMIT 1",
+ "K13": "SELECT sum(a.ta029-a.ta031) AS amount FROM acrta a JOIN copma m ON m.ma001=a.ta004 WHERE a.ta020='Y' AND m.ma031>60",
+ "K14": "SELECT round(count(*)::numeric/count(DISTINCT c.tc004),2) AS avg_orders\nFROM coptc c JOIN copma m ON m.ma001=c.tc004\nWHERE m.ma005='E0002' AND c.tc001='220' AND c.tc027='Y' AND c.tc003 BETWEEN '20261001' AND '20261231'",
+ "K15": "SELECT v.mv002 AS salesperson, count(m.ma001) AS customers\nFROM cmsmv v LEFT JOIN copma m ON m.ma005=v.mv001 AND m.ma019='Y' GROUP BY v.mv002 ORDER BY v.mv002",
+ "K16": "SELECT round(avg(done::int),4) AS ratio FROM (\nSELECT ta004, bool_and(ta031>=ta029) done FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130' GROUP BY ta004) x",
+ "K17": "SELECT sum(g.tg045) AS amount FROM coptg g JOIN copma m ON m.ma001=g.tg004\nWHERE m.ma017='3' AND g.tg023='Y' AND g.tg003 BETWEEN '20260601' AND '20261130'",
+ "K18": "SELECT count(*) AS cnt FROM (SELECT d.td001,d.td002 FROM coptd d JOIN coptc c ON c.tc001=d.td001 AND c.tc002=d.td002\nWHERE c.tc027='Y' GROUP BY 1,2 HAVING bool_and(d.td016 IN ('Y','y')) AND bool_or(d.td009<d.td008)) x",
+ "K19": "SELECT m.ma001 AS customer FROM copma m WHERE m.ma019='Y'\nAND NOT EXISTS (SELECT 1 FROM coptg g WHERE g.tg004=m.ma001 AND g.tg023='Y' AND g.tg003 BETWEEN '20260901' AND '20261130')\nORDER BY 1",
+ "K20": "SELECT sum(CASE WHEN k.tk003 LIKE '202611%' THEN k.tk019 ELSE 0 END) - sum(CASE WHEN k.tk003 LIKE '202610%' THEN k.tk019 ELSE 0 END) AS increase\nFROM acrtk k JOIN copma m ON m.ma001=k.tk004 WHERE k.tk020='Y' AND m.ma018='C'"
+}

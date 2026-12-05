@@ -1,0 +1,22 @@
+{
+ "K01": "SELECT COUNT(*) AS customer_count FROM copma WHERE ma019='Y'",
+ "K02": "SELECT SUBSTR(c.tc003,1,6) AS month, SUM(c.tc029) AS amount\nFROM coptc c JOIN copma m ON m.ma001=c.tc004\nWHERE c.tc001='220' AND c.tc027='Y' AND m.ma018='C' AND c.tc003 BETWEEN '20260601' AND '20261130'\nGROUP BY 1 ORDER BY 1",
+ "K03": "SELECT ROUND(AVG(CASE WHEN ma017='2' THEN 1.0 ELSE 0 END),4) AS ratio\nFROM copma WHERE ma018='S' AND ma019='Y'",
+ "K04": "SELECT v.mv002 AS salesperson FROM coptg g JOIN copma m ON m.ma001=g.tg004 JOIN cmsmv v ON v.mv001=m.ma005\nWHERE g.tg001='230' AND g.tg023='Y' AND m.ma018='E' AND g.tg003 BETWEEN '20260101' AND '20261231'\nGROUP BY v.mv002 ORDER BY SUM(g.tg045) DESC LIMIT 1",
+ "K05": "SELECT DISTINCT ta004 AS customer_id FROM acrta\nWHERE ta020='Y' AND ta003 BETWEEN '20261001' AND '20261031' AND ta031<ta029 ORDER BY 1",
+ "K06": "SELECT SUM(ta029) AS amount FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130'",
+ "K07": "SELECT SUM(tk019) AS amount FROM acrtk WHERE tk020='Y' AND tk003 BETWEEN '20261101' AND '20261130'",
+ "K08": "WITH f AS (SELECT c.tc004, MIN(c.tc003) d FROM coptc c WHERE c.tc001='220' AND c.tc027='Y' GROUP BY 1),\nmo AS (SELECT TO_CHAR(g,'YYYYMM') AS month FROM generate_series(DATE '2026-06-01', DATE '2026-11-01', INTERVAL '1 month') g)\nSELECT mo.month, COUNT(m.ma001) AS customer_count FROM mo\nLEFT JOIN f ON SUBSTR(f.d,1,6)=mo.month\nLEFT JOIN copma m ON m.ma001=f.tc004 AND m.ma018='N'\nGROUP BY mo.month ORDER BY mo.month",
+ "K09": "SELECT DISTINCT tc004 AS customer_id FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20260901' AND '20260930'\nEXCEPT SELECT tc004 FROM coptc WHERE tc001='220' AND tc027='Y' AND tc003 BETWEEN '20261001' AND '20261130' ORDER BY 1",
+ "K10": "SELECT COUNT(DISTINCT (h.th014,h.th015)) AS order_count FROM copth h JOIN coptg g ON g.tg001=h.th001 AND g.tg002=h.th002\nJOIN coptc c ON c.tc001=h.th014 AND c.tc002=h.th015\nWHERE g.tg001='230' AND g.tg023='Y' AND c.tc027='Y'\nAND NOT EXISTS (SELECT 1 FROM acrtb b JOIN acrta a ON a.ta001=b.tb001 AND a.ta002=b.tb002 WHERE a.ta020='Y' AND b.tb005=g.tg001 AND b.tb006=g.tg002)",
+ "K11": "SELECT customer_id FROM (SELECT c.tc004 AS customer_id, SUM(d.td008-d.td009) diff, RANK() OVER (ORDER BY SUM(d.td008-d.td009) DESC) r\nFROM coptc c JOIN coptd d ON d.td001=c.tc001 AND d.td002=c.tc002 WHERE c.tc001='220' AND c.tc027='Y' GROUP BY c.tc004) x WHERE r=1 ORDER BY 1",
+ "K12": "SELECT r.rg002 AS region FROM acrta a JOIN copma m ON m.ma001=a.ta004 JOIN cmsrg r ON r.rg001=m.ma018\nWHERE a.ta020='Y' AND m.ma018 IN ('N','S') GROUP BY r.rg002 ORDER BY SUM(a.ta029-a.ta031) DESC LIMIT 1",
+ "K13": "SELECT SUM(a.ta029-a.ta031) AS amount FROM acrta a JOIN copma m ON m.ma001=a.ta004 WHERE a.ta020='Y' AND m.ma031>60",
+ "K14": "SELECT ROUND(COUNT(*)::numeric/COUNT(DISTINCT tc004),4) AS avg_orders FROM coptc\nWHERE tc001='220' AND tc027='Y' AND tc006='E0002' AND tc003 BETWEEN '20261001' AND '20261231'",
+ "K15": "SELECT v.mv002 AS salesperson, COUNT(m.ma001) AS customer_count FROM cmsmv v LEFT JOIN copma m ON m.ma005=v.mv001 AND m.ma019='Y'\nGROUP BY v.mv001, v.mv002 ORDER BY v.mv001",
+ "K16": "SELECT ROUND(AVG(CASE WHEN ok THEN 1.0 ELSE 0 END),4) AS ratio FROM (\nSELECT ta004, BOOL_AND(ta031>=ta029) ok FROM acrta WHERE ta020='Y' AND ta003 BETWEEN '20261101' AND '20261130' GROUP BY ta004) x",
+ "K17": "SELECT (SELECT COALESCE(SUM(g.tg045),0) FROM coptg g JOIN copma m ON m.ma001=g.tg004 WHERE g.tg001='230' AND g.tg023='Y' AND m.ma017='3' AND g.tg003 BETWEEN '20260601' AND '20261130')\n - (SELECT COALESCE(SUM(t.ti010),0) FROM copti t JOIN copma m ON m.ma001=t.ti004 WHERE t.ti019='Y' AND m.ma017='3' AND t.ti003 BETWEEN '20260601' AND '20261130') AS amount",
+ "K18": "SELECT COUNT(*) AS order_count FROM (SELECT c.tc001,c.tc002 FROM coptc c JOIN coptd d ON d.td001=c.tc001 AND d.td002=c.tc002\nWHERE c.tc001='220' AND c.tc027='Y' GROUP BY c.tc001,c.tc002\nHAVING BOOL_AND(d.td016 IN ('Y','y')) AND BOOL_OR(d.td009<d.td008)) x",
+ "K19": "SELECT m.ma001 AS customer_id FROM copma m WHERE m.ma019='Y' AND NOT EXISTS (SELECT 1 FROM coptg g WHERE g.tg004=m.ma001 AND g.tg001='230' AND g.tg023='Y' AND g.tg003 BETWEEN '20260901' AND '20261130') ORDER BY 1",
+ "K20": "SELECT SUM(CASE WHEN k.tk003 LIKE '202611%' THEN k.tk019 ELSE 0 END) - SUM(CASE WHEN k.tk003 LIKE '202610%' THEN k.tk019 ELSE 0 END) AS increase\nFROM acrtk k JOIN copma m ON m.ma001=k.tk004 WHERE k.tk020='Y' AND m.ma018='C' AND k.tk003 BETWEEN '20261001' AND '20261130'"
+}
