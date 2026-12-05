@@ -79,4 +79,4 @@
 - 各領域：`examples/{clinic,factory,saas}/runs/`
 - 學習循環：`eval/runs/2026-12-05-learning-loop-erp.md`、`examples/clinic/runs/expert-log.md` §7–8
 - 上線審查：`eval/runs/2026-12-05-readiness-review-2.md`
-- 生命週期指南：`docs/lifecycle-guide.md`
+- 生命週期指南：`docs/lifecycle-guide.md`；網頁版 https://claude.ai/artifact/MReZ7BREuVi378WA1mTCru（產生方式 `docs/site/`）
