@@ -31,3 +31,4 @@
 | 2026-12-05 | T-026 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t026-verify.md；PASS WITH ISSUES（T26V-1～3 低） |
 | 2026-12-05 | T-027（T26V-1～3） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 432965d；tests/test_t027.py 22 項；500k 字元遮個資 <0.1 秒 |
 | 2026-12-05 | T-027 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t027-verify.md；PASS，160 passed |
+| 2026-12-05 | T-028（T25V-3、T25V-4） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7269825；tests/test_t028.py 58 項；12 萬筆差異比對無新增誤遮 |
