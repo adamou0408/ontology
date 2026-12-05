@@ -81,6 +81,8 @@ def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Prob
             targets = {store.resolve(a, store.package_of(rfull)) for a in rule.applies_to}
             if rfull not in reach and not targets & reach:
                 continue
+            if not store.rule_binds_sql(full, rfull):   # 只經 uses 間接連到、自己 SQL 沒碰約束的表（D-071）
+                continue
             if not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in rule.sql_any):
                 out.append(Problem(full, f"草稿規則 {rfull} 核可後會約束它，但 SQL 裡沒有它要求的條件"
                                          f"（{' 或 '.join(rule.sql_any)}）", "warning"))

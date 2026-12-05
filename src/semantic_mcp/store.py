@@ -419,9 +419,58 @@ class Store:
                 continue
             for rfull in self.rules_for(full):
                 frags = self.objects[rfull].sql_any
-                if frags and not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in frags):
+                if frags and self.rule_binds_sql(full, rfull) and not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in frags):
                     self.problems.append(Problem(self._where(full),
                                                  f"受規則 {rfull} 約束，但 SQL 裡沒有它要求的條件（{' 或 '.join(self.objects[rfull].sql_any)}）"))
+
+    def _physical_name(self, table_full: str) -> str:
+        """表的實體名（小寫、去掉 schema 與引號），規則覆蓋比對用。"""
+        return self.objects[table_full].physical.split(".")[-1].strip('"[]`').lower()
+
+    def _sql_tables(self, sql: str, dialect: str | None, names: set[str]) -> set[str]:
+        """names 裡哪些實體表名以完整的詞出現在 SQL（去註解後）中。"""
+        s = strip_sql_comments(sql or "", dialect).lower()
+        return {n for n in names if re.search(rf"(?<![\w$]){re.escape(n)}(?![\w$])", s)}
+
+    def rule_tables(self, rfull: str) -> set[str]:
+        """規則約束的實體表（D-071）：applies_to 的表、欄位所在的表；指標／概念等則是它自己 SQL 用到的表與它參照的表。"""
+        rule = self.objects[rfull]
+        all_tables = {self._physical_name(t) for t in self.of_kind("table")}
+        out: set[str] = set()
+        for a in rule.applies_to:
+            t = self.resolve(a, self.package_of(rfull))
+            if not t or t not in self.objects:
+                continue
+            obj = self.objects[t]
+            if obj.kind == "table":
+                out.add(self._physical_name(t))
+                continue
+            if obj.kind == "field":
+                tt = self.resolve(obj.table, self.package_of(t))
+                if tt in self.objects:
+                    out.add(self._physical_name(tt))
+                continue
+            for _, sql, sf in iter_executables(obj):
+                out |= self._sql_tables(sql, self.dialect_of(t, sf), all_tables)
+            for _, target, kind in self.refs.get(t, []):
+                if kind == "table":
+                    out.add(self._physical_name(target))
+        return out
+
+    def rule_binds_sql(self, full: str, rfull: str) -> bool:
+        """規則是否要求這個物件的 SQL 含 sql_any（D-071）：物件本身是 applies_to 的目標、uses 直接寫了這條規則，
+        或自己的可執行 SQL（去註解後）用到規則約束的表。只經 uses 間接連到、自己 SQL 沒碰那些表的物件不要求。
+        判斷不了約束哪些表時保守要求。"""
+        rule = self.objects[rfull]
+        if full in {self.resolve(a, self.package_of(rfull)) for a in rule.applies_to}:
+            return True
+        if any(target == rfull for _, target, _ in self.refs.get(full, [])):
+            return True
+        tables = self.rule_tables(rfull)
+        if not tables:
+            return True
+        obj = self.objects[full]
+        return any(self._sql_tables(sql, self.dialect_of(full, sf), tables) for _, sql, sf in iter_executables(obj))
 
     def dialect_of(self, full: str, src_field: str = "source") -> str | None:
         """物件的 SQL 跑在哪種資料庫（它的 Source 的 dialect）；不知道回傳 None（規則比對用，T-021）。"""

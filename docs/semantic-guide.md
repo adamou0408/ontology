@@ -48,7 +48,8 @@ aliases: [ERP, 鼎新]
 type: database
 dialect: postgresql
 url_env: ERP_PG_URL            # 正式連線字串所在的環境變數（受限角色：query／fanout／profile 用）
-# compute_url_env: ERP_PG_COMPUTE_URL   # 可省略；受控計算 compute 用的角色（讀得到指標要用的機密欄位，D-065）
+# compute_url_env: ERP_PG_COMPUTE_URL   # 可省略；受控計算 compute 與驗收題用的角色（讀得到指標要用的機密欄位，D-065、D-069）
+# min_group_rows: 3                     # 可省略（預設 3）；business 等身分算讀到機密欄位的指標時，明細列數少於它的組值回 ***（D-070）
 dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
 refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
 ```
@@ -283,6 +284,9 @@ flowchart LR
 所以用到銷貨單頭的 `revenue` 也受約束）。`context` 會把規則放進簡報，`query` 發現 SQL 可能漏了規則會回 warnings。
 
 **每條規則都要寫 `sql_any`**：受約束的 SQL 至少要含其中一段。`fly check` 與核可時的驗收題評分都會驗證。
+要求含條件的只有：`applies_to` 直接列出的物件、`uses` 直接寫了這條規則的物件，以及**自己的 SQL（去註解後）用到規則約束之表**的物件（D-071）。
+只經 `uses` 間接連到、自己 SQL 沒碰那些表的物件（例如跨 Source 比率只算分子的概念）不要求，由被用到的物件自己負責；
+規則仍會出現在它的簡報裡。規則約束的表＝`applies_to` 的表、欄位所在的表，或指標／概念等目標自己 SQL 與 `uses` 用到的表。
 
 為什麼：`statement`（說明文字）和 `applies_to`（套用對象）是兩個欄位，會各自被改，人讀不出它們不一致。
 T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`）。有了 `sql_any`，機器能直接檢查

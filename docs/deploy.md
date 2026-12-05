@@ -67,8 +67,8 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 
 | 角色 | 給誰用 | 權限 | Source 欄位 |
 | --- | --- | --- | --- |
-| 受限角色（`semantic_sales`） | query、fanout、profile、驗收題 | 機密欄位 REVOKE | `url_env` |
-| 計算角色（`semantic_sales_compute`） | 只有 compute（只跑**已核可**指標的 SQL，SQL 由伺服器組，使用者不能寫） | 讀得到指標要用的機密欄位 | `compute_url_env` |
+| 受限角色（`semantic_sales`） | query、fanout、profile | 機密欄位 REVOKE | `url_env` |
+| 計算角色（`semantic_sales_compute`） | compute（只跑**已核可**指標的 SQL，SQL 由伺服器組，使用者不能寫）；approve／evaluate 跑指標、概念與驗收題 SQL（D-069） | 讀得到指標要用的機密欄位 | `compute_url_env` |
 
 ```sql
 CREATE ROLE semantic_sales_compute LOGIN PASSWORD '***' NOSUPERUSER NOCREATEDB NOCREATEROLE;
@@ -90,7 +90,11 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 - 指標值本身不遮（D-048），所以 business 角色（以及任何不能用 query 的身分，例如只開 compute 的 `tools` 白名單）
   對**讀到機密欄位的指標**不能依**細粒度維度**分組或篩選：表的主鍵欄、指標輸出的鍵欄（接到某表主鍵）、
   欄位宣告 `grain: row`，或同一張表的複合主鍵欄全部出現。否則「依訂單號分組」就等於看單價。analyst／steward 不受這條限制。
-- 驗收題與 approve 的驗收仍用受限角色：用到機密欄位的指標，在正式環境的驗收裡會因權限失敗，請在開發環境驗收。
+- 最小分組人數（D-070）：同樣的身分算讀到機密欄位的指標時，分組（含篩選後的整體）明細列數在 1 到 `min_group_rows`−1 之間的組，
+  指標值（含 numerator／denominator／compare_value／diff／growth）回 `***`，回應 `warnings` 說明、`small_groups_masked` 是組數。
+  `min_group_rows` 寫在 Source，預設 3。排序與 `top` 的名次仍依真實值（只透露大小順序，不透露數值）。
+- 驗收題（gold／naive）、approve 與 evaluate 跑指標與概念 SQL 時用 compute 連線（D-069，沒寫 `compute_url_env` 就是 `url_env`）：
+  正式環境裡用到機密欄位的指標也能核可，退步照樣擋。其他 SQL（函式、query）仍用受限角色。
 
 ## 2. 環境變數
 
@@ -98,7 +102,7 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | --- | --- | --- |
 | 各 Source 的 `url_env` | 連線字串；變數名稱寫在語意包的 Source 裡（本 repo 的範例是 `ERP_PG_URL`，Source `erp_pg`） | 必填，用上面的唯讀帳號 |
 | `SEMANTIC_ALLOW_DEV_URL` | `1` 時才使用語意檔裡的 dev_url；**預設 0**（T-010c R-04）。正式環境已核可 Source 的 `url_env` 沒設就拒絕啟動 | 不設（語意檔人人可提案修改，連線不能由它決定）；開發與測試設 1 |
-| 各 Source 的 `compute_url_env` | 受控計算（compute）用的連線字串（1.2 節，D-065）；沒寫或沒設就用 `url_env` | 指標要用機密欄位時才設 |
+| 各 Source 的 `compute_url_env` | 受控計算（compute）與驗收（approve／evaluate）用的連線字串（1.2 節，D-065、D-069）；沒寫或沒設就用 `url_env` | 指標要用機密欄位時才設 |
 | `SEMANTIC_ALLOW_SENSITIVE_READ` | `1` 時資料庫帳號讀得到機密／個資欄位也照樣啟動（stderr 警告；1.1 節，T-019） | **不設**；REVOKE 做完之前的過渡期才用 |
 | `SEMANTIC_PRIV_RECHECK_MIN` | 啟動後每幾分鐘重查受限角色的機密欄位權限（連線重建時一定重查；1.1 節，T-022） | 預設 10；`0`＝只在連線重建時 |
 | `SEMANTIC_RATE_LIMIT_PER_MIN` | HTTP 模式每個 token 每分鐘最多幾次工具呼叫；超過回 `denied`、`rate_limited: true`（T-022） | 預設 120；`0`＝不限制 |
