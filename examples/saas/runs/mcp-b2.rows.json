@@ -1,0 +1,175 @@
+{
+ "S21": {
+  "path": "compute",
+  "rows": [
+   [
+    "2026-06",
+    1.96
+   ],
+   [
+    "2026-07",
+    1.86
+   ],
+   [
+    "2026-08",
+    1.61
+   ],
+   [
+    "2026-09",
+    1.71
+   ],
+   [
+    "2026-10",
+    1.36
+   ],
+   [
+    "2026-11",
+    1.67
+   ]
+  ],
+  "note": "compute(churned_customers, period=2026-06..2026-11, group_by=[month], ratio_to=opening_paying_customers)；逐月單月比較（規則允許單月）：27/1381、26/1395、23/1433、25/1463、20/1473、25/1500"
+ },
+ "S22": {
+  "path": "compute",
+  "rows": [
+   [
+    "current",
+    6112921.11
+   ],
+   [
+    "1-30",
+    1393353.25
+   ],
+   [
+    "31-60",
+    313596.44
+   ],
+   [
+    "61-90",
+    2440.16
+   ],
+   [
+    "90+",
+    1612549.69
+   ]
+  ],
+  "note": "compute(accounts_receivable, period=2026-11, group_by=[aging_bucket])；排除 void/draft/uncollectible、扣折讓單，11/30 即期匯率；合計 9,434,860.65"
+ },
+ "S23": {
+  "path": "compute+step",
+  "rows": [
+   [
+    88.5
+   ]
+  ],
+  "note": "step1 compute(new_customers, 2025-12..2026-02, group_by=[customer_id]) 得 113 家（39+46+28）；step2 compute(paying_customers, 2026-11, filters={account_account_id: 那 113 家}) ＝100（mrr 交叉驗證 100 家 MRR>0）；100/113＝88.50%"
+ },
+ "S24": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "Tidal Networks Inc. Group",
+    100607.68
+   ],
+   [
+    "Ember Health LLC Group",
+    28494.48
+   ],
+   [
+    "長榮物聯有限公司 68",
+    26376.15
+   ],
+   [
+    "Indigo Mobility Inc. Group",
+    25920.79
+   ],
+   [
+    "Zenith Analytics Inc. Group",
+    24734.03
+   ]
+  ],
+  "note": "規則 multi_month_period_compare：query 以 mrr SQL 比較 6/30 與 9/30 客戶層級 MRR，既有客戶＝6/30 MRR>0，取 9/30−6/30 最大前 5（美元/月，2026 預算匯率）"
+ },
+ "S25": {
+  "path": "compute",
+  "rows": [
+   [
+    "2026-10-30",
+    128631505
+   ]
+  ],
+  "note": "compute(api_calls, period=2026-10, group_by=[day], top=1)；台北日期、idempotency_key 去重（10-20 replay 已去重）"
+ },
+ "S26": {
+  "path": "compute",
+  "rows": [
+   [
+    "monthly",
+    1336503.13
+   ],
+   [
+    "quarterly",
+    339476.5
+   ],
+   [
+    "annual",
+    8074110.26
+   ]
+  ],
+  "note": "compute(mrr, period=2026-10, group_by=[billing_term])；季繳＝month+interval_count 3（不用 billing_interval 分組）"
+ },
+ "S27": {
+  "path": "free_sql",
+  "rows": [
+   [
+    52,
+    73225.25
+   ]
+  ],
+  "note": "規則 multi_month_period_compare：6/30 與 9/30 直接比較，降級＝兩端 MRR>0 且期末<期初；合計減少 73,225.25 美元/月（月加總會得 75 家/97,659，不採）；另有 11 家因暫停降到 0 未計入（非付費中）"
+ },
+ "S28": {
+  "path": "compute",
+  "rows": [
+   [
+    162854440.27
+   ]
+  ],
+  "note": "compute(mrr_local, period=2026-11, filters={currency: JPY})；原幣日圓，口徑同 MRR；小數來自年繳÷12／季繳÷3"
+ },
+ "S29": {
+  "path": "compute+step",
+  "rows": [
+   [
+    0.31
+   ]
+  ],
+  "note": "(refunds_amount 74,975.36 + disputes_lost_amount 11,048.79)=86,024.15 ÷ 同期成功入帳付款 27,577,529.18（cash_collected 的 payment 成分）＝0.3119%；若分母用淨實收現金 27,491,505.03 則 0.3129%，四捨五入皆 0.31；均 2026Q3、當日即期匯率"
+ },
+ "S30": {
+  "path": "compute+step",
+  "rows": [
+   [
+    "Starter",
+    1602
+   ],
+   [
+    "Growth",
+    9509
+   ],
+   [
+    "Scale",
+    40400
+   ],
+   [
+    "Enterprise",
+    98567
+   ],
+   [
+    "Pro (legacy)",
+    272
+   ]
+  ],
+  "note": "compute(paid_seats, 2026-11, group_by=[plan_name]) 再依方案層級合併月/季/年繳：Starter 978+624、Growth 4626+3249+1634、Scale 13225+23362+3813、Enterprise annual contract 98567、Pro (legacy) 272；只算 core、active/past_due"
+ }
+}

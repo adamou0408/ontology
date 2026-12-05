@@ -1,0 +1,301 @@
+{
+ "S01": {
+  "path": "compute",
+  "rows": [
+   [
+    9750089.89
+   ]
+  ],
+  "note": "compute(mrr, period=2026-10)；月底台北快照、版本計價、預算匯率(2026/1/1)、只算 core/addon、active+past_due，排除 test/internal/sandbox 含子孫"
+ },
+ "S02": {
+  "path": "compute",
+  "rows": [
+   [
+    "APAC",
+    52184156.68
+   ],
+   [
+    "NA",
+    37498246.71
+   ],
+   [
+    "EMEA",
+    33964773.22
+   ]
+  ],
+  "note": "compute(arr, period=2026-11, group_by=[account_region])；ARR=月底MRR×12，地區取最上層母公司"
+ },
+ "S03": {
+  "path": "free_sql",
+  "rows": [
+   [
+    71
+   ]
+  ],
+  "note": "規則 multi_month_period_compare：query 以 mrr SQL 比較 2026-06-30 與 2026-09-30 客戶層級快照；流失＝期初 MRR>0 且 9/30 無 active/past_due/paused 訂閱（期初付費客戶 1,395）。月加總會得 74（不採）"
+ },
+ "S04": {
+  "path": "free_sql",
+  "rows": [
+   [
+    2.72
+   ]
+  ],
+  "note": "毛收入流失率＝Σ(期初−min(期末,期初))/Σ期初，期初 6/30、期末 9/30 客戶層級直接比較（不加總月份）；227,932.16 / 8,365,960.71 = 2.7245%；含流失、降級、暫停；2026 預算匯率"
+ },
+ "S05": {
+  "path": "compute",
+  "rows": [
+   [
+    104.51
+   ]
+  ],
+  "note": "compute(nrr_current_mrr, period=2026-11, ratio_to=nrr_base_mrr)＝7,119,275.21/6,812,162.54；固定世代＝2025-11 月底付費客戶，兩端 2026 預算匯率"
+ },
+ "S06": {
+  "path": "compute",
+  "rows": [
+   [
+    1473
+   ]
+  ],
+  "note": "compute(paying_customers, period=2026-09)；月底 MRR>0 的最上層母公司數"
+ },
+ "S07": {
+  "path": "compute",
+  "rows": [
+   [
+    80.33
+   ]
+  ],
+  "note": "compute(converted_trials, period=2026H1, ratio_to=new_customer_trials)＝98/122；只算新客戶試用、依試用開始台北日期歸屬、試用結束後 30 天內開始付費"
+ },
+ "S08": {
+  "path": "compute",
+  "rows": [
+   [
+    28123056.15
+   ]
+  ],
+  "note": "compute(recognized_revenue, period=2026Q3)；服務期間逐日攤提，含 subscription/usage/service/credit_note，發票開立日即期匯率，不含稅"
+ },
+ "S09": {
+  "path": "compute",
+  "rows": [
+   [
+    54199008.33
+   ]
+  ],
+  "note": "compute(deferred_revenue, period=2026-11)；11/30 台北月底快照，開立日即期匯率不重估"
+ },
+ "S10": {
+  "path": "compute",
+  "rows": [
+   [
+    "EUR",
+    777546.15
+   ],
+   [
+    "JPY",
+    423480755.0
+   ],
+   [
+    "TWD",
+    81189795.91
+   ],
+   [
+    "USD",
+    6965219.67
+   ]
+  ],
+  "note": "compute(billings_local, period=2026-10, group_by=[currency])；發票含稅 total，原幣（JPY exponent 0），依開立台北日，排除 void/draft"
+ },
+ "S11": {
+  "path": "compute",
+  "rows": [
+   [
+    27491505.03
+   ]
+  ],
+  "note": "compute(cash_collected, period=2026Q3)＝付款 27,577,529.18 − 退款 74,975.36 − 敗訴爭議 11,048.79；各筆當日即期匯率"
+ },
+ "S12": {
+  "path": "compute",
+  "rows": [
+   [
+    2610694820
+   ]
+  ],
+  "note": "compute(api_calls, period=2026-10)；meter=api_calls quantity 加總、idempotency_key 去重、occurred_at 台北日期"
+ },
+ "S13": {
+  "path": "compute",
+  "rows": [
+   [
+    "Glacier Retail Group",
+    41102715
+   ],
+   [
+    "Tatsumi Corporation",
+    39922778
+   ],
+   [
+    "Pacific Rim Corp",
+    36971465
+   ],
+   [
+    "Orbit Systems Ltd. Group",
+    36863517
+   ],
+   [
+    "Indigo Mobility Inc. Group",
+    36756235
+   ]
+  ],
+  "note": "compute(api_calls, period=2026-10, group_by=[customer_id, account_name], top=5)；客戶＝最上層母公司（customer_id 1746,1031,1091,1636,1884）"
+ },
+ "S14": {
+  "path": "compute",
+  "rows": [
+   [
+    "2026-07",
+    60
+   ],
+   [
+    "2026-08",
+    50
+   ],
+   [
+    "2026-09",
+    39
+   ],
+   [
+    "2026-10",
+    44
+   ],
+   [
+    "2026-11",
+    51
+   ]
+  ],
+  "note": "compute(new_customers, period=2026-07..2026-11, group_by=[month])；第一次月底 MRR>0 的最上層母公司（不含回流、子公司）"
+ },
+ "S15": {
+  "path": "compute",
+  "rows": [
+   [
+    "new",
+    303985.68
+   ],
+   [
+    "expansion",
+    364074.88
+   ],
+   [
+    "contraction",
+    -50641.19
+   ],
+   [
+    "churn",
+    -63628.65
+   ],
+   [
+    "reactivation",
+    50.77
+   ]
+  ],
+  "note": "compute(mrr_movement, period=2026-11, group_by=[movement_type])；客戶層級 11 月底−10 月底，兩端 2026 預算匯率；合計淨增 553,841.49"
+ },
+ "S16": {
+  "path": "compute",
+  "rows": [
+   [
+    "Cobalt Media Ltd. Group",
+    3795420.79
+   ],
+   [
+    "Polar Studio Group",
+    2537170.56
+   ],
+   [
+    "Pacific Rim Corp",
+    2416245.97
+   ],
+   [
+    "Ember Health LLC Group",
+    2158321.9
+   ],
+   [
+    "Orbit Systems Ltd. Group",
+    1905233.64
+   ],
+   [
+    "Helios Group",
+    1716141.85
+   ],
+   [
+    "Tidal Networks Inc. Group",
+    1697423.23
+   ],
+   [
+    "Glacier Retail Group",
+    1520911.26
+   ],
+   [
+    "Blue Analytics Inc. Group",
+    1479576.2
+   ],
+   [
+    "Beacon Retail LLC Group",
+    1473909.0
+   ]
+  ],
+  "note": "compute(arr, period=2026-11, group_by=[customer_id, account_name], top=10)；客戶＝最上層母公司，ARR 美元"
+ },
+ "S17": {
+  "path": "compute",
+  "rows": [
+   [
+    178334.14
+   ]
+  ],
+  "note": "compute(recognized_revenue, period=2026-10, filters={revenue_type: usage})；全部來自方案 13『API calls overage (per 1,000)』(metered)；認列口徑（用量發生月），非開票"
+ },
+ "S18": {
+  "path": "compute",
+  "rows": [
+   [
+    3.73
+   ]
+  ],
+  "note": "compute(days_to_collect, period=2026Q3)＝3.727 天；依發票開立台北日歸屬，第一筆成功付款日−開立日，不用 paid_at"
+ },
+ "S19": {
+  "path": "compute",
+  "rows": [
+   [
+    7.83
+   ]
+  ],
+  "note": "compute(card_first_attempt_failures, period=2026Q3, ratio_to=card_first_attempts)＝331/4,226；以發票首次信用卡嘗試計，重試不重複"
+ },
+ "S20": {
+  "path": "compute",
+  "rows": [
+   [
+    "SMB",
+    322.68
+   ],
+   [
+    "Mid-Market",
+    3540.03
+   ],
+   [
+    "Enterprise",
+    41956.42
+   ]
+  ],
+  "note": "compute(mrr, 2026-10, group_by=[account_segment], ratio_to=paying_customers)；MRR 7,719,980.71/184、1,766,476.09/499、263,633.09/817；客群取最上層母公司"
+ }
+}
