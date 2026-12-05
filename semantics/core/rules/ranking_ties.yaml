@@ -1,0 +1,18 @@
+id: ranking_ties
+name: 排名同分並列
+aliases:
+- 前幾名的算法
+statement: 問「第一名」「前 N 名」「最高」時，同分並列一起列出（用 RANK，不用 ROW_NUMBER 或單純 LIMIT 切掉同分者）；零業績的對象不列入排名。業務員跨多區時，依客戶所在地區與客戶的負責業務員分別歸屬，同一位業務員可以在多區都是第一。
+applies_to:
+- revenue
+- order_intake
+- ar_balance
+- returns_amount
+- receipts
+status: approved
+provenance:
+- source: query_log
+  location: eval/runs/2026-12-05-v2-35.md（作答 agent 回報的缺口）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium

@@ -1,0 +1,27 @@
+id: trading_customer
+name: 往來中客戶
+aliases:
+- 仍在往來的客戶
+- 仍往來客戶
+- 正常往來客戶
+source: erp_pg
+definition: 往來狀態為 Y 的客戶，排除關係企業。不看有沒有交易（有交易的是活躍客戶）。
+not_:
+- 活躍客戶（活躍客戶還要求最近 90 天有出貨）
+- 含關係企業
+sql: SELECT c.ma001 AS customer_id FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3'
+uses:
+- customers
+- active_flag
+- exclude_affiliates
+examples:
+- question: 仍在往來的客戶中，9–11 月沒下單的有幾家
+  correct: 上面 SQL 中 NOT EXISTS 9–11 月已確認一般訂單
+  wrong: 只看 ma019 = 'Y'（含關係企業）
+status: approved
+provenance:
+- source: query_log
+  location: eval/runs/2026-12-05-v2-35.md（作答 agent 回報的缺口）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium
