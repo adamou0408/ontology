@@ -1,0 +1,341 @@
+"""函式池的串接展開（fan-out，architecture 3.7、H-003）。
+
+給第一個函式一組輸入值，沿語意型別自動展開到所有下游函式，每個函式回傳一個 DataFrame。
+
+- 串接只看語意型別：上游 Output.type == 下游 Param.type 就接上（同型別多個輸出欄位都接）
+- 上游輸出 DISTINCT、去掉 None 後整組傳下去；每個函式在一次展開只執行一次
+- 不允許循環：依「先能執行的先執行」排出順序，往回指的邊（循環）丟掉
+- 層數：起點是第 0 層，max_depth 是最多往下幾步（預設 5）
+- 任一函式輸出超過 max_rows 就截斷、停止往下；參數超過 batch 個值自動分批查詢再合併
+- 只執行 status=approved 的函式；其他狀態出現在 plan 但不執行
+- 每個函式依自己的 Source 連線（可跨資料庫），經 sources.run 唯讀執行
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import itertools
+import time
+from collections import deque
+from dataclasses import asdict, dataclass, field
+from decimal import Decimal
+
+import pandas as pd
+import sqlglot
+from sqlglot import exp
+
+from .sources import _DIALECT, _PARAM, run, url_for
+
+
+@dataclass(frozen=True)
+class Edge:
+    """一條串接：src 的輸出欄位 column（語意型別 type）接到 dst 的參數 param。"""
+    src: str            # 上游函式全名
+    column: str
+    type: str           # 語意型別全名
+    dst: str            # 下游函式全名
+    param: str
+    depth: int          # dst 在第幾層（起點第 0 層，取最短距離）
+    executable: bool    # dst 是否為 approved（draft 等只出現在 plan，不執行）
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class FanoutResult:
+    frames: dict[str, pd.DataFrame] = field(default_factory=dict)   # 函式全名 → 結果
+    steps: list[dict] = field(default_factory=list)                 # 依執行順序，每個函式一筆
+    edges: list[Edge] = field(default_factory=list)                 # 這次用到的展開圖
+    notes: list[str] = field(default_factory=list)                  # 循環被切掉、超過層數等說明
+
+    def to_json(self, max_rows_per_frame: int = 200) -> dict:
+        """給 MCP 回傳用：值都轉成 JSON 可表示的型別；每個 DataFrame 最多帶 max_rows_per_frame 列。"""
+        frames = {}
+        for fn, df in self.frames.items():
+            head = df.head(max_rows_per_frame)
+            frames[fn] = {
+                "columns": [str(c) for c in df.columns],
+                "rows": [[_jsonable(v) for v in row] for row in head.itertuples(index=False, name=None)],
+                "row_count": len(df),
+                "rows_omitted": max(0, len(df) - len(head)),
+            }
+        return {
+            "steps": [{k: _jsonable(v) for k, v in s.items()} for s in self.steps],
+            "edges": [e.to_dict() for e in self.edges],
+            "notes": list(self.notes),
+            "frames": frames,
+        }
+
+
+def _jsonable(v):
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        return None if v != v else v  # NaN → null
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() else float(v)
+    if isinstance(v, (_dt.date, _dt.datetime, _dt.time)):
+        return v.isoformat()
+    if isinstance(v, dict):
+        return {str(k): _jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return [_jsonable(x) for x in v]
+    if hasattr(v, "item"):  # numpy 純量
+        return _jsonable(v.item())
+    return str(v)
+
+
+# ---------------------------------------------------------------- 展開圖
+
+
+def _fn(store, ref: str) -> str:
+    """函式 id 或全名 → 全名。"""
+    if ref in store.objects:
+        full = ref
+    else:
+        hits = [f"{p}.{ref}" for p in store.packages if f"{p}.{ref}" in store.objects]
+        if len(hits) > 1:
+            raise ValueError(f"「{ref}」在多個語意包都有：{'、'.join(hits)}，請用全名")
+        if not hits:
+            raise KeyError(f"沒有這個函式：{ref}")
+        full = hits[0]
+    if store.objects[full].kind != "function":
+        raise ValueError(f"{full} 不是函式（是 {store.objects[full].kind}）")
+    return full
+
+
+def _type(store, fn_full: str, ref: str | None) -> str | None:
+    return store.resolve(ref, store.package_of(fn_full)) if ref else None
+
+
+def _all_edges(store) -> dict[str, list[tuple]]:
+    """所有函式之間依語意型別可接上的邊：src → [(src, column, type, dst, param)]。不含接回自己。"""
+    fns = store.of_kind("function")
+    takes: dict[str, list[tuple[str, str]]] = {}
+    for full, f in fns.items():
+        for p in f.params:
+            t = _type(store, full, p.type)
+            if t:
+                takes.setdefault(t, []).append((full, p.name))
+    out: dict[str, list[tuple]] = {full: [] for full in fns}
+    for full, f in fns.items():
+        for o in f.outputs:
+            t = _type(store, full, o.type)
+            for dst, param in takes.get(t, []) if t else []:
+                if dst != full:
+                    out[full].append((full, o.column, t, dst, param))
+    return out
+
+
+def _plan(store, fn_id: str, target: str | None, max_depth: int):
+    """回傳 (起點, 執行順序, 各函式層數, 保留的邊, 說明)。"""
+    root = _fn(store, fn_id)
+    adj = _all_edges(store)
+    depth = {root: 0}
+    q = deque([root])
+    beyond: set[str] = set()
+    while q:
+        u = q.popleft()
+        for _, _, _, v, _ in adj[u]:
+            if v in depth:
+                continue
+            if depth[u] + 1 > max_depth:
+                beyond.add(v)
+                continue
+            depth[v] = depth[u] + 1
+            q.append(v)
+    notes = []
+    beyond -= set(depth)
+    nodes = set(depth)
+    t = _fn(store, target) if target else None
+    if t and t not in nodes:
+        raise ValueError(f"從 {root} 在 {max_depth} 層內接不到 {t}")
+    if beyond and not t:
+        notes.append(f"超過 {max_depth} 層，未展開：{'、'.join(sorted(beyond))}")
+
+    # 執行順序：上游都排好了才排；卡住（有循環）時挑層數最淺的先排，指向它的邊就是循環，切掉
+    inc = {v: {u for u in nodes for _, _, _, w, _ in adj[u] if w == v} for v in nodes}
+    inc[root] = set()
+    order: list[str] = []
+    placed: set[str] = set()
+    while len(order) < len(nodes):
+        ready = sorted((v for v in nodes - placed if inc[v] <= placed), key=lambda v: (depth[v], v))
+        pick = ready[0] if ready else min(nodes - placed, key=lambda v: (depth[v], v))
+        order.append(pick)
+        placed.add(pick)
+    pos = {v: i for i, v in enumerate(order)}
+    edges, cut = [], []
+    for u in order:
+        for src, col, typ, dst, param in adj[u]:
+            if dst not in nodes:
+                continue
+            if pos[src] < pos[dst]:
+                edges.append(Edge(src, col, typ, dst, param, depth[dst], store.objects[dst].status == "approved"))
+            else:
+                cut.append((src, dst, f"{src}.{col} → {dst}.{param}"))
+
+    if t:
+        # 只留通往 target 的函式：沿保留的邊往回找 target 的所有上游（含多參數函式需要的其他上游）
+        keep, todo = {t}, [t]
+        while todo:
+            v = todo.pop()
+            for e in edges:
+                if e.dst == v and e.src not in keep:
+                    keep.add(e.src)
+                    todo.append(e.src)
+        order = [v for v in order if v in keep]
+        edges = [e for e in edges if e.src in keep and e.dst in keep]
+        cut = [c for c in cut if c[0] in keep and c[1] in keep]
+    if cut:
+        notes.append("會形成循環，沒有接上：" + "；".join(c[2] for c in cut))
+    return root, order, depth, edges, notes
+
+
+def plan(store, fn_id: str, target: str | None = None, max_depth: int = 5) -> list[Edge]:
+    """展開圖，不查資料。依執行順序列出每一條串接；executable=False 的下游不會執行。"""
+    return _plan(store, fn_id, target, max_depth)[3]
+
+
+# ---------------------------------------------------------------- 執行
+
+
+def _distinct(values) -> list:
+    seen, out = set(), []
+    for v in values:
+        if v is None or (isinstance(v, float) and v != v):
+            continue
+        key = (type(v).__name__, v) if not isinstance(v, (list, dict)) else repr(v)
+        if key not in seen:
+            seen.add(key)
+            out.append(v)
+    return out
+
+
+def _distinct_sql(sql: str, dialect: str) -> bool:
+    """最外層是 SELECT DISTINCT 或 UNION（非 ALL）：分批後要再去重，才和一次查詢結果相同。"""
+    try:
+        root = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=_DIALECT.get(dialect, dialect))
+    except sqlglot.errors.ParseError:
+        return False
+    if isinstance(root, exp.Select):
+        return bool(root.args.get("distinct"))
+    return isinstance(root, exp.Union) and bool(root.args.get("distinct"))
+
+
+def _chunks(values: list, size: int) -> list[list]:
+    if not values:
+        return [[None]]  # 空集合：IN (NULL) 永遠不成立，但仍拿得到欄位名稱（空的 IN () 在 PostgreSQL 會型別錯誤）
+    return [values[i:i + size] for i in range(0, len(values), size)]
+
+
+def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None,
+           max_depth: int = 5, max_rows: int = 100_000, batch: int = 5_000) -> FanoutResult:
+    """從 fn_id 開始、以 inputs 為參數，沿語意型別展開並執行所有下游函式。"""
+    if batch < 1:
+        raise ValueError("batch 至少要 1")
+    root, order, depth, edges, notes = _plan(store, fn_id, target, max_depth)
+    rf = store.objects[root]
+    names = {p.name for p in rf.params}
+    unknown = set(inputs) - names
+    if unknown:
+        raise ValueError(f"{root} 沒有參數 {'、'.join(sorted(unknown))}；可用的有 {'、'.join(p.name for p in rf.params)}")
+    missing = [p.name for p in rf.params if p.name not in inputs]
+    if missing:
+        raise ValueError(f"{root} 缺少參數 {'、'.join(missing)}")
+
+    res = FanoutResult(edges=edges, notes=notes)
+    produced: dict[str, tuple[list[str], list[tuple]]] = {}   # 有執行且可往下傳的函式 → (欄位, 列)
+    status: dict[str, str] = {}
+    base = store.root.parent
+    for fn in order:
+        f = store.objects[fn]
+        step = {"fn": fn, "depth": depth[fn], "status": "", "inputs": {}, "rows": None, "source": None,
+                "queried_at": None, "seconds": None, "batches": 0, "truncated": False, "stopped": False, "reason": ""}
+        res.steps.append(step)
+        src_full = _type(store, fn, f.source)
+        step["source"] = src_full
+
+        # 1. 組參數
+        params: dict[str, list] = {}
+        why: list[str] = []
+        lacking: list[str] = []
+        if fn == root:
+            for p in f.params:
+                v = inputs[p.name]
+                params[p.name] = _distinct([v] if isinstance(v, (str, int, float)) else list(v))
+        else:
+            for p in f.params:
+                feeds = [e for e in edges if e.dst == fn and e.param == p.name]
+                vals, got = [], False
+                for e in feeds:
+                    if e.src not in produced:
+                        why.append(f"{p.name} 的上游 {e.src} {status.get(e.src, '未執行')}")
+                        continue
+                    cols, rows = produced[e.src]
+                    if e.column not in cols:
+                        why.append(f"{p.name} 的上游 {e.src} 沒有輸出欄位 {e.column}")
+                        continue
+                    i = cols.index(e.column)
+                    vals.extend(r[i] for r in rows)
+                    got = True
+                if not feeds:
+                    why.append(f"{p.name} 沒有任何上游提供（型別 {_type(store, fn, p.type)}）")
+                if got:
+                    params[p.name] = _distinct(vals)
+                else:
+                    lacking.append(p.name)
+        step["inputs"] = {k: len(v) for k, v in params.items()}
+
+        # 2. 能不能執行
+        if f.status != "approved":
+            step["status"] = status[fn] = f.status          # draft／deprecated
+            step["reason"] = f"狀態是 {f.status}，只列在展開圖、不執行"
+            continue
+        if lacking:
+            step["status"] = "skipped"
+            status[fn] = "被跳過"
+            step["reason"] = f"參數 {'、'.join(lacking)} 沒有上游值，不執行：" + "；".join(why)
+            continue
+        if why:
+            step["reason"] = "部分上游沒有值，只用有值的上游：" + "；".join(why)
+
+        # 3. 分批執行、合併
+        try:
+            url = url_for(store.objects[src_full], base)
+            keys = list(params)
+            combos = list(itertools.product(*[_chunks(params[k], batch) for k in keys])) if keys else [()]
+            cols: list[str] = []
+            rows: list[tuple] = []
+            step["queried_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
+            t0 = time.perf_counter()
+            for combo in combos:
+                c, r = run(url, f.sql, dict(zip(keys, combo)), limit=max_rows + 1 - len(rows))
+                cols = cols or c
+                rows.extend(r)
+                step["batches"] += 1
+                if len(rows) > max_rows:
+                    break
+            step["seconds"] = round(time.perf_counter() - t0, 3)
+            if step["batches"] > 1 and _distinct_sql(f.sql, store.objects[src_full].dialect or "postgresql"):
+                rows = list(dict.fromkeys(rows))
+        except Exception as e:  # noqa: BLE001  一個函式失敗不影響其他分支
+            step["status"] = "error"
+            status[fn] = "執行失敗"
+            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + str(e).splitlines()[0]
+            continue
+        if len(rows) > max_rows:
+            rows = rows[:max_rows]
+            step["truncated"] = step["stopped"] = True
+            step["status"] = "stopped"
+            status[fn] = f"超過 {max_rows} 列已停止"
+            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + \
+                f"輸出超過 max_rows={max_rows} 列，只保留前 {max_rows} 列，不再往下展開"
+        else:
+            step["status"] = "ok"
+            produced[fn] = (cols, rows)
+        step["rows"] = len(rows)
+        df = pd.DataFrame.from_records(rows, columns=cols)
+        df.attrs.update({"function": fn, "source": src_full, "queried_at": step["queried_at"],
+                         "truncated": step["truncated"]})
+        res.frames[fn] = df
+    return res

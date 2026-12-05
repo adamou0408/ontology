@@ -3,6 +3,7 @@
   python -m semantic_mcp check [--semantics 目錄] [--eval 檔案]
   python -m semantic_mcp gaps
   python -m semantic_mcp score <answers.json>
+  python -m semantic_mcp fanout <函式> <參數>=<v1,v2> [--target 函式] [--max-depth 5] [--max-rows 100000]
 """
 import argparse
 import sys
@@ -13,8 +14,13 @@ ROOT = Path.cwd()
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="semantic_mcp")
-    ap.add_argument("cmd", choices=["check", "gaps", "score", "export"])
+    ap.add_argument("cmd", choices=["check", "gaps", "score", "export", "fanout"])
     ap.add_argument("arg", nargs="?")
+    ap.add_argument("rest", nargs="*")
+    ap.add_argument("--target")
+    ap.add_argument("--max-depth", type=int, default=5)
+    ap.add_argument("--max-rows", type=int, default=100_000)
+    ap.add_argument("--batch", type=int, default=5_000)
     ap.add_argument("--semantics", default=str(ROOT / "semantics"))
     ap.add_argument("--eval", default=str(ROOT / "eval" / "questions.yaml"))
     ap.add_argument("--with-semantics", action="store_true")
@@ -29,12 +35,36 @@ def main(argv=None):
             print("○", g)
         print(f"空格 {len(store.gaps())} 個")
         return 0
+    if a.cmd == "fanout":
+        return _fanout(store, a)
     from . import evaluation
     if a.cmd == "score":
         return evaluation.score(store, Path(a.eval), Path(a.arg))
     if a.cmd == "export":
         return evaluation.export(store, Path(a.eval), Path(a.arg), a.with_semantics)
     return 2
+
+
+def _fanout(store, a) -> int:
+    from .fanout import fanout
+    inputs = {}
+    for kv in a.rest:
+        if "=" not in kv:
+            print(f"參數要寫成 名稱=值1,值2：{kv}", file=sys.stderr)
+            return 2
+        k, v = kv.split("=", 1)
+        inputs[k] = [x for x in v.split(",") if x != ""]
+    r = fanout(store, a.arg, inputs, target=a.target, max_depth=a.max_depth, max_rows=a.max_rows, batch=a.batch)
+    for s in r.steps:
+        ins = "、".join(f"{k}={n}" for k, n in s["inputs"].items())
+        rows = "-" if s["rows"] is None else s["rows"]
+        print(f"[{s['depth']}] {s['fn']:<32} {s['status']:<8} 輸入 {ins or '-'}  輸出 {rows} 列  {s['reason']}")
+    for n in r.notes:
+        print("註：", n)
+    for fn, df in r.frames.items():
+        print(f"\n== {fn}（{len(df)} 列）")
+        print(df.head(5).to_string(index=False))
+    return 0 if all(s["status"] == "ok" for s in r.steps) else 1
 
 
 if __name__ == "__main__":
