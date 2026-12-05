@@ -36,3 +36,4 @@
 | --- | --- | --- |
 - 容器或 worker 重啟後，本機 PostgreSQL 不會自己起來（驗收題、export 會連不上）→ 先跑 `tools/dev-setup.sh`（資料庫有資料時不會重建）→ 來源：lead 2026-12-05 兩次遇到
 - venv 以 editable 安裝 semantic_mcp，指向主 repo 的 src/；在 git worktree 裡跑測試會測到主 repo 的程式 → worktree 內執行要加 `PYTHONPATH=$PWD/src` → 來源：T-005 執行者 2026-12-05
+- 唯讀交易擋得住寫入，但擋不住「讀」：superuser 可經 SELECT 呼叫 pg_read_file 讀伺服器檔案、pg_sleep 佔住連線 → 語法層封鎖危險函式＋statement_timeout；正式環境一定要用只有 SELECT 權限的一般角色 → 來源：T-003 獨立驗收 2026-12-05

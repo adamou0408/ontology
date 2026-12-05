@@ -26,7 +26,7 @@
 
 | 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
 | --- | --- | --- | --- | --- |
-| T-003 MCP 讀取工具 | implementer | 同上 | 已合併，驗收中 | 只經 MCP 作答 35 題 |
+| T-003 MCP 讀取工具 | implementer | 同上 | 完成；只經 MCP 作答 35/35 | 沒看過的新題（holdout） |
 | T-004 函式池 fan-out | implementer | 同上 | 完成 | — |
 | T-005 文件語意 | implementer | 同上 | 完成 | 文件工具接到 MCP（T-006） |
 | T-006 建置與治理工具 | implementer | 同上 | 進行中 | — |
