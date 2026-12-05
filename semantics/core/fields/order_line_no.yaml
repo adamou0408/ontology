@@ -1,8 +1,8 @@
 id: order_line_no
-name: 訂單單身所屬訂單的單號（接
+name: 訂單單身的訂單單號
 table: order_lines
 column: td002
-meaning: 訂單單身所屬訂單的單號（接
+meaning: 這行屬於哪張訂單的單號（接 coptc.tc002）
 status: approved
 provenance:
 - source: conversation

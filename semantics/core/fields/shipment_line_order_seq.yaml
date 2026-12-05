@@ -1,8 +1,8 @@
 id: shipment_line_order_seq
-name: 這行出貨來自訂單的哪一行序號（接
+name: 出貨來源訂單序號
 table: shipment_lines
 column: th016
-meaning: 這行出貨來自訂單的哪一行序號（接
+meaning: 這行出貨來自訂單的哪一行（接 coptd.td003）
 status: approved
 provenance:
 - source: conversation

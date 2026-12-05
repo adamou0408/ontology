@@ -1,8 +1,8 @@
 id: shipment_line_doc
-name: 銷貨單身所屬銷貨單的單別（接
+name: 銷貨單身的銷貨單別
 table: shipment_lines
 column: th001
-meaning: 銷貨單身所屬銷貨單的單別（接
+meaning: 這行屬於哪張銷貨單的單別（接 coptg.tg001）
 status: approved
 provenance:
 - source: conversation

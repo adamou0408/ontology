@@ -1,8 +1,8 @@
 id: receipt_line_doc
-name: 收款單身所屬收款單的單別（接
+name: 收款單身的收款單別
 table: receipt_lines
 column: tl001
-meaning: 收款單身所屬收款單的單別（接
+meaning: 這行屬於哪張收款單的單別（接 acrtk.tk001）
 status: approved
 provenance:
 - source: conversation

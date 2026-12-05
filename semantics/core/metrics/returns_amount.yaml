@@ -3,6 +3,8 @@ name: 銷退金額
 aliases:
 - 退貨金額
 - 銷退
+- 退了多少貨
+- 退貨
 source: erp_pg
 definition: 已確認銷退單的未稅金額，依銷退日期歸屬；排除關係企業。
 not_:

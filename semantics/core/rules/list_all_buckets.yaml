@@ -1,0 +1,14 @@
+id: list_all_buckets
+name: 分組列表要列出零
+aliases:
+- 每個月各多少
+statement: 問「每個月／每一區／每種類型／每位業務…各多少」時，範圍內每一組都要列出，沒有資料的組也要列一行、值為 0（例如某月沒有退貨就列 0），不要因為沒有資料就省略。問「哪一個最高」則不受此限。
+applies_to:
+- date_ymd
+status: approved
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout2-20.md（holdout 第二批作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: medium
