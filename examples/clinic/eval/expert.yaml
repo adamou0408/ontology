@@ -138,3 +138,12 @@ questions:
   naive: |
     SELECT COUNT(*) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO JOIN DRMA r ON r.DRID = o.DRID
     WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1150801' AND '1150831' AND o.BRCD <> r.BRCD
+- id: E15
+  uses: [clinic_session_count]
+  question: 2026 年 10 月各院區的開診數（同一醫師同一天同一診別有看診完成＝一診）？【院區代碼、診數】
+  gold: |
+    SELECT o.BRCD, COUNT(DISTINCT o.DRID || o.RGDT || o.RGSN) FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO
+    WHERE o.RGST = '2' AND p.PTFG <> 'T' AND o.RGDT BETWEEN '1151001' AND '1151031' GROUP BY o.BRCD
+  naive: |
+    SELECT o.BRCD, COUNT(DISTINCT o.RGDT || o.RGSN) FROM OPRG o
+    WHERE o.RGST = '2' AND o.RGDT BETWEEN '1151001' AND '1151031' GROUP BY o.BRCD

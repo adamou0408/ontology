@@ -1,6 +1,6 @@
 id: branch_doctor_count
 name: 院區醫師人數
-status: draft
+status: approved
 aliases:
 - 看診醫師數
 - 院區看診醫師人數
