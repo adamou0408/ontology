@@ -555,9 +555,26 @@ class Computer:
             mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel)} if sens else set()
         return mi.leaky
 
+    def _field_phys(self, ffull: str) -> tuple[str, str] | None:
+        """欄位指到的（Source 全名＋實體表名, 實體欄名），小寫、去 schema 與引號；解析不了回 None。"""
+        f = self._obj(ffull)
+        t = self._res(f.table, ffull) if f.table else None
+        if not t or t not in self.store.objects or not f.column:
+            return None
+        tobj = self._obj(t)
+        src = self._res(tobj.source, t) or ""
+        return (src + "|" + physical_key(tobj.physical or tobj.id), f.column.lower())
+
+    def _sensitive_cols(self) -> set[tuple[str, str]]:
+        """所有標 confidential／pii 的 Field 指到的實體欄（含草稿，與 query 遮罩一樣保守）。"""
+        return {k for ffull, f in self.store.of_kind("field").items()
+                if f.sensitivity in MASKED_SENSITIVITY and (k := self._field_phys(ffull))}
+
     def _sensitive(self, mi: MetricInfo, d: Dim) -> bool:
-        """維度的值是否機密／個資：欄位維度看欄位本身的 sensitivity；直接取指標輸出欄的看血緣。"""
-        if d.field and self._obj(d.field).sensitivity in MASKED_SENSITIVITY:
+        """維度的值是否機密／個資：欄位維度看實體欄——同一實體欄任一 Field 標機密就算（T24V-3，與 query 遮罩一致）；
+        直接取指標輸出欄的看血緣。"""
+        if d.field and (self._obj(d.field).sensitivity in MASKED_SENSITIVITY
+                        or self._field_phys(d.field) in self._sensitive_cols()):
             return True
         if d.kind == "time":
             return mi.time_col in self._leaky_outputs(mi)
@@ -1062,12 +1079,15 @@ class Computer:
                            + ("；明細列數少於最小分組門檻的組不參與排名、不列出（D-075）"
                               if small_rank is not None else ""))
         elif order:
-            last = []
+            last, vkey = [], _col("value")
             if small_last is not None:   # 被遮掉的組排到最後（依維度），不以真實值排序（T-024）
-                last = [exp.Ordered(this=exp.Case(ifs=[exp.If(this=small_last, true=_num(1))], default=_num(0)))]
+                last = [exp.Ordered(this=exp.Case(ifs=[exp.If(this=small_last.copy(), true=_num(1))],
+                                                  default=_num(0)))]
+                # T24V-1：小組之間的值排序鍵換成 NULL，彼此只依維度排，順序不洩漏大小
+                vkey = exp.Case(ifs=[exp.If(this=small_last.copy(), true=exp.Null())], default=_col("value"))
                 applied.append("明細列數少於最小分組門檻的組排在最後（依維度排序），不依值排序")
             final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res))).order_by(
-                *last, exp.Ordered(this=_col("value"), desc=order == "desc"), *dim_order)
+                *last, exp.Ordered(this=vkey, desc=order == "desc"), *dim_order)
         else:
             final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res)))
             if ids:

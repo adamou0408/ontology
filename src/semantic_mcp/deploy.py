@@ -83,12 +83,13 @@ def prepare(http: bool = False):
 
 
 def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
-    """Source 底下已核可的 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。
-    權限檢查只看已核可欄位：草稿（可能欄名打錯）不讓整個 Source fail closed（T-024 T22V-7）；遮罩另外保守含草稿。"""
+    """Source 底下已生效（approved／deprecated）的 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。
+    權限檢查只排除草稿：草稿（可能欄名打錯）不讓整個 Source fail closed（T-024 T22V-7）；停用欄位的資料庫欄位
+    仍在、仍機密，照樣檢查（T24V-5）。遮罩另外保守含草稿。"""
     from .compute import MASKED_SENSITIVITY
     out = []
     for ffull, f in sorted(store.of_kind("field").items()):
-        if f.sensitivity not in MASKED_SENSITIVITY or f.status != "approved":
+        if f.sensitivity not in MASKED_SENSITIVITY or f.status == "draft":
             continue
         t = store.resolve(f.table, store.package_of(ffull)) if f.table else None
         if not t or t not in store.objects:

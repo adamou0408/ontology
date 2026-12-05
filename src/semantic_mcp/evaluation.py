@@ -252,6 +252,9 @@ def export(store: Store, eval_file: Path, out: Path, with_semantics: bool, packa
     if with_semantics:
         if (out / "semantics").exists():
             shutil.rmtree(out / "semantics")
-        shutil.copytree(store.root, out / "semantics")
+        # T24V-6：只給語意定義；.history（含 result_change 前後值）、.drafts、.feedback（未 redact 的原始問題）、
+        # .git、鎖檔等隱藏內容一律不給作答者
+        shutil.copytree(store.root, out / "semantics",
+                        ignore=lambda _d, names: [n for n in names if n.startswith(".") or n.endswith(".lock")])
     print(f"已匯出到 {out}")
     return 0

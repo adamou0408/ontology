@@ -63,7 +63,6 @@ def test_derived_confidential_output_column_refused_as_dim_and_filter(tmp_path):
     assert c.compute("banded", group_by=["cat"]).get("error") is None
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-3 同一實體欄另有沒標 sensitivity 的 Field：受限身分可依它分組，看到原始機密值")
 def test_second_field_on_confidential_column_is_also_sensitive(tmp_path):
     tmp_path.mkdir(parents=True, exist_ok=True)
     s = _with_conf_dim(tmp_path)
@@ -132,7 +131,6 @@ def test_redact_pii_leaves_normal_text(text):
     assert redact_pii(text) == text
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-4 redact_pii 誤遮一般單號／日期區間；Email 樣式吃掉前後中文")
 @pytest.mark.parametrize("text", ["訂單 PO20261201 的金額", "期間 20261101-20261130 營收",
                                   "訂單號 2026110100001 狀態", "請寄信到abc@example.com謝謝"])
 def test_redact_pii_no_false_positive_on_order_numbers(text):
@@ -150,7 +148,6 @@ def test_draft_field_excluded_from_privilege_fields(tmp_path):
     assert [f for _, _, f in sensitive_fields(Store(r), "s.db")] == ["s.ln_price"]
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-5 sensitive_fields 只取 approved：停用（deprecated）的機密欄位不再做權限檢查")
 def test_deprecated_confidential_field_still_guarded(tmp_path):
     from test_t022 import _store
     r = _store(tmp_path)
@@ -215,7 +212,6 @@ def test_top_all_small_reports_count_and_nothing_else(tmp_path):
     assert rows(out) == [] and out["small_groups_omitted"] == 3 and out["truncated"] is False
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-1 order（沒有 top）時小組雖排在最後，但小組之間仍依真實值排序")
 def test_order_does_not_sort_small_groups_by_value(tmp_path):
     c = Computer(_k_store(tmp_path, 4), "s", today="2026-12-01", restricted=True)
     # 11 月：A 3 列（30）、B 1 列（50），門檻 4 → 兩組都遮；應只依維度排（A、B）
@@ -224,7 +220,6 @@ def test_order_does_not_sort_small_groups_by_value(tmp_path):
     assert [r[0] for r in rows(asc)] == [r[0] for r in rows(desc)] == ["A", "B"], (rows(asc), rows(desc))
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-1 依 day 分組時同理：小組依值排序洩漏大小")
 def test_order_desc_small_groups_by_dim_only_day(tmp_path):
     c = Computer(_k_store(tmp_path), "s", today="2026-12-01", restricted=True)
     out = c.compute("amount", period="2026-10", group_by=["cat", "day"], order="desc")
@@ -245,7 +240,6 @@ def test_gold_reading_constrained_table_still_needs_rule(tmp_path, gold):
     assert [x for x in _gold_reasons(tmp_path, gold) if "no_sample" in x]
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-2 D-071 判斷用不用約束表時沒有像 norm_sql 那樣 fail closed（MySQL /*! */、--x）")
 @pytest.mark.parametrize("sql", ["SELECT ch_qty AS value FROM /*! ch_dan */ x",
                                  "SELECT 1--1 AS z, ch_qty AS value FROM ch_dan"])
 def test_mysql_hidden_table_still_binds_rule(tmp_path, sql):
@@ -278,7 +272,6 @@ def test_export_connection_and_schema_restricted(tmp_path, monkeypatch):
     assert "price" not in (out / "schema.sql").read_text()            # 受限替身沒有 price 欄
 
 
-@pytest.mark.xfail(strict=True, reason="T24V-6 export --with-semantics 整個複製語意目錄，連 .history（含 result_change 前後值）一起給作答者")
 def test_export_with_semantics_does_not_ship_history(tmp_path, monkeypatch):
     r = _approved_with_change(tmp_path, monkeypatch)
     assert '"after": 40' in "".join(p.read_text() for p in (r / ".history").rglob("*.jsonl"))
