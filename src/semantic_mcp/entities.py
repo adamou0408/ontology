@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .meta import Example, Ref, Semantic, Sensitivity, content_hash, entity, executable, gap
 
@@ -21,6 +21,8 @@ class Source(Semantic):
     # 受控計算用的連線（D-065，T-022）：較高權限的資料庫角色，只給 compute 跑已核可指標的 SQL；
     # query／fanout／profile 一律用 url_env 的受限角色。沒寫就沿用 url_env
     compute_url_env: str = ""
+    # 讀到機密欄位的指標，受細粒度限制的身分（business 等）分組後某組明細列數少於這個數 → 該組指標值回 ***（D-070）
+    min_group_rows: int = Field(default=3, ge=1)
     dev_url: str = ""                       # 開發用連線，可用相對路徑
     refreshed: str = ""                     # 資料新鮮度說明，例如「每天 02:00 從來源系統同步」
 

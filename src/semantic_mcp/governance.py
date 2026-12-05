@@ -45,8 +45,8 @@ except ImportError:                    # pragma: no cover
 from .check import check_sql, draft_rule_problems
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
-from .sources import (clean, columns as physical_columns, may_execute, quote, run, safe_error, sample_sql,
-                      url_for)
+from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
+                      sample_sql, url_for)
 from .store import Problem, Store, norm_sql, pick_package
 
 HISTORY = ".history"
@@ -851,7 +851,7 @@ class Governance:
             if not may_execute(obj) and src != approving:
                 return f"驗收題的 Source {src} 狀態是 {obj.status}，還沒核可，不連線；請先核可這個 Source"
             try:
-                run(url_for(obj, self.store.root.parent), "SELECT 1")
+                run(compute_url_for(obj, self.store.root.parent), "SELECT 1")   # 驗收走 compute 連線（D-069）
             except Exception as e:  # noqa: BLE001
                 return f"驗收題的資料庫（{src}）連不上，不能核可：{safe_error(e)}"
         return None
@@ -877,7 +877,7 @@ class Governance:
         if not may_execute(store.objects[src]):
             return f"Source {src} 還沒核可，不執行（T-015 I-11）"
         try:
-            url = url_for(store.objects[src], store.root.parent)
+            url = compute_url_for(store.objects[src], store.root.parent)   # 與 compute 同一條路（D-069）
             body = clean(obj.sql)
             expr = "COUNT(*)"
             if obj.kind == "metric":

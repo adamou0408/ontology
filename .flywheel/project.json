@@ -5,7 +5,7 @@
   "mode": "full",
   "commands": {
     "check_fast": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check",
-    "check": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m pytest -q",
+    "check": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check --semantics examples/clinic/semantics --eval examples/clinic/eval/expert.yaml && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check --semantics examples/factory/semantics --eval examples/factory/eval/expert.yaml && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check --semantics examples/saas/semantics --eval examples/saas/eval/expert.yaml && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m pytest -q",
     "test": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m pytest -q",
     "gen": ""
   },

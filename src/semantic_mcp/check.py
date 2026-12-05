@@ -13,10 +13,12 @@ from pathlib import Path
 from .meta import iter_executables
 import logging
 
-from .sources import RejectedSQL, dialect_of, guard, may_execute, run, safe_error, url_for, zero_rows_sql
+from .sources import RejectedSQL, compute_url_for, dialect_of, guard, may_execute, run, safe_error, url_for, zero_rows_sql
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 from .store import Problem, Store, norm_sql
+
+COMPUTE_KINDS = ("metric", "concept")   # 核可／evaluate 跑這兩種 SQL 時用 compute 角色（D-069）
 
 
 def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
@@ -41,7 +43,8 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
                     problems.append(Problem(full, f"{fname} 被拒絕：{e}"))
                 continue
             try:
-                url = url_for(src, base)
+                # 指標／概念的 SQL 走 compute 連線（D-069，與 compute、驗收同一條路）；其他（函式等）用一般連線
+                url = (compute_url_for if obj.kind in COMPUTE_KINDS else url_for)(src, base)
                 params = {}
                 for p in getattr(obj, "params", []):  # 用語意型別的例子當測試參數
                     t = store.resolve(p.type, store.package_of(full))
@@ -77,6 +80,8 @@ def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Prob
                 continue
             targets = {store.resolve(a, store.package_of(rfull)) for a in rule.applies_to}
             if rfull not in reach and not targets & reach:
+                continue
+            if not store.rule_binds_sql(full, rfull):   # 只經 uses 間接連到、自己 SQL 沒碰約束的表（D-071）
                 continue
             if not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in rule.sql_any):
                 out.append(Problem(full, f"草稿規則 {rfull} 核可後會約束它，但 SQL 裡沒有它要求的條件"

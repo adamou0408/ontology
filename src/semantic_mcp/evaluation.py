@@ -6,6 +6,9 @@
 題目檔最上層可寫 `package`（在哪個語意包解析 uses）與 `source`（gold 在哪個 Source 執行）；每一題也可以各自寫
 `package`／`source` 覆蓋（多個 Source 的語意包，T-012）。沒寫時語意包用呼叫端給的（server 的 SEMANTIC_PACKAGE）
 或唯一的語意包，Source 用該語意包看得到的唯一 Source；有多個又沒寫，只有那一題回錯誤。
+
+gold／naive SQL 走 Source 的 compute 連線（compute_url_env，沒設就是一般連線；D-069）：與 compute 同一條路，
+正式環境受限角色讀不到機密欄位時驗收仍跑得了。
 """
 from __future__ import annotations
 
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from .sources import clean, columns, dialect_of, may_execute, quote, run, url_for
+from .sources import clean, columns, compute_url_for, dialect_of, may_execute, quote, run
 from .store import Problem, Store, pick_package, pick_source
 
 
@@ -42,14 +45,14 @@ def question_target(store: Store, data: dict, q: dict, package: str | None = Non
 
 def question_url(store: Store, data: dict, q: dict, package: str | None = None) -> str:
     _, src = question_target(store, data, q, package)
-    return url_for(store.objects[src], store.root.parent)
+    return compute_url_for(store.objects[src], store.root.parent)
 
 
 def _url(store: Store, data: dict, package: str | None = None) -> str:
     _, src = target(store, data, package)
     if not may_execute(store.objects[src]):
         raise ValueError(f"驗收題的 Source {src} 還沒核可，不連線執行（T-015 I-11）")
-    return url_for(store.objects[src], store.root.parent)
+    return compute_url_for(store.objects[src], store.root.parent)
 
 
 def norm(v):
@@ -156,7 +159,7 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
                 problems.append(Problem(qid, f"缺 {k}"))
         try:                                # 每題在自己的 Source 上跑（題目可覆蓋 source／package）
             pkg, src = question_target(store, data, q, package)
-            url = url_for(store.objects[src], store.root.parent)
+            url = compute_url_for(store.objects[src], store.root.parent)
         except (RuntimeError, ValueError) as e:
             problems.append(Problem(qid, str(e)))
             continue
