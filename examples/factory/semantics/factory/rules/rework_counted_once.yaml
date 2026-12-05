@@ -1,0 +1,17 @@
+id: rework_counted_once
+name: 返工只算一次
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:34+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §3
+  quote: 返工只算一次：返工件數以各工序判定送返工的數量為準。
+statement: 返工件數以各工序（不含返工站 99）判定送返工的數量為準；返工站報工的 rework_qty 是返工站處理量，不可再加。
+applies_to:
+- rework_sent_qty
+condition_sql: bg.op_seq <> 99
+sql_any:
+- op_seq <> 99

@@ -1,0 +1,13 @@
+id: cancelled_returns_excluded
+name: 取消的退貨單不算
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:38+00:00'
+statement: 退貨單狀態 CANC 取消的不算任何退貨統計。（手冊未寫，依系統代碼推定，待確認）
+applies_to:
+- customer_returns
+condition_sql: kh_th.zt <> 'CANC'
+sql_any:
+- zt <> 'CANC'

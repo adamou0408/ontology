@@ -1,6 +1,6 @@
 id: prescriptions_rxqt
 name: 處方總量
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

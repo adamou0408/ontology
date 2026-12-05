@@ -1,6 +1,6 @@
 id: prescriptions_rxdy
 name: 給藥日數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,0 +1,14 @@
+id: void_reports_excluded
+name: 排除作廢報工
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:30+00:00'
+statement: 報工單 zf=Y 是作廢單（已被同時段的更正單取代，數量通常較大），任何報工統計（產出、投入、報廢、返工、OEE、用料）都只算 zf 為空的有效報工。
+applies_to:
+- prod_reports
+- rep_void
+condition_sql: bg.zf IS NULL
+sql_any:
+- zf IS NULL

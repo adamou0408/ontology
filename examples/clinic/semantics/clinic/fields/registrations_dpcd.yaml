@@ -1,6 +1,6 @@
 id: registrations_dpcd
 name: 掛號科別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

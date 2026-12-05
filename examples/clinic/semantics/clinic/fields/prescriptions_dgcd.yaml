@@ -1,6 +1,6 @@
 id: prescriptions_dgcd
 name: 處方藥品代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

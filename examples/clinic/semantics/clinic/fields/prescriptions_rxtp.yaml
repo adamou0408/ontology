@@ -1,6 +1,6 @@
 id: prescriptions_rxtp
 name: 處方給付別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

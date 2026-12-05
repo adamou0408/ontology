@@ -1,0 +1,18 @@
+id: customer_fault_returns_excluded
+name: 客戶端責任不算有責退貨
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:38+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §8
+  quote: 責任判定為「客戶端」的退貨不算有責。
+statement: 責任單位 zr_dw=KH 客戶端的退貨不算有責退貨；製程、供應商、物流都算。
+applies_to:
+- customer_returns
+- responsible_return
+condition_sql: kh_th.zr_dw <> 'KH'
+sql_any:
+- zr_dw <> 'KH'

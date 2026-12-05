@@ -1,0 +1,17 @@
+id: box_to_pieces_by_pack_date
+name: 退貨箱數依包裝當時規格換件
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:39+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §8
+  quote: 退貨單有時以箱為單位，換算件數時，每箱入數以該批包裝當時的規格為準（包裝規格會改版）。
+statement: 退貨單位 BOX 時，件數＝箱數×每箱入數；每箱入數取該批包裝日（批號 LTyymmdd 中的日期＝入庫點報工登打日）當時生效（item_pack.eff_from
+  最大且不晚於包裝日）的規格，不是退貨日、也不是現行規格。
+applies_to:
+- responsible_return_qty
+sql_any:
+- qty_per_pack

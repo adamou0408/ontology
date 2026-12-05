@@ -1,0 +1,20 @@
+id: concession_approved_only
+name: 特採核准才視同合格
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:33+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §7
+  quote: 判定不合格、但特採經核准放行的批，視同合格。簽核中或被駁回的不算。
+statement: 判定不合格的批，只有特採單狀態 APPR 核准才視同合格；PEND 簽核中、REJ 駁回不算。
+applies_to:
+- fqc_lot_count
+- fqc_lot_pass_count
+- fqc_sample_qty
+- passed_lot
+condition_sql: tc_dan.zt = 'APPR'
+sql_any:
+- zt = 'APPR'

@@ -1,6 +1,6 @@
 id: prescriptions_rxsq
 name: 處方序位
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

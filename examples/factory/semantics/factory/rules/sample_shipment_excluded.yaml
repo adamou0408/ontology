@@ -1,0 +1,17 @@
+id: sample_shipment_excluded
+name: 樣品出貨不算退貨率分母
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:37+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §8
+  quote: 樣品出貨不算在分母。
+statement: 客戶退貨率分母只算出貨類型 N 一般出貨；S 樣品出貨不算。
+applies_to:
+- shipments
+condition_sql: ch_dan.ch_lx = 'N'
+sql_any:
+- ch_lx = 'N'

@@ -1,0 +1,22 @@
+id: kg_to_pieces
+name: 熱處理公斤換件數
+status: draft
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:58:35+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §2
+  quote: 熱處理工序以重量（公斤）報工，跨工序比較或加總時要先換回件數。
+statement: 報工單位 dw=KG（熱處理工序）的數量，跨工序加總或比較前要換成件數：公斤×1000÷product.unit_wt_g（四捨五入到整數）。
+applies_to:
+- scrap_qty
+- rework_sent_qty
+- oee_ideal_time_min
+- oee_processed_qty
+- oee_good_qty
+- rep_unit
+condition_sql: CASE WHEN dw='KG' THEN qty*1000.0/unit_wt_g END
+sql_any:
+- unit_wt_g
