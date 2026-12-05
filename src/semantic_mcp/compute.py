@@ -1,0 +1,759 @@
+"""受控計算 compute（T-011；D-033、D-037）：AI 只選指標、期間、分組維度、篩選、排名，SQL 由伺服器組。
+
+AI 不傳任何 SQL 片段。伺服器只用核可過的東西，以 sqlglot AST 組查詢（不拼字串）：
+- 指標的 `sql`（明細，每筆貢獻一列）當成 CTE `m1`，外層彙總；
+- 維度：鍵欄的語意型別 → 以該型別為主鍵（唯一鍵）的表 → 只沿多對一（n-1，或 1-n 的反向、1-1）關聯走；
+  同一個維度有多條路徑時要用 `via` 指定，不猜；
+- 期間：條件轉成時間欄的原生格式比較（不對欄位套函式），值一律參數綁定；
+- 基準日：指標 sql 裡的 `:as_of` 綁定成今天（SEMANTIC_TODAY）；
+- 比率：衍生指標＝分子指標 ÷ 分母指標（ratio_to），各自在分組粒度彙總後相除；不支援 aggregate: ratio；
+- 存量型指標（additivity: snapshot）不跨期間加總：不依時間分組、不做期間比較。
+
+指標輸出欄的宣告（Metric.outputs）與退回慣例：
+| 角色 | 有 outputs | 沒有 outputs（慣例） |
+| 時間欄 | 型別與 time_field 的語意型別相同的欄 | `doc_date` 或與 time_field 同名的欄 |
+| 鍵欄 | 型別能接到某表主鍵的欄 | 欄名等於某個語意型別 id 的欄 |
+| 度量欄 | value_column | value_column（預設 `value`） |
+| 加權 | aggregate=avg 且有 `weight` 欄時做加權平均 SUM(value×weight)÷SUM(weight) | 同左 |
+
+方言差異（時間粒度、期間邊界、NULL 相等的寫法）在 sources.py；SQL 由 sqlglot 依方言輸出。
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+import sqlglot
+from sqlglot import exp
+
+from .meta import norm_term
+from .sources import (GRAINS, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound, time_bucket,
+                      url_for)
+
+TIME_COLUMN = "doc_date"
+WEIGHT_COLUMN = "weight"
+MAX_HOPS = 3            # 從錨點表最多沿幾條關聯
+MAX_ROWS = 10_000
+OPS = {"=": exp.EQ, "!=": exp.NEQ, ">": exp.GT, ">=": exp.GTE, "<": exp.LT, "<=": exp.LTE, "in": None, "not_in": None}
+ADDITIVE = ("sum", "count", "count_distinct")
+RESULT_COLUMNS = {"value", "rank", "numerator", "denominator", "compare_value", "diff", "growth"}
+PERIOD_FORMS = ("YYYY", "YYYYQn", "YYYYHn", "YYYYMM", "YYYY-MM", "YYYYMMDD", "YYYY-MM-DD",
+                "{'from': …, 'to': …}（兩端都含）", "'起..迄'")
+
+
+class ComputeError(ValueError):
+    """輸入不合法或指標不符慣例；extra 會併進錯誤回應（例如可用維度）。"""
+
+    def __init__(self, message: str, **extra):
+        super().__init__(message)
+        self.extra = extra
+
+
+# ------------------------------------------------------------ AST 小工具
+
+def _id(name: str) -> exp.Identifier:
+    return exp.to_identifier(name, quoted=True)
+
+
+def _col(name: str, table: str | None = None) -> exp.Column:
+    return exp.Column(this=_id(name), table=exp.to_identifier(table) if table else None)
+
+
+def _param(name: str) -> exp.Expression:
+    return exp.Var(this=f":{name}")      # 綁定參數，交給 sources.run（SQLAlchemy text）綁值
+
+
+def _tbl(name: str, alias: str, quoted: bool = True) -> exp.Table:
+    return exp.Table(this=exp.to_identifier(name, quoted=quoted), alias=exp.TableAlias(this=exp.to_identifier(alias)))
+
+
+def _num(n) -> exp.Literal:
+    return exp.Literal.number(n)
+
+
+def _div(a: exp.Expression, b: exp.Expression) -> exp.Expression:
+    """a × 1.0 ÷ NULLIF(b, 0)：小數除法，分母為 0 時得 NULL。"""
+    return exp.Div(this=exp.Mul(this=a, expression=_num("1.0")), expression=exp.Nullif(this=b, expression=_num(0)),
+                   typed=True)
+
+
+def _coalesce0(e: exp.Expression) -> exp.Expression:
+    return exp.Coalesce(this=e, expressions=[_num(0)])
+
+
+def _and(conds: list[exp.Expression]) -> exp.Expression:
+    out = conds[0]
+    for c in conds[1:]:
+        out = exp.And(this=out, expression=c)
+    return out
+
+
+# ------------------------------------------------------------ 期間
+
+@dataclass(frozen=True)
+class Period:
+    start: date
+    end: date          # 不含（半開區間）
+    label: str
+
+    def to_json(self) -> dict:
+        return {"from": self.start.isoformat(), "to": (self.end - timedelta(days=1)).isoformat(), "label": self.label}
+
+
+def _next_month(y: int, m: int) -> date:
+    return date(y + (m == 12), m % 12 + 1, 1)
+
+
+def _point(s) -> tuple[date, date]:
+    """一個期間點 → [開始, 結束)。"""
+    t = str(s).strip().upper().replace("/", "-")
+    try:
+        if m := re.fullmatch(r"(\d{4})", t):
+            y = int(m[1])
+            return date(y, 1, 1), date(y + 1, 1, 1)
+        if m := re.fullmatch(r"(\d{4})-?Q([1-4])", t):
+            y, q = int(m[1]), int(m[2])
+            return date(y, 3 * q - 2, 1), _next_month(y, 3 * q)
+        if m := re.fullmatch(r"(\d{4})-?H([12])", t):
+            y, h = int(m[1]), int(m[2])
+            return date(y, 6 * h - 5, 1), _next_month(y, 6 * h)
+        if m := re.fullmatch(r"(\d{4})-?(\d{2})", t):
+            y, mo = int(m[1]), int(m[2])
+            return date(y, mo, 1), _next_month(y, mo)
+        if m := re.fullmatch(r"(\d{4})-?(\d{2})-?(\d{2})", t):
+            d = date(int(m[1]), int(m[2]), int(m[3]))
+            return d, d + timedelta(days=1)
+    except ValueError as e:
+        raise ComputeError(f"期間 {s!r} 不是合法日期：{e}", period_forms=list(PERIOD_FORMS)) from e
+    raise ComputeError(f"看不懂期間 {s!r}；可用的寫法：{'、'.join(PERIOD_FORMS)}", period_forms=list(PERIOD_FORMS))
+
+
+def parse_period(p) -> Period | None:
+    if p is None or p == "" or p == {}:
+        return None
+    if isinstance(p, dict):
+        if not {"from", "to"} & set(p) or set(p) - {"from", "to"}:
+            raise ComputeError("期間物件只接受 from、to 兩個鍵", period_forms=list(PERIOD_FORMS))
+        lo, hi = p.get("from"), p.get("to")
+    elif isinstance(p, (list, tuple)) and len(p) == 2:
+        lo, hi = p
+    elif isinstance(p, str) and ".." in p:
+        lo, hi = (x.strip() or None for x in p.split("..", 1))
+    else:
+        s, e = _point(p)
+        return Period(s, e, str(p))
+    start = _point(lo)[0] if lo else date(1, 1, 1)
+    end = _point(hi)[1] if hi else date(9999, 12, 31)
+    if end <= start:
+        raise ComputeError(f"期間的迄 {hi} 早於起 {lo}")
+    return Period(start, end, f"{lo or ''}..{hi or ''}")
+
+
+def buckets(p: Period, grain: str) -> list[str]:
+    """期間內每個時間桶位（寫法與 sources.time_bucket 相同）。"""
+    out: list[str] = []
+    d = p.start
+    while d < p.end and len(out) < 5000:
+        if grain == "day":
+            out.append(d.strftime("%Y%m%d"))
+            d += timedelta(days=1)
+            continue
+        key = {"month": f"{d.year:04d}{d.month:02d}", "quarter": f"{d.year:04d}Q{(d.month + 2) // 3}",
+               "year": f"{d.year:04d}"}[grain]
+        if not out or out[-1] != key:
+            out.append(key)
+        d = _next_month(d.year, d.month)
+    return out
+
+
+# ------------------------------------------------------------ 指標與維度
+
+@dataclass
+class Dim:
+    id: str
+    kind: str                         # time / field / column
+    column: str = ""                  # field：最後一張表的實體欄（沒有 hop 時是指標輸出欄）；column：輸出欄
+    field: str | None = None          # 欄位全名
+    hops: tuple = ()                  # ((表全名, ((來源欄, 目標欄), ...)), ...)
+    grain: str = ""
+    path: str = ""
+    via: tuple = ()                   # 路徑經過的鍵欄、關聯、表 id（給 via 比對）
+    codeset: str | None = None
+
+    def to_json(self) -> dict:
+        d = {"id": self.id, "kind": self.kind, "path": self.path}
+        if self.field:
+            d["field"] = self.field
+        if self.codeset:
+            d["codeset"] = self.codeset
+        return d
+
+
+@dataclass
+class MetricInfo:
+    full: str
+    obj: object
+    url: str
+    dialect: str
+    columns: list[str]
+    keys: dict[str, str]              # 鍵欄 → 語意型別全名
+    time_col: str | None
+    time_fmt: str
+    time_base: str
+    declared: bool                    # True＝有 outputs 宣告；False＝退回慣例
+    problems: list[str] = field(default_factory=list)
+
+
+class Computer:
+    def __init__(self, store, package: str, today: str | None = None):
+        self.store = store
+        self.package = package
+        self.today = date.fromisoformat(today) if today else date.today()
+        self._dims: dict[str, dict[str, list[Dim]]] = {}
+
+    # ---------------------------------------------------------- 共用
+
+    def _visible(self, full: str) -> bool:
+        return self.store.package_of(full) in self.store.visible(self.package)
+
+    def _res(self, ref: str | None, from_full: str | None = None) -> str | None:
+        if not ref:
+            return None
+        pkg = self.store.package_of(from_full) if from_full else self.package
+        return self.store.resolve(ref, pkg)
+
+    def _obj(self, full: str):
+        return self.store.objects[full]
+
+    def _approved(self, kind: str):
+        for full, obj in self.store.of_kind(kind).items():
+            if obj.status == "approved" and self._visible(full):
+                yield full, obj
+
+    def _is_type(self, full: str | None) -> bool:
+        return bool(full) and self._obj(full).kind == "semantic_type"
+
+    def metric(self, ref: str) -> MetricInfo:
+        full = self._res(ref) or (ref if ref in self.store.objects else None)
+        if not full:
+            for t in self.store.find(ref, self.package):
+                if t in self.store.objects and self._obj(t).kind == "metric":
+                    full = t
+                    break
+        if not full or self._obj(full).kind != "metric":
+            names = sorted(f"{f}（{o.name}）" for f, o in self._approved("metric"))
+            raise ComputeError(f"沒有這個指標：{ref}", available_metrics=names)
+        obj = self._obj(full)
+        if obj.status != "approved":
+            raise ComputeError(f"指標 {full} 還沒核可（{obj.status}），compute 只用核可過的指標")
+        if obj.aggregate == "ratio":
+            raise ComputeError(f"指標 {full} 是 aggregate: ratio，compute 不支援（D-037 改為衍生比率）；"
+                               "請用 compute(metric=分子指標, ratio_to=分母指標)")
+        if not obj.sql.strip():
+            raise ComputeError(f"指標 {full} 沒有 sql")
+        src = self._res(obj.source, full)
+        if not src:
+            raise ComputeError(f"指標 {full} 的 source {obj.source} 找不到")
+        url = url_for(self._obj(src), self.store.root.parent)
+        dialect = dialect_of(url)
+        selected = self._selects(full, obj.sql, self._obj(src).dialect or dialect)
+        tf = self._res(obj.time_field, full) if obj.time_field else None
+        tf_type = None
+        fmt, base = "", "string"
+        if tf:
+            f = self._obj(tf)
+            tf_type = self._res(f.semantic_type, tf) if f.semantic_type else None
+            fmt = f.format or (self._obj(tf_type).format if tf_type else "")
+            base = self._obj(tf_type).base if tf_type else ("string" if fmt else "date")
+            if base == "date":
+                fmt = ""
+        declared = bool(obj.outputs)
+        if declared:
+            cols = [o.column for o in obj.outputs]
+            missing = [c for c in cols if c not in selected]
+            if missing:
+                raise ComputeError(f"指標 {full} 的 outputs 宣告了 sql 沒有輸出的欄：{'、'.join(missing)}")
+            typed = {o.column: self._res(o.type, full) for o in obj.outputs if o.type}
+            time_col = next((c for c, t in typed.items() if tf_type and t == tf_type), None)
+            if not time_col and tf and self._obj(tf).id in cols:
+                time_col = self._obj(tf).id
+            keys = {c: t for c, t in typed.items() if c != time_col and self._is_type(t)}
+        else:
+            cols = selected
+            time_col = next((c for c in ((self._obj(tf).id, TIME_COLUMN) if tf else ()) if c in cols), None)
+            keys = {c: t for c in cols if c != time_col and self._is_type(t := self._res(c, full))}
+        mi = MetricInfo(full, obj, url, dialect, cols, keys, time_col, fmt, base, declared)
+        if not tf:
+            mi.problems.append(f"指標 {full} 沒有 time_field，不能依期間過濾或依時間分組")
+        elif not time_col:
+            mi.problems.append(f"指標 {full} 的 sql 沒有時間欄（outputs 宣告型別與 time_field 相同的欄，"
+                               f"或輸出欄叫 {TIME_COLUMN}／{self._obj(tf).id}），不能依期間過濾或依時間分組")
+        if obj.aggregate != "count" and obj.value_column not in cols:
+            raise ComputeError(f"指標 {full} 的 sql 沒有度量欄 {obj.value_column}（value_column）")
+        return mi
+
+    def _selects(self, full: str, sql: str, dialect: str) -> list[str]:
+        try:
+            cols = list(self._parse(sql, dialect).named_selects)
+        except Exception as e:  # noqa: BLE001
+            raise ComputeError(f"指標 {full} 的 sql 無法解析輸出欄位：{str(e).splitlines()[0]}") from e
+        if not cols or "*" in cols:
+            raise ComputeError(f"指標 {full} 的 sql 要明確列出輸出欄位（不能用 *）")
+        return cols
+
+    @staticmethod
+    def _parse(sql: str, dialect: str) -> exp.Expression:
+        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=parse_dialect(dialect))
+        return tree.transform(lambda n: _param(n.name) if isinstance(n, exp.Placeholder) and n.name else n)
+
+    def dimensions(self, mi: MetricInfo) -> dict[str, list[Dim]]:
+        """這個指標可用的維度：時間粒度、輸出欄本身、經鍵欄與多對一關聯到得了的核可欄位（每條路徑一個候選）。"""
+        if mi.full in self._dims:
+            return self._dims[mi.full]
+        dims: dict[str, list[Dim]] = {}
+        if mi.time_col and mi.obj.additivity != "snapshot":
+            for g in GRAINS:
+                dims[g] = [Dim(g, "time", grain=g, path=f"{mi.time_col} 依 {g}")]
+        roles = {mi.obj.value_column, WEIGHT_COLUMN, mi.time_col}
+        for c in mi.columns:
+            if c not in roles:
+                dims.setdefault(c, []).append(Dim(c, "column", column=c, path=f"指標輸出欄 {c}", via=(c,)))
+        fields_by_table: dict[str, list[tuple[str, object]]] = {}
+        for ffull, f in self._approved("field"):
+            t = self._res(f.table, ffull)
+            if t:
+                fields_by_table.setdefault(t, []).append((ffull, f))
+        rels = sorted(self._approved("relation"), key=lambda x: x[0])
+
+        def add(ffull, f, column, hops, path, via, skip_col=None):
+            if f.column == skip_col:
+                return
+            cs = self._res(f.codeset, ffull) if f.codeset else None
+            dims.setdefault(f.id, []).append(Dim(f.id, "field", column=column, field=ffull, hops=hops, path=path,
+                                                 via=via, codeset=cs))
+
+        queue: list[tuple[str, tuple, str, tuple]] = []
+        for c, st in mi.keys.items():
+            for t, flist in sorted(fields_by_table.items()):
+                tobj = self._obj(t)
+                for ffull, f in flist:
+                    if self._res(f.semantic_type, ffull) == st and list(tobj.keys) == [f.column]:
+                        add(ffull, f, c, (), f"指標輸出欄 {c}（= {f.id}）", (c, tobj.id))
+                        queue.append((t, ((t, ((c, f.column),)),), f"{c} → {tobj.id}", (c, tobj.id)))
+        while queue:
+            t, hops, path, via = queue.pop(0)
+            anchor_col = hops[0][1][0][1] if len(hops) == 1 else None   # 錨點表的主鍵已經等於鍵欄，不重複列
+            for ffull, f in sorted(fields_by_table.get(t, []), key=lambda x: x[0]):
+                add(ffull, f, f.column, hops, f"{path}.{f.id}", via, skip_col=anchor_col)
+            if len(hops) >= MAX_HOPS:
+                continue
+            seen = {h[0] for h in hops}
+            for rfull, r in rels:
+                # 只走多對一：from→to 要 n-1／1-1；反向（to→from）要 1-n／1-1
+                for src, dst, ok in ((r.from_fields, r.to_fields, r.cardinality in ("n-1", "1-1")),
+                                     (r.to_fields, r.from_fields, r.cardinality in ("1-n", "1-1"))):
+                    if not ok or len(src) != len(dst) or not src:
+                        continue
+                    sf = [self._res(x, rfull) for x in src]
+                    df = [self._res(x, rfull) for x in dst]
+                    if None in sf or None in df or any(self._res(self._obj(x).table, x) != t for x in sf):
+                        continue
+                    t2s = {self._res(self._obj(x).table, x) for x in df}
+                    if len(t2s) != 1:
+                        continue
+                    t2 = t2s.pop()
+                    if t2 in seen or t2 == t:
+                        continue
+                    on = tuple((self._obj(a).column, self._obj(b).column) for a, b in zip(sf, df))
+                    queue.append((t2, hops + ((t2, on),), f"{path} → {r.id} → {self._obj(t2).id}",
+                                  via + (r.id, self._obj(t2).id)))
+        self._dims[mi.full] = dims
+        return dims
+
+    def _dim(self, mi: MetricInfo, ref: str, via: list[str]) -> Dim:
+        dims = self.dimensions(mi)
+        cands = dims.get(ref)
+        if not cands:
+            want = {x for x in ([self._res(ref)] + self.store.find(ref, self.package)) if x}
+            cands = next((ds for ds in dims.values() if ds[0].field and ds[0].field in want), None)
+        if not cands:
+            hint = "（存量型指標不能依時間分組）" if ref in GRAINS and mi.obj.additivity == "snapshot" else ""
+            raise ComputeError(f"維度 {ref} 從指標 {mi.full} 到不了{hint}", available_dimensions=self._dim_list(mi))
+        if len(cands) > 1 and via:
+            picked = [d for d in cands if set(via) & set(d.via)]
+            cands = picked or cands
+        if len(cands) > 1:
+            raise ComputeError(f"維度 {ref} 從指標 {mi.full} 有多條路徑，請用 via 指定經過的鍵欄或關聯",
+                               paths=[{"path": d.path, "via": list(d.via)} for d in cands])
+        return cands[0]
+
+    def _dim_list(self, mi: MetricInfo) -> list[dict]:
+        out = []
+        for ds in self.dimensions(mi).values():
+            for d in ds:
+                j = d.to_json()
+                if d.field:
+                    j["name"] = self._obj(d.field).name
+                if len(ds) > 1:
+                    j["via"] = list(d.via)
+                    j["ambiguous"] = True
+                out.append(j)
+        return out
+
+    def list_dimensions(self, metric: str) -> dict:
+        try:
+            mi = self.metric(metric)
+        except ComputeError as e:
+            return {"error": str(e), **e.extra}
+        out = {"metric": mi.full, "name": mi.obj.name, "aggregate": mi.obj.aggregate,
+               "additivity": mi.obj.additivity, "time_column": mi.time_col, "key_columns": mi.keys,
+               "outputs_declared": mi.declared, "dimensions": self._dim_list(mi)}
+        if mi.problems:
+            out["problems"] = mi.problems
+        return out
+
+    # ---------------------------------------------------------- 組 SQL（sqlglot AST）
+
+    def _joins(self, dims: list[Dim]) -> tuple[list[tuple[str, str, exp.Expression]], dict]:
+        """維度需要的 LEFT JOIN：[(實體表, 別名, ON 條件)] 與每段 hop 前綴對應的別名。"""
+        aliases: dict[tuple, str] = {}
+        joins = []
+        for d in dims:
+            for i in range(len(d.hops)):
+                pre = d.hops[: i + 1]
+                if pre in aliases:
+                    continue
+                a = f"j{len(aliases) + 1}"
+                aliases[pre] = a
+                src = "m" if i == 0 else aliases[d.hops[:i]]
+                t, on = pre[-1]
+                cond = _and([exp.EQ(this=_col(dst, a), expression=_col(s, src)) for s, dst in on])
+                joins.append((self._obj(t).physical, a, cond))
+        return joins, aliases
+
+    def _expr(self, mi: MetricInfo, d: Dim, aliases: dict) -> exp.Expression:
+        if d.kind == "time":
+            try:
+                return time_bucket(_col(mi.time_col, "m"), d.grain, mi.time_fmt, mi.time_base)
+            except ValueError as e:
+                raise ComputeError(f"指標 {mi.full}：{e}") from e
+        if d.kind == "column" or not d.hops:
+            return _col(d.column, "m")
+        return _col(d.column, aliases[d.hops])
+
+    def _agg(self, mi: MetricInfo) -> exp.Expression:
+        v = _col(mi.obj.value_column, "m")
+        a = mi.obj.aggregate
+        if a == "sum":
+            return exp.Sum(this=v)
+        if a == "count":
+            return exp.Count(this=exp.Star())
+        if a == "count_distinct":
+            return exp.Count(this=exp.Distinct(expressions=[v]))
+        if a == "avg":
+            if WEIGHT_COLUMN in mi.columns:
+                w = _col(WEIGHT_COLUMN, "m")
+                return _div(exp.Sum(this=exp.Mul(this=v, expression=w.copy())), exp.Sum(this=w))
+            return exp.Avg(this=v)
+        raise ComputeError(f"不支援的彙總方式 {a}")
+
+    def _base(self, mi: MetricInfo, cte: str, need: list[Dim]) -> tuple[exp.Select, dict]:
+        joins, aliases = self._joins(need)
+        sel = exp.select().from_(_tbl(cte, "m", quoted=False))
+        for physical, a, cond in joins:
+            sel = sel.join(_tbl(physical, a), on=cond, join_type="left")
+        return sel, aliases
+
+    def _time_cond(self, mi: MetricInfo, p: Period, tag: str, params: dict) -> exp.Expression:
+        if not mi.time_col:
+            raise ComputeError(mi.problems[0] if mi.problems else f"指標 {mi.full} 沒有時間欄")
+        try:   # 原生格式比較，欄位不套函式（D-037）
+            params[f"{tag}_from"] = time_bound(mi.dialect, p.start, mi.time_fmt, mi.time_base)
+            params[f"{tag}_to"] = time_bound(mi.dialect, p.end, mi.time_fmt, mi.time_base)
+        except ValueError as e:
+            raise ComputeError(f"指標 {mi.full}：{e}") from e
+        c = _col(mi.time_col, "m")
+        return exp.And(this=exp.GTE(this=c, expression=_param(f"{tag}_from")),
+                       expression=exp.LT(this=c.copy(), expression=_param(f"{tag}_to")))
+
+    def _code(self, d: Dim, v):
+        """代碼欄位：值可以是代碼、代碼名稱或代碼同義詞。"""
+        if not d.codeset or not isinstance(v, str):
+            return v
+        t = norm_term(v)
+        vals = self._obj(d.codeset).values
+        for cv in vals:
+            if t == norm_term(cv.code):
+                return cv.code
+        for cv in vals:
+            if t in {norm_term(cv.label), *(norm_term(a) for a in cv.aliases)}:
+                return cv.code
+        return v
+
+    def _filters(self, mi, filters, aliases, params) -> list[exp.Expression]:
+        out = []
+        for i, (d, op, val) in enumerate(filters):
+            e = self._expr(mi, d, aliases)
+            n = f"f{i}"
+            if op in ("in", "not_in"):
+                vals = [self._code(d, x) for x in (val if isinstance(val, (list, tuple)) else [val])]
+                if not vals:
+                    raise ComputeError(f"篩選 {d.id} 的 {op} 清單是空的")
+                params[n] = vals
+                cond = exp.In(this=e, field=_param(n))
+                out.append(exp.Not(this=cond) if op == "not_in" else cond)
+            else:
+                params[n] = self._code(d, val)
+                out.append(OPS[op](this=e, expression=_param(n)))
+        return out
+
+    def _series(self, mi, cte, dims, filters, period, tag, params) -> exp.Select:
+        """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。"""
+        sel, aliases = self._base(mi, cte, dims + [d for d, _, _ in filters])
+        exprs = [self._expr(mi, d, aliases) for d in dims]
+        sel = sel.select(*[e.as_(_id(d.id)) for e, d in zip(exprs, dims)], self._agg(mi).as_(_id("value")))
+        where = self._filters(mi, filters, aliases, params)
+        if period:
+            where.insert(0, self._time_cond(mi, period, tag, params))
+        for w in where:
+            sel = sel.where(w)
+        if exprs:
+            sel = sel.group_by(*[e.copy() for e in exprs])
+        return sel
+
+    @staticmethod
+    def _combine(left: str, right: str, ids: list[str], cols: list[exp.Expression]) -> exp.Select:
+        """兩組彙總依維度對齊（維度值聯集，NULL 也算相等）。"""
+        if not ids:
+            return exp.select(*cols).from_(_tbl(left, "l", False)).join(_tbl(right, "r", False), join_type="cross")
+        keys = exp.union(exp.select(*[_col(i) for i in ids]).from_(exp.Table(this=exp.to_identifier(left))),
+                         exp.select(*[_col(i) for i in ids]).from_(exp.Table(this=exp.to_identifier(right))), distinct=True)
+        sel = exp.select(*[_col(i, "k") for i in ids], *cols).from_(keys.subquery("k"))
+        for t, a in ((left, "l"), (right, "r")):
+            sel = sel.join(_tbl(t, a, False), on=_and([null_safe_eq(_col(i, a), _col(i, "k")) for i in ids]),
+                           join_type="left")
+        return sel
+
+    # ---------------------------------------------------------- compute
+
+    def _parse_filters(self, mi: MetricInfo, filters, via) -> list[tuple[Dim, str, object]]:
+        out = []
+        if not filters:
+            return out
+        if not isinstance(filters, dict):
+            raise ComputeError("filters 要是物件：{維度: 值} 或 {維度: [值…]} 或 {維度: {\"op\": \">=\", \"value\": 值}}")
+        for k, v in filters.items():
+            d = self._dim(mi, k, via)
+            if isinstance(v, dict):
+                op, val = str(v.get("op", "=")).lower(), v.get("value")
+                if op not in OPS or set(v) - {"op", "value"}:
+                    raise ComputeError(f"篩選 {k}：op 只能是 {'、'.join(OPS)}，鍵只能是 op、value")
+            elif isinstance(v, (list, tuple)):
+                op, val = "in", list(v)
+            else:
+                op, val = "=", v
+            if isinstance(val, dict) or (op not in ("in", "not_in") and isinstance(val, (list, tuple))):
+                raise ComputeError(f"篩選 {k} 的值格式不對")
+            out.append((d, op, val))
+        return out
+
+    def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
+                order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
+                fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
+        try:
+            return self._compute(metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit,
+                                 via)
+        except ComputeError as e:
+            return {"path": "compute", "error": str(e), **e.extra}
+
+    def _compute(self, metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit,
+                 via) -> dict:
+        from .server import jsonable   # 避免循環匯入
+        via = [via] if isinstance(via, str) else list(via or [])
+        mi = self.metric(metric)
+        group_by = [group_by] if isinstance(group_by, str) else list(group_by or [])
+        dims = [self._dim(mi, g, via) for g in group_by]
+        ids = [d.id for d in dims]
+        if len(set(ids)) != len(ids):
+            raise ComputeError(f"group_by 有重複的維度：{ids}")
+        if RESULT_COLUMNS & set(ids):
+            raise ComputeError(f"維度 {sorted(RESULT_COLUMNS & set(ids))} 與結果欄位同名，請改用欄位 id")
+        flt = self._parse_filters(mi, filters, via)
+        cur = parse_period(period)
+        cmp_p = parse_period(compare)
+        if cmp_p and mi.obj.additivity == "snapshot":
+            raise ComputeError(f"指標 {mi.full} 是存量型（additivity: snapshot），不能做期間比較")
+        if cmp_p and not cur:
+            raise ComputeError("compare 要搭配 period（本期）一起給")
+        if cmp_p and cmp_p.start < cur.end and cur.start < cmp_p.end:
+            raise ComputeError("period 與 compare 的期間重疊")
+        if cur and not mi.time_col:
+            raise ComputeError(mi.problems[0])
+        mi2 = None
+        if ratio_to:
+            mi2 = self.metric(ratio_to)
+            if mi2.url != mi.url:
+                raise ComputeError(f"ratio_to 的指標 {mi2.full} 和 {mi.full} 不在同一個資料來源")
+            if cur and not mi2.time_col:
+                raise ComputeError(mi2.problems[0])
+            if cmp_p and mi2.obj.additivity == "snapshot":
+                raise ComputeError(f"指標 {mi2.full} 是存量型（additivity: snapshot），不能做期間比較")
+            dims2 = [self._dim(mi2, g, via) for g in ids]
+            flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
+        if top is not None:
+            top = int(top)
+            if top < 1:
+                raise ComputeError("top 要是正整數")
+        order = (order or ("desc" if top else "")).lower()
+        if order not in ("", "desc", "asc"):
+            raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
+        additive = mi.obj.aggregate in ADDITIVE and not mi2
+
+        params: dict = {}
+        ctes: list[tuple[str, exp.Expression]] = [("m1", self._parse(mi.obj.sql, mi.dialect))]
+        if mi2:
+            ctes.append(("m2", self._parse(mi2.obj.sql, mi2.dialect)))
+        if any(":as_of" in m.obj.sql for m in (mi, mi2) if m):
+            params["as_of"] = time_bound(mi.dialect, self.today, "", "date")
+
+        def one(p: Period | None, tag: str) -> str:
+            ctes.append((f"{tag}_a", self._series(mi, "m1", dims, flt, p, tag, params)))
+            if not mi2:
+                return f"{tag}_a"
+            ctes.append((f"{tag}_b", self._series(mi2, "m2", dims2, flt2, p, tag, params)))
+            ctes.append((tag, self._combine(f"{tag}_a", f"{tag}_b", ids, [
+                _col("value", "l").as_(_id("numerator")), _col("value", "r").as_(_id("denominator")),
+                _div(_coalesce0(_col("value", "l")), _col("value", "r")).as_(_id("value"))])))
+            return tag
+
+        res = one(cur, "cur")
+        out_cols = ids + (["numerator", "denominator"] if mi2 else []) + ["value"]
+        if cmp_p:
+            prev = one(cmp_p, "cmp")
+
+            def z(e):
+                return _coalesce0(e) if additive else e
+            extra = [_col(x, "l").as_(_id(x)) for x in ("numerator", "denominator")] if mi2 else []
+            c, p = _col("value", "l"), _col("value", "r")
+            ctes.append(("res", self._combine(res, prev, ids, extra + [
+                z(c.copy()).as_(_id("value")), z(p.copy()).as_(_id("compare_value")),
+                exp.Sub(this=z(c.copy()), expression=z(p.copy())).as_(_id("diff")),
+                _div(exp.Paren(this=exp.Sub(this=z(c.copy()), expression=z(p.copy()))), z(p.copy())).as_(_id("growth"))])))
+            res = "res"
+            out_cols += ["compare_value", "diff", "growth"]
+
+        applied = []
+        if fill_zero and dims:
+            grid = None
+            for i, d in enumerate(dims):
+                if d.kind == "time" and cur:
+                    bs = buckets(cur, d.grain)
+                    g = exp.select(exp.Literal.string(bs[0]).as_(_id(d.id)))
+                    for b in bs[1:]:
+                        g = exp.union(g, exp.select(exp.Literal.string(b)), distinct=False)
+                else:
+                    g, aliases = self._base(mi, "m1", [d] + [x for x, _, _ in flt])
+                    g = g.select(self._expr(mi, d, aliases).as_(_id(d.id))).distinct()
+                    for w in self._filters(mi, flt, aliases, params):
+                        g = g.where(w)
+                sub = g.subquery(f"g{i}")
+                grid = exp.select("*").from_(sub) if grid is None else grid.join(sub, join_type="cross")
+            ctes.append(("grid", grid))
+            nums = [c for c in out_cols if c not in ids]
+            filled = exp.select(*[_col(i, "g") for i in ids], *[
+                (_coalesce0(_col(c, "r")) if additive else _col(c, "r")).as_(_id(c)) for c in nums])
+            filled = filled.from_(_tbl("grid", "g", False)).join(
+                _tbl(res, "r", False), on=_and([null_safe_eq(_col(i, "r"), _col(i, "g")) for i in ids]),
+                join_type="left")
+            ctes.append(("filled", filled))
+            res = "filled"
+            applied.append("fill_zero：範圍內每個組合都列出" + ("，沒有資料的值為 0" if additive
+                                                               else "（非加總型，沒有資料的值留空）"))
+            if any(d.kind == "time" for d in dims) and not cur:
+                applied.append("沒有給 period：時間桶位只列資料裡出現過的")
+
+        dim_order = [exp.Ordered(this=_col(i)) for i in ids]
+        if top:
+            params["top"] = top
+            desc = order != "asc"
+            v = _col("value", "x")
+            rank = exp.Window(this=exp.Anonymous(this="RANK"), order=exp.Order(expressions=[
+                exp.Ordered(this=v.copy(), desc=desc, nulls_first=not desc)]))
+            inner = exp.select(exp.Column(this=exp.Star(), table=exp.to_identifier("x")), rank.as_(_id("rank")))
+            inner = inner.from_(_tbl(res, "x", False)).where(exp.Not(this=exp.Is(this=v.copy(), expression=exp.Null())))
+            inner = inner.where(exp.NEQ(this=v.copy(), expression=_num(0)))
+            final = exp.select("*").from_(inner.subquery("t")).where(
+                exp.LTE(this=_col("rank", "t"), expression=_param("top")))
+            final = final.order_by(exp.Ordered(this=_col("rank", "t")), *dim_order)
+            out_cols.append("rank")
+            applied.append(f"排名用 RANK（同值並列），取前 {top} 名；值為 0 或空的不列入排名")
+        elif order:
+            final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res))).order_by(
+                exp.Ordered(this=_col("value"), desc=order == "desc"), *dim_order)
+        else:
+            final = exp.select("*").from_(exp.Table(this=exp.to_identifier(res)))
+            if ids:
+                final = final.order_by(*dim_order)
+        for name, q in ctes:
+            final = final.with_(name, as_=q)
+        sql = final.sql(dialect=parse_dialect(mi.dialect), pretty=True)
+
+        limit = min(max(1, int(limit)), MAX_ROWS)
+        try:
+            cols, rows = run(mi.url, sql, params, limit=limit + 1)
+        except Exception as e:  # noqa: BLE001
+            return {"path": "compute", "error": f"執行失敗：{safe_error(e)}", "sql": sql,
+                    "params": jsonable_params(params)}
+        truncated = len(rows) > limit
+        rows = [list(r) for r in rows[:limit]]
+        for d in reversed(dims):     # 代碼欄位附上代碼名稱
+            if d.codeset and d.id in cols:
+                i = cols.index(d.id)
+                lab = {v.code: v.label for v in self._obj(d.codeset).values}
+                cols.insert(i + 1, f"{d.id}_label")
+                for r in rows:
+                    r.insert(i + 1, lab.get(r[i]) if r[i] is not None else None)
+        if cmp_p:
+            applied.append("growth＝(value − compare_value) ÷ compare_value（小數；要百分比請 ×100）")
+        if mi2:
+            applied.append(f"value＝{mi.full} ÷ {mi2.full}（各自在分組粒度彙總後相除，同期間）")
+        if "as_of" in params:
+            applied.append(f"基準日 :as_of＝{self.today.isoformat()}")
+
+        rule_ids: list[str] = []
+        for full in [mi.full] + ([mi2.full] if mi2 else []):
+            for r in self.store.rules_for(full):
+                if r not in rule_ids:
+                    rule_ids.append(r)
+        out = {
+            "path": "compute",
+            "metric": mi.full, "name": mi.obj.name, "aggregate": mi.obj.aggregate,
+            "definition": _first_line(mi.obj.definition),
+            "period": cur.to_json() if cur else None,
+            "columns": cols, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
+            "truncated": truncated,
+            "sql": sql, "params": jsonable_params(params),
+            "dimensions": [d.to_json() for d in dims],
+            "rules": [f"{self._obj(r).name}（{r}）：{self._obj(r).statement}" for r in rule_ids],
+            "applied": applied,
+        }
+        if cmp_p:
+            out["compare_period"] = cmp_p.to_json()
+        if mi2:
+            out["ratio_to"] = {"metric": mi2.full, "name": mi2.obj.name, "definition": _first_line(mi2.obj.definition)}
+        if flt:
+            out["filters"] = [{"dimension": d.id, "op": op, "value": jsonable_params(params).get(f"f{i}")}
+                              for i, (d, op, _) in enumerate(flt)]
+        if not mi.declared:
+            out["conventions"] = "指標沒有宣告 outputs，時間欄與鍵欄依慣例推得"
+        return out
+
+
+def _first_line(s: str) -> str:
+    return (s or "").strip().splitlines()[0] if (s or "").strip() else ""
+
+
+def jsonable_params(params: dict) -> dict:
+    from .server import jsonable
+    return {k: ([jsonable(x) for x in v] if isinstance(v, list) else jsonable(v)) for k, v in params.items()}
