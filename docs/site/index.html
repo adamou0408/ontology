@@ -100,7 +100,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding:0 16px 40px}
 <p class="q"><strong>Q：怎麼接上資料庫？</strong> A：管理員設好連線字串環境變數，用 <code>propose("source", ...)</code> 登記系統，核可後才能讀。正式環境一律唯讀帳號； server 會拒絕 superuser 帳號、拒絕未核可的系統（<code>docs/deploy.md</code> 第 1、2 節）。</p>
 <p class="q"><strong>Q：機密欄位（薪資、身分證號）怎麼辦？</strong> A：兩層：資料庫權限先擋（最可靠），語意層再把標了 <code>sensitivity</code> 的欄位回傳成 <code>***</code>。不要只靠第二層。正式模式啟動時，server 會檢查資料庫帳號是否還讀得到機密欄位，讀得到就拒絕啟動。</p>
 <p class="q"><strong>Q：只標「單價」是機密就夠了嗎？</strong> A：不夠。能推回機密值的欄位也要標：行金額＝數量×單價，只遮單價、不遮行金額，等於沒遮（上線審查第二輪 N-2 實際抓到）。分類時逐欄問：「拿這欄和別的欄位算一下，能不能得到機密值？」</p>
-<p class="q"><strong>Q：支援哪些資料庫？</strong> A：實測過 PostgreSQL（ERP、SaaS 訂閱）與 SQLite（診所 HIS、工廠 MES）。語法差異由 server 處理，語意檔不用改寫。</p>
+<p class="q"><strong>Q：支援哪些資料庫？</strong> A：實測過 PostgreSQL（ERP、SaaS 訂閱）與 SQLite（診所 HIS、工廠 MES）。受控計算的語法差異（日期、分組、排名）由 server 處理；語意檔裡的指標 SQL 用各系統自己的寫法（每個 Source 宣告方言）。</p>
 </section><section class="sec" id="s3"><h2>階段 2：收集真實問題，寫成驗收題（最重要的一步）</h2>
 <p class="q"><strong>Q：為什麼先寫題目，不先寫定義？</strong> A：定義寫得再漂亮，沒有題目就沒人知道它對不對。題目同時是：建置的目標、核可的關卡、日後改壞時的警報。 <code>approve</code> 會重跑受這次修改影響的驗收題（包含間接用到的規則、關聯、系統），有題目從對變錯就拒絕核可；要全部重跑可設 <code>SEMANTIC_APPROVE_EVAL=all</code>。</p>
 <p class="q"><strong>Q：題目從哪來？</strong> A：從真人問過的話來：主管的週報問題、Excel 報表的標題、客服常被問的事、對話紀錄裡 AI 答不出來的問題（<code>.feedback/unmatched.jsonl</code>）。 不要自己憑空想；憑空想的題目通常太簡單（診所第一批 20 題，沒有語意也答對 16 題，就是這個原因）。</p>
@@ -135,7 +135,7 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding:0 16px 40px}
 </section><section class="sec" id="s9"><h2>階段 8：學習循環（越用越準的機制）</h2>
 <p class="q"><strong>Q：一輪怎麼跑？</strong> A：</p>
 <ol><li>從回饋挑出答錯或答不出的問題。</li><li>先把它寫成驗收題（gold 由專家確認）。</li><li>補語意：多半是加一個同義詞、補一條規則、或新增一個指標。</li><li><code>approve</code>：舊題不能退步，新題要變對。</li><li>這題從此成為護欄。</li></ol>
-<p class="q"><strong>Q：怎麼證明真的有變好，不是背答案？</strong> A：每輪結束拿一組沒看過的保留題量一次。本專案 ERP 的紀錄：第一批保留題 88.6%，補完後換一批新的保留題 19/20；口語化的第四批 18/20，學習一輪後 19/20。診所未見題 8/10，學習一輪後數值 10/10（「一個診看幾個病人」從讀錯變讀對）。 量過的保留題就拿去學習了，下一輪要換新的一批，否則分數會越來越好看、但不代表真的變好。</p>
+<p class="q"><strong>Q：怎麼證明真的有變好，不是背答案？</strong> A：每輪結束拿一組沒看過的保留題量一次。本專案 ERP 的紀錄：第一批保留題 13/15（86.7%，沒過 90% 關卡），補完後換一批新的保留題 19/20；口語化的第四批 18/20，學習一輪後 19/20。診所未見題嚴格 8/10、數值 9/10，學習一輪後重答數值 10/10（「一個診看幾個病人」從讀錯變讀對；重答換了中模型，而且這組題已用於學習，只能算參考）。最後用從沒用過的封存題量一次：沒有語意 8/20，有語意 18/20（數值 19/20）。 量過的保留題就拿去學習了，下一輪要換新的一批，否則分數會越來越好看、但不代表真的變好。</p>
 <p class="q"><strong>Q：嚴格比對判錯，可是數字是對的？</strong> A：常見。本專案未見題的嚴格錯誤大多是格式：標籤寫法（<code>信義院</code> vs <code>禾安聯合診所信義院</code>）、民國年月 vs 西元年月、小數位數。這類要在語意裡寫明「答案怎麼呈現」（例如健保費用月用民國年月、比率取 2 位），而不是修改題目的標準答案。保留題的標準答案量完就不再改（D-063）。 數字留在 <code>eval/runs/</code>，每次一個檔案，不覆蓋。</p>
 <p class="q"><strong>Q：同義詞要加多少？</strong> A：只加真的有人說過的。每個說法加在最具體的那個物件上；<code>search(詞)</code> 先看會不會搶走別的物件的說法。</p>
 </section><section class="sec" id="s10"><h2>階段 9：口徑變更與文件改版</h2>
@@ -149,23 +149,23 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding:0 16px 40px}
 <p class="q"><strong>Q：換一個完全不同的產業也能用嗎？</strong> A：能。本專案用四個不相干的領域驗證過同一套 server，程式碼沒有任何領域專屬的分支：</p>
 <div class="scroll"><table class="stack"><thead><tr><th>領域</th><th>資料庫</th><th>特別的地方</th></tr></thead><tbody><tr><td data-l="領域">貿易 ERP（鼎新式）</td><td data-l="資料庫">PostgreSQL</td><td data-l="特別的地方">代碼欄位、關係企業、樣品單</td></tr><tr><td data-l="領域">連鎖診所</td><td data-l="資料庫">SQLite ×2</td><td data-l="特別的地方">民國年日期、健保申報、跨庫</td></tr><tr><td data-l="領域">工廠 MES／品質</td><td data-l="資料庫">SQLite ×2</td><td data-l="特別的地方">08:00 換日、OEE、良率</td></tr><tr><td data-l="領域">SaaS 訂閱帳務</td><td data-l="資料庫">PostgreSQL</td><td data-l="特別的地方">MRR、流失、幣別</td></tr></tbody></table></div>
 <p>四個領域的結果（沒有語意 → 有語意、專家審核後）：</p>
-<div class="scroll"><table class="stack"><thead><tr><th>領域</th><th>沒有語意</th><th>看過的題</th><th>沒看過的題（數值）</th></tr></thead><tbody><tr><td data-l="領域">貿易 ERP</td><td data-l="沒有語意">7–8/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">18–19/20</td></tr><tr><td data-l="領域">連鎖診所</td><td data-l="沒有語意">8–16/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">8/10（學習後 10/10）</td></tr><tr><td data-l="領域">工廠</td><td data-l="沒有語意">7/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">10/10</td></tr><tr><td data-l="領域">SaaS 訂閱</td><td data-l="沒有語意">0/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">10/10</td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>領域</th><th>沒有語意</th><th>看過的題</th><th>沒看過的題（數值）</th></tr></thead><tbody><tr><td data-l="領域">貿易 ERP</td><td data-l="沒有語意">7–8/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">18–19/20</td></tr><tr><td data-l="領域">連鎖診所</td><td data-l="沒有語意">16/20、8/20（兩組題）</td><td data-l="看過的題">19–20/20</td><td data-l="沒看過的題（數值）">9/10</td></tr><tr><td data-l="領域">工廠</td><td data-l="沒有語意">7/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">10/10</td></tr><tr><td data-l="領域">SaaS 訂閱</td><td data-l="沒有語意">0/20</td><td data-l="看過的題">20/20</td><td data-l="沒看過的題（數值）">10/10</td></tr></tbody></table></div>
 </section><section class="sec" id="s12"><h2>怎麼教別人（帶新的資料負責人）</h2>
 <p>建議照這個順序，每一步都用他自己的資料：</p>
 <div class="scroll"><table class="stack"><thead><tr><th>順序</th><th>讓他做</th><th>他會學到</th></tr></thead><tbody><tr><td data-l="順序">1</td><td data-l="讓他做">寫 5 題他每週被問的問題，附上他心中的答案</td><td data-l="他會學到">題目是原料；他就是 gold 的來源</td></tr><tr><td data-l="順序">2</td><td data-l="讓他做">叫 AI 不用語意層回答這 5 題，對答案</td><td data-l="他會學到">親眼看到「欄位看得懂 ≠ 算得對」</td></tr><tr><td data-l="順序">3</td><td data-l="讓他做">看 AI 的錯在哪：漏了哪條規則、用錯哪個代碼</td><td data-l="他會學到">錯誤 = 缺少的語意</td></tr><tr><td data-l="順序">4</td><td data-l="讓他做">把其中一個錯補成語意（一條規則或一個指標），核可</td><td data-l="他會學到">草稿 → 驗收 → 核可 的關卡</td></tr><tr><td data-l="順序">5</td><td data-l="讓他做">再問一次，看口徑那行</td><td data-l="他會學到">改一次，以後每個人都受益</td></tr><tr><td data-l="順序">6</td><td data-l="讓他做">故意改壞一個指標，試著核可</td><td data-l="他會學到">護欄會擋下來，所以他敢改</td></tr><tr><td data-l="順序">7</td><td data-l="讓他做">下週看一次 <code>unmatched.jsonl</code>，挑一題跑完一輪</td><td data-l="他會學到">學習循環變成例行公事</td></tr></tbody></table></div>
 <p>教的重點不是工具，而是習慣：<strong>有人問錯 → 先寫成題目 → 再改語意 → 題目留下來當護欄。</strong></p>
 <p>常見的誤解：</p>
-<div class="scroll"><table class="stack"><thead><tr><th>誤解</th><th>實際</th></tr></thead><tbody><tr><td data-l="誤解">先把所有表都定義完再開放使用</td><td data-l="實際">只建問題需要的；其他的等有人問再補</td></tr><tr><td data-l="誤解">同義詞越多越好</td><td data-l="實際">每個都要有人真的說過，否則會互相搶</td></tr><tr><td data-l="誤解">核可是形式</td><td data-l="實際">核可會重跑受影響的題目，數字變了要明確接受，是唯一的品質關卡</td></tr><tr><td data-l="誤解">AI 答錯就是 AI 不夠聰明</td><td data-l="實際">九成是缺口徑；補上之後連較小的模型也答得對</td></tr></tbody></table></div>
+<div class="scroll"><table class="stack"><thead><tr><th>誤解</th><th>實際</th></tr></thead><tbody><tr><td data-l="誤解">先把所有表都定義完再開放使用</td><td data-l="實際">只建問題需要的；其他的等有人問再補</td></tr><tr><td data-l="誤解">同義詞越多越好</td><td data-l="實際">每個都要有人真的說過，否則會互相搶</td></tr><tr><td data-l="誤解">核可是形式</td><td data-l="實際">核可會重跑受影響的題目，數字變了要明確接受，是唯一的品質關卡</td></tr><tr><td data-l="誤解">AI 答錯就是 AI 不夠聰明</td><td data-l="實際">本專案的錯大多是缺口徑或呈現格式；補上之後連較小的模型也答得對（封存題小模型數值 19/20）</td></tr></tbody></table></div>
 </section><section class="sec" id="s13"><h2>數據來源</h2>
 <ul><li>有無語意層對照（同 20 題 ×3 次）：<code>eval/runs/ablation/</code></li><li>保留題：<code>eval/runs/2026-12-05-holdout*.md</code></li><li>診所、工廠、SaaS 端到端：<code>examples/*/runs/</code></li><li>學習循環：<code>eval/runs/2026-12-05-learning-loop-erp.md</code>、<code>examples/clinic/runs/expert-log.md</code></li><li>上線審查、架構審查、效能：<code>eval/runs/2026-12-05-readiness-review-2.md</code>、<code>…-architecture-review.md</code>、<code>docs/performance.md</code></li><li>驗收報告：<code>eval/runs/2026-12-05-acceptance-report.md</code></li></ul></section></main>
 <footer>來源：eval/runs/ablation/、examples/*/runs/、eval/runs/2026-12-05-acceptance-report.md</footer>
 <script>
 {
 const R=[
- {n:"貿易 ERP（PostgreSQL）",b:7.5/20,a:18.5/20,t:"7–8/20 → 18–19/20"},
- {n:"連鎖診所＋健保（SQLite×2）",b:12/20,a:9/10,t:"12/20 → 9/10"},
- {n:"工廠 MES（SQLite×2）",b:7/20,a:10/10,t:"7/20 → 10/10"},
- {n:"SaaS 訂閱（PostgreSQL）",b:0/20,a:10/10,t:"0/20 → 10/10"}];
+ {n:"貿易 ERP（PostgreSQL）",b:7.5/20,a:18.5/20,t:"L 題 7–8/20 → 18–19/20"},
+ {n:"連鎖診所＋健保（SQLite×2）",b:16/20,a:9/10,t:"b1 16/20 → 未見題 9/10"},
+ {n:"工廠 MES（SQLite×2）",b:7/20,a:10/10,t:"b1 7/20 → 未見題 10/10"},
+ {n:"SaaS 訂閱（PostgreSQL）",b:0/20,a:10/10,t:"b1 0/20 → 未見題 10/10"}];
 const pc=x=>(x*100).toFixed(1)+"%";
 document.getElementById("rows").innerHTML=R.map(r=>`<div class="row"><div class="nm"><b>${r.n}</b><span>${r.t}</span></div><div class="track"><div class="seg" style="left:${pc(r.b)};width:${pc(r.a-r.b)}"></div><div class="dot b" style="left:${pc(r.b)}"></div><div class="dot a" style="left:${pc(r.a)}"></div></div></div>`).join("");
 const S=[["0","要不要做"],["1","接資料"],["2","寫驗收題"],["3","AI 建初稿"],["4","專家審核"],["5","上線"],["6","日常使用"],["7","收回饋"],["8","學習循環"]];

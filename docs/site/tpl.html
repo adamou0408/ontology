@@ -97,10 +97,10 @@ footer{color:var(--mute);font-size:14px;text-align:center;padding:0 16px 40px}
 <script>
 {
 const R=[
- {n:"貿易 ERP（PostgreSQL）",b:7.5/20,a:18.5/20,t:"7–8/20 → 18–19/20"},
- {n:"連鎖診所＋健保（SQLite×2）",b:12/20,a:9/10,t:"12/20 → 9/10"},
- {n:"工廠 MES（SQLite×2）",b:7/20,a:10/10,t:"7/20 → 10/10"},
- {n:"SaaS 訂閱（PostgreSQL）",b:0/20,a:10/10,t:"0/20 → 10/10"}];
+ {n:"貿易 ERP（PostgreSQL）",b:7.5/20,a:18.5/20,t:"L 題 7–8/20 → 18–19/20"},
+ {n:"連鎖診所＋健保（SQLite×2）",b:16/20,a:9/10,t:"b1 16/20 → 未見題 9/10"},
+ {n:"工廠 MES（SQLite×2）",b:7/20,a:10/10,t:"b1 7/20 → 未見題 10/10"},
+ {n:"SaaS 訂閱（PostgreSQL）",b:0/20,a:10/10,t:"b1 0/20 → 未見題 10/10"}];
 const pc=x=>(x*100).toFixed(1)+"%";
 document.getElementById("rows").innerHTML=R.map(r=>`<div class="row"><div class="nm"><b>${r.n}</b><span>${r.t}</span></div><div class="track"><div class="seg" style="left:${pc(r.b)};width:${pc(r.a-r.b)}"></div><div class="dot b" style="left:${pc(r.b)}"></div><div class="dot a" style="left:${pc(r.a)}"></div></div></div>`).join("");
 const S=[["0","要不要做"],["1","接資料"],["2","寫驗收題"],["3","AI 建初稿"],["4","專家審核"],["5","上線"],["6","日常使用"],["7","收回饋"],["8","學習循環"]];
