@@ -56,7 +56,7 @@ def test_blank_identity_refuses_every_write(root, user):
 
 
 def test_whitespace_variant_is_same_approver(root):
-    gov(root, "alice").update("intake", {"definition": "新口徑"})
+    gov(root, "carol").update("intake", {"definition": "新口徑"})
     assert gov(root, " alice ").approve("intake")["approvals"] == "1/2"
     r = gov(root, "alice\t").approve("intake")
     assert r["ok"] is False and "兩次無效" in r["error"]
@@ -72,10 +72,10 @@ def test_case_variant_is_same_approver(root):
 
 
 def test_approval_on_old_version_does_not_count(root):
-    alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "v1"})
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    carol.update("intake", {"definition": "v1"})
     alice.approve("intake")
-    bob.update("intake", {"definition": "v2"})                # 新版本
+    carol.update("intake", {"definition": "v2"})              # 新版本
     r = alice.approve("intake")                               # alice 對新版本核可：只算 1 票
     assert r["ok"] and r["effective"] is False and r["approved_by"] == ["alice"]
     assert Store(root).objects["core.intake"].definition == "已確認訂單的金額"
@@ -206,7 +206,9 @@ def test_update_approved_live_server_keeps_old_until_approved(root):
     assert call("update", {"id": "intake", "patch": {"definition": "新口徑"}})["ok"]
     assert call("get", {"id": "intake"})["definition"] == "已確認訂單的金額"
     assert "已確認訂單的金額" in call("context", {"question": "接單金額"})["markdown"]
-    call("approve", {"id": "intake"})
+    assert call("approve", {"id": "intake"})["denied"]                     # 作者不可自核（T-012）
+    carol = Governance(root, "core", user="carol", eval_file=g.eval_file)
+    assert carol.approve("intake")["approvals"] == "1/2"
     assert call("get", {"id": "intake"})["definition"] == "已確認訂單的金額"     # 1/2 仍未生效
     bob = Governance(root, "core", user="bob", eval_file=g.eval_file)
     assert bob.approve("intake")["effective"]
@@ -217,7 +219,7 @@ def test_update_approved_live_server_keeps_old_until_approved(root):
 def test_stale_process_does_not_revert_others_approved_change(root):
     alice, bob = gov(root, "alice"), gov(root, "bob")          # 兩個長駐行程
     alice.update("intake", {"definition": "新口徑"})
-    alice.approve("intake")
+    gov(root, "carol").approve("intake")
     assert bob.approve("intake")["effective"]
     alice.update("intake", {"description": "補說明"})            # alice 行程的 Store 還是舊的
     rec = yaml.safe_load((root / ".drafts/core/intake.yaml").read_text(encoding="utf-8"))
@@ -256,7 +258,7 @@ def test_revert_bad_versions(root):
 def test_revert_records_entry_and_needs_reapproval(root):
     alice, bob = gov(root, "alice"), gov(root, "bob")
     alice.update("intake", {"definition": "改過"})
-    alice.approve("intake")
+    gov(root, "carol").approve("intake")
     bob.approve("intake")
     r = alice.revert("intake", 1)
     assert r["ok"] and r["target"] == "draft"
@@ -337,4 +339,4 @@ def test_pending_count_on_error_responses(root):
                        ("profile", {"table": "no_such"}), ("get", {"id": "no_such"}), ("pending", {}),
                        ("evaluate", {})):
         out = call(name, args)
-        assert out["pending_count"] == 2, (name, out)          # big_order＋sales.margin 兩份草稿
+        assert out["pending_count"] == 1, (name, out)          # big_order；sales.margin 在 core server 看不到（V-02）

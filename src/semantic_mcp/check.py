@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -48,6 +49,20 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
     return problems
 
 
+_DATE_LITERAL = re.compile(r"(?i)\b(?:date|timestamp)\s*'\d{4}-\d{2}-\d{2}[^']*'|'\d{4}-\d{2}-\d{2}'\s*::\s*(?:date|timestamp)")
+
+
+def date_literal_warnings(store: Store) -> list[str]:
+    """SQL 裡寫死的日期常數（T-012）：多半是把「今天」寫死了，過幾天答案就錯；基準日請改用 :as_of（伺服器綁定今天）。"""
+    out = []
+    for full, obj in store.objects.items():
+        for fname, sql, _ in iter_executables(obj):
+            hits = sorted({m.group(0) for m in _DATE_LITERAL.finditer(sql or "")})
+            if hits:
+                out.append(f"{full}: {fname} 寫死日期 {'、'.join(hits)}；若是基準日（今天），請改用 :as_of 參數")
+    return out
+
+
 def main(root: Path, eval_file: Path | None) -> int:
     t0 = time.time()
     store = Store(root)
@@ -61,7 +76,7 @@ def main(root: Path, eval_file: Path | None) -> int:
         problems += ep
     for p in problems:
         print("✗", p)
-    for w in store.warnings():
+    for w in [*store.warnings(), *date_literal_warnings(store)]:
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}

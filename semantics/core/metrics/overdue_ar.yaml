@@ -5,18 +5,19 @@ aliases:
 - 逾期未收
 - 呆帳風險
 source: erp_pg
-definition: 應收餘額 > 0 且 基準日已超過 結帳日期 + 客戶收款天數 的部分；逾期天數 = 基準日 − 到期日（到期日 = 結帳日期 + 收款天數）。基準日預設今天（2026-12-01）；問題指定日期（例如「以 11/30 來看」）時，把 SQL 裡的 DATE '2026-12-01' 換成該日。帳齡區間：1–30 天、31–60 天、60 天以上（> 60）。
+definition: 應收餘額 > 0 且 基準日已超過 結帳日期 + 客戶收款天數 的部分；逾期天數 = 基準日 − 到期日（到期日 = 結帳日期 + 收款天數）。基準日是 SQL 裡的 :as_of 參數，由伺服器綁定成今天（SEMANTIC_TODAY）；問題指定日期（例如「以 11/30 來看」）時，把 :as_of 換成該日（DATE 'YYYY-MM-DD'）。帳齡區間：1–30 天、31–60 天、60 天以上（> 60）。
 not_:
 - 所有未收的應收（還沒到期的不算逾期）
 - 從銷貨日起算
 sql: |-
-  SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS value,
-         DATE '2026-12-01' - (to_date(a.ta003, 'YYYYMMDD') + c.ma031::int) AS overdue_days
+  SELECT a.ta003 AS doc_date, a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS value,
+         :as_of - (to_date(a.ta003, 'YYYYMMDD') + c.ma031::int) AS overdue_days
   FROM acrta a JOIN copma c ON c.ma001 = a.ta004
-  WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0 AND to_date(a.ta003, 'YYYYMMDD') + c.ma031::int < DATE '2026-12-01'
+  WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0 AND to_date(a.ta003, 'YYYYMMDD') + c.ma031::int < :as_of
 value_column: value
 aggregate: sum
 time_field: ar_date
+additivity: snapshot
 uses:
 - ar_balance
 - customer_pay_days

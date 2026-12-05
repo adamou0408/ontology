@@ -82,7 +82,9 @@ def _mentions(store: Store, text: str, pkg: str, exclude: str) -> list[str]:
 def _resolve_doc(store: Store, doc_id: str, pkg: str) -> str:
     full = store.resolve(doc_id, pkg)
     if not full or store.objects[full].kind != "document":
-        docs = "、".join(k for k, v in store.objects.items() if v.kind == "document") or "（無）"
+        vis = store.visible(pkg)          # 只列看得到的語意包裡的文件（V-02）
+        docs = "、".join(k for k, v in store.objects.items()
+                        if v.kind == "document" and store.package_of(k) in vis) or "（無）"
         raise KeyError(f"沒有這份文件：{doc_id}；有的：{docs}")
     return full
 
