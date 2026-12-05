@@ -1,6 +1,6 @@
 id: registrations_drid
 name: 看診醫師
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
