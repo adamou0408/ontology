@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from .meta import Example, Ref, Semantic, Sensitivity, entity, executable, gap
+from .meta import Example, Ref, Semantic, Sensitivity, content_hash, entity, executable, gap
 
 
 @entity("source", layer="schema")
@@ -144,3 +144,13 @@ class Shortcut(Semantic):
     """常用組合存成的捷徑（H-004 R2），例如「週報」。"""
     steps: list[str] = gap("要執行的問題或函式")
     uses: list[Ref["*"]] = []
+
+
+@entity("document")
+class Document(Semantic):
+    """一份文件：SOP、指標定義書、規格書。是語意物件（可被 basis 引用），也是語意來源（收集器讀它）。
+    檔案放在語意包的 docs/ 資料夾；sha256 在 check 時重算，不符代表文件改版，引用它的物件要重新核對。"""
+    path: str                               # 相對於語意包，例如 docs/collection_sop.md
+    version: str = ""
+    owner: str = ""
+    sha256: str = content_hash("path")

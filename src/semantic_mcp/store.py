@@ -13,8 +13,10 @@ import yaml
 from pydantic import ValidationError
 
 from . import entities  # noqa: F401  註冊所有 entity
-from .meta import REGISTRY, Semantic, by_folder, iter_executables, iter_gaps, iter_refs, norm_term
+from .meta import (REGISTRY, Semantic, by_folder, iter_content_hashes, iter_executables, iter_gaps, iter_refs,
+                   iter_sections, norm_term)
 
+ASSET_FOLDER = "docs"   # 語意包裡放原始文件的資料夾（不是 YAML，不載入成物件）
 _NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_\-]*$")   # 語意包名稱與 id：不得含「.」
 
 
@@ -52,6 +54,7 @@ class Store:
         self.refs: dict[str, list[tuple[str, str, str]]] = {}  # 參照者 → [(欄位, 被參照者全名, 種類)]
         self.used_by: dict[str, list[tuple[str, str]]] = {}    # 被參照者 → [(參照者, 欄位)]
         self.terms: dict[tuple[str, str, str], set[str]] = {}  # (pkg, 層, 正規化詞) → {擁有者}
+        self._sections: dict[str, list] = {}                    # 文件全名 → 段落（快取）
         self.load()
 
     # ------------------------------------------------------------ 載入
@@ -92,6 +95,8 @@ class Store:
             self.packages[pdir.name] = Package(pdir.name, imports, meta.get("description", ""),
                                                int(meta.get("approvals_required", 1)))
             for sub in sorted(p for p in pdir.iterdir() if p.is_dir()):
+                if sub.name == ASSET_FOLDER:
+                    continue
                 cls = folders.get(sub.name)
                 if cls is None:
                     self.problems.append(Problem(str(sub.relative_to(self.root)),
@@ -208,6 +213,7 @@ class Store:
                 self.problems.append(Problem(f"語意包 {pkg}（{layer} 層）", f"「{term}」同時是 {names} 的名稱或同義詞（H-002 R6）"))
         self._check_replacements()
         self._check_rule_coverage()
+        self._check_assets()
 
     def _check_status(self, full: str, obj: Semantic, where: str):
         if obj.status == "deprecated" and not (obj.replaced_by or "").strip():
@@ -265,6 +271,58 @@ class Store:
                 if frags and not any(f in s for s in sqls for f in frags):
                     self.problems.append(Problem(self._where(full),
                                                  f"受規則 {rfull} 約束，但 SQL 裡沒有它要求的條件（{' 或 '.join(self.objects[rfull].sql_any)}）"))
+
+    def asset_path(self, full: str, rel: str) -> Path | None:
+        """語意包內 docs/ 資料夾裡的檔案；路徑跑出 docs/ 之外回傳 None。"""
+        pdir = (self.root / self.package_of(full)).resolve()
+        p = (pdir / rel).resolve()
+        return p if p.is_relative_to(pdir / ASSET_FOLDER) else None
+
+    def sections(self, full: str):
+        """文件物件的段落（見 documents.py）；檔案不存在或格式不支援會丟出例外。"""
+        from .documents import sections
+        cache = self._sections
+        if full not in cache:
+            obj = self.objects[full]
+            hashes = list(iter_content_hashes(obj))
+            if not hashes:
+                raise KeyError(f"{full} 不是文件")
+            path = self.asset_path(full, hashes[0][2])
+            if path is None or not path.is_file():
+                raise FileNotFoundError(f"{full} 的檔案不存在：{hashes[0][2]}")
+            cache[full] = sections(path)
+        return cache[full]
+
+    def _check_assets(self):
+        """文件類物件：檔案要在語意包的 docs/ 裡、雜湊不符就提醒改版；basis 的段落要存在。"""
+        from .documents import UnsupportedDocument, find_section, sha256
+        for full, obj in self.objects.items():
+            where = self._where(full)
+            for path, recorded, rel in iter_content_hashes(obj):
+                f = self.asset_path(full, rel) if rel else None
+                if f is None:
+                    self.problems.append(Problem(where, f"檔案路徑「{rel}」必須在語意包的 {ASSET_FOLDER}/ 資料夾裡"))
+                    continue
+                if not f.is_file():
+                    self.problems.append(Problem(where, f"找不到檔案 {rel}"))
+                    continue
+                actual = sha256(f)
+                if recorded and recorded != actual:
+                    users = "、".join(f"{u}（{p}）" for u, p in self.impact(full, transitive=True)) or "（目前沒有物件引用）"
+                    self.problems.append(Problem(where, f"文件已變更（{path} 不符，現在是 {actual}）。請重新核對引用它的物件：{users}；"
+                                                        f"核對後把 {path} 更新為新值", "warning"))
+        for full, obj in self.objects.items():
+            for path, sec, ref in iter_sections(obj):
+                doc = self.resolve(ref, self.package_of(full)) if ref else None
+                if not doc or self.objects[doc].kind != "document":
+                    continue  # 參照錯誤已在 _resolve 回報
+                try:
+                    secs = self.sections(doc)
+                except (FileNotFoundError, UnsupportedDocument):
+                    continue  # 檔案問題已在上面回報
+                if find_section(secs, sec) is None:
+                    ids = "、".join(s.id for s in secs)
+                    self.problems.append(Problem(self._where(full), f"{path}「{sec}」不在 {doc} 裡（有的段落：{ids}）"))
 
     # ------------------------------------------------------------ 查詢
 

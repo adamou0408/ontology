@@ -31,3 +31,10 @@ provenance:
   by: lead（代資料負責人，mock）
   at: '2026-12-05'
   confidence: high
+basis:
+- document: collection_sop
+  section: §2.1
+  quote: 到期日＝結帳日期＋收款天數。
+- document: collection_sop
+  section: §2.3
+  quote: 逾期應收指應收餘額大於零、且今天已超過到期日的部分；逾期天數＝今天－到期日。尚未到期的應收不算逾期。

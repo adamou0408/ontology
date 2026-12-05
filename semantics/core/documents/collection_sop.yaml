@@ -1,0 +1,15 @@
+id: collection_sop
+name: 收款管理辦法
+aliases:
+- 收款SOP
+description: 財務部的收款、對帳與催收規定（虛構 mock，OQ-033 預設）。定義收款天數、準時收款、逾期應收、單據效力與關係企業的處理。
+path: docs/collection_sop.md
+version: 第 3 版
+owner: 財務部
+sha256: eb007ce873336b4962fcf36ccb1bfd3abd1419966668091e1b661aaf40cc5e4f
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high
