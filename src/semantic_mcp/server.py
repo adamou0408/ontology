@@ -35,7 +35,16 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
-MAX_QUERY_ROWS = 10_000   # query 的 limit 夾在 [0, 10000]
+def _env_int(name: str, default: int, lo: int = 1) -> int:
+    try:
+        return max(lo, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+MAX_QUERY_ROWS = _env_int("SEMANTIC_MAX_QUERY_ROWS", 2_000)   # query 的 limit 夾在 [0, 這個值]（規模測試：預設 2000）
+MAX_RESPONSE_BYTES = _env_int("SEMANTIC_MAX_RESPONSE_BYTES", 200_000)   # query 回應超過這個大小只回樣本＋總列數
+RESPONSE_SAMPLE_ROWS = 50
 MASK = "***"
 MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位在 query／fanout／profile 結果裡遮罩（D-034）
 MAX_OTHERS = 40   # context 末尾最多列幾個「沒直接提到」的指標與業務用語
@@ -56,6 +65,11 @@ def jsonable(v: Any) -> Any:
     if isinstance(v, (bytes, bytearray, memoryview)):
         return base64.b64encode(bytes(v)).decode()
     return str(v)
+
+
+def compact_json(v: Any) -> str:
+    import json
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
 def _is_ascii_word(t: str) -> bool:
@@ -441,6 +455,12 @@ class Tools:
         out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]])
         out = {"columns": cols, "rows": out_rows, "row_count": len(out_rows),
                "truncated": truncated, "warnings": self.rule_warnings(sql, src)}
+        size = len(compact_json(out_rows).encode())
+        if size > MAX_RESPONSE_BYTES:   # 太大的結果 agent 用不了：只回樣本，提示改寫成彙總
+            out["rows"] = out_rows[:RESPONSE_SAMPLE_ROWS]
+            out["rows_omitted"] = len(out_rows) - len(out["rows"])
+            out["note_size"] = (f"結果約 {size // 1000} KB（{len(out_rows)} 列），只回前 {len(out['rows'])} 列；"
+                                "請改用 GROUP BY／SUM 等彙總，或加條件縮小範圍")
         if masked:
             out["masked"] = masked
             out["note"] = f"欄位 {'、'.join(masked)} 是機密／個資，值以 {MASK} 遮罩；彙總（SUM、AVG、COUNT）可以查"
@@ -775,7 +795,8 @@ class Tools:
 
     def fanout(self, fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
                max_rows: int = 100_000) -> dict:
-        """上限（R-09）：max_depth 夾在 0～5、max_rows 夾在 1～100000（notes 會說明）；參數錯誤回 {"error": …}。
+        """上限（R-09）：max_depth 夾在 0～5、max_rows 夾在 1～SEMANTIC_FANOUT_MAX_ROWS（預設 200000），
+        整體時限 SEMANTIC_FANOUT_DEADLINE_S（預設 45 秒，超過回部分結果）；notes 會說明。參數錯誤回 {"error": …}。
         敏感欄位的值在回傳的 frames 裡遮罩（往下游串接時用的是原值，不外流）。"""
         if _fanout_mod is None:
             return {"error": "fanout 尚未提供（T-004）"}
@@ -795,11 +816,13 @@ class Tools:
         if not 0 <= d <= _fanout_mod.MAX_DEPTH:
             d = min(max(0, d), _fanout_mod.MAX_DEPTH)
             clamp.append(f"max_depth={max_depth} 超出範圍 0～{_fanout_mod.MAX_DEPTH}，改用 {d}")
-        if not 1 <= n <= _fanout_mod.MAX_ROWS:
-            n = min(max(1, n), _fanout_mod.MAX_ROWS)
-            clamp.append(f"max_rows={max_rows} 超出範圍 1～{_fanout_mod.MAX_ROWS}，改用 {n}")
+        cap = _fanout_mod.max_rows_cap()
+        if not 1 <= n <= cap:
+            n = min(max(1, n), cap)
+            clamp.append(f"max_rows={max_rows} 超出範圍 1～{cap}（SEMANTIC_FANOUT_MAX_ROWS），改用 {n}")
         try:
-            res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=d, max_rows=n)
+            res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=d, max_rows=n,
+                                     deadline_s=_fanout_mod.deadline_s())
         except (KeyError, ValueError, TypeError) as e:
             return {"error": str(e.args[0]) if e.args else str(e)}
         out = res.to_json()
@@ -832,9 +855,22 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""),
                        **server_kwargs)
 
+    def compact(fn):
+        """工具回應用緊湊 JSON 文字（不排版、不另附 structured content；規模測試：排版讓回應大近一倍）。"""
+        from mcp.types import CallToolResult, TextContent
+
+        @functools.wraps(fn)
+        def w(*a, **kw):
+            out = fn(*a, **kw)
+            if isinstance(out, (dict, list)):
+                return CallToolResult(content=[TextContent(type="text", text=compact_json(out))])
+            return out
+        w.__annotations__ = {**getattr(fn, "__annotations__", {}), "return": CallToolResult}
+        return w
+
     def register(fn):
         if gov is None:
-            server.add_tool(hook(fn) if hook else fn)
+            server.add_tool(compact(hook(fn) if hook else fn))
             return
 
         @functools.wraps(fn)
@@ -844,7 +880,7 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
             if isinstance(out, dict):
                 out = {**out, "pending_count": gov.pending_count()}
             return out
-        server.add_tool(hook(annotated) if hook else annotated)
+        server.add_tool(compact(hook(annotated) if hook else annotated))
 
     def search(text: str, package: str | None = None) -> dict:
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
@@ -866,7 +902,7 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
 
     def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
         """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。
-        limit 最多 10000 列（超過會被夾住）；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
+        limit 最多 2000 列（SEMANTIC_MAX_QUERY_ROWS；超過會被夾住），回應太大時只回樣本並提示改寫成彙總；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
         return tools.query(sql, limit, source)
 
     def list_functions(input_type: str | None = None) -> dict:

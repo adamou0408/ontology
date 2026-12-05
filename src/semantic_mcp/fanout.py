@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as _dt
 import itertools
 import math
+import os
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
@@ -284,7 +285,24 @@ def _distinct_sql(sql: str, dialect: str) -> bool:
 MAX_UNBATCHED = 50_000   # 不能分批的函式，一次最多帶這麼多個值（D-022）
 MAX_BATCHES = 200        # 多參數函式最多分幾批查詢（批數是各參數批數相乘，R-09；單一參數的批數與輸入量成正比，不另設限）
 MAX_DEPTH = 5            # 串接最多幾層（規格：≤5，R-09）
-MAX_ROWS = 100_000       # 每個函式最多幾列（規格：≤100k，R-09）
+MAX_ROWS = 200_000       # MCP 工具每個函式最多幾列的預設上限（SEMANTIC_FANOUT_MAX_ROWS；規模測試後定 200k）
+DEADLINE_S = 45          # MCP 工具整次展開的時限預設（SEMANTIC_FANOUT_DEADLINE_S）
+
+
+def _env_num(name: str, default: float) -> float:
+    try:
+        v = float(os.environ.get(name, default))
+        return v if v > 0 else default
+    except ValueError:
+        return default
+
+
+def max_rows_cap() -> int:
+    return int(_env_num("SEMANTIC_FANOUT_MAX_ROWS", MAX_ROWS))
+
+
+def deadline_s() -> float:
+    return _env_num("SEMANTIC_FANOUT_DEADLINE_S", DEADLINE_S)
 
 
 def _batch_unsafe(sql: str, dialect: str) -> str:
@@ -331,8 +349,11 @@ def _chunks(values: list, size: int) -> list[list]:
 
 
 def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None,
-           max_depth: int = 5, max_rows: int = 100_000, batch: int = 5_000) -> FanoutResult:
-    """從 fn_id 開始、以 inputs 為參數，沿語意型別展開並執行所有下游函式。"""
+           max_depth: int = 5, max_rows: int = 100_000, batch: int = 5_000,
+           deadline_s: float | None = None) -> FanoutResult:
+    """從 fn_id 開始、以 inputs 為參數，沿語意型別展開並執行所有下游函式。
+    deadline_s：整次展開的時限（秒）；超過就停在目前這一批，已拿到的結果照常回傳（status=timeout），
+    之後的函式標 skipped，notes 提示縮小輸入範圍。"""
     if batch < 1:
         raise ValueError("batch 至少要 1")
     root, order, depth, edges, notes = _plan(store, fn_id, target, max_depth)
@@ -346,6 +367,8 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         raise ValueError(f"{root} 缺少參數 {'、'.join(missing)}")
 
     res = FanoutResult(edges=edges, notes=notes)
+    t_start = time.perf_counter()
+    timed_out = False
     produced: dict[str, tuple[list[str], list[tuple]]] = {}   # 有執行且可往下傳的函式 → (欄位, 列)
     status: dict[str, str] = {}
     base = store.root.parent
@@ -394,6 +417,11 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         step["inputs"] = {k: len(v) for k, v in params.items()}
 
         # 2. 能不能執行
+        if timed_out:
+            step["status"] = "skipped"
+            status[fn] = "超過時限未執行"
+            step["reason"] = f"整次展開超過時限 {deadline_s:g} 秒，沒有執行"
+            continue
         if f.status != "approved":
             step["status"] = status[fn] = f.status          # draft／deprecated
             step["reason"] = f"狀態是 {f.status}，只列在展開圖、不執行"
@@ -443,6 +471,9 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
                 step["batches"] += 1
                 if len(rows) > max_rows:
                     break
+                if deadline_s and time.perf_counter() - t_start > deadline_s and combo is not combos[-1]:
+                    timed_out = True
+                    break
             step["seconds"] = round(time.perf_counter() - t0, 3)
         except _Refused as e:
             step["status"] = "refused"
@@ -454,7 +485,15 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
             status[fn] = "執行失敗"
             step["reason"] = (step["reason"] + "；" if step["reason"] else "") + safe_error(e)
             continue
-        if len(rows) > max_rows:
+        if deadline_s and not timed_out and time.perf_counter() - t_start > deadline_s:
+            timed_out = True      # 這個函式查完了，但之後的不再執行
+        if timed_out and step["batches"] < len(combos):
+            step["status"] = "timeout"
+            step["truncated"] = step["stopped"] = True
+            status[fn] = "超過時限，只有部分結果"
+            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + \
+                f"超過時限 {deadline_s:g} 秒，只查了 {step['batches']}/{len(combos)} 批，不再往下展開"
+        elif len(rows) > max_rows:
             rows = rows[:max_rows]
             step["truncated"] = step["stopped"] = True
             step["status"] = "stopped"
@@ -471,4 +510,6 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         df.attrs.update({"function": fn, "source": src_full, "queried_at": step["queried_at"],
                          "truncated": step["truncated"]})
         res.frames[fn] = df
+    if timed_out:
+        res.notes.append(f"超過時限 {deadline_s:g} 秒，回傳的是部分結果；請縮小輸入範圍（例如只查一個地區或一段日期）再試")
     return res

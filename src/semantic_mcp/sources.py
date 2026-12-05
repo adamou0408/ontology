@@ -137,6 +137,14 @@ def _connect_timeout_s() -> int:
         return 5
 
 
+def _pool_size() -> int:
+    """每個 server 行程的連線池大小（SEMANTIC_POOL_SIZE，預設 2；每人一個行程時 50 人就是 50×(2+3) 條連線上限）。"""
+    try:
+        return max(1, int(os.environ.get("SEMANTIC_POOL_SIZE", "2")))
+    except ValueError:
+        return 2
+
+
 def url_for(src: Source, base: Path) -> str:
     if src.url_env and os.environ.get(src.url_env):
         return os.environ[src.url_env]
@@ -188,7 +196,7 @@ def engine(url: str) -> Engine:
         path = url[len("sqlite:///"):]
         return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
     if url.startswith("postgresql"):
-        eng = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args={
+        eng = create_engine(url, pool_pre_ping=True, pool_size=_pool_size(), max_overflow=3, connect_args={
             "connect_timeout": _connect_timeout_s(),
             "options": f"-c default_transaction_read_only=on -c statement_timeout={_timeout_ms()}"})
         try:
