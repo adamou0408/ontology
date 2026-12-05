@@ -898,6 +898,9 @@ def _card(m: re.Match) -> str:
     hits = []
     for i in range(len(groups)):
         a0, b0 = groups[i]
+        if 13 <= b0 - a0 <= 19 and raw[a0] in "23456" and _is_card(raw[a0:b0]):
+            hits.append((a0, b0))                        # 不分群寫的整串卡號後面接 CVV 等（「4111111111111111 123」）
+            continue
         if b0 - a0 != 4 or raw[a0] not in "23456":       # 子段第一群 4 位、發卡機構碼 2～6 開頭
             continue
         n = 0

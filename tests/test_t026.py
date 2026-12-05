@@ -122,3 +122,11 @@ def test_guard_not_fail_closed_for_dropped_deprecated(monkeypatch):
     register_privilege_guard(url, lambda: [SensitiveField("hdr", "old_cost", "s.hdr_old", False)], "Source s.db")
     with pytest.raises(sources_mod.SensitiveReadable):
         ensure_privileges(url)
+
+
+def test_contiguous_card_followed_by_cvv_is_masked():
+    """lead 合併時補：不分群的整串卡號後面接空白與 CVV 也要遮（T25V-1 的另一種寫法）。"""
+    from semantic_mcp.server import redact_pii
+    out = redact_pii("卡 4111111111111111 123")
+    assert "4111111111111111" not in out and "［卡號］" in out
+    assert redact_pii("PO20261101-20261130") == "PO20261101-20261130"
