@@ -1,4 +1,4 @@
-"""身分與每包權限（T-010b；上線審查 R-01、R-02；D-029）。
+"""身分、角色與每包權限（T-010b；上線審查 R-01、R-02；D-029；T-012 角色分流 D-038、token 到期）。
 
 HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 SEMANTIC_AUTH_FILE 裡的一位使用者，
 身分（寫入、核可記錄的 by）來自 token，不讀 SEMANTIC_USER。設定檔（YAML；只存 token 的 sha256，不存明文）：
@@ -6,10 +6,21 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
   users:
     - name: alice
       token_sha256: 3b5d…（64 個十六進位字）
+      role: analyst             # business／analyst／steward（可省略：省略且沒寫 tools 時可用全部工具，相容舊設定）
+      tools: [search, get]      # 可省略；有寫就只能用這些工具（優先於 role）
+      expires: 2027-03-31       # 可省略；過了這天（當天結束）token 失效，回 401；也可寫到時間 2027-03-31T18:00:00+08:00
       read: [core, sales]       # 可用讀取工具的語意包；server 主語意包（SEMANTIC_PACKAGE）要在裡面才能用任何工具
       propose: [sales]          # propose／update／deprecate／delete
       approve: [core]           # approve／revert
   （清單裡寫 "*" 代表全部語意包）
+
+角色（D-038）：工具白名單與每包權限兩者都要通過才能用。
+  business  不含自由 SQL（query）、profile 與治理寫入工具；fanout 一定要給 target
+  analyst   全部讀取工具（含 query、profile、evaluate、collect），不含治理寫入工具
+  steward   全部工具（寫入仍看 propose／approve 的語意包清單）
+
+設定檔改了會自動重新載入（依檔案的修改時間與大小）；新檔案有錯時沿用上一版並在 stderr 警告。
+名稱一律正規化（NFKC、去頭尾空白、不分大小寫），正規化後重複就拒絕載入。
 
 發 token：`python -m semantic_mcp token <name>`，印出 token（交給本人）與要貼進設定檔的 token_sha256。
 stdio 模式不檢查權限（單人開發用），身分照舊來自 SEMANTIC_USER；兩種模式都寫稽核紀錄。
@@ -20,10 +31,15 @@ import functools
 import hashlib
 import hmac
 import inspect
+import os
 import re
 import secrets
+import sys
+import threading
 import time
+import unicodedata
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,7 +47,12 @@ import yaml
 
 PROPOSE_TOOLS = frozenset({"propose", "update", "deprecate", "delete"})
 APPROVE_TOOLS = frozenset({"approve", "revert"})
+WRITE_TOOLS = PROPOSE_TOOLS | APPROVE_TOOLS
 RIGHTS = ("read", "propose", "approve")
+ROLES = ("business", "analyst", "steward")
+BUSINESS_EXCLUDED = frozenset({"query", "profile"}) | WRITE_TOOLS     # 其餘工具（含之後新增的 compute）都可用
+ANALYST_EXCLUDED = WRITE_TOOLS
+FIELDS = frozenset({"name", "token_sha256", "role", "tools", "expires", *RIGHTS})
 _SHA = re.compile(r"[0-9a-f]{64}")
 
 
@@ -49,6 +70,25 @@ def new_token() -> tuple[str, str]:
     return tok, hash_token(tok)
 
 
+def norm_name(name: str) -> str:
+    """和治理身分（governance.norm_user）同一套正規化：NFKC、去頭尾空白、不分大小寫（V-06）。"""
+    return unicodedata.normalize("NFKC", name).strip().casefold()
+
+
+def _expiry(v: Any, where: str) -> date | datetime | None:
+    if v is None:
+        return None
+    if isinstance(v, (date, datetime)):
+        return v
+    if isinstance(v, str):
+        s = v.strip()
+        try:
+            return datetime.fromisoformat(s) if ("T" in s or " " in s) else date.fromisoformat(s)
+        except ValueError:
+            pass
+    raise AuthConfigError(f"{where} 的 expires 要是日期（2027-03-31）或時間（2027-03-31T18:00:00+08:00）")
+
+
 @dataclass(frozen=True)
 class User:
     name: str
@@ -56,65 +96,142 @@ class User:
     read: tuple[str, ...] = ()
     propose: tuple[str, ...] = ()
     approve: tuple[str, ...] = ()
+    role: str | None = None
+    tools: tuple[str, ...] | None = None
+    expires: date | datetime | None = None
 
     def can(self, right: str, package: str | None) -> bool:
         pkgs = getattr(self, right)
         return "*" in pkgs or (package is not None and package in pkgs)
 
+    def allows(self, tool: str) -> bool:
+        """工具白名單：tools 優先，其次 role；兩者都沒寫＝全部工具（相容舊設定）。"""
+        if self.tools is not None:
+            return tool in self.tools
+        if self.role == "business":
+            return tool not in BUSINESS_EXCLUDED
+        if self.role == "analyst":
+            return tool not in ANALYST_EXCLUDED
+        return True
+
+    def expired(self, now: datetime | None = None) -> bool:
+        if self.expires is None:
+            return False
+        now = now or datetime.now().astimezone()
+        if isinstance(self.expires, datetime):
+            exp = self.expires if self.expires.tzinfo else self.expires.astimezone()
+            return now >= exp
+        return now.date() > self.expires          # 只寫日期：當天結束前都有效
+
+
+def _parse(p: Path) -> list[User]:
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as e:
+        raise AuthConfigError(f"讀不到授權設定檔 {p}：{e}") from e
+    items = raw.get("users") if isinstance(raw, dict) else None
+    if not isinstance(items, list) or not items:
+        raise AuthConfigError(f"授權設定檔 {p} 要有 users: 清單")
+    users, names, hashes = [], set(), set()
+    for i, it in enumerate(items):
+        where = f"{p} users[{i}]"
+        if not isinstance(it, dict):
+            raise AuthConfigError(f"{where} 要是 mapping")
+        extra = set(it) - FIELDS
+        if extra:
+            raise AuthConfigError(f"{where} 有不認得的欄位：{'、'.join(sorted(extra))}")
+        name = it.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise AuthConfigError(f"{where} 缺 name")
+        name = norm_name(name)
+        sha = str(it.get("token_sha256") or "").strip().lower()
+        if not _SHA.fullmatch(sha):
+            raise AuthConfigError(f"{where}（{name}）的 token_sha256 要是 64 個十六進位字（用 `python -m semantic_mcp token {name}` 產生）")
+        if name in names:
+            raise AuthConfigError(f"{where} 名稱重複（不分大小寫與頭尾空白）：{name}")
+        if sha in hashes:
+            raise AuthConfigError(f"{where}（{name}）的 token 和別人重複")
+        rights = {}
+        for r in RIGHTS:
+            v = it.get(r) or []
+            if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+                raise AuthConfigError(f"{where}（{name}）的 {r} 要是語意包名稱清單")
+            rights[r] = tuple(v)
+        role = it.get("role")
+        if role is not None and role not in ROLES:
+            raise AuthConfigError(f"{where}（{name}）的 role 要是 {'／'.join(ROLES)}")
+        tools = it.get("tools")
+        if tools is not None:
+            if not isinstance(tools, list) or not all(isinstance(x, str) for x in tools):
+                raise AuthConfigError(f"{where}（{name}）的 tools 要是工具名稱清單")
+            tools = tuple(tools)
+        names.add(name)
+        hashes.add(sha)
+        users.append(User(name, sha, **rights, role=role, tools=tools, expires=_expiry(it.get("expires"), where)))
+    return users
+
 
 class AuthTable:
-    def __init__(self, users: list[User]):
+    """使用者表。從檔案載入時記住路徑：每次查詢前看檔案的修改時間與大小，變了就重新載入（撤銷、改權限不用重啟）。"""
+
+    def __init__(self, users: list[User], path: Path | None = None, stamp: tuple | None = None):
+        self.path = path
+        self._stamp = stamp
+        self._lock = threading.Lock()
+        self._set(users)
+
+    def _set(self, users: list[User]):
+        self.by_name = {u.name: u for u in users}
         self.users = list(users)
-        self.by_name = {u.name: u for u in self.users}
+
+    @staticmethod
+    def _stat(p: Path) -> tuple | None:
+        try:
+            st = os.stat(p)
+        except OSError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
 
     @classmethod
     def load(cls, path: Path | str) -> "AuthTable":
         p = Path(path)
-        try:
-            raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-        except (OSError, yaml.YAMLError) as e:
-            raise AuthConfigError(f"讀不到授權設定檔 {p}：{e}") from e
-        items = raw.get("users") if isinstance(raw, dict) else None
-        if not isinstance(items, list) or not items:
-            raise AuthConfigError(f"授權設定檔 {p} 要有 users: 清單")
-        users, names, hashes = [], set(), set()
-        for i, it in enumerate(items):
-            where = f"{p} users[{i}]"
-            if not isinstance(it, dict):
-                raise AuthConfigError(f"{where} 要是 mapping")
-            extra = set(it) - {"name", "token_sha256", *RIGHTS}
-            if extra:
-                raise AuthConfigError(f"{where} 有不認得的欄位：{'、'.join(sorted(extra))}")
-            name = it.get("name")
-            if not isinstance(name, str) or not name.strip():
-                raise AuthConfigError(f"{where} 缺 name")
-            sha = str(it.get("token_sha256") or "").strip().lower()
-            if not _SHA.fullmatch(sha):
-                raise AuthConfigError(f"{where}（{name}）的 token_sha256 要是 64 個十六進位字（用 `python -m semantic_mcp token {name}` 產生）")
-            if name in names:
-                raise AuthConfigError(f"{where} 名稱重複：{name}")
-            if sha in hashes:
-                raise AuthConfigError(f"{where}（{name}）的 token 和別人重複")
-            rights = {}
-            for r in RIGHTS:
-                v = it.get(r) or []
-                if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
-                    raise AuthConfigError(f"{where}（{name}）的 {r} 要是語意包名稱清單")
-                rights[r] = tuple(v)
-            names.add(name)
-            hashes.add(sha)
-            users.append(User(name.strip(), sha, **rights))
-        return cls(users)
+        stamp = cls._stat(p)
+        return cls(_parse(p), p, stamp)
+
+    def refresh(self) -> None:
+        """檔案變了就重新載入；新檔案有錯時沿用目前的表，並在 stderr 警告（不讓打錯字把所有人擋在外面）。"""
+        if self.path is None:
+            return
+        stamp = self._stat(self.path)
+        if stamp == self._stamp:
+            return
+        with self._lock:
+            if stamp == self._stamp:
+                return
+            self._stamp = stamp
+            try:
+                users = _parse(self.path)
+            except AuthConfigError as e:
+                print(f"授權設定檔改過但有錯，沿用上一版：{e}", file=sys.stderr)
+                return
+            self._set(users)
+
+    def lookup(self, name: str | None) -> User | None:
+        self.refresh()
+        return self.by_name.get(norm_name(name)) if name else None
 
     def verify(self, token: str | None) -> User | None:
-        """token → 使用者；逐一以 constant-time 比對雜湊，不提早結束。"""
+        """token → 使用者；逐一以 constant-time 比對雜湊，不提早結束。過期的 token 視同無效（401）。"""
         if not token:
             return None
+        self.refresh()
         h = hash_token(token)
         found = None
         for u in self.users:
             if hmac.compare_digest(u.token_sha256, h):
                 found = u
+        if found is not None and found.expired():
+            return None
         return found
 
 
@@ -143,8 +260,11 @@ def _denied(msg: str) -> dict:
     return {"error": msg, "denied": True}
 
 
+ID_ARGS = ("id", "doc_id")       # 這些參數指到的物件所在的語意包也要有讀取權限（V-01）
+
+
 class ToolHook:
-    """包住每個 MCP 工具（server.build_server 的 hook）：取身分 → 檢查每包權限 → 執行 → 寫稽核紀錄。
+    """包住每個 MCP 工具（server.build_server 的 hook）：取身分 → 檢查角色與每包權限 → 執行 → 寫稽核紀錄。
     table 為 None（stdio）時不檢查權限，身分用 gov.user（SEMANTIC_USER）。"""
 
     def __init__(self, package: str, audit=None, table: AuthTable | None = None, gov=None):
@@ -152,6 +272,8 @@ class ToolHook:
         self.audit = audit
         self.table = table
         self.gov = gov
+        if table is not None and gov is not None:
+            gov.authorize = self.authorize_write    # 寫入工具在語意包的鎖內、refresh 後再檢查一次（V-03）
 
     def identity(self) -> str | None:
         if self.table is not None:
@@ -160,6 +282,8 @@ class ToolHook:
 
     def _package_of(self, id: Any) -> str:
         full = None
+        if isinstance(id, str) and "=" in id:          # get 的「代碼表=代碼」
+            id = id.split("=", 1)[0]
         if self.gov is not None and isinstance(id, str):
             try:
                 full = self.gov._full(id)
@@ -169,26 +293,76 @@ class ToolHook:
             full = id if isinstance(id, str) and "." in id else f"{self.package}.{id}"
         return full.partition(".")[0]
 
+    def _user(self, user_name: str | None) -> tuple[User | None, dict | None]:
+        u = self.table.lookup(user_name) if self.table is not None else None
+        if u is None:
+            return None, _denied("沒有通過驗證的身分")
+        if u.expired():
+            return None, _denied(f"{u.name} 的 token 已過期（expires {u.expires}）")
+        return u, None
+
     def check(self, tool: str, args: dict, user_name: str | None) -> dict | None:
         """沒有權限回 {"error", "denied": True}；可以就回 None。"""
         if self.table is None:
             return None
-        u = self.table.by_name.get(user_name or "")
-        if u is None:
-            return _denied("沒有通過驗證的身分")
+        u, bad = self._user(user_name)
+        if bad:
+            return bad
+        if not u.allows(tool):
+            how = "tools 白名單" if u.tools is not None else f"角色 {u.role}"
+            return _denied(f"{u.name} 的{how}不含工具 {tool}")
+        if tool == "fanout" and u.tools is None and u.role == "business" and not args.get("target"):
+            return _denied(f"{u.name}（角色 business）用 fanout 要指定 target，不能無目標全展開")
         if not u.can("read", self.package):
             return _denied(f"{u.name} 沒有語意包 {self.package} 的讀取權限")
+        if self.gov is not None:
+            self.gov.refresh()                     # 用最新的 Store 決定 id 屬於哪個語意包（V-03）
         if tool in PROPOSE_TOOLS:
             pkg = (args.get("package") or self.package) if tool == "propose" else self._package_of(args.get("id"))
             if not u.can("propose", pkg):
                 return _denied(f"{u.name} 沒有在語意包 {pkg} 提案（{tool}）的權限")
-        elif tool in APPROVE_TOOLS:
+            return None
+        if tool in APPROVE_TOOLS:
             pkg = self._package_of(args.get("id"))
             if not u.can("approve", pkg):
                 return _denied(f"{u.name} 沒有語意包 {pkg} 的核可權限（{tool}）")
-        elif isinstance(args.get("package"), str) and args["package"] and not u.can("read", args["package"]):
+            return None
+        if isinstance(args.get("package"), str) and args["package"] and not u.can("read", args["package"]):
             return _denied(f"{u.name} 沒有語意包 {args['package']} 的讀取權限")
+        for k in ID_ARGS:
+            v = args.get(k)
+            if isinstance(v, str) and v:
+                pkg = self._package_of(v)
+                if not u.can("read", pkg):
+                    return _denied(f"{u.name} 沒有語意包 {pkg} 的讀取權限")
         return None
+
+    def authorize_write(self, tool: str, package: str) -> dict | None:
+        """Governance 的寫入工具在鎖內呼叫：用 refresh 後解析出的語意包再檢查一次（V-03）。"""
+        if self.table is None:
+            return None
+        u, bad = self._user(self.identity())
+        if bad:
+            return bad
+        right = "approve" if tool in APPROVE_TOOLS else "propose"
+        if not u.can(right, package):
+            return _denied(f"{u.name} 沒有語意包 {package} 的{'核可' if right == 'approve' else '提案'}權限（{tool}）")
+        return None
+
+    def _filter(self, tool: str, out: Any, user_name: str | None) -> Any:
+        """清單只留使用者讀得到的語意包（V-02）。"""
+        if self.table is None or not isinstance(out, dict):
+            return out
+        u = self.table.lookup(user_name)
+        if u is None:
+            return out
+        if tool == "pending" and isinstance(out.get("items"), list):
+            items = [i for i in out["items"] if u.can("read", str(i.get("id", "")).partition(".")[0])]
+            out = {**out, "items": items, "count": len(items)}
+        elif tool == "gaps" and isinstance(out.get("gaps"), list):
+            gs = [g for g in out["gaps"] if u.can("read", str(g.get("where", "")).partition(".")[0])]
+            out = {**out, "gaps": gs, "count": len(gs)}
+        return out
 
     def __call__(self, fn: Callable) -> Callable:
         sig = inspect.signature(fn)
@@ -212,9 +386,13 @@ class ToolHook:
                 except Exception as e:
                     self._log(user, name, args, "exception", None, t0, repr(e))
                     raise
-                if isinstance(out, dict) and out.get("error"):
-                    status = "denied" if out.get("denied") else "error"
-            self._log(user, name, args, status, out, t0, out.get("error") if isinstance(out, dict) else None)
+                out = self._filter(name, out, user)
+                if isinstance(out, dict) and (out.get("error") or out.get("ok") is False or out.get("errors")):
+                    status = "denied" if out.get("denied") else "error"     # V-04：驗證沒過也記成 error
+            err = None
+            if isinstance(out, dict):
+                err = out.get("error") or ("; ".join(map(str, out["errors"]))[:500] if out.get("errors") else None)
+            self._log(user, name, args, status, out, t0, err)
             return out
         return wrapper
 
@@ -224,3 +402,26 @@ class ToolHook:
         from .audit import row_count
         self.audit.write(user=user, tool=tool, args=args, status=status, rows=row_count(out),
                          ms=(time.perf_counter() - t0) * 1000, error=error)
+
+
+class AuthFailureLog:
+    """ASGI 中介層：401（沒帶、帶錯、已撤銷或過期的 token）寫進稽核紀錄：時間、來源 IP、方法、路徑；不記 token（V-05）。"""
+
+    def __init__(self, app, audit):
+        self.app = app
+        self.audit = audit
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or self.audit is None:
+            return await self.app(scope, receive, send)
+        t0 = time.perf_counter()
+
+        async def send_wrapper(msg):
+            if msg.get("type") == "http.response.start" and msg.get("status") == 401:
+                client = scope.get("client") or (None, None)
+                self.audit.write(user=None, tool="(http)", status="unauthenticated", rows=None,
+                                 ms=(time.perf_counter() - t0) * 1000, error="401：沒帶 token 或 token 無效／過期",
+                                 args={"client": client[0], "method": scope.get("method"), "path": scope.get("path")})
+            await send(msg)
+
+        await self.app(scope, receive, send_wrapper)

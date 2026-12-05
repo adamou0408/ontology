@@ -367,7 +367,7 @@ class Tools:
         code = None
         if "=" in id:
             id, code = id.split("=", 1)
-        full = self._resolve(id) or (id if id in self.store.objects else None)
+        full = self._resolve(id)          # 只在可見範圍解析（V-01：全名也不後備到看不到的語意包）
         if not full:
             return {"error": f"沒有這個語意物件：{id}", "candidates": self.search(id)["candidates"]}
         obj = self._obj(full)
@@ -417,7 +417,8 @@ class Tools:
         return {"functions": out, "fanout_available": _fanout_mod is not None}
 
     def gaps(self) -> dict:
-        gs = self.store.gaps()
+        vis = set(self._visible())        # 只列看得到的語意包（V-02）
+        gs = [g for g in self.store.gaps() if self.store.package_of(g.where) in vis]
         return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs],
                 "unmatched_questions": matching.recent_unmatched(self.store.root, 20)}
 

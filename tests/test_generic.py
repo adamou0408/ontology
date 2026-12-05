@@ -70,6 +70,7 @@ def test_blank_root_builds_and_answers(blank, monkeypatch):
     tools = Tools(Store(blank), today="2026-11-30")                   # 不指定語意包：唯一的那個
     assert tools.package == PKG and tools.store.errors() == []
     g = Governance(blank, user="librarian", tools=tools)
+    rev = Governance(blank, user="reviewer", tools=tools)              # 作者不可核可自己的提案（T-012）
     assert g.package == PKG
     server = build_server(tools, g)                                   # 空白目錄也能起 server
     names = {t.name for t in anyio.run(server.list_tools)}
@@ -85,7 +86,7 @@ def test_blank_root_builds_and_answers(blank, monkeypatch):
                                        "dev_url": "sqlite:///library.db", "description": "日期是 YYYY-MM-DD 字串"}))
     assert "還沒核可" in g.profile(None, "loans")["error"]
     assert "還沒核可" in tools.query("SELECT 1")["error"]
-    ok(g.approve("library"))
+    ok(rev.approve("library"))
     prof = g.profile(None, "loans")
     assert prof["sampled_rows"] == 4, prof
     lost = next(c for c in prof["columns"] if c["column"] == "lost")
@@ -123,7 +124,7 @@ def test_blank_root_builds_and_answers(blank, monkeypatch):
     assert g.pending()["count"] == 9
     for oid in ("loans", "books", "loan_back", "loan_lost", "member_no", "isbn", "member_books",
                 "book_titles", "active_loans"):
-        ok(g.approve(oid))
+        ok(rev.approve(oid))
     assert g.pending()["count"] == 0
     ev = g.evaluate()
     assert ev["gold_ok"] and ev["score"] == "1/1", ev
@@ -160,7 +161,7 @@ def test_eval_file_package_and_source_fields(blank, tmp_path):
     assert g._eval_unavailable() is None
     assert "多個 Source" in Tools(store, PKG).query("SELECT 1")["error"]
     assert "還沒核可" in Tools(store, PKG).query("SELECT 1", source="one")["error"]   # 草稿 Source 不能連（R-04）
-    ok(g.approve("one"))
+    ok(Governance(blank, PKG, user="b").approve("one"))
     assert Tools(Store(blank), PKG).query("SELECT 1", source="one")["rows"] == [[1]]
 
 

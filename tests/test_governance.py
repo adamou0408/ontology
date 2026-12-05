@@ -152,8 +152,10 @@ def test_update_draft_edits_in_place(root):
 # ---------------------------------------------------------------- approve
 
 def test_core_needs_two_identities_and_same_person_twice_is_void(root):
-    alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "新口徑"})
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    carol.update("intake", {"definition": "新口徑"})
+    mine = carol.approve("intake")                    # 作者不可核可自己的提案（T-012）
+    assert mine["ok"] is False and mine["denied"] and "作者" in mine["error"] and "evaluation" in mine
     r1 = alice.approve("intake")
     assert r1["ok"] and r1["effective"] is False and r1["approvals"] == "1/2"
     assert Store(root).objects["core.intake"].definition == "已確認訂單的金額"
@@ -169,10 +171,10 @@ def test_core_needs_two_identities_and_same_person_twice_is_void(root):
 
 
 def test_new_version_resets_approvals(root):
-    alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "v1"})
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    carol.update("intake", {"definition": "v1"})
     alice.approve("intake")
-    bob.update("intake", {"definition": "v2"})         # 改了內容 → 之前的核可不算
+    carol.update("intake", {"definition": "v2"})       # 改了內容 → 之前的核可不算
     r = bob.approve("intake")
     assert r["effective"] is False and r["approved_by"] == ["bob"]
 
@@ -239,7 +241,7 @@ def test_regression_blocks_approval_lost_rule(root):
 def test_approve_without_regression_reports_evaluation(root):
     g = gov(root)
     g.update("intake", {"description": "補說明"})
-    r = g.approve("intake")
+    r = gov(root, "bob").approve("intake")
     assert r["ok"] and r["evaluation"]["before"] == r["evaluation"]["after"] == "2/2"
     assert "T01" in r["evaluation"]["affected"]
 
@@ -262,7 +264,7 @@ def test_delete_unreferenced_draft_and_approved(root):
     # 已核可、沒人引用的：要核可後才刪
     r = g.delete("all_orders")
     assert r["ok"] and r["target"] == "draft" and (root / "core/functions/all_orders.yaml").exists()
-    assert gov(root, "alice").approve("all_orders")["effective"] is False
+    assert gov(root, "carol").approve("all_orders")["effective"] is False
     assert gov(root, "bob").approve("all_orders")["effective"] is True
     assert "core.all_orders" not in Store(root).objects
 
@@ -276,7 +278,7 @@ def test_deprecate_needs_approval_then_takes_effect(root):
     g.reload()
     assert g.deprecate("all_orders", "all_orders2")["target"] == "draft"
     assert Store(root).objects["core.all_orders"].status == "approved"
-    gov(root, "alice").approve("all_orders")
+    gov(root, "carol").approve("all_orders")
     gov(root, "bob").approve("all_orders")
     o = Store(root).objects["core.all_orders"]
     assert o.status == "deprecated" and o.replaced_by == "all_orders2"
@@ -293,8 +295,8 @@ def test_impact_lists_transitive_and_questions(root):
 # ---------------------------------------------------------------- history / revert
 
 def test_history_and_revert(root):
-    alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "壞掉的口徑"})
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    carol.update("intake", {"definition": "壞掉的口徑"})
     alice.approve("intake")
     bob.approve("intake")
     h = alice.history("intake")["entries"]
@@ -303,11 +305,11 @@ def test_history_and_revert(root):
     assert h[0]["content"]["definition"] == "已確認訂單的金額"          # 手寫的原始內容也留下來
     assert h[-1]["effective"] and h[-1]["content"]["definition"] == "壞掉的口徑" and h[-1]["by"] == "bob"
     assert Store(root).objects["core.intake"].definition == "壞掉的口徑"
-    r = alice.revert("intake", 1)
+    r = carol.revert("intake", 1)
     assert r["ok"] and r["target"] == "draft"
     assert Store(root).objects["core.intake"].definition == "壞掉的口徑"       # 還原也要重新核可
     last = alice.history("intake")["entries"][-1]
-    assert last["action"] == "revert" and last["reverted_to"] == 1 and last["by"] == "alice"
+    assert last["action"] == "revert" and last["reverted_to"] == 1 and last["by"] == "carol"
     alice.approve("intake")
     bob.approve("intake")
     s = Store(root)
@@ -419,8 +421,8 @@ def test_other_process_write_is_seen_by_read_tools(root):
 
 
 def test_metric_result_change_needs_explicit_ack(root):
-    alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"sql": "SELECT d, amt * 2 AS value FROM orders WHERE ok = 'Y'"})
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    carol.update("intake", {"sql": "SELECT d, amt * 2 AS value FROM orders WHERE ok = 'Y'"})
     r = alice.approve("intake")
     assert r["ok"] is False and r["needs_ack"]
     ch = r["evaluation"]["result_change"]

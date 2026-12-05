@@ -100,6 +100,10 @@ def _writer(arg: str):
             if not valid_name(pkg) or not (self.root / pkg).is_dir():   # 不存在的語意包：不在磁碟上留下鎖檔
                 pkg = self.package
             with self._locked(pkg):
+                if self.authorize is not None:   # HTTP：鎖內、refresh 後用解析出的語意包再檢查一次權限（V-03）
+                    now = (args.get("package") or self.package) if arg == "package" else self._pkg_of(args.get(arg))
+                    if (d := self.authorize(method.__name__, now)):
+                        return d
                 return method(self, *a, **kw)
         return wrapper
     return deco
@@ -289,6 +293,7 @@ class Governance:
         self.package = pick_package(self.store, package or (tools.package if tools is not None else None))
         self._fp = self._fingerprint()
 
+    authorize = None  # 寫入權限掛勾（auth.ToolHook.authorize_write）：(工具, 語意包) → 拒絕的 dict 或 None
     identity = None   # 身分掛勾（T-010b）：有設時每次呼叫取「目前連線」的身分（HTTP 模式來自 token），不用 SEMANTIC_USER
 
     @property
@@ -455,6 +460,22 @@ class Governance:
                 who = norm_user(e.get("by"))
                 if who and who not in out:
                     out.append(who)
+        return out
+
+    def _authors(self, full: str) -> list[str]:
+        """待核可變更的作者：上次生效以來寫過內容（propose／update／deprecate／delete／revert）的身分。"""
+        out: list[str] = []
+        for e in self._history(full):
+            act = e.get("action")
+            if act == "approve":
+                if e.get("effective"):
+                    out = []
+                continue
+            if act == "baseline":
+                continue
+            who = norm_user(e.get("by"))
+            if who and who not in out:
+                out.append(who)
         return out
 
     def _denied(self) -> dict | None:
@@ -829,6 +850,10 @@ class Governance:
         prior = self._approvals(full, version)
         if self.user in prior:
             return {"ok": False, "id": full, "error": f"{self.user} 已核可過這一版（第 {version} 版）；同一人核可兩次無效，需要另一個身分"}
+        pkg_meta = self.store.packages.get(self._split(full)[0])
+        if pkg_meta is not None and pkg_meta.approvers is not None and self.user not in pkg_meta.approvers:
+            return {"ok": False, "id": full, "denied": True,
+                    "error": f"{self.user} 不在語意包 {self._split(full)[0]} 的核可人名單（package.yaml 的 approvers）"}
         if not rec.get("live") and "base_hash" in rec:   # compare-and-swap：草稿要建在目前生效的版本上
             live = self.store.objects.get(full)
             if rec["base_hash"] != (_hash(dump(live)) if live else None):
@@ -862,6 +887,10 @@ class Governance:
                       "affected": self._questions_touching(cand if content is not None else self.store, full)}
         untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}
         evaluation.update(untested)
+        if (untested and content is not None and kind == "metric" and pkg_meta is not None and pkg_meta.require_eval):
+            return {"ok": False, "id": full, "untested": True, "evaluation": evaluation,
+                    "error": f"語意包 {self._split(full)[0]} 設了 require_eval: true，沒有驗收題用到 {full} 的指標不得核可；"
+                             "請先在驗收題檔補一題用到它的題目"}
         if broken:
             return {"ok": False, "id": full, "error": f"驗收題退步（{evaluation['before']} → {evaluation['after']}），拒絕核可",
                     "broken": broken, "evaluation": evaluation}
@@ -874,6 +903,10 @@ class Governance:
         if self._on_disk(full, kind) != seen:   # 驗收期間草稿或現行版本被改了（例如沒走鎖的手動編輯）：不寫
             return {"ok": False, "id": full, "stale": True,
                     "error": "驗收期間這份待核可的變更（或現行版本）被改過了，拒絕核可；請重新 pending 確認內容後再核可"}
+        if self.user in self._authors(full):     # T-012：作者不可核可自己的提案，不論 approvals_required
+            return {"ok": False, "id": full, "denied": True, "evaluation": evaluation,
+                    "error": f"{self.user} 寫過這份待核可的變更（驗收已跑完，結果見 evaluation），"
+                             "作者不可核可自己的提案；請另一個身分核可"}
         approvals = [*prior, self.user]
         required = self.store.packages[self._split(full)[0]].approvals_required
         if len(approvals) < required:
@@ -907,7 +940,8 @@ class Governance:
         for full, obj in self.store.objects.items():
             if obj.status == "draft" and full not in out:
                 out.append(full)
-        return out
+        vis = set(self.store.visible(self.package))      # 只列看得到的語意包（V-02）
+        return [f for f in out if f.partition(".")[0] in vis]
 
     def pending_count(self) -> int:
         try:
@@ -1051,7 +1085,7 @@ class Governance:
     # ------------------------------------------------------------ 文件（T-005 建議介面）
 
     def _doc(self, id: str) -> str | None:
-        full = self.store.resolve(id, self.package) or (id if id in self.store.objects else None)
+        full = self.store.resolve(id, self.package)     # 只在可見範圍解析（V-01：不後備到所有語意包）
         return full if full and self.store.objects[full].kind == "document" else None
 
     @_fresh
@@ -1084,7 +1118,8 @@ class Governance:
         from .documents import find_section
         full = self._doc(id)
         if not full:
-            docs = "、".join(self.store.of_kind("document")) or "（無）"
+            vis = self.store.visible(self.package)
+            docs = "、".join(d for d in self.store.of_kind("document") if self.store.package_of(d) in vis) or "（無）"
             return {"error": f"沒有這份文件：{id}；有的：{docs}"}
         try:
             secs = self.store.sections(full)

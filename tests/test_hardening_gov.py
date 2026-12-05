@@ -91,7 +91,7 @@ def test_approve_gold_check_fetches_one_row(root, monkeypatch):
     spy(monkeypatch, evaluation, calls)
     g = gov(root)
     g.update("intake", {"description": "補說明"})
-    assert g.approve("intake")["ok"]
+    assert gov(root, "bob").approve("intake")["ok"]
     gold = [(sql, lim) for sql, lim in calls if "orders" in sql]
     assert gold and all(lim == 1 for _, lim in gold)
 
@@ -223,7 +223,7 @@ def test_git_commit_after_effective_approve(root, tmp_path, monkeypatch):
     monkeypatch.setenv("SEMANTIC_GIT_COMMIT", "1")
     write(root, "sales/metrics/margin.yaml", SALES_MARGIN)
     alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "新口徑"})
+    gov(root, "carol").update("intake", {"definition": "新口徑"})
     alice.approve("intake")
     assert _log(tmp_path) == ""                                 # 1/2 還沒生效：不提交
     assert bob.approve("intake")["effective"]
@@ -273,7 +273,7 @@ def test_approve_flags_untested_object(root):
 def test_approve_covered_object_is_not_flagged(root):
     g = gov(root)
     g.update("intake", {"description": "補說明"})
-    r = g.approve("intake")
+    r = gov(root, "bob").approve("intake")
     assert r["ok"] and "untested" not in r and r["evaluation"]["affected"]
 
 

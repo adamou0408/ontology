@@ -93,13 +93,17 @@ def ok(r):
 
 
 def approve_all(gov_a, gov_b, ids):
-    """dept 需要兩人核可；base 一人。"""
+    """dept 需要兩人核可；base 一人。作者不可核可自己的提案（T-012）：由另外兩個身分（審核甲、乙）核可。"""
+    rev_a = Governance(gov_a.root, gov_a.package, user="reviewer_a", tools=gov_a.tools)
+    rev_b = Governance(gov_b.root, gov_b.package, user="reviewer_b", tools=gov_b.tools)
+    rev_a.reload()                                          # tools 的 Store 可能比磁碟舊
+    rev_b.reload()
     for oid in ids:
-        gov_a.refresh()                                     # server 每個工具呼叫前都會 refresh；直接呼叫 API 時自己做
-        r = ok(gov_a.approve(oid))
+        r = ok(rev_a.approve(oid))
         if r.get("effective") is False:
-            gov_b.refresh()
-            ok(gov_b.approve(oid))
+            ok(rev_b.approve(oid))
+    gov_a.refresh()                                         # server 每個工具呼叫前都會 refresh；直接呼叫 API 時自己做
+    gov_b.refresh()
 
 
 def build(root):
@@ -317,7 +321,7 @@ def test_undefined_tables_keep_real_case(blank):
     store = Store(blank)
     Governance(blank, "base", user="a").propose("source", "clinic", {"name": "c", "type": "database",
                                                                      "dialect": "sqlite", "dev_url": "sqlite:///clinic.db"})
-    Governance(blank, "base", user="a").approve("clinic")
+    Governance(blank, "base", user="b").approve("clinic")
     t = Tools(Store(blank), "base")
     und = {x["physical"] for x in t.describe_source()["undefined_tables"]}
     assert {"Patients", "Visit Notes"} <= und, und
