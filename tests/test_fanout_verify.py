@@ -158,9 +158,6 @@ def test_cycle_through_root_is_cut(graph):
     assert any("循環" in n for n in r.notes)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG：有循環卡住拓撲排序時，_plan 以 (層數, 名稱) 挑最淺節點先排，"
-                                       "可能挑到不在循環上、只是在循環下游的函式（a_sink），把 q→a_sink 這條正常邊當成循環切掉，"
-                                       "a_sink 只拿到 root 的值，少了 q 的值（鑽石的聯集遺失）")
 def test_cycle_elsewhere_does_not_cut_diamond_edge(graph):
     root = make(graph, ["t0", "t1", "t2"])
     sql = "select b as v from e where a in :p"
@@ -231,9 +228,6 @@ def test_max_rows_across_batches(line):
     assert step(r, "f1")["status"] == "skipped"
 
 
-@pytest.mark.xfail(strict=True, reason="BUG：分批時 max_rows 以去重前的累計列數判斷就提早 break；SELECT DISTINCT 函式"
-                                       "各批之間的重複列被算進去，break 後再去重反而沒超過上限 → 狀態 ok、沒標截斷，"
-                                       "但後面批次的值（C2）被靜默漏掉")
 def test_max_rows_with_batched_distinct_sql(tmp_path):
     db(tmp_path / "a.db", "create table ord(k text, cust text);",
        {"ord": [("O1", "C1"), ("O2", "C1"), ("O3", "C2")]})
@@ -256,8 +250,6 @@ def pair(tmp_path):
     return make(tmp_path, ["t", "u"]), tmp_path
 
 
-@pytest.mark.xfail(strict=True, reason="BUG：同一參數在 SQL 出現兩次並以 OR 連接時，分批會讓一列在兩批都命中而重複"
-                                       "（非 DISTINCT 的函式不會再去重），batch=1 與不分批結果不同")
 def test_batch_same_param_twice_with_or(pair):
     root, _ = pair
     fn(root, "either", "a", [("p", "t")], [("n", None)], "select n from e where a in :p or b in :p")
@@ -267,8 +259,6 @@ def test_batch_same_param_twice_with_or(pair):
     assert same(frame(whole, "either"), frame(split, "either"))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG：多參數函式分批用各參數分塊的笛卡兒積；SQL 以 OR 連接兩個參數時，"
-                                       "同一列在多批命中而重複，結果和不分批不同")
 def test_batch_multi_param_with_or(pair):
     root, _ = pair
     fn(root, "any_of", "a", [("p", "t"), ("q", "u")], [("n", None)], "select n from e where a in :p or b in :q")
@@ -278,8 +268,6 @@ def test_batch_multi_param_with_or(pair):
     assert same(frame(whole, "any_of"), frame(split, "any_of"))
 
 
-@pytest.mark.xfail(strict=True, reason="已知限制（任務單有寫）但違反「分批再合併＝一次查詢」：最外層 GROUP BY／彙總的函式"
-                                       "分批後每批各自彙總，合併結果不同")
 def test_batch_group_by(pair):
     root, _ = pair
     fn(root, "total", "a", [("p", "t")], [("s", None)], "select count(*) as s from e where a in :p")
@@ -378,8 +366,6 @@ def test_to_json_common_types_strict_json():
     assert j["frames"]["core.x"]["rows"][0][:3] == [1.5, "2026-01-02", None]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG：_jsonable 遇到 Decimal('Infinity')（PostgreSQL numeric 支援）會 OverflowError；"
-                                       "Decimal('NaN')／float inf 轉成非標準 JSON 的 NaN/Infinity")
 @pytest.mark.parametrize("v", [Decimal("Infinity"), Decimal("NaN"), float("inf")])
 def test_to_json_special_numbers(v):
     r = FanoutResult(frames={"core.x": pd.DataFrame({"v": [v]}, dtype=object)})

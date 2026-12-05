@@ -199,3 +199,55 @@ def test_error_in_one_function_does_not_stop_other_branches(pool, tmp_path):
     r = fanout(Store(tmp_path / "semantics"), "customers_by_region", {"regions": ["N"]})
     assert step(r, "items_by_order")["status"] == "error"
     assert step(r, "customer_of_order")["status"] == "ok"
+
+
+# ---- D-022：partial、不能分批時的上限、命令列錯誤
+
+def test_downstream_of_failed_upstream_is_partial(pool, tmp_path):
+    # customer_of_order 壞掉 → price_by_customer_item 的 customers 只剩部分上游 → partial
+    fn(tmp_path / "semantics", "customer_of_order", "erp", [("orders", "order_key")], [("customer_id", "customer_id")],
+       "select nope as customer_id from ord where k in :orders")
+    r = fanout(Store(tmp_path / "semantics"), "customers_by_region", {"regions": ["N"]})
+    assert step(r, "customer_of_order")["status"] == "error"
+    p = step(r, "price_by_customer_item")
+    assert p["status"] == "partial" and "core.customer_of_order" in p["reason"]
+    assert step(r, "items_by_order")["status"] == "ok"
+
+
+def test_batch_unsafe_function_is_not_split_and_has_a_limit(pool, tmp_path, monkeypatch):
+    from semantic_mcp import fanout as F
+    fn(tmp_path / "semantics", "orders_by_customer", "erp", [("customers", "customer_id")],
+       [("order_key", "order_key"), ("customer_id", "customer_id")],
+       "select k as order_key, cust as customer_id from ord where cust in :customers or k in :customers")
+    s = Store(tmp_path / "semantics")
+    r = fanout(s, "orders_by_customer", {"customers": ["C1", "C2", "O4"]}, batch=1, target="orders_by_customer")
+    st = step(r, "orders_by_customer")
+    assert st["batches"] == 1 and "不分批" in st["reason"] and st["rows"] == 4
+    monkeypatch.setattr(F, "MAX_UNBATCHED", 2)
+    st = step(fanout(s, "orders_by_customer", {"customers": ["C1", "C2", "O4"]}, batch=1,
+                     target="orders_by_customer"), "orders_by_customer")
+    assert st["status"] == "refused" and "不能分批" in st["reason"]
+
+
+@pytest.mark.parametrize("sql,why", [
+    ("select a from t where a in :p", ""),
+    ("select distinct a from t where a in :p and b = 1", ""),
+    ("select a from t where a in (select x from u where y in :p group by x)", ""),
+    ("select a, count(*) from t where a in :p group by a", "GROUP BY"),
+    ("select sum(n) from t where a in :p", "彙總"),
+    ("select a from t where a in :p or b in :p", "不只一次"),
+    ("select a from t where a in :p or b = 1", "OR"),
+    ("select a from t where a not in :p", "NOT"),
+    ("select a from t where a in :p limit 5", "LIMIT"),
+])
+def test_batch_unsafe_detection(sql, why):
+    from semantic_mcp.fanout import _batch_unsafe
+    got = _batch_unsafe(sql, "sqlite")
+    assert (why in got) if why else got == ""
+
+
+def test_cli_bad_param_is_short_error(pool, capsys):
+    from semantic_mcp.__main__ import main
+    assert main(["fanout", "customers_by_region", "region=N", "--semantics", str(pool.root)]) == 2
+    err = capsys.readouterr().err
+    assert "沒有參數 region" in err and "Traceback" not in err

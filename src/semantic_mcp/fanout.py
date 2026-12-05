@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import itertools
+import math
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
@@ -71,9 +72,13 @@ def _jsonable(v):
     if v is None or isinstance(v, (bool, int, str)):
         return v
     if isinstance(v, float):
-        return None if v != v else v  # NaN → null
+        return v if math.isfinite(v) else None   # NaN／Infinity → null（D-022）
     if isinstance(v, Decimal):
+        if not v.is_finite():
+            return None
         return int(v) if v == v.to_integral_value() else float(v)
+    if v is pd.NaT or v is pd.NA:
+        return None
     if isinstance(v, (_dt.date, _dt.datetime, _dt.time)):
         return v.isoformat()
     if isinstance(v, dict):
@@ -153,14 +158,19 @@ def _plan(store, fn_id: str, target: str | None, max_depth: int):
     if beyond and not t:
         notes.append(f"超過 {max_depth} 層，未展開：{'、'.join(sorted(beyond))}")
 
-    # 執行順序：上游都排好了才排；卡住（有循環）時挑層數最淺的先排，指向它的邊就是循環，切掉
+    # 執行順序：上游都排好了才排。卡住時一定有一個循環（強連通元件）的外部上游都排好了：
+    # 在這個元件裡挑層數最淺的先排，只有元件內指向它的邊會被切掉；循環外的鑽石不受影響
     inc = {v: {u for u in nodes for _, _, _, w, _ in adj[u] if w == v} for v in nodes}
     inc[root] = set()
+    comp = _scc(nodes, {u: [w for _, _, _, w, _ in adj[u] if w in nodes] for u in nodes})
     order: list[str] = []
     placed: set[str] = set()
     while len(order) < len(nodes):
-        ready = sorted((v for v in nodes - placed if inc[v] <= placed), key=lambda v: (depth[v], v))
-        pick = ready[0] if ready else min(nodes - placed, key=lambda v: (depth[v], v))
+        rest = nodes - placed
+        ready = [v for v in rest if inc[v] <= placed]
+        if not ready:
+            ready = [v for v in rest if all(u in placed or comp[u] == comp[v] for u in inc[v])]
+        pick = min(ready, key=lambda v: (depth[v], v))
         order.append(pick)
         placed.add(pick)
     pos = {v: i for i, v in enumerate(order)}
@@ -191,6 +201,49 @@ def _plan(store, fn_id: str, target: str | None, max_depth: int):
     return root, order, depth, edges, notes
 
 
+def _scc(nodes: set[str], succ: dict[str, list[str]]) -> dict[str, int]:
+    """強連通元件編號（Tarjan，迭代版）。"""
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    comp: dict[str, int] = {}
+    stack: list[str] = []
+    on: set[str] = set()
+    n = 0
+    for start in sorted(nodes):
+        if start in index:
+            continue
+        work = [(start, iter(succ.get(start, [])))]
+        index[start] = low[start] = n
+        n += 1
+        stack.append(start)
+        on.add(start)
+        while work:
+            v, it = work[-1]
+            for w in it:
+                if w not in index:
+                    index[w] = low[w] = n
+                    n += 1
+                    stack.append(w)
+                    on.add(w)
+                    work.append((w, iter(succ.get(w, []))))
+                    break
+                if w in on:
+                    low[v] = min(low[v], index[w])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[v])
+                if low[v] == index[v]:
+                    cid = len(set(comp.values()))
+                    while True:
+                        w = stack.pop()
+                        on.discard(w)
+                        comp[w] = cid
+                        if w == v:
+                            break
+    return comp
+
+
 def plan(store, fn_id: str, target: str | None = None, max_depth: int = 5) -> list[Edge]:
     """展開圖，不查資料。依執行順序列出每一條串接；executable=False 的下游不會執行。"""
     return _plan(store, fn_id, target, max_depth)[3]
@@ -211,6 +264,10 @@ def _distinct(values) -> list:
     return out
 
 
+class _Refused(Exception):
+    """不能安全執行（例如不能分批又太多值），不查詢。"""
+
+
 def _distinct_sql(sql: str, dialect: str) -> bool:
     """最外層是 SELECT DISTINCT 或 UNION（非 ALL）：分批後要再去重，才和一次查詢結果相同。"""
     try:
@@ -220,6 +277,46 @@ def _distinct_sql(sql: str, dialect: str) -> bool:
     if isinstance(root, exp.Select):
         return bool(root.args.get("distinct"))
     return isinstance(root, exp.Union) and bool(root.args.get("distinct"))
+
+
+MAX_UNBATCHED = 50_000   # 不能分批的函式，一次最多帶這麼多個值（D-022）
+
+
+def _batch_unsafe(sql: str, dialect: str) -> str:
+    """分批再合併 ≠ 一次查詢的情況（D-022）；回傳原因，空字串代表可以分批。"""
+    counts: dict[str, int] = {}
+    for name in _PARAM.findall(sql):
+        counts[name] = counts.get(name, 0) + 1
+    twice = sorted(k for k, c in counts.items() if c > 1)
+    if twice:
+        return f"參數 {'、'.join(twice)} 在 SQL 裡出現不只一次"
+    probe = _PARAM.sub(lambda m: f"(__fanout_{m.group(1)})", sql)
+    try:
+        root = sqlglot.parse_one(probe, read=_DIALECT.get(dialect, dialect))
+    except sqlglot.errors.ParseError:
+        return "SQL 無法解析，無法判斷能否分批"
+    selects = [root] if isinstance(root, exp.Select) else list(root.find_all(exp.Select)) \
+        if isinstance(root, exp.Union) else []
+    for sel in selects:
+        if isinstance(root, exp.Union) and sel.find_ancestor(exp.Select, exp.Subquery) is not None:
+            continue  # 只看 UNION 各段最外層的 SELECT
+        if sel.args.get("group") or sel.args.get("having"):
+            return "最外層有 GROUP BY／HAVING"
+        for e in sel.expressions:
+            for agg in e.find_all(exp.AggFunc):
+                if agg.find_ancestor(exp.Select) is sel and not agg.find_ancestor(exp.Window):
+                    return "最外層有彙總函式"
+        if sel.args.get("limit") or sel.args.get("offset"):
+            return "最外層有 LIMIT／OFFSET"
+    if isinstance(root, exp.Union) and (root.args.get("limit") or root.args.get("offset")):
+        return "最外層有 LIMIT／OFFSET"
+    for col in root.find_all(exp.Column):
+        if col.name.startswith("__fanout_"):
+            if col.find_ancestor(exp.Or):
+                return f"參數 {col.name[len('__fanout_'):]} 的條件在 OR 底下"
+            if col.find_ancestor(exp.Not):
+                return f"參數 {col.name[len('__fanout_'):]} 的條件在 NOT 底下"
+    return ""
 
 
 def _chunks(values: list, size: int) -> list[list]:
@@ -259,6 +356,7 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         params: dict[str, list] = {}
         why: list[str] = []
         lacking: list[str] = []
+        partial = False   # 有上游失敗、停止、被跳過或本身是 partial → 輸入不完整（D-022）
         if fn == root:
             for p in f.params:
                 v = inputs[p.name]
@@ -268,7 +366,11 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
                 feeds = [e for e in edges if e.dst == fn and e.param == p.name]
                 vals, got = [], False
                 for e in feeds:
+                    if status.get(e.src) == "部分上游缺值":
+                        partial = True
+                        why.append(f"{p.name} 的上游 {e.src} 本身只拿到部分上游的值")
                     if e.src not in produced:
+                        partial = True
                         why.append(f"{p.name} 的上游 {e.src} {status.get(e.src, '未執行')}")
                         continue
                     cols, rows = produced[e.src]
@@ -302,22 +404,41 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         # 3. 分批執行、合併
         try:
             url = url_for(store.objects[src_full], base)
+            dialect = store.objects[src_full].dialect or "postgresql"
             keys = list(params)
-            combos = list(itertools.product(*[_chunks(params[k], batch) for k in keys])) if keys else [()]
+            size = batch
+            if any(len(v) > batch for v in params.values()):
+                unsafe = _batch_unsafe(f.sql, dialect)
+                if unsafe:
+                    total = sum(len(v) for v in params.values())
+                    if total > MAX_UNBATCHED:
+                        raise _Refused(f"這個函式不能分批（{unsafe}），一次帶 {total} 個值超過上限 "
+                                       f"{MAX_UNBATCHED}；請縮小輸入範圍或改寫函式")
+                    size = max(len(v) for v in params.values())
+                    step["reason"] = (step["reason"] + "；" if step["reason"] else "") + f"不分批、一次查完：{unsafe}"
+            dedup = _distinct_sql(f.sql, dialect)
+            combos = list(itertools.product(*[_chunks(params[k], size) for k in keys])) if keys else [()]
             cols: list[str] = []
             rows: list[tuple] = []
             step["queried_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
             t0 = time.perf_counter()
             for combo in combos:
-                c, r = run(url, f.sql, dict(zip(keys, combo)), limit=max_rows + 1 - len(rows))
+                # 會去重的函式每批都要取到 max_rows+1 列，去重後才知道是否超過上限
+                lim = max_rows + 1 if dedup else max_rows + 1 - len(rows)
+                c, r = run(url, f.sql, dict(zip(keys, combo)), limit=lim)
                 cols = cols or c
                 rows.extend(r)
+                if dedup and len(combos) > 1:
+                    rows = list(dict.fromkeys(rows))
                 step["batches"] += 1
                 if len(rows) > max_rows:
                     break
             step["seconds"] = round(time.perf_counter() - t0, 3)
-            if step["batches"] > 1 and _distinct_sql(f.sql, store.objects[src_full].dialect or "postgresql"):
-                rows = list(dict.fromkeys(rows))
+        except _Refused as e:
+            step["status"] = "refused"
+            status[fn] = "拒絕執行"
+            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + str(e)
+            continue
         except Exception as e:  # noqa: BLE001  一個函式失敗不影響其他分支
             step["status"] = "error"
             status[fn] = "執行失敗"
@@ -331,7 +452,9 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
             step["reason"] = (step["reason"] + "；" if step["reason"] else "") + \
                 f"輸出超過 max_rows={max_rows} 列，只保留前 {max_rows} 列，不再往下展開"
         else:
-            step["status"] = "ok"
+            step["status"] = "partial" if partial else "ok"
+            if partial:
+                status[fn] = "部分上游缺值"
             produced[fn] = (cols, rows)
         step["rows"] = len(rows)
         df = pd.DataFrame.from_records(rows, columns=cols)

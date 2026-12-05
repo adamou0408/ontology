@@ -58,7 +58,14 @@ def _fanout(store, a) -> int:
             return 2
         k, v = kv.split("=", 1)
         inputs[k] = [x for x in v.split(",") if x != ""]
-    r = fanout(store, a.arg, inputs, target=a.target, max_depth=a.max_depth, max_rows=a.max_rows, batch=a.batch)
+    if not a.arg:
+        print("用法：fanout <函式> <參數>=<v1,v2> …", file=sys.stderr)
+        return 2
+    try:
+        r = fanout(store, a.arg, inputs, target=a.target, max_depth=a.max_depth, max_rows=a.max_rows, batch=a.batch)
+    except (KeyError, ValueError) as e:
+        print(f"錯誤：{e.args[0] if e.args else e}", file=sys.stderr)
+        return 2
     for s in r.steps:
         ins = "、".join(f"{k}={n}" for k, n in s["inputs"].items())
         rows = "-" if s["rows"] is None else s["rows"]

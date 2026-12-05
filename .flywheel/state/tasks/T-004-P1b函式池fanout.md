@@ -87,3 +87,21 @@ MCP 工具註冊（T-003）、API 來源的函式（第二階段）、對照函�
 **給 lead 的 KNOWHOW 候選**：worktree 裡直接用主 repo 的 `.venv` 會 import 到主 repo 的 `src`（editable 安裝）→ 在 worktree 建自己的 venv，用 `.pth` 先放 worktree 的 `src`、再接主 venv 的 site-packages。
 
 **fly check**：通過（語意檢查＋pytest 65 passed）。
+
+### 修正（獨立驗收 PASS WITH ISSUES 後，依 D-022）
+
+| # | 問題 | 修正 |
+| --- | --- | --- |
+| 1 | 循環卡住時挑到只在循環下游的函式，切掉鑽石的正常邊 | 先算強連通元件（Tarjan），卡住時只在「外部上游都排好」的循環元件內挑最淺的；只切元件內的邊 |
+| 2 | 分批＋DISTINCT 時以去重前列數判斷 max_rows，後面批次被靜默漏掉 | 會去重的函式每批取 max_rows+1 列、每批合併去重後才判斷；超過就標 stopped／truncated |
+| 3–5 | OR、同一參數出現兩次、GROUP BY／彙總分批後結果不同 | `_batch_unsafe` 用 sqlglot 判斷（最外層 GROUP BY／HAVING／彙總／LIMIT、參數出現不只一次、參數條件在 OR 或 NOT 底下）→ 不分批一次查完並在 reason 說明；值超過 50,000 個（`MAX_UNBATCHED`）→ status `refused` |
+| 6 | to_json 遇 NaN／Infinity（float、Decimal）不是合法 JSON 或丟錯 | 一律轉 null，可通過 `json.dumps(allow_nan=False)`；NaT／NA 也轉 null |
+| D-022 | 上游失敗／停止／被跳過時下游仍標 ok | 下游標 `partial`，並往下傳遞 |
+| D-022 | CLI 參數錯誤印 traceback | 印一行錯誤訊息、exit 2 |
+
+- 已合併 `claude/eloquent-faraday-o5nh8z`；`tests/test_fanout_verify.py` 的 8 個 strict xfail 全部轉綠並移除標記；`tests/test_fanout.py` 新增 partial、不分批與上限、`_batch_unsafe` 判斷（9 例）、CLI 錯誤的測試（共 24 個）
+- step 的 status 新增兩個值：`partial`、`refused`（給 T-003）
+- 新增的「NOT 底下的參數不分批」是驗收沒列、但同理的情況（`NOT IN` 分批後會多出列）
+- mock PostgreSQL 重跑：144／603／498／475／235，不變
+- fly check（PYTHONPATH=worktree/src）：通過，171 passed
+
