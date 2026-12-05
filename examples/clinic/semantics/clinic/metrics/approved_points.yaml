@@ -4,6 +4,8 @@ status: approved
 aliases:
 - 核付點數
 - 審定點數
+- 核定下來多少點
+- 核定多少點
 provenance:
 - source: profiling
   by: builder

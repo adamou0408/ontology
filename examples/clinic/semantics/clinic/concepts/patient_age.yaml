@@ -5,6 +5,8 @@ aliases:
 - 病人年齡
 - 平均年齡
 - 實足年齡
+- 幾歲
+- 歲數
 provenance:
 - source: human
   by: expert

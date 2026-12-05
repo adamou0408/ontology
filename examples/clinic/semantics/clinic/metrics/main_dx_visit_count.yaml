@@ -5,6 +5,8 @@ aliases:
 - 診斷人次
 - 疾病別人次
 - 主診斷排行
+- 高血壓
+- 糖尿病
 provenance:
 - source: profiling
   by: builder
@@ -46,3 +48,7 @@ examples:
 - question: 10 月主診斷前 5 名
   correct: 依 d.ICCD, i.ICNM 分組 COUNT(*) 排序，加 r.RGDT LIKE '11510%'
   wrong: JOIN OPDX 不限 DXPM，或用 DXSQ=1
+- question: 10 月高血壓看了多少人次
+  correct: compute main_dx_visit_count period=202610 filters={ICCD:'I10'}（ICMA.ICNM
+    本態性高血壓；糖尿病＝E11.9）
+  wrong: visit_count 不篩診斷，或 JOIN OPDX 不限 DXPM 把次診斷也算進去

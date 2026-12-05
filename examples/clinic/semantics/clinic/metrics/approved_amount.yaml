@@ -5,6 +5,9 @@ aliases:
 - 核定金額
 - 核付金額
 - 健保實際支付金額
+- 核定下來多少錢
+- 核定下來大概多少錢
+- 核定多少錢
 provenance:
 - source: profiling
   by: builder
@@ -59,3 +62,6 @@ examples:
 - question: 6 月核定金額
   correct: SUM(value) 加 h.CLFM='2026-06'
   wrong: SUM(CDAP - 核刪) 未乘點值
+- question: 2026 年 9 月健保最後核定下來大概多少錢
+  correct: compute approved_amount period=202609（值依費用年月 CLFM；呈現時寫民國 11509＝2026-09）
+  wrong: claim_amount（申報金額，審查前）或核定點數直接當金額

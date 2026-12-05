@@ -5,6 +5,9 @@ aliases:
 - 核減核刪點數
 - 被刪點數
 - 核扣點數
+- 核刪掉
+- 核刪點
+- 核刪最多
 provenance:
 - source: profiling
   by: builder
@@ -20,9 +23,10 @@ not_:
 - 只算 RVTP='2' 整件核刪
 - 沒扣申復補付
 - 依審查日期 RVDT 歸屬
-sql: "SELECT v.CLID, v.CDSQ, v.RVSQ, v.RVTP, v.RVDT, v.RVRS, h.CLFM, h.CLBR,\n   \
-  \    CASE WHEN v.RVTP IN ('1','2') THEN v.RVPT WHEN v.RVTP = '3' THEN -v.RVPT ELSE\
-  \ 0 END AS value\nFROM CLRV v\nJOIN CLHD h ON h.CLID = v.CLID\nWHERE h.CLST <> 'X'"
+sql: "SELECT v.CLID, v.CDSQ, v.RVSQ, v.RVTP, v.RVDT, v.RVRS, h.CLFM, h.CLBR, d.CDDR,\
+  \ d.CDDP,\n       CASE WHEN v.RVTP IN ('1','2') THEN v.RVPT WHEN v.RVTP = '3' THEN\
+  \ -v.RVPT ELSE 0 END AS value\nFROM CLRV v\nJOIN CLHD h ON h.CLID = v.CLID\nJOIN\
+  \ CLDT d ON d.CLID = v.CLID AND d.CDSQ = v.CDSQ\nWHERE h.CLST <> 'X'"
 time_field: claim_batches_clfm
 outputs:
 - column: CLID
@@ -37,11 +41,24 @@ outputs:
   type: fee_ym
   description: 費用年月（西元 YYYY-MM），compute 的時間欄
 - column: CLBR
+- column: CDDR
+  type: doctor_id
+  description: 申報醫師 CLDT.CDDR（依醫師分組用；同 HIS 醫師代號）
+- column: CDDP
+  description: 申報健保科別
 - column: value
 uses:
 - claim_reviews
 - claim_batches
+- claim_lines
 examples:
 - question: 7 月核刪點數
   correct: SUM(value) 加 h.CLFM='2026-07'
   wrong: SUM(RVPT) WHERE RVTP='2'
+- question: 9 月核刪掉多少點
+  correct: compute cut_points period=202609（核減＋核刪−申復補付；費用年月呈現民國 11509）
+  wrong: 只算 RVTP=2 或沒扣申復補付
+- question: 6 到 9 月核刪最多點的醫師
+  correct: compute cut_points period=202606..202609 group_by=[CDDR] top=1（案件 JOIN
+    CLDT 取申報醫師）
+  wrong: 用 HIS 看診醫師或依審查日期歸屬

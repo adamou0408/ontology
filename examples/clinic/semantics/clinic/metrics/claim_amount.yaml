@@ -5,6 +5,8 @@ aliases:
 - 申報金額
 - 申請金額
 - 申報費用
+- 申報了多少錢
+- 申報多少錢
 provenance:
 - source: profiling
   by: builder
