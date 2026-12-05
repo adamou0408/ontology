@@ -154,6 +154,17 @@ def _norm_one(sql: str, mode: str) -> str:
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
 
 
+def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
+    """依方言判斷不了哪段是註解時回 True（呼叫端要 fail closed）。postgresql 有專屬掃描，不會歧義。
+    MySQL 另有 # 註解、反斜線跳脫、/*! */（會執行），且 -- 後面要接空白才是註解（--1 是兩個減號）：沒有專屬掃描，
+    出現就算歧義（T-022 T21V-6；T-025 T24V-2）。其他方言（含不知道）：標準規則與 PostgreSQL 規則解讀不同就算歧義。"""
+    if dialect == "postgresql":
+        return False
+    if dialect == "mysql" and (any(x in sql for x in ("#", "\\", "/*!")) or re.search(r"--(?!\s)", sql)):
+        return True
+    return _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True)
+
+
 def norm_sql(sql: str, dialect: str | None = None) -> str:
     """規則覆蓋檢查用：去掉註解、小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。
     依 Source 方言掃描（T-021 T20V-1）：postgresql 用 PostgreSQL 的規則（巢狀註解、E''、$tag$）；其他方言（含不知道）
@@ -162,9 +173,7 @@ def norm_sql(sql: str, dialect: str | None = None) -> str:
     雙引號識別字不會被當成條件（T20V-2）。"""
     if dialect == "postgresql":
         return _norm_one(sql, "pg")
-    # MySQL 另有 # 註解、反斜線跳脫與 /*! */：沒有專屬掃描，出現就當成條件缺少（T-022 T21V-6）
-    mysql_ambiguous = dialect == "mysql" and any(x in sql for x in ("#", "\\", "/*!"))
-    if mysql_ambiguous or _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True):
+    if sql_comments_ambiguous(sql, dialect):
         import hashlib
         return "\x00ambiguous:" + hashlib.sha1(sql.encode("utf-8")).hexdigest() + "\x00"
     return _norm_one(sql, "sqlite" if dialect == "sqlite" else "std")
@@ -429,8 +438,10 @@ class Store:
         return self.objects[table_full].physical.split(".")[-1].strip('"[]`').lower()
 
     def _sql_tables(self, sql: str, dialect: str | None, names: set[str]) -> set[str]:
-        """names 裡哪些實體表名以完整的詞出現在 SQL（去註解後）中。"""
-        s = strip_sql_comments(sql or "", dialect).lower()
+        """names 裡哪些實體表名以完整的詞出現在 SQL（去註解後）中。
+        判斷不了哪段是註解時（與 norm_sql 同一套歧義判斷）不去註解、直接在原文找，等於各種解讀取聯集（T24V-2）。"""
+        sql = sql or ""
+        s = (sql if sql_comments_ambiguous(sql, dialect) else strip_sql_comments(sql, dialect)).lower()
         return {n for n in names if re.search(rf"(?<![\w$]){re.escape(n)}(?![\w$])", s)}
 
     def rule_tables(self, rfull: str) -> set[str]:

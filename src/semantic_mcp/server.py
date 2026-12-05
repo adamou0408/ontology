@@ -862,14 +862,38 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
-# 個資樣式（T-022 N-5；T-024 T22V-6）：台灣身分證／新式與舊式居留證、手機、市話、Email、13～19 位卡號
+# 個資樣式（T-022 N-5；T-024 T22V-6；T-025 T24V-4）：台灣身分證／新式與舊式居留證、手機、市話、Email、13～19 位卡號
+_SEP = r"[-\s‐-―]"        # 分隔符：連字號、空白，以及 NFKC 不會轉換的 U+2010～U+2015（‐ ‑ ‒ – — ―）
+_CARD = re.compile(rf"(?<!\d)\d(?:{_SEP}?\d){{12,18}}(?!\d)")
+_DATE_RANGE = re.compile(rf"\d{{8}}(?:{_SEP}|~)\d{{8}}")
+
+
+def _luhn(num: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(num)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def _card(m: re.Match) -> str:
+    """卡號要通過 Luhn 檢查；13 位只認 4 開頭（舊式 Visa）；YYYYMMDD-YYYYMMDD 日期區間不算（T24V-4）。"""
+    raw = m.group(0)
+    num = re.sub(r"\D", "", raw)
+    if _DATE_RANGE.fullmatch(raw) or not _luhn(num) or (len(num) == 13 and num[0] != "4"):
+        return raw
+    return "［卡號］"
+
+
 _PII_PATTERNS = (
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)"), "［身分證］"),
-    (re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{8}(?!\d)"), "［身分證］"),     # 舊式居留證（兩個英文字）
-    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "［Email］"),
-    (re.compile(r"(?<!\d)(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)"), "［電話］"),
-    (re.compile(r"(?<!\d)(?:\(0\d{1,2}\)|0\d{1,2})[-\s]?\d{3,4}[-\s]?\d{4}(?!\d)"), "［電話］"),
-    (re.compile(r"(?<!\d)\d(?:[-\s]?\d){12,18}(?!\d)"), "［卡號］"),        # 13～19 位（AmEx 15 位等）
+    (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Da-d]\d{8}(?!\d)"), "［身分證］"),   # 舊式居留證（第二碼 A～D）
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"), "［Email］"),   # 只認 ASCII，不吞中文
+    (re.compile(rf"(?<!\d)(?:\+?886{_SEP}?|0)9\d{{2}}{_SEP}?\d{{3}}{_SEP}?\d{{3}}(?!\d)"), "［電話］"),
+    (re.compile(rf"(?<!\d)(?:\(0\d{{1,2}}\)|0\d{{1,2}}){_SEP}?\d{{3,4}}{_SEP}?\d{{4}}(?!\d)"), "［電話］"),
+    (_CARD, _card),                                                       # 13～19 位（AmEx 15 位等）
 )
 
 

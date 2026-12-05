@@ -52,6 +52,7 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 - 上線前把所有成本、價格、個資欄位在語意裡標上 `sensitivity`（目前只標了少數）。
 - **啟動時檢查（T-019）**：正式模式（`SEMANTIC_ALLOW_DEV_URL` 不是 1）啟動時，對每個已核可 Source，用
   `has_column_privilege` 檢查連線角色對語意裡標成 `confidential`／`pii` 的欄位有沒有 SELECT 權（表層級 GRANT 也算）。
+  檢查對象是已核可與已停用（deprecated）的欄位；停用只代表語意不再用它，資料庫欄位仍機密。只有草稿不檢查（T-025）。
   讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。表名不分大小寫、可帶 schema（`public.coptd`）；
   資料庫裡找不到語意寫的表或欄（大小寫、schema 對不上）時**無法確認**，同樣拒絕啟動（T-021）。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
   會在 stderr 警告。SQLite 沒有欄位權限，只警告（SQLite 只給開發用）；資料庫暫時連不上也只警告。
@@ -93,7 +94,8 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 - 最小分組人數（D-070）：同樣的身分算讀到機密欄位的指標時，分組（含篩選後的整體）明細列數在 1 到 `min_group_rows`−1 之間的組，
   指標值（含 numerator／denominator／compare_value／diff／growth）回 `***`，回應 `warnings` 說明、`small_groups_masked` 是組數。
   `min_group_rows` 寫在 Source，預設 3。用 `top` 時小組不參與排名也不列出，`warnings` 寫「另有 N 組…未列出」、
-  `small_groups_omitted` 是組數（D-075）；沒有 `top` 時小組照舊以 `***` 列出，`order` 時排在最後、不依真實值排序（T-024）。
+  `small_groups_omitted` 是組數（D-075）；沒有 `top` 時小組照舊以 `***` 列出，`order` 時排在最後、彼此只依維度排序（T-024、T-025）。
+- 維度是否機密看**實體欄**：同一個資料庫欄位只要有任一 Field 標 `confidential`／`pii`，其他指到它的 Field（例如沒標 sensitivity 的別名）也一律當機密，與 query 遮罩一致（T-025）。
 - **最小分組的保護範圍（D-074）**：門檻數的是**明細列數**，不是實體數。它只保證「單一行（例如一行金額）」不被直接看到；
   一個客戶（或一張單）有 ≥ 門檻行時，依客戶名稱分組照樣回傳該客戶的合計。客戶名稱這類與鍵一對一的屬性不另做推斷。
   客戶層級的金額若也算機密，做法是：不把讀機密欄位的指標開給業務角色（`packages`／`tools` 白名單），
@@ -113,6 +115,7 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
   正式環境裡用到機密欄位的指標也能核可，退步照樣擋。其他 SQL（函式、query）仍用受限角色。
   給作答 agent 的東西一律用受限角色：CLI `export` 的 `connection.txt`／`schema.sql`、`score` 執行作答 SQL（T-024）；
   驗收與 `score` 的錯誤訊息經 `safe_error` 去掉資料值。受限身分呼叫 `history` 時，核可紀錄的 `result_change` 不含前後數值。
+  `export --with-semantics` 只複製語意定義，不含 `.history`、`.drafts`、`.feedback` 等隱藏檔與鎖檔（T-025）。
 
 ## 2. 環境變數
 
