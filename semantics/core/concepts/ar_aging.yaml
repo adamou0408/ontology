@@ -6,13 +6,13 @@ aliases:
 - 掛帳天數
 - 帳款天數
 source: erp_pg
-definition: 結帳單從結帳日期到今天（或指定基準日）的天數；只看應收餘額 > 0 的已確認結帳單。「帳款超過一個月還沒收」＝帳齡 > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
+definition: 結帳單從結帳日期到基準日的天數（基準日是 SQL 裡的 :as_of，伺服器綁定成今天；問題指定日期時把 :as_of 換成 DATE 'YYYY-MM-DD'）；只看應收餘額 > 0 的已確認結帳單。「帳款超過一個月還沒收」＝帳齡 > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
 not_:
 - 逾期天數（那是從到期日起算）
 - 從銷貨日起算
 sql: |-
   SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS balance,
-         DATE '2026-12-01' - to_date(a.ta003, 'YYYYMMDD') AS aging_days
+         :as_of - to_date(a.ta003, 'YYYYMMDD') AS aging_days
   FROM acrta a WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0
 uses:
 - ar_balance

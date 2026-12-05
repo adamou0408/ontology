@@ -48,9 +48,14 @@ def test_metric_value_is_aggregated_in_sql(root, monkeypatch):
 
 def test_metric_aggregates_match_python_semantics(root):
     s = Store(root)
-    for agg, want in [("count", 2), ("count_distinct", 2), ("avg", 65.0), ("ratio", 130)]:
+    for agg, want in [("count", 2), ("count_distinct", 2), ("avg", 65.0)]:
         s.objects["core.intake"].aggregate = agg
         assert gv.Governance._sql_value(s, "core.intake") == pytest.approx(want)
+    # T-012：比率比較「分子和 ÷ 分母和」（不是 SUM(分子)）；沒有分母欄回錯誤字串
+    s.objects["core.intake"].aggregate = "ratio"
+    assert "denominator" in gv.Governance._sql_value(s, "core.intake")
+    s.objects["core.intake"].sql = "SELECT d, amt AS value, amt * 4 AS denominator FROM orders WHERE ok = 'Y'"
+    assert gv.Governance._sql_value(s, "core.intake") == pytest.approx(0.25)
 
 
 def test_result_change_still_detected(root):

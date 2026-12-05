@@ -3,8 +3,9 @@
 比對方式：不看欄位名稱與列的順序；數字相對誤差 0.5% 以內算相同；
 每一列標準答案都要在作答結果中找到一列「包含它所有值」的列，且列數相同。
 
-題目檔最上層可寫 `package`（在哪個語意包解析 uses）與 `source`（gold 在哪個 Source 執行）；
-沒寫時語意包用呼叫端給的（server 的 SEMANTIC_PACKAGE）或唯一的語意包，Source 用該語意包看得到的唯一 Source。
+題目檔最上層可寫 `package`（在哪個語意包解析 uses）與 `source`（gold 在哪個 Source 執行）；每一題也可以各自寫
+`package`／`source` 覆蓋（多個 Source 的語意包，T-012）。沒寫時語意包用呼叫端給的（server 的 SEMANTIC_PACKAGE）
+或唯一的語意包，Source 用該語意包看得到的唯一 Source；有多個又沒寫，只有那一題回錯誤。
 """
 from __future__ import annotations
 
@@ -30,6 +31,18 @@ def target(store: Store, data: dict, package: str | None = None) -> tuple[str, s
     決定不了就丟 ValueError（不猜）。"""
     pkg = pick_package(store, data.get("package") or package)
     return pkg, pick_source(store, pkg, data.get("source"))
+
+
+def question_target(store: Store, data: dict, q: dict, package: str | None = None) -> tuple[str, str]:
+    """一題的 (語意包, Source 全名)：題目自己的 package／source > 題目檔最上層的 > 呼叫端的語意包與唯一的 Source。
+    決定不了丟 ValueError。"""
+    pkg = pick_package(store, q.get("package") or data.get("package") or package)
+    return pkg, pick_source(store, pkg, q.get("source") or data.get("source"))
+
+
+def question_url(store: Store, data: dict, q: dict, package: str | None = None) -> str:
+    _, src = question_target(store, data, q, package)
+    return url_for(store.objects[src], store.root.parent)
 
 
 def _url(store: Store, data: dict, package: str | None = None) -> str:
@@ -122,14 +135,16 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
 def check_questions(store: Store, eval_file: Path, package: str | None = None,
                     gold_cache: dict | None = None) -> tuple[list[Problem], int]:
     """gold_cache：{(url, 題號): gold 結果列或錯誤字串}；有給就順便填好，之後 Governance.score 不必再查一次。"""
-    data = load(eval_file)
+    data = load(eval_file) or {}
+    questions = data.get("questions") or []
+    if not questions:                       # 空的題目檔：0 題，不是錯誤（多個 Source 也一樣）
+        return [], 0
     try:
-        pkg, _ = target(store, data, package)
-        url = _url(store, data, package)
+        pick_package(store, data.get("package") or package)
     except ValueError as e:
-        return [Problem(str(eval_file.name), str(e))], len(data.get("questions") or [])
+        return [Problem(str(eval_file.name), str(e))], len(questions)
     problems, ids = [], set()
-    for q in data["questions"]:
+    for q in questions:
         qid = q.get("id", "?")
         if qid in ids:
             problems.append(Problem(qid, "編號重複"))
@@ -137,6 +152,12 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
         for k in ("question", "gold", "naive", "uses"):
             if not q.get(k):
                 problems.append(Problem(qid, f"缺 {k}"))
+        try:                                # 每題在自己的 Source 上跑（題目可覆蓋 source／package）
+            pkg, src = question_target(store, data, q, package)
+            url = url_for(store.objects[src], store.root.parent)
+        except (RuntimeError, ValueError) as e:
+            problems.append(Problem(qid, str(e)))
+            continue
         for u in q.get("uses", []):
             if not store.resolve(u, pkg):
                 problems.append(Problem(qid, f"uses 指到不存在的語意「{u}」"))
@@ -159,12 +180,11 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
             problems.append(Problem(qid, "gold 沒有結果"))
         elif match(g, n):
             problems.append(Problem(qid, "gold 與 naive 結果相同，題目沒有鑑別力"))
-    return problems, len(data["questions"])
+    return problems, len(questions)
 
 
 def score(store: Store, eval_file: Path, answers_file: Path, package: str | None = None) -> int:
     data = load(eval_file)
-    url = _url(store, data, package)
     answers = json.loads(answers_file.read_text(encoding="utf-8"))
     ok, by_use = 0, {}
     print("| 題 | 用到的語意 | 結果 | 說明 |\n| --- | --- | --- | --- |")
@@ -175,6 +195,7 @@ def score(store: Store, eval_file: Path, answers_file: Path, package: str | None
             res, note = False, "沒有作答"
         else:
             try:
+                url = question_url(store, data, q, package)
                 res = match(rows(url, q["gold"]), rows(url, sql))
                 note = "" if res else "結果與標準答案不同"
             except Exception as e:  # noqa: BLE001

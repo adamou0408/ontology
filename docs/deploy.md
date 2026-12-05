@@ -62,11 +62,15 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | `SEMANTIC_FANOUT_DEADLINE_S` | fanout 整次展開的時限；超過回部分結果並提示縮小範圍 | 預設 45 |
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
-| `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用） | 不設，用系統日期 |
+| `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期；跑 mock 驗收設 `2026-12-01` |
 | `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時 | 預設 30000 |
 | `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
 | `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
 | `SEMANTIC_USER` | stdio 模式寫入語意時的身分 | HTTP 模式**不使用**（身分來自 token） |
+| `SEMANTIC_GIT_COMMIT` | `1` 時每次生效的核可（與直接生效的刪除、還原）自動 git commit 語意包與 `.history`（R-18 備份） | **建議設 1**；預設關 |
+| `SEMANTIC_MAX_PAYLOAD_BYTES` | propose／update 的 data／patch 大小上限（R-22） | 預設 65536 |
+| `SEMANTIC_EVAL` | 驗收題檔路徑（approve、evaluate 用） | 預設 `<語意目錄上一層>/eval/questions.yaml` |
+| `SEMANTIC_EVAL_MAX_ROWS` | 驗收題比對時一段 SQL 最多取幾列 | 預設 100000 |
 
 程式碼不綁行業、不綁系統（T-007）：換一套資料庫與語意包，只改語意內容與上面這些環境變數。
 沒指定 Source 時，語意包看得到的 Source 只有一個就用它；有多個時工具回錯誤並列出可選的。
@@ -86,7 +90,30 @@ SEMANTIC_AUTH_FILE=/srv/ontology/auth.yaml SEMANTIC_AUDIT_LOG=/var/log/semantic-
 
 - 端點是 `http://<伺服器>:8000/mcp`。這個 server 本身只講 HTTP：對外要放在 TLS 反向代理（nginx、公司閘道）後面，token 才不會明文傳輸。
 - 每個請求都要帶 `Authorization: Bearer <token>`；沒帶或不認得一律 401。同一個 MCP session 只能用開啟它的 token 繼續。
-- `--host` 預設 `127.0.0.1`（只接受本機；SDK 會擋非本機的 Host 標頭）；給反向代理用時改成代理連得到的位址。
+- `--host` 預設 `127.0.0.1`（只接受本機；SDK 會擋非本機的 Host 標頭，回 421）；給反向代理用時見下面的 nginx 範例。
+
+同機 nginx 反向代理（TLS 在 nginx 終止；一個部門一個 location，路徑改寫成 server 的 `/mcp`）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name mcp.example.internal;
+    # ssl_certificate …; ssl_certificate_key …;
+
+    location /core/ {                       # https://mcp.example.internal/core/mcp → http://127.0.0.1:8000/mcp
+        proxy_pass http://127.0.0.1:8000/;  # 結尾的 / 讓 /core/ 前綴被拿掉
+        proxy_set_header Host 127.0.0.1:8000;   # 不要用 $host：server 綁 127.0.0.1 時會回 421（DNS rebinding 防護）
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_http_version 1.1;
+        proxy_buffering off;                # streamable-HTTP 會用 SSE 串流回應
+        proxy_read_timeout 120s;
+    }
+    location /sales/ { proxy_pass http://127.0.0.1:8001/; proxy_set_header Host 127.0.0.1:8001;
+                       proxy_http_version 1.1; proxy_buffering off; }
+}
+```
+
+稽核紀錄裡 401 的來源 IP 在代理後面會是 127.0.0.1；要看真正的用戶端，對照 nginx 的 access log。
 
 ### 3.1 發 token 與授權設定檔
 
@@ -94,24 +121,49 @@ SEMANTIC_AUTH_FILE=/srv/ontology/auth.yaml SEMANTIC_AUDIT_LOG=/var/log/semantic-
 python -m semantic_mcp token alice      # 印出 token（只顯示一次，交給本人）與要貼進設定檔的段落
 ```
 
-`SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文；改完重啟 server 生效）：
+`SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文）。檔案改了會自動重新載入（看修改時間，不用重啟）；
+新檔案格式有錯時沿用上一版並在 stderr 警告，改好存檔就生效：
 
 ```yaml
 users:
-  - name: alice
+  - name: alice                 # 資料部門：維護語意
     token_sha256: 2c56c18f…（64 個十六進位字）
-    read: [core]            # 能用讀取工具的語意包；server 的主語意包要在這裡，否則任何工具都拒絕
-    propose: [core]         # propose／update／deprecate／delete
-    approve: [core]         # approve／revert
-  - name: bob
+    role: steward
+    read: [core]                # 能用讀取工具的語意包；server 的主語意包要在這裡，否則任何工具都拒絕
+    propose: [core]             # propose／update／deprecate／delete
+    approve: [core]             # approve／revert
+  - name: bob                   # 分析師：可寫自由 SQL
     token_sha256: …
-    read: ["*"]             # "*" = 全部語意包
-    approve: [core]
+    role: analyst
+    read: ["*"]                 # "*" = 全部語意包
+  - name: sales_amy             # 業務：只用語意、compute 與有 target 的 fanout
+    token_sha256: …
+    role: business
+    read: [core]
+    expires: 2027-06-30         # 過了這天 token 失效（401）；可寫到時間 2027-06-30T18:00:00+08:00
+  - name: report_bot            # 自動報表：只開它要的工具
+    token_sha256: …
+    tools: [context, compute]   # 有寫 tools 就只能用這些（優先於 role）
+    read: [core]
 ```
 
+角色（D-038）：工具白名單與每包權限**兩者都要通過**。
+
+| 角色 | 可用工具 | 建議給誰 |
+| --- | --- | --- |
+| `business` | 讀語意（search、get、context、describe_source、list_functions…）、compute、有 `target` 的 fanout；**不含** query（自由 SQL）、profile、治理寫入工具 | 業務、主管等一般使用者（預設就給這個） |
+| `analyst` | 全部讀取工具，含 query、profile、evaluate、collect；不含寫入 | 資料分析師；能寫自由 SQL，所以機密欄位要在資料庫擋（第 1.1 節） |
+| `steward` | 全部工具；寫入仍看 `propose`／`approve` 的語意包清單 | 資料部門的語意維護者 |
+| （沒寫 role 也沒寫 tools） | 全部工具（相容 T-010b 的舊設定檔） | 不建議；請補上 role |
+
+- 為什麼業務不開 query：自由 SQL 存在時，應用層遮罩可以被繞過，模型也比較容易寫錯口徑；compute 表達不了的問題記到 gaps，由資料部門補指標。
+- 名稱不分大小寫、去頭尾空白；正規化後重複（例如 `alice` 與 `Alice `）會拒絕載入。
+
 - 身分（歷史紀錄的 by、核可人）來自 token 的 name，不是 `SEMANTIC_USER`。core 要兩人核可 → 需要兩個不同 token 的人各核可一次；同一 token 兩次無效。
-- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包。
-- 換 token：產生新的、替換那一行的 `token_sha256`、重啟；舊 token 立即失效。離職就刪掉那一筆。
+- **作者不可核可自己的提案**（不論 `approvals_required`）：上次生效以來寫過這份變更（propose／update／deprecate／delete／revert）的人都不能核可它。
+- 語意包的 `package.yaml` 可以列 `approvers: [alice, bob]`（只有名單上的人能核可）與 `require_eval: true`（沒有驗收題用到的指標不得核可）。
+- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具的 `id`／`doc_id` 指到別的語意包時，也要有那個語意包的讀取權限。
+- 換 token：產生新的、替換那一行的 `token_sha256`、存檔；舊 token 立即失效（不用重啟）。離職就刪掉那一筆，或寫 `expires`。
 - 之後換公司 SSO（OQ-037）：只要把 token 驗證換掉，權限表與稽核不變。
 
 ### 3.2 用戶端設定
@@ -164,7 +216,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
  "status": "ok", "rows": 12, "ms": 84.3}
 ```
 
-- `status`：`ok`、`error`（工具回錯誤，`error` 欄有前 500 字）、`denied`（沒權限或沒身分）、`exception`（程式例外）。
+- `status`：`ok`、`error`（工具回錯誤或 `ok: false`，`error` 欄有前 500 字）、`denied`（沒權限或沒身分）、`exception`（程式例外）、
+  `unauthenticated`（HTTP 401：沒帶、帶錯、已撤銷或過期的 token；`tool` 是 `(http)`，`args` 記來源 IP、方法、路徑，不記 token）。
 - `args` 裡的字串（SQL、提案內容）超過 2000 字截斷。
 - 只增不改；用 logrotate（`copytruncate`）輪替並納入備份。寫入失敗不擋查詢，但會把該筆印到 stderr。
 
@@ -177,4 +230,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 - [ ] 驗收題在正式結構上重跑（第 3 週前提供結構匯出，OQ-032）
 - [ ] 以 `--http` 啟動；不帶 token 呼叫應得 401；唯讀 token 呼叫 propose 應被拒（`denied`）
 - [ ] 稽核紀錄檔有內容、在備份範圍內
+- [ ] `SEMANTIC_GIT_COMMIT=1`（核可自動提交，語意與 `.history` 有版本備份）
+- [ ] 授權設定檔每個人都有 `role`；業務 token 用 `business`（呼叫 query 應得 `denied`）
+- [ ] 每個語意包的 `package.yaml` 設好 `approvers`（必要時 `require_eval: true`）
 - [ ] 對外只經 TLS 反向代理

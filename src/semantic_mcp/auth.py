@@ -8,7 +8,7 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
       token_sha256: 3b5d…（64 個十六進位字）
       role: analyst             # business／analyst／steward（可省略：省略且沒寫 tools 時可用全部工具，相容舊設定）
       tools: [search, get]      # 可省略；有寫就只能用這些工具（優先於 role）
-      expires: 2027-03-31       # 可省略；過了這天（當天結束）token 失效，回 401；也可寫到時間 2027-03-31T18:00:00+08:00
+      expires: YYYY-MM-DD       # 可省略；過了這天（當天結束）token 失效，回 401；也可寫到時間 YYYY-MM-DDTHH:MM:SS+08:00
       read: [core, sales]       # 可用讀取工具的語意包；server 主語意包（SEMANTIC_PACKAGE）要在裡面才能用任何工具
       propose: [sales]          # propose／update／deprecate／delete
       approve: [core]           # approve／revert
@@ -86,7 +86,7 @@ def _expiry(v: Any, where: str) -> date | datetime | None:
             return datetime.fromisoformat(s) if ("T" in s or " " in s) else date.fromisoformat(s)
         except ValueError:
             pass
-    raise AuthConfigError(f"{where} 的 expires 要是日期（2027-03-31）或時間（2027-03-31T18:00:00+08:00）")
+    raise AuthConfigError(f"{where} 的 expires 要是日期（YYYY-MM-DD）或時間（YYYY-MM-DDTHH:MM:SS+08:00）")
 
 
 @dataclass(frozen=True)

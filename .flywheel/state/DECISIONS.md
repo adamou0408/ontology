@@ -45,3 +45,7 @@
 | D-038 | 2026-12-05 | A（assumed，依 D-026） | 角色分流：業務角色 token 預設只開讀語意、compute 與有 target 的 fanout，不開自由 SQL query；資料部門／分析師角色保留 query；compute 表達不了的問題記入 gaps 由資料部門補指標 | 使用者要「固定 sql function 讓語言模型出錯的機會下降」；架構審查第 1、2 節；自由 SQL 存在時應用層遮罩可被繞過 |
 | D-039 | 2026-12-05 | B | 延後：Action、Shortcut、API 來源、merge、文件收集器自動草稿、mssql／oracle 支援宣稱；規則改可執行過濾器排在 compute 上線後 | 架構審查第 4 節；先把上線必要的做穩 |
 | D-040 | 2026-12-05 | A（使用者決定） | T-008 等新領域驗收的「領域專家人工修改次數」上限由 10 次放寬為 20 次；每次 propose 或 update 算一次，分「SOP 有寫」與「只有專家知道的政策」兩類記錄 | 使用者：「專家修改次數上限放寬到 20 次」；診所第三批有 15 條 SOP 沒寫的院方政策 |
+| D-041 | 2026-12-05 | B | 作者不可自核的檢查放在驗收跑完之後（回應附 evaluation，作者先看到結果）；「作者」＝上次生效以來寫過內容（propose／update／deprecate／delete／revert）的所有身分；手寫、沒有歷史紀錄的草稿沒有作者 | T-012；減少無效往返，也讓共同作者都不能核可 |
+| D-042 | 2026-12-05 | B | 授權設定檔依 mtime＋大小自動重載；新檔有錯時沿用上一版並在 stderr 警告（不 fail closed）；expires 只寫日期時當天結束前有效 | T-012；打錯字不該把所有人擋在外面；撤銷改檔即生效 |
+| D-043 | 2026-12-05 | B | 角色白名單用「排除法」：business＝全部工具減 query、profile、治理寫入，analyst＝減寫入；之後新增的讀取工具（如 compute）自動開放；沒寫 role／tools 的舊設定維持全部工具 | T-012、D-038；與 T-011 並行不必互相等 |
+| D-044 | 2026-12-05 | B | 收款率遷移為衍生比率：新增 ar_settled_amount、ar_billed_amount，ar_collection_rate 保留為指引（aggregate: ratio 仍可載入，供自由 SQL 參考；compute 拒絕並指向 ratio_to）；:as_of 在 sources.run 統一自動綁定 | T-012、D-037；不動受保護的 eval/questions.yaml |

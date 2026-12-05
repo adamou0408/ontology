@@ -326,6 +326,8 @@ CASES = {   # holdout2 題號 → compute 參數、取哪些欄對照 gold
     "G10": (dict(metric="order_intake", period="202608", group_by=["customer_name"], top=1), ["customer_name"]),
     "G11": (dict(metric="returns_amount", group_by=["month"], top=1), ["month"]),
     "G12": (dict(metric="revenue", period="202610", group_by=["salesperson_name"]), ["salesperson_name", "value"]),
+    "G13": (dict(metric="ar_settled_amount", ratio_to="ar_billed_amount", period="202611",       # T-012：收款率改衍生比率
+                 filters={"customer_region": "南區"}), ["value"]),
     "G15": (dict(metric="ar_balance", group_by=["customer_id"], top=1), ["customer_id"]),
     "G17": (dict(metric="returns_amount", period="2026-06..2026-11", group_by=["month"],
                  filters={"customer_region": "東區"}, fill_zero=True), ["month", "value"]),
@@ -356,10 +358,12 @@ def test_core_ratio_metric_refused(core):
     assert "ratio_to" in comp.compute("ar_collection_rate", period="202611")["error"]
 
 
-def test_core_metric_without_time_column_reports_error(core):
+def test_core_snapshot_metric_has_time_column_but_no_time_grouping(core):
+    """T-012：overdue_ar 輸出結帳日期（doc_date）、標 additivity: snapshot；可依結帳期間過濾，不能依時間分組；基準日 :as_of。"""
     comp, _, _ = core
-    r = comp.compute("overdue_ar", period="202611")
-    assert "沒有時間欄" in r["error"]
-    assert r["path"] == "compute"
-    # 沒有時間也能用：逾期天數篩選
+    r = comp.compute("overdue_ar", period="202610")
+    assert "error" not in r, r
+    assert "as_of" in r["params"] and any(a.startswith("基準日 :as_of") for a in r["applied"])
+    r = comp.compute("overdue_ar", group_by=["month"])
+    assert "error" in r and r["path"] == "compute"
     assert "error" not in comp.compute("overdue_ar", filters={"overdue_days": {"op": ">", "value": 60}})

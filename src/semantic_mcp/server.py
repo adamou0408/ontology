@@ -23,7 +23,7 @@ from . import matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
-from .sources import RejectedSQL, UnsafeRole, columns, parse_dialect, run, safe_error, url_for
+from .sources import RejectedSQL, UnsafeRole, as_of_value, columns, dialect_of, parse_dialect, run, safe_error, url_for
 from .store import Store, norm_sql, pick_package, pick_source
 
 try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
@@ -474,7 +474,8 @@ class Tools:
         except (TypeError, ValueError):
             return {"error": f"limit 要是整數：{limit!r}"}
         try:
-            cols, rows = run(url, sql, limit=limit + 1)
+            binds = {"as_of": as_of_value(dialect_of(url), self.today)} if ":as_of" in sql else None   # 基準日（T-012）
+            cols, rows = run(url, sql, binds, limit=limit + 1)
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正（去掉值與主機，R-14）

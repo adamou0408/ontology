@@ -275,16 +275,46 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   naive: SELECT SUM(tc029) FROM coptc WHERE ...   # 只看欄位名的直覺寫法；check 確認兩者結果不同
 ```
 
+多個 Source 的語意包：每一題可以各自寫 `source`（與 `package`），覆蓋題目檔最上層的設定；
+題目檔有多個 Source 可選、某一題又沒寫時，只有那一題回錯誤（evaluate／check 列出題號），核可則 fail closed。
+題目是空的就是 0 題，不是錯誤。
+
 `approve` 依序做這些事，任何一關沒過就拒絕：
 
 1. 同一人不能核可同一版兩次；草稿若建在舊版本上（別人已核可新版），要重新 `update`。
-2. 驗收題跑不了（沒有題目檔、資料庫連不上）時一律拒絕。
+   語意包的 `package.yaml` 有 `approvers` 時，只有名單上的人能核可。
+2. 驗收題跑不了（沒有題目檔、資料庫連不上）時一律拒絕。例外是**起步**：還沒有任何驗收題時，
+   結構類物件（source、table、field、semantic_type、codeset、relation、document）可以先核可，回應標 `untested: true`；
+   指標、概念、規則、函式仍要有驗收題。
 3. 套用變更後的語意要通過驗證。
 4. **驗收題不能退步**：有題目從對變錯，列出題號與原因（uses 指到草稿、套用的規則 gold 沒含、gold 跑不出結果…）。
 5. **口徑變了要明確確認**：被驗收題用到的指標或概念，SQL 結果前後不同時，回報前後數字，要 `approve(id, accept_change=true)`。
-6. 核可人數：依語意包的 `approvals_required`，`core` 是 2，要兩個不同身分。
+6. `require_eval: true` 的語意包：沒有任何驗收題用到的指標不得核可。
+7. **作者不可核可自己的提案**（不論 `approvals_required`）：上次生效以來寫過這份變更的人都不算核可人。
+8. 核可人數：依語意包的 `approvals_required`，`core` 是 2，要兩個不同身分（都不能是作者）。
 
 新增一個語意時，建議同時補一題用到它的驗收題，否則它沒有關卡保護。
+
+### 5.1 從空白開始（起步順序）
+
+1. 註冊 Source：`propose("source", …)`（只寫 `url_env`；連線字串由管理員設在伺服器）。
+2. 另一位 steward 核可 Source（還沒有驗收題也可以，回應標 `untested`；草稿 Source 不能連線）。
+3. `describe_source`、`profile` 看資料。
+4. propose 結構：table、field、semantic_type、codeset、relation（document 的 `sha256` 沒給時依檔案自動算）；這些都可以先核可。
+5. 寫驗收題（`eval/questions.yaml`，每題 gold／naive；多個 Source 時每題寫 `source`）。
+6. propose 規則、指標、概念、函式。
+7. 由作者以外的人 approve（這時驗收題關卡開始生效）。
+
+### 5.2 基準日 `:as_of`
+
+「今天」相關的指標（逾期、帳齡、截至今天的餘額）不要把日期寫死在 SQL，改用 `:as_of`：
+
+```sql
+SELECT …, :as_of - to_date(a.ta003, 'YYYYMMDD') AS aging_days FROM acrta a WHERE …
+```
+
+query、compute、fanout、evaluate、check、approve 執行時，伺服器把 `:as_of` 綁成 `SEMANTIC_TODAY`（沒設就是系統日期）。
+`fly check` 會對語意 SQL 裡寫死的 `DATE 'YYYY-MM-DD'` 發出警告。問題指定日期時，把 `:as_of` 換成該日。
 
 ## 6. 語意包與 imports
 
@@ -294,6 +324,8 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
 description: 公司共通語意（鼎新 ERP 抄寫到 PostgreSQL，mock v2）
 imports: []
 approvals_required: 2
+# approvers: [alice, bob]   # 可選：只有這些身分能核可
+# require_eval: true        # 可選：沒有驗收題覆蓋的指標不得核可
 ```
 
 - `imports` 列出引用的語意包；引用是遞迴的，不能引用自己或循環引用（`src/semantic_mcp/store.py`）。
