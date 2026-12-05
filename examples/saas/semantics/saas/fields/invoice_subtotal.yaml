@@ -1,6 +1,6 @@
 id: invoice_subtotal
 name: 發票未稅小計
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

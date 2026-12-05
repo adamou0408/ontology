@@ -1,6 +1,6 @@
 id: subver_valid_from
 name: 版本生效時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

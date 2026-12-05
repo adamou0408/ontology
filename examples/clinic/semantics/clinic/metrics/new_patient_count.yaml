@@ -21,14 +21,21 @@ not_:
 - 初診人次（以科為單位）
 - 病人第一次看診完成的日期
 - 依看診院區分組（新病人依建檔院區）
-sql: 'SELECT p.PTNO, p.PTRD, p.PTBR
-
-  FROM PTMA p
-
-  WHERE COALESCE(p.PTFG,'''') <> ''T'''
+sql: "SELECT p.PTNO, p.PTRD, p.PTBR,\n       (CAST(SUBSTR(p.PTRD,1,3) AS INTEGER)\
+  \ + 1911) || '-' || SUBSTR(p.PTRD,4,2) || '-' || SUBSTR(p.PTRD,6,2) AS reg_date\n\
+  FROM PTMA p\nWHERE COALESCE(p.PTFG,'') <> 'T'"
 value_column: PTNO
 aggregate: count
 time_field: patients_ptrd
+outputs:
+- column: PTNO
+  type: patient_no
+  description: 病歷號（鍵欄：接 patients 的建檔院區等）
+- column: PTRD
+- column: PTBR
+- column: reg_date
+  type: roc_date
+  description: 建檔日 PTRD 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 uses:
 - patients
 examples:

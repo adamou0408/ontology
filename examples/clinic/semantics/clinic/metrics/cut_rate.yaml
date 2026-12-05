@@ -15,9 +15,13 @@ basis:
   section: §5.3
   quote: 「核刪率」＝核刪點數 ÷ 同一費用年月的申請點數。
 source: nhi
-definition: 核刪點數 ÷ 同一費用年月的申請點數，只算已核定（CLST='2'）的批次。分子＝淨核刪點數（核減＋核刪−申復補付，RVTP 3 一律扣回，不論
-  RVDT 是否晚於今天）；分母＝申請點數 CDAP。撤回批次（X）與審查中的費用年月（CLST='1'，目前 2026-10）都不進分子也不進分母。『累計核刪率』（多個月合併）也是同一口徑：分母只含已核定月份，2026-10
+definition: '核刪點數 ÷ 同一費用年月的申請點數，只算已核定（CLST=''2''）的批次。分子＝淨核刪點數（核減＋核刪−申復補付，RVTP 3 一律扣回，不論
+  RVDT 是否晚於今天）；分母＝申請點數 CDAP。撤回批次（X）與審查中的費用年月（CLST=''1''，目前 2026-10）都不進分子也不進分母。『累計核刪率』（多個月合併）也是同一口徑：分母只含已核定月份，2026-10
   不能進分母。明細每件案件一列：value＝該件淨核刪點數，denominator＝該件申請點數；比率＝SUM(value)/SUM(denominator)。
+
+
+  【compute 用法】compute 不支援 aggregate: ratio；這個指標只當指標說明與 query 範本。用 compute 算時：compute(metric=reviewed_cut_points,
+  ratio_to=reviewed_claim_points)，兩者各自在相同期間、相同分組彙總後相除（結果的 value＝比率、numerator／denominator＝分子分母）。'
 not_:
 - 核刪件數 ÷ 申報件數
 - 分母用合計點數 CDTO

@@ -1,6 +1,6 @@
 id: invoice_lines
 name: 發票明細
-status: draft
+status: approved
 aliases:
 - 發票行
 provenance:

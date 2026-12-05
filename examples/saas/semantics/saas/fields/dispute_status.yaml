@@ -1,6 +1,6 @@
 id: dispute_status
 name: 爭議狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: account_status
 name: 帳號狀態標記
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

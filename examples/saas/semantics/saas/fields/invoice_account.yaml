@@ -1,6 +1,6 @@
 id: invoice_account
 name: 發票付款帳號
-status: draft
+status: approved
 aliases:
 - bill-to
 provenance:

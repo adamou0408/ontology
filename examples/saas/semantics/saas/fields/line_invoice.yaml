@@ -1,6 +1,6 @@
 id: line_invoice
 name: 明細所屬發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

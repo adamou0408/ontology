@@ -1,6 +1,6 @@
 id: subscription_account_link
 name: 訂閱 → 帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

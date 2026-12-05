@@ -24,17 +24,26 @@ not_:
 - 未扣退費（只加正數）
 - 只算看診完成的掛號（報到未看診的掛號費也是實收）
 - 健保申報金額或核定金額（健保給付不在 HIS 實收）
-sql: 'SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM
-  AS value
-
-  FROM OPFE f
-
-  JOIN OPRG r ON r.RGNO = f.RGNO
-
-  JOIN PTMA p ON p.PTNO = r.PTNO
-
-  WHERE COALESCE(p.PTFG,'''') <> ''T'''
+sql: "SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM\
+  \ AS value,\n       (CAST(SUBSTR(f.FEDT,1,3) AS INTEGER) + 1911) || '-' || SUBSTR(f.FEDT,4,2)\
+  \ || '-' || SUBSTR(f.FEDT,6,2) AS fee_date\nFROM OPFE f\nJOIN OPRG r ON r.RGNO =\
+  \ f.RGNO\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE COALESCE(p.PTFG,'') <> 'T'"
 time_field: fees_fedt
+outputs:
+- column: FENO
+- column: FEDT
+- column: FETP
+- column: RGNO
+  type: visit_no
+  description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+- column: RGDT
+- column: BRCD
+- column: DPCD
+- column: DRID
+- column: value
+- column: fee_date
+  type: roc_date
+  description: 收費日 FEDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 uses:
 - fees
 - registrations

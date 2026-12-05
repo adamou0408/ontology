@@ -1,6 +1,6 @@
 id: price_plan
 name: 價格所屬方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

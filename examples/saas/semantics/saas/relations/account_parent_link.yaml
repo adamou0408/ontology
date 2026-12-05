@@ -1,6 +1,6 @@
 id: account_parent_link
 name: 帳號 → 母帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: fx_quote_currency
 name: 報價幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

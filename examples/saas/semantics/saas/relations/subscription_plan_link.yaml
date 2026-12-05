@@ -1,6 +1,6 @@
 id: subscription_plan_link
 name: 訂閱 → 目前方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

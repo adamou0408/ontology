@@ -1,6 +1,6 @@
 id: usage_idempotency_key
 name: 用量去重鍵
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

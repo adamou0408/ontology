@@ -1,6 +1,6 @@
 id: coupon_id
 name: 優惠券編號
-status: draft
+status: approved
 aliases:
 - coupon id
 provenance:

@@ -1,6 +1,6 @@
 id: invoice_currency_link
 name: 發票 → 幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

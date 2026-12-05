@@ -1,6 +1,6 @@
 id: failure_code_code
 name: 扣款失敗原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

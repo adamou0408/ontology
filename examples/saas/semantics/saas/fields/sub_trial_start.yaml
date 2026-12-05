@@ -1,6 +1,6 @@
 id: sub_trial_start
 name: 試用開始時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

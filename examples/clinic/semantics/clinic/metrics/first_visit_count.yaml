@@ -21,12 +21,25 @@ not_:
 - 新病人數（新病人是第一次到本院建病歷，以病人為單位；初診以科為單位）
 - 自己用『資料期間內第一次出現』推算（HIS 只從 2026-06 起，舊系統紀錄不在，會高估）
 - 含取消、退掛、爽約的初診掛號
-sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.PTNO\nFROM OPRG r\nJOIN PTMA\
-  \ p ON p.PTNO = r.PTNO\nWHERE r.RGST = '2'\n  AND COALESCE(p.PTFG,'') <> 'T'\n \
-  \ AND r.RGFV = '1'"
+sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.PTNO,\n       (CAST(SUBSTR(r.RGDT,1,3)\
+  \ AS INTEGER) + 1911) || '-' || SUBSTR(r.RGDT,4,2) || '-' || SUBSTR(r.RGDT,6,2)\
+  \ AS visit_date\nFROM OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGST = '2'\n\
+  \  AND COALESCE(p.PTFG,'') <> 'T'\n  AND r.RGFV = '1'"
 value_column: RGNO
 aggregate: count
 time_field: registrations_rgdt
+outputs:
+- column: RGNO
+  type: visit_no
+  description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+- column: RGDT
+- column: BRCD
+- column: DPCD
+- column: DRID
+- column: PTNO
+- column: visit_date
+  type: roc_date
+  description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 uses:
 - registrations
 - patients

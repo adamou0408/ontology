@@ -1,6 +1,6 @@
 id: sub_canceled_at
 name: 提出取消時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

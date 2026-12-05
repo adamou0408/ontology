@@ -1,6 +1,6 @@
 id: sub_created_at
 name: 訂閱建立時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

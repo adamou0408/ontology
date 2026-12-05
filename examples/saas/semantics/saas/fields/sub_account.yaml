@@ -1,6 +1,6 @@
 id: sub_account
 name: 訂閱帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

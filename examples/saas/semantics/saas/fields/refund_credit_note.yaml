@@ -1,6 +1,6 @@
 id: refund_credit_note
 name: 退款折讓單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

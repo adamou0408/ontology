@@ -1,6 +1,6 @@
 id: invoice_issued_at
 name: 發票開立時間
-status: draft
+status: approved
 aliases:
 - 開票日
 - 開立日

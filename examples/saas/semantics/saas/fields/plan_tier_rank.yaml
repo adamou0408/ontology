@@ -1,6 +1,6 @@
 id: plan_tier_rank
 name: 方案等級
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: account_id
 name: 帳號編號
-status: draft
+status: approved
 aliases:
 - account id
 - 帳號 ID

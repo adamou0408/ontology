@@ -1,6 +1,6 @@
 id: cn_status
 name: 折讓單狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

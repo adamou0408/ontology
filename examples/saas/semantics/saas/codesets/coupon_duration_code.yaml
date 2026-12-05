@@ -1,6 +1,6 @@
 id: coupon_duration_code
 name: 優惠券期限
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

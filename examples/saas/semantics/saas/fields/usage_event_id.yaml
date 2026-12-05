@@ -1,6 +1,6 @@
 id: usage_event_id
 name: 用量事件編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

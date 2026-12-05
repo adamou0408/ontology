@@ -1,6 +1,6 @@
 id: account_type_code
 name: 帳號類型
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

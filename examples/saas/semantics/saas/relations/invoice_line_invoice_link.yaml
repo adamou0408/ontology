@@ -1,6 +1,6 @@
 id: invoice_line_invoice_link
 name: 發票明細 → 發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

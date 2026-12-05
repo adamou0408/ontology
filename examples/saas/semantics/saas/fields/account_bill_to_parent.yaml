@@ -1,6 +1,6 @@
 id: account_bill_to_parent
 name: 由母公司付款
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

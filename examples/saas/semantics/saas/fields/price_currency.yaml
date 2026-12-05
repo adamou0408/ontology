@@ -1,6 +1,6 @@
 id: price_currency
 name: 價格幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -25,11 +25,27 @@ not_:
 - 報到後未看診（RGST='1'）算爽約
 - 看診日還沒到的預約算爽約
 sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.RGWY, r.RGST,\n       CASE\
-  \ WHEN r.RGST = '0' THEN 1 ELSE 0 END AS value\nFROM OPRG r\nJOIN PTMA p ON p.PTNO\
-  \ = r.PTNO\nWHERE r.RGWY IN ('2','3')\n  AND r.RGDT < printf('%03d%s', strftime('%Y','now','localtime')\
-  \ - 1911, strftime('%m%d','now','localtime'))\n  AND COALESCE(p.PTFG,'') <> 'T'"
+  \ WHEN r.RGST = '0' THEN 1 ELSE 0 END AS value,\n       (CAST(SUBSTR(r.RGDT,1,3)\
+  \ AS INTEGER) + 1911) || '-' || SUBSTR(r.RGDT,4,2) || '-' || SUBSTR(r.RGDT,6,2)\
+  \ AS visit_date\nFROM OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGWY IN ('2','3')\n\
+  \  AND r.RGDT < printf('%03d%s', CAST(strftime('%Y', :as_of) AS INTEGER) - 1911,\
+  \ strftime('%m%d', :as_of))\n  AND COALESCE(p.PTFG,'') <> 'T'"
 aggregate: avg
 time_field: registrations_rgdt
+outputs:
+- column: RGNO
+  type: visit_no
+  description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+- column: RGDT
+- column: BRCD
+- column: DPCD
+- column: DRID
+- column: RGWY
+- column: RGST
+- column: value
+- column: visit_date
+  type: roc_date
+  description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 uses:
 - registrations
 - patients

@@ -1,6 +1,6 @@
 id: sub_cancel_at_period_end
 name: 期末取消
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

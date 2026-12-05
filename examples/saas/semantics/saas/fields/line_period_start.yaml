@@ -1,6 +1,6 @@
 id: line_period_start
 name: 明細服務期間起
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

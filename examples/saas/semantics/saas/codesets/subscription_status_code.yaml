@@ -1,6 +1,6 @@
 id: subscription_status_code
 name: 訂閱狀態（目前）
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: subscription_id
 name: 訂閱編號
-status: draft
+status: approved
 aliases:
 - subscription id
 provenance:

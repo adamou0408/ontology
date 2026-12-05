@@ -158,7 +158,7 @@ questions:
     SELECT SUM(d.CDTO) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID WHERE h.CLFM = '2026-08'
 - id: E17
   source: nhi
-  uses: [drug_cost_ratio]
+  uses: [drug_cost_ratio, claim_drug_points, claim_total_points]
   question: 2026 年 10 月的藥費占率（藥費點數 ÷ 合計點數）？【回答一個比例，小數】
   gold: |
     SELECT 1.0 * SUM(d.CDDG) / SUM(d.CDTO) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID
@@ -177,7 +177,7 @@ questions:
     SELECT 1.0 * SUM(CASE WHEN RVTP = '3' THEN RVPT ELSE 0 END) / SUM(CASE WHEN RVTP IN ('1','2') THEN RVPT ELSE 0 END) FROM CLRV
 - id: E19
   source: nhi
-  uses: [cut_rate]
+  uses: [cut_rate, reviewed_cut_points, reviewed_claim_points]
   question: 2026 年 6–9 月的累計核刪率（淨核刪點數 ÷ 已核定月份的申請點數）？【回答一個比例，小數】
   gold: |
     SELECT 1.0 * (SELECT SUM(CASE WHEN v.RVTP IN ('1','2') THEN v.RVPT WHEN v.RVTP = '3' THEN -v.RVPT ELSE 0 END)

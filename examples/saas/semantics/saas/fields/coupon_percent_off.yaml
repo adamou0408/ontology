@@ -1,6 +1,6 @@
 id: coupon_percent_off
 name: 優惠折扣百分比
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

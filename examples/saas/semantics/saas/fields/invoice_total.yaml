@@ -1,6 +1,6 @@
 id: invoice_total
 name: 發票含稅總額
-status: draft
+status: approved
 aliases:
 - 發票金額
 provenance:

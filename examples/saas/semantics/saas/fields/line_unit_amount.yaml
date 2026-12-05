@@ -1,6 +1,6 @@
 id: line_unit_amount
 name: 明細單價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

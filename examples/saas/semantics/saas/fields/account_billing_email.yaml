@@ -1,6 +1,6 @@
 id: account_billing_email
 name: 帳單 Email
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

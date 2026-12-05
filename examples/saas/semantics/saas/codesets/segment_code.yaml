@@ -1,6 +1,6 @@
 id: segment_code
 name: 客群
-status: draft
+status: approved
 description: 子帳號的客群一律空白；報告採用最上層母公司的值
 provenance:
 - source: conversation

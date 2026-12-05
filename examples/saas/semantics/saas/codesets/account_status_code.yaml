@@ -1,6 +1,6 @@
 id: account_status_code
 name: 帳號狀態（計費系統標記）
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

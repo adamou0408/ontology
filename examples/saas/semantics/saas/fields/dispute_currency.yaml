@@ -1,6 +1,6 @@
 id: dispute_currency
 name: 爭議幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

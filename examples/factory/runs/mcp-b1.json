@@ -1,0 +1,331 @@
+[
+ {
+  "id": "F01",
+  "path": "compute",
+  "answer": [
+   [
+    211263
+   ]
+  ],
+  "note": "compute(output_qty, 202610)：量產工單入庫點(rk_flag=Y)良品，排除作廢，生產日(08:00換日)歸月"
+ },
+ {
+  "id": "F02",
+  "path": "compute",
+  "answer": [
+   [
+    "一線",
+    37170
+   ],
+   [
+    "二線",
+    22129
+   ],
+   [
+    "三線",
+    150582
+   ]
+  ],
+  "note": "compute(output_qty, 202609, group_by line_name via machine_id)；經工單產線結果相同"
+ },
+ {
+  "id": "F03",
+  "path": "free_sql",
+  "answer": [
+   [
+    112479
+   ]
+  ],
+  "note": "output_qty 範本 SQL + bg.banbie='Y'（output_qty 無 banbie 維度）；生產日 2026-11；報工班別與 bg_start 時段判斷一致"
+ },
+ {
+  "id": "F04",
+  "path": "compute+step",
+  "answer": [
+   [
+    "成形壓製",
+    907
+   ],
+   [
+    "燒結",
+    1476
+   ],
+   [
+    "熱處理",
+    1183
+   ],
+   [
+    "整形包裝",
+    467
+   ],
+   [
+    "返工",
+    644
+   ]
+  ],
+  "note": "compute(scrap_qty, 202610, filters machine_line=L3, group_by op_seq)，含返工站99、熱處理公斤換件；工序名稱由 gylx.op_mc 對照"
+ },
+ {
+  "id": "F05",
+  "path": "compute",
+  "answer": [
+   [
+    94.6
+   ]
+  ],
+  "note": "first_pass_good_qty ratio_to first_op_input_qty, 202609 = 204829/216530"
+ },
+ {
+  "id": "F06",
+  "path": "compute",
+  "answer": [
+   [
+    "一線",
+    97.36
+   ],
+   [
+    "二線",
+    93.82
+   ],
+   [
+    "三線",
+    97.3
+   ]
+  ],
+  "note": "最終良率 = output_qty ratio_to first_op_input_qty, 202609, 依產線"
+ },
+ {
+  "id": "F07",
+  "path": "compute+step",
+  "answer": [
+   [
+    "一線",
+    75.92
+   ],
+   [
+    "二線",
+    68.09
+   ],
+   [
+    "三線",
+    75.4
+   ]
+  ],
+  "note": "產線OEE=瓶頸機台(DRH-102/FRS-202/SNT-302)可用率×性能×品質，三個 compute ratio(engpass=J) 相乘；與 kpi_oee 概念 SQL 一致"
+ },
+ {
+  "id": "F08",
+  "path": "compute",
+  "answer": [
+   [
+    "SNT-302",
+    92.86
+   ],
+   [
+    "DRH-102",
+    94.06
+   ],
+   [
+    "FRS-202",
+    94.17
+   ]
+  ],
+  "note": "oee_run_time_min ratio_to oee_planned_time_min, 202610, 依機台升冪取 3（排除試產班次、返工站）"
+ },
+ {
+  "id": "F09",
+  "path": "compute+step",
+  "answer": [
+   [
+    "一線",
+    85.5
+   ],
+   [
+    "二線",
+    66.1
+   ],
+   [
+    "三線",
+    76.0
+   ]
+  ],
+  "note": "downtime_loss_min 202608 依產線(機台所屬)，分鐘÷60；重疊合併、微停機(<5分)不算、含換模R01、排除試產班次"
+ },
+ {
+  "id": "F10",
+  "path": "compute+step",
+  "answer": [
+   [
+    "SNT-302",
+    42.8
+   ],
+   [
+    "DRH-102",
+    51.9
+   ],
+   [
+    "FRS-202",
+    68.1
+   ]
+  ],
+  "note": "MTBF=equipment_run_time_min ratio_to failure_count, 202609, 升冪取3，分鐘÷60"
+ },
+ {
+  "id": "F11",
+  "path": "compute",
+  "answer": [
+   [
+    59.4
+   ]
+  ],
+  "note": "failure_downtime_min ratio_to failure_count, 202610 = 4748.97/80"
+ },
+ {
+  "id": "F12",
+  "path": "compute",
+  "answer": [
+   [
+    96.39
+   ]
+  ],
+  "note": "fqc_lot_pass_count ratio_to fqc_lot_count, 202610 = 267/277（最後一次檢驗、特採APPR視同合格、排除試產批、依首次檢驗日歸月）"
+ },
+ {
+  "id": "F13",
+  "path": "compute",
+  "answer": [
+   [
+    "P2201",
+    3.791
+   ],
+   [
+    "P2202",
+    2.507
+   ],
+   [
+    "P1101",
+    1.938
+   ]
+  ],
+  "note": "fqc_defect_qty ratio_to fqc_sample_qty, 202609, group_by item_no 降冪取3"
+ },
+ {
+  "id": "F14",
+  "path": "compute",
+  "answer": [
+   [
+    "材料不良",
+    980
+   ],
+   [
+    "功能不良",
+    768
+   ],
+   [
+    "外觀不良",
+    608
+   ],
+   [
+    "尺寸不良",
+    505
+   ]
+  ],
+  "note": "fqc_defect_qty 202606..202611 group_by defect_major_name（不良代碼遞迴捲到第1階）"
+ },
+ {
+  "id": "F15",
+  "path": "compute+step",
+  "answer": [
+   [
+    10079
+   ]
+  ],
+  "note": "responsible_return_qty(QMS)=1933 ÷ normal_shipment_qty(MES)=191781 ×1e6"
+ },
+ {
+  "id": "F16",
+  "path": "compute+step",
+  "answer": [
+   [
+    "一線",
+    3094
+   ],
+   [
+    "二線",
+    1315
+   ],
+   [
+    "三線",
+    3611
+   ]
+  ],
+  "note": "return_qty(未取消、不分責任、箱換件) 202609..202611；item_no 為機密欄位會遮罩，改依 lot_no 分組再到 MES 以入庫報工批號對產線（工單/機台產線一致）"
+ },
+ {
+  "id": "F17",
+  "path": "compute",
+  "answer": [
+   [
+    "FRS-202",
+    74.64
+   ]
+  ],
+  "note": "oee_ideal_time_min ratio_to oee_run_time_min, 202610, machine FRS-202（L2 瓶頸）"
+ },
+ {
+  "id": "F18",
+  "path": "compute",
+  "answer": [
+   [
+    83.3
+   ]
+  ],
+  "note": "pm_ontime_count ratio_to pm_due_count, 202608 = 10/12（依到期日歸月，寬限7天）"
+ },
+ {
+  "id": "F19",
+  "path": "compute",
+  "answer": [
+   [
+    "DRH-102",
+    157169
+   ],
+   [
+    "SNT-302",
+    123614
+   ],
+   [
+    "FRS-202",
+    118260
+   ]
+  ],
+  "note": "maintenance_cost 202608..202610 依完工時間，人工費率依完工日生效值，top3"
+ },
+ {
+  "id": "F20",
+  "path": "compute+step",
+  "answer": [
+   [
+    "M0011",
+    2922.6
+   ],
+   [
+    "M0012",
+    9659.9
+   ],
+   [
+    "M0021",
+    22144.7
+   ],
+   [
+    "M0031",
+    9130.4
+   ],
+   [
+    "M0032",
+    8616.1
+   ]
+  ],
+  "note": "theoretical_material_qty 202611 group_by comp_item（BOM 依工單版本、含試產）；鋼材=M0011 S45C圓棒/M0012 SCM440圓棒，鋁錠=M0021 ADC12，鐵粉=M0031 Fe-Cu-C混合鐵粉/M0032 Fe-Ni-Mo預合金粉；排除M0091紙箱(PCS)"
+ }
+]

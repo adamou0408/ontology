@@ -1,6 +1,6 @@
 id: invoice_status_code
 name: 發票狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

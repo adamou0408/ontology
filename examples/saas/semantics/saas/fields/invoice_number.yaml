@@ -1,6 +1,6 @@
 id: invoice_number
 name: 發票號碼
-status: draft
+status: approved
 aliases:
 - invoice number
 provenance:

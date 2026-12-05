@@ -1,6 +1,6 @@
 id: refund_payment_link
 name: 退款 → 原付款
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder
