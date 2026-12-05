@@ -5,3 +5,7 @@ __pycache__/
 .pytest_cache/
 .claude/worktrees/
 examples/*/mock/data/*.db
+.audit/
+semantics/**/.lock
+examples/**/.lock
+*.tmp

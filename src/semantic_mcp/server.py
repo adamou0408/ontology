@@ -528,9 +528,11 @@ class Tools:
                                 "description": sobj.description},
                      "tables": out_tables}
         if undefined:
-            out["undefined_tables"] = [{"physical": p, "columns": [{"column": c, "data_type": d, "meaning": "未定義"}
-                                                                   for c, d in physical[p]]} if table else
-                                       {"physical": p, "column_count": len(physical[p]), "meaning": "未定義"}
+            real = getattr(physical, "real", {})   # 回報資料庫裡的實際表名（大小寫照原樣）
+            out["undefined_tables"] = [{"physical": real.get(p, p),
+                                        "columns": [{"column": c, "data_type": d, "meaning": "未定義"}
+                                                    for c, d in physical[p]]} if table else
+                                       {"physical": real.get(p, p), "column_count": len(physical[p]), "meaning": "未定義"}
                                        for p in undefined]
         if table and not pick and not undefined:
             out["error"] = f"這個 Source 沒有表「{table}」"
@@ -819,18 +821,20 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
-def build_server(tools: Tools, gov=None):
+def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。
-    gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。"""
+    gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。
+    hook（T-010b，auth.ToolHook）：包住每個工具，做身分、每包權限與稽核紀錄；server_kwargs 轉給 MCPServer（HTTP 的 token 驗證）。"""
     import functools
 
     from mcp.server.mcpserver import MCPServer
 
-    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""))
+    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""),
+                       **server_kwargs)
 
     def register(fn):
         if gov is None:
-            server.add_tool(fn)
+            server.add_tool(hook(fn) if hook else fn)
             return
 
         @functools.wraps(fn)
@@ -840,7 +844,7 @@ def build_server(tools: Tools, gov=None):
             if isinstance(out, dict):
                 out = {**out, "pending_count": gov.pending_count()}
             return out
-        server.add_tool(annotated)
+        server.add_tool(hook(annotated) if hook else annotated)
 
     def search(text: str, package: str | None = None) -> dict:
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
@@ -953,8 +957,10 @@ def _governance_tools(gov) -> list:
 
 
 def check_roles(tools: Tools) -> list[str]:
-    """啟動時檢查每個已核可 Source 的資料庫帳號（R-06）：權限太大回傳錯誤訊息；連不上只是警告（資料庫可能晚點才起來，
-    第一次查詢時會再檢查）。"""
+    """啟動檢查每個已核可 Source（R-04、R-06）；回傳不能啟動的原因。
+    - 正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）沒設 Source 的 url_env 環境變數 → 不能啟動
+    - 資料庫帳號權限太大（superuser、能讀寫伺服器檔案）→ 不能啟動
+    - 連不上只是警告（資料庫可能晚點才起來，第一次查詢時會再檢查帳號）"""
     import sys
 
     from .sources import engine
@@ -964,7 +970,12 @@ def check_roles(tools: Tools) -> list[str]:
         if tools._obj(full).status != "approved":
             continue
         try:
-            engine(url_for(tools._obj(full), tools.store.root.parent))
+            url = url_for(tools._obj(full), tools.store.root.parent)
+        except RuntimeError as e:
+            bad.append(f"{full}：{e}")
+            continue
+        try:
+            engine(url)
         except UnsafeRole as e:
             bad.append(f"{full}：{e}")
         except Exception as e:  # noqa: BLE001
@@ -973,21 +984,6 @@ def check_roles(tools: Tools) -> list[str]:
 
 
 def main() -> int:
-    import logging
-    import sys
-    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)   # 資料庫完整錯誤只進伺服器日誌（stderr），不回給用戶端
-    try:
-        tools = Tools.from_env()
-    except ValueError as e:
-        print(f"無法啟動：{e}", file=sys.stderr)
-        return 2
-    for p in tools.store.errors():
-        print(f"語意錯誤：{p}", file=sys.stderr)
-    bad = check_roles(tools)
-    if bad:
-        for b in bad:
-            print(f"無法啟動：{b}", file=sys.stderr)
-        return 2
-    from .governance import Governance
-    build_server(tools, Governance.from_env(tools)).run("stdio")
-    return 0
+    """stdio 入口；啟動檢查、HTTP 與稽核在 deploy.py（T-010b）。"""
+    from .deploy import serve
+    return serve()

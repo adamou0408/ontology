@@ -3,7 +3,7 @@
 
 刻意放進實作者沒測過的東西：大寫表名、含空白的表名與欄位名、空表、SQLite 日期函式、字串裡的時間（10:30）、
 多語意包＋多 Source 的不猜測行為、跨 Source 的 fanout、update／history／revert／deprecate／impact。
-找到但未修的問題以 xfail(strict=True) 標記。
+找到的問題原以 xfail(strict=True) 標記；T-010c 已修正並移除標記。
 """
 import json
 import os
@@ -304,7 +304,6 @@ def test_sqlite_is_still_read_only(blank):
     assert td.query("SELECT COUNT(*) FROM appointments", source="clinic")["rows"] == [[5]]
 
 
-@pytest.mark.xfail(strict=True, reason="evaluation.schema_ddl 不加識別字引號：含空白的表名／欄位名匯出成不合法的 DDL")
 def test_export_ddl_quotes_identifiers(blank):
     build(blank)
     store = Store(blank)
@@ -314,8 +313,6 @@ def test_export_ddl_quotes_identifiers(blank):
     con.executescript(ddl.replace(",\n);", "\n);"))      # 去掉尾逗號後，應該是可執行的 DDL
 
 
-@pytest.mark.xfail(strict=True, reason="describe_source／profile 回傳的實體表名被轉成小寫（sources.columns 以小寫為鍵），"
-                                       "undefined_tables 顯示 'patients' 而非實際的 'Patients'")
 def test_undefined_tables_keep_real_case(blank):
     store = Store(blank)
     Governance(blank, "base", user="a").propose("source", "clinic", {"name": "c", "type": "database",
@@ -385,9 +382,6 @@ def test_dialect_sql_only_in_sources():
             assert w not in code, (p.name, w)
 
 
-@pytest.mark.xfail(strict=True, reason="governance.profile 把實體表名轉小寫後才加引號（sample_sql(url, physical_name.lower(), …)）："
-                                       "SQLite 不分大小寫所以沒事，但 PostgreSQL 的 \"Patients\"、\"Visit Notes\" 會變成不存在的 "
-                                       "\"patients\"、\"visit notes\"（已在本機 PG 16 實測：relation \"patients\" does not exist）")
 def test_profile_keeps_physical_case_for_quoting(blank, monkeypatch):
     import semantic_mcp.governance as gov_mod
     seen = []

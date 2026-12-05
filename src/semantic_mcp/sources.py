@@ -223,6 +223,18 @@ def safe_error(e: BaseException) -> str:
     return msg
 
 
+def _app_name() -> str:
+    """PostgreSQL application_name：semantic_mcp:<目前身分>（HTTP 模式來自 token，stdio 來自 SEMANTIC_USER）。"""
+    user = None
+    try:
+        from .auth import current_user_name
+        user = current_user_name()
+    except Exception:  # noqa: BLE001  沒有 auth 模組或不在請求裡
+        user = None
+    user = user or os.environ.get("SEMANTIC_USER") or "anonymous"
+    return ("semantic_mcp:" + re.sub(r"[^\w.@-]", "_", user))[:63]
+
+
 def run(url: str, sql: str, params: dict | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
     """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。"""
     eng = engine(url)
@@ -240,6 +252,8 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
         stmt = stmt.bindparams(*binds)
         params = {k: list(v) if isinstance(v, (set, tuple)) else v for k, v in params.items()}
     with eng.connect() as con:
+        if eng.dialect.name == "postgresql":   # 誰在查：DBA 在 pg_stat_activity 看得到（交易內有效，rollback 後還原）
+            con.execute(text("SELECT set_config('application_name', :n, true)"), {"n": _app_name()})
         if eng.dialect.name not in ("postgresql", "sqlite"):
             con = con.execution_options(stream_results=True)   # 其他方言用伺服器端游標，不整批緩衝
         res = con.execute(stmt, params)
@@ -267,19 +281,39 @@ def dialect_of(url: str) -> str:
     return engine(url).dialect.name
 
 
-def columns(url: str) -> dict[str, list[tuple[str, str]]]:
-    """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}。
+class Tables(dict):
+    """{小寫表名: [(欄位名, 型別)]}；real 是 {小寫表名: 資料庫裡的實際表名}（大小寫、空白照原樣，加引號時要用它）。"""
+
+    def __init__(self):
+        super().__init__()
+        self.real: dict[str, str] = {}
+
+    def add(self, table: str, col: str, typ: str) -> None:
+        self.real.setdefault(table.lower(), table)
+        self.setdefault(table.lower(), []).append((col, typ))
+
+
+def columns(url: str) -> Tables:
+    """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}，.real 查實際表名。
     PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""
-    out: dict[str, list[tuple[str, str]]] = {}
+    out = Tables()
     sql = _COLUMNS_SQL.get(dialect_of(url))
     if sql:
         for t, c, typ in run(url, sql)[1]:
-            out.setdefault(str(t).lower(), []).append((str(c), str(typ)))
+            out.add(str(t), str(c), str(typ))
         return out
     insp = inspect(engine(url))
     for t in [*insp.get_table_names(), *insp.get_view_names()]:
-        out[t.lower()] = [(c["name"], str(c["type"])) for c in insp.get_columns(t)]
+        for c in insp.get_columns(t):
+            out.add(t, c["name"], str(c["type"]))
+        out.real.setdefault(t.lower(), t)
+        out.setdefault(t.lower(), [])
     return out
+
+
+def zero_rows_sql(sql: str) -> str:
+    """只驗證能不能執行、不取資料的寫法（各方言都接受 WHERE 1 = 0；換行包住，結尾的 -- 註解不會吃掉右括號）。"""
+    return f"SELECT * FROM (\n{clean(sql)}\n) q WHERE 1 = 0"
 
 
 def quote(url: str, name: str) -> str:

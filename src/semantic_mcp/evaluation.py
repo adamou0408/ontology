@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from datetime import date, datetime
 from decimal import Decimal
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from .sources import columns, run, url_for
+from .sources import clean, columns, dialect_of, quote, run, url_for
 from .store import Problem, Store, pick_package, pick_source
 
 
@@ -44,8 +45,42 @@ def norm(v):
     return v
 
 
-def rows(url: str, sql: str) -> list[tuple]:
-    _, rs = run(url, sql)
+MAX_ROWS_ENV = "SEMANTIC_EVAL_MAX_ROWS"
+DEFAULT_MAX_ROWS = 100_000
+
+
+class TooManyRows(RuntimeError):
+    """驗收題 SQL 的結果超過列數上限（保護 server 記憶體；fail closed）。"""
+
+
+def max_rows() -> int:
+    """驗收題比對時，一段 SQL 最多取幾列（環境變數 SEMANTIC_EVAL_MAX_ROWS，預設 100000）。"""
+    try:
+        n = int(os.environ.get(MAX_ROWS_ENV, DEFAULT_MAX_ROWS))
+    except ValueError:
+        n = DEFAULT_MAX_ROWS
+    return max(1, n)
+
+
+def limited_sql(url: str, sql: str, n: int) -> str:
+    """把 SQL 包成子查詢並限制列數（在資料庫端限制，不把整個結果拉回來；寫法依方言）。"""
+    body = clean(sql)
+    d = dialect_of(url)
+    if d == "mssql":
+        return f"SELECT TOP {int(n)} * FROM (\n{body}\n) q"
+    if d == "oracle":
+        return f"SELECT * FROM (\n{body}\n) q FETCH FIRST {int(n)} ROWS ONLY"
+    return f"SELECT * FROM (\n{body}\n) q LIMIT {int(n)}"
+
+
+def rows(url: str, sql: str, cap: int | None = None, strict: bool = True) -> list[tuple]:
+    """執行 SQL，最多取 cap 列（預設 max_rows()）。strict 時超過上限丟 TooManyRows（不默默截斷後比對）；
+    strict=False 只取前 cap 列（例如只需要知道「有沒有結果」）。"""
+    cap = max_rows() if cap is None else max(1, int(cap))
+    fetch = cap + 1 if strict else cap
+    _, rs = run(url, limited_sql(url, sql, fetch), limit=fetch)
+    if strict and len(rs) > cap:
+        raise TooManyRows(f"結果超過 {cap} 列上限（{MAX_ROWS_ENV}），為保護記憶體拒絕比對；請把題目的 SQL 先彙總")
     return [tuple(norm(v) for v in r) for r in rs]
 
 
@@ -84,7 +119,9 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
     return True
 
 
-def check_questions(store: Store, eval_file: Path, package: str | None = None) -> tuple[list[Problem], int]:
+def check_questions(store: Store, eval_file: Path, package: str | None = None,
+                    gold_cache: dict | None = None) -> tuple[list[Problem], int]:
+    """gold_cache：{(url, 題號): gold 結果列或錯誤字串}；有給就順便填好，之後 Governance.score 不必再查一次。"""
     data = load(eval_file)
     try:
         pkg, _ = target(store, data, package)
@@ -105,6 +142,15 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None) -
                 problems.append(Problem(qid, f"uses 指到不存在的語意「{u}」"))
         try:
             g = rows(url, q["gold"])
+        except Exception as e:  # noqa: BLE001
+            msg = f"gold SQL 錯誤：{str(e).splitlines()[0]}"
+            if gold_cache is not None:
+                gold_cache[(url, qid)] = msg
+            problems.append(Problem(qid, f"SQL 錯誤：{str(e).splitlines()[0]}"))
+            continue
+        if gold_cache is not None:
+            gold_cache[(url, qid)] = g
+        try:
             n = rows(url, q["naive"])
         except Exception as e:  # noqa: BLE001
             problems.append(Problem(qid, f"SQL 錯誤：{str(e).splitlines()[0]}"))
@@ -150,9 +196,10 @@ def score(store: Store, eval_file: Path, answers_file: Path, package: str | None
 def schema_ddl(url: str) -> str:
     """實體結構的 DDL 摘要（讀結構的方言差異在 sources.columns）。"""
     out = []
-    for t, cols in sorted(columns(url).items()):
-        out.append(f"CREATE TABLE {t} (")
-        out += [f"  {c} {typ}," for c, typ in cols]
+    tables = columns(url)
+    for t, cols in sorted(tables.items()):
+        out.append(f"CREATE TABLE {quote(url, tables.real.get(t, t))} (")   # 識別字一律加引號（含空白、大小寫）
+        out += [f"  {quote(url, c)} {typ}," for c, typ in cols]
         out.append(");\n")
     return "\n".join(out).rstrip()
 

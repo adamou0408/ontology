@@ -12,7 +12,7 @@ from pathlib import Path
 from .meta import iter_executables
 import logging
 
-from .sources import RejectedSQL, clean, dialect_of, guard, run, url_for
+from .sources import RejectedSQL, dialect_of, guard, run, safe_error, url_for, zero_rows_sql
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 from .store import Problem, Store
@@ -38,12 +38,12 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
                     t = store.resolve(p.type, store.package_of(full))
                     params[p.name] = list(store.objects[t].examples or [""]) if t else [""]
                 guard(sql, store.objects[src_full].dialect or dialect_of(url))
-                wrapped = f"SELECT * FROM (\n{clean(sql)}\n) q LIMIT 0" if not params else sql
+                wrapped = zero_rows_sql(sql) if not params else sql   # 方言寫法在 sources.py
                 run(url, wrapped, params, limit=0)
             except RejectedSQL as e:
                 problems.append(Problem(full, f"{fname} 被拒絕：{e}"))
             except Exception as e:  # noqa: BLE001  任何錯誤都要回報給寫的人
-                msg = str(e).splitlines()[0]
+                msg = safe_error(e)
                 problems.append(Problem(full, f"{fname} 的 SQL 無法執行：{msg}"))
     return problems
 

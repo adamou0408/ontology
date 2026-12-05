@@ -41,7 +41,8 @@ def as_user(g: Governance, user: str | None) -> Governance:
 
 
 def snapshot(root: Path) -> dict[str, str]:
-    return {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8") for p in sorted(root.rglob("*")) if p.is_file()}
+    return {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8") for p in sorted(root.rglob("*"))
+            if p.is_file() and p.name != ".lock"}  # 每包的鎖檔（R-11）不算內容
 
 
 NEW_CONCEPT = {"name": "重要客戶", "source": "db", "definition": "下過已確認訂單的客戶", "not_": ["所有客戶"],
