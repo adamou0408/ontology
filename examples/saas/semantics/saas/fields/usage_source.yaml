@@ -1,0 +1,10 @@
+id: usage_source
+name: 用量事件來源
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:51+00:00'
+table: usage_events
+column: source
+codeset: usage_source_code

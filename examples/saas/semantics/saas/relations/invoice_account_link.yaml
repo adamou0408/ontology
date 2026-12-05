@@ -1,0 +1,12 @@
+id: invoice_account_link
+name: 發票 → 付款帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:17+00:00'
+from_fields:
+- invoice_account
+to_fields:
+- account_account_id
+use_when: 查發票的付款人（bill-to）

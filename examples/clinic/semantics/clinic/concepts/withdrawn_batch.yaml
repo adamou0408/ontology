@@ -1,6 +1,6 @@
 id: withdrawn_batch
 name: 撤回批次
-status: draft
+status: approved
 aliases:
 - 撤回申報
 - 撤銷批次

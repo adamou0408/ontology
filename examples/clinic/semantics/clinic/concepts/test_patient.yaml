@@ -1,6 +1,6 @@
 id: test_patient
 name: 測試病歷
-status: draft
+status: approved
 aliases:
 - 測試病人
 - 教育訓練病歷

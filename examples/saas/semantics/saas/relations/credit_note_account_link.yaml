@@ -1,0 +1,12 @@
+id: credit_note_account_link
+name: 折讓單 → 帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:18+00:00'
+from_fields:
+- cn_account
+to_fields:
+- account_account_id
+use_when: 查折讓單屬於哪個帳號

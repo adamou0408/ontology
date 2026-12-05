@@ -1,0 +1,10 @@
+id: usage_account
+name: 用量帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:49+00:00'
+table: usage_events
+column: account_id
+semantic_type: account_id

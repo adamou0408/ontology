@@ -1,6 +1,6 @@
 id: claim_amount
 name: 健保申報金額
-status: draft
+status: approved
 aliases:
 - 申報金額
 - 申請金額

@@ -1,0 +1,12 @@
+id: subscription_version_subscription_link
+name: 訂閱版本 → 訂閱
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:16+00:00'
+from_fields:
+- subver_subscription
+to_fields:
+- sub_subscription_id
+use_when: 查版本屬於哪張訂閱（幣別、帳號、優惠券都在訂閱上）

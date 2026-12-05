@@ -1,0 +1,12 @@
+id: account_parent_link
+name: 帳號 → 母帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:14+00:00'
+from_fields:
+- account_parent
+to_fields:
+- account_account_id
+use_when: 找上一層母帳號；找最上層母公司（客戶）要沿這條遞迴到 parent_account_id 為空

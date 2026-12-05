@@ -1,6 +1,6 @@
 id: self_pay_patient
 name: 自費身分病人
-status: draft
+status: approved
 aliases:
 - 自費病人
 - 無健保病人

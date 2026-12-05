@@ -1,6 +1,6 @@
 id: drug_rx_quantity
 name: 藥品處方量
-status: draft
+status: approved
 aliases:
 - 用藥量
 - 藥品使用量

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:51+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "usage_received_at", "name": "用量接收時間", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:50+00:00"}], "table": "usage_events", "column": "received_at", "meaning": "系統收到時間；不作歸屬依據"}}

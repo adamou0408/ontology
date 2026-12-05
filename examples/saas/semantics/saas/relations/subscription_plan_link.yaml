@@ -1,0 +1,12 @@
+id: subscription_plan_link
+name: 訂閱 → 目前方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:15+00:00'
+from_fields:
+- sub_plan
+to_fields:
+- plan_plan_id
+use_when: 查訂閱目前的方案（歷史方案走 subscription_version_plan_link）

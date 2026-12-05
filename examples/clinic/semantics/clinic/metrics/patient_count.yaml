@@ -1,6 +1,6 @@
 id: patient_count
 name: 就診病人數
-status: draft
+status: approved
 aliases:
 - 看診病人數
 - 病人數

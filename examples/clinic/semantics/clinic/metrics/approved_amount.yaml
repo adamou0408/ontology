@@ -1,6 +1,6 @@
 id: approved_amount
 name: 健保核定金額
-status: draft
+status: approved
 aliases:
 - 核定金額
 - 核付金額

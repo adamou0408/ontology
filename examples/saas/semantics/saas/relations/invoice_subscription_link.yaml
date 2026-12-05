@@ -1,0 +1,12 @@
+id: invoice_subscription_link
+name: 發票 → 訂閱
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:17+00:00'
+from_fields:
+- invoice_subscription
+to_fields:
+- sub_subscription_id
+use_when: 查發票屬於哪張訂閱

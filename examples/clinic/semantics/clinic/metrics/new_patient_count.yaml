@@ -1,6 +1,6 @@
 id: new_patient_count
 name: 新病人數
-status: draft
+status: approved
 aliases:
 - 新病人
 - 新病患數

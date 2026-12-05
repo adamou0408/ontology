@@ -1,6 +1,6 @@
 id: claim_case_count
 name: 健保申報件數
-status: draft
+status: approved
 aliases:
 - 申報件數
 - 申報案件數

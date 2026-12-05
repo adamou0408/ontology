@@ -1,0 +1,12 @@
+id: invoice_line_plan_link
+name: 發票明細 → 方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:18+00:00'
+from_fields:
+- line_plan
+to_fields:
+- plan_plan_id
+use_when: 查明細的產品線（core／addon／metered／service）

@@ -1,6 +1,6 @@
 id: return_rate
 name: 回診率
-status: draft
+status: approved
 aliases:
 - 30天回診率
 - 複診率

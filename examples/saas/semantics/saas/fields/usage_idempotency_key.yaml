@@ -1,0 +1,10 @@
+id: usage_idempotency_key
+name: 用量去重鍵
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:48+00:00'
+table: usage_events
+column: idempotency_key
+meaning: 客戶端提供；同一個 key 重送會出現多列（2.1 萬組重複，含 2026-10-20 的 replay），一個 key 只算一次

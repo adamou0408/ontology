@@ -1,0 +1,12 @@
+id: subscription_version_price_link
+name: 訂閱版本 → 價格
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:16+00:00'
+from_fields:
+- subver_price
+to_fields:
+- price_price_id
+use_when: 查版本的牌價單價

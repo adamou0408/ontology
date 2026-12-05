@@ -1,6 +1,6 @@
 id: approved_points
 name: 核定點數
-status: draft
+status: approved
 aliases:
 - 核付點數
 - 審定點數

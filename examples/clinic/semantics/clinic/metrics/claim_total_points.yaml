@@ -1,6 +1,6 @@
 id: claim_total_points
 name: 申報合計點數
-status: draft
+status: approved
 aliases:
 - 合計點數
 - 總點數

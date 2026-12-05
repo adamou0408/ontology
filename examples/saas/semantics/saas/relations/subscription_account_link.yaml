@@ -1,0 +1,12 @@
+id: subscription_account_link
+name: 訂閱 → 帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:01:15+00:00'
+from_fields:
+- sub_account
+to_fields:
+- account_account_id
+use_when: 查訂閱屬於哪個帳號（再向上找最上層母公司）
