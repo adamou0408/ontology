@@ -1,0 +1,10 @@
+id: price_version
+name: 價格版本
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plan_prices
+column: version
+meaning: 2＝2026-04-01 起 Starter／Growth／Scale 調漲約 10% 的新價

@@ -1,0 +1,10 @@
+id: price_currency
+name: 價格幣別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plan_prices
+column: currency
+semantic_type: currency_code

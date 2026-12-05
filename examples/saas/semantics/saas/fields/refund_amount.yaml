@@ -1,0 +1,10 @@
+id: refund_amount
+name: 退款金額
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:45+00:00'
+table: refunds
+column: amount
+meaning: 最小貨幣單位（換算一般金額除以 10^currencies.exponent；JPY exponent=0）

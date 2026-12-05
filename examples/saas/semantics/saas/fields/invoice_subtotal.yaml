@@ -1,0 +1,10 @@
+id: invoice_subtotal
+name: 發票未稅小計
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:38+00:00'
+table: invoices
+column: subtotal
+meaning: ＝非稅明細加總（含折扣、按比例）；最小貨幣單位（換算一般金額除以 10^currencies.exponent；JPY exponent=0）

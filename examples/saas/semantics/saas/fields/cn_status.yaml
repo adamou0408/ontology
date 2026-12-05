@@ -1,0 +1,11 @@
+id: cn_status
+name: 折讓單狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:42+00:00'
+table: credit_notes
+column: status
+meaning: 只有 issued 計入；void 不計
+codeset: credit_note_status_code

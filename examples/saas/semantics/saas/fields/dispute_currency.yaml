@@ -1,0 +1,10 @@
+id: dispute_currency
+name: 爭議幣別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:47+00:00'
+table: disputes
+column: currency
+semantic_type: currency_code

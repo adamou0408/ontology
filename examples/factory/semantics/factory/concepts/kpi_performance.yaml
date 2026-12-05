@@ -1,0 +1,70 @@
+id: kpi_performance
+name: 性能稼動率
+status: draft
+aliases:
+- 性能效率
+- Performance
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T19:00:45+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §4
+  quote: 性能稼動率 = Σ（理想週期 × 加工數）÷ 運轉時間。
+source: mes
+definition: 性能稼動率＝Σ（理想週期×加工數）÷運轉時間（oee_ideal_time_min ratio_to oee_run_time_min）；理想週期依工單產品版本與生產當時有效標準。
+not_:
+- 用 product.takt_s
+- 只乘良品數
+sql: "SELECT n.month, n.k AS machine_id, ROUND(n.v / d.v, 4) AS rate FROM\n(SELECT\
+  \ substr(prod_date, 1, 7) AS month, machine_id AS k, SUM(value) AS v FROM (SELECT\
+  \ date(b.bg_start, '-8 hours') AS prod_date, b.banbie, b.masch_nr AS machine_id,\
+  \ m.ENGPASS AS engpass, b.gd_no AS work_order_no,\n       (SELECT c.ideal_ct_s FROM\
+  \ std_ct c\n         WHERE c.item_no = g.item_no AND c.ver = g.ver AND c.op_seq\
+  \ = b.op_seq\n           AND c.eff_from <= date(b.bg_start, '-8 hours')\n      \
+  \   ORDER BY c.eff_from DESC LIMIT 1)\n       * CASE WHEN b.dw = 'KG' THEN ROUND((b.good_qty\
+  \ + b.scrap_qty + b.rework_qty) * 1000.0 / p.unit_wt_g, 0)\n              ELSE b.good_qty\
+  \ + b.scrap_qty + b.rework_qty END / 60.0 AS value\nFROM bg b\nJOIN gd g ON g.gd_no\
+  \ = b.gd_no\nJOIN product p ON p.item_no = g.item_no\nJOIN MASCHINE m ON m.MASCH_NR\
+  \ = b.masch_nr\nWHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.op_seq <> 99) GROUP\
+  \ BY 1, 2) n\nJOIN (SELECT substr(prod_date, 1, 7) AS month, machine_id AS k, SUM(value)\
+  \ AS v FROM (WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from,\
+  \ COALESCE(eff_to, '9999-12-31') AS eff_to\n  FROM xt_param WHERE param_cd = 'KURZSTOPP_MIN'),\n\
+  shift AS (\n  SELECT p.sc_rq AS prod_date, p.banbie, m.MASCH_NR AS machine_id, m.ENGPASS\
+  \ AS engpass,\n         720 - p.xiuxi_min AS open_min\n  FROM pb p JOIN MASCHINE\
+  \ m ON m.XIAN_DM = p.xian_dm AND m.OP_SEQ <> 99 AND m.STATUS = 'A'\n  WHERE p.kaiban\
+  \ = 'Y'\n    AND NOT EXISTS (SELECT 1 FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN\
+  \ MASCHINE bm ON bm.MASCH_NR = b.masch_nr\n                    WHERE bm.XIAN_DM\
+  \ = p.xian_dm AND b.banbie = p.banbie AND b.zf IS NULL\n                      AND\
+  \ date(b.bg_start, '-8 hours') = p.sc_rq AND g.gd_lx <> 'MP')),\nst AS (\n  SELECT\
+  \ s.MASCH_NR, s.BEGINN, s.ENDE, s.GRUND_CD, date(s.BEGINN, '-8 hours') AS prod_date,\n\
+  \         CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00'\
+  \ THEN 'B' ELSE 'Y' END AS banbie\n  FROM STILLSTAND s),\nplanned_stop AS (\n  SELECT\
+  \ MASCH_NR, prod_date, banbie, SUM((julianday(ENDE) - julianday(BEGINN)) * 1440)\
+  \ AS min\n  FROM st WHERE GRUND_CD IN ('G01','G02','G03') GROUP BY 1, 2, 3),\nloss_ord\
+  \ AS (\n  SELECT st.*, MAX(ENDE) OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE\
+  \ ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end\n  FROM st WHERE\
+  \ GRUND_CD NOT IN ('G01','G02','G03')),\nloss_grp AS (\n  SELECT loss_ord.*, SUM(CASE\
+  \ WHEN prev_end IS NULL OR BEGINN >= prev_end THEN 1 ELSE 0 END)\n         OVER\
+  \ (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE) AS grp\n  FROM loss_ord),\nloss_ev\
+  \ AS (\n  SELECT MASCH_NR, MIN(BEGINN) AS ev_begin, MAX(ENDE) AS ev_end FROM loss_grp\
+  \ GROUP BY MASCH_NR, grp),\nloss AS (\n  SELECT e.MASCH_NR, date(e.ev_begin, '-8\
+  \ hours') AS prod_date,\n         CASE WHEN time(e.ev_begin) >= '08:00:00' AND time(e.ev_begin)\
+  \ < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end)\
+  \ - julianday(e.ev_begin)) * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin,\
+  \ '-8 hours') BETWEEN par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end)\
+  \ - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
+  \ sh.banbie, sh.machine_id, sh.engpass,\n       sh.open_min - COALESCE(ps.min, 0)\
+  \ - COALESCE(l.min, 0) AS value\nFROM shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR\
+  \ = sh.machine_id AND ps.prod_date = sh.prod_date AND ps.banbie = sh.banbie\nLEFT\
+  \ JOIN loss l ON l.MASCH_NR = sh.machine_id AND l.prod_date = sh.prod_date AND l.banbie\
+  \ = sh.banbie) GROUP BY 1, 2) d\n  ON d.month = n.month AND d.k = n.k"
+uses:
+- oee_ideal_time_min
+- oee_run_time_min
+examples:
+- question: FRS-202 11 月性能稼動率
+  correct: 'compute(oee_ideal_time_min, ratio_to=oee_run_time_min, filters={machine_id:
+    FRS-202}, period=202611)'
+  wrong: takt_s×良品÷報工時間

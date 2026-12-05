@@ -1,0 +1,10 @@
+id: plan_is_active
+name: 方案是否販售中
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plans
+column: is_active
+meaning: false＝已停售（legacy_pro）

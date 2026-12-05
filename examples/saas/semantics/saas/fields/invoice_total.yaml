@@ -1,0 +1,12 @@
+id: invoice_total
+name: 發票含稅總額
+status: draft
+aliases:
+- 發票金額
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:38+00:00'
+table: invoices
+column: total
+meaning: 開票金額（billings）用它；最小貨幣單位（換算一般金額除以 10^currencies.exponent；JPY exponent=0）

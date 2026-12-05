@@ -1,0 +1,10 @@
+id: dispute_payment
+name: 爭議原付款
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:46+00:00'
+table: disputes
+column: payment_id
+semantic_type: payment_id

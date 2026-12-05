@@ -1,0 +1,10 @@
+id: subver_valid_to
+name: 版本失效時間
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:34+00:00'
+table: subscription_versions
+column: valid_to
+meaning: 不含；空白＝仍有效。最後一個版本的 valid_to＝訂閱 ended_at

@@ -1,0 +1,11 @@
+id: line_type
+name: 明細類型
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:39+00:00'
+table: invoice_lines
+column: line_type
+meaning: tax 不是營收；discount 為負；proration 可正可負
+codeset: line_type_code

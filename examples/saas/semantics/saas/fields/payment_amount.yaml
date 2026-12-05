@@ -1,0 +1,10 @@
+id: payment_amount
+name: 付款金額
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:43+00:00'
+table: payments
+column: amount
+meaning: ＝發票 total；最小貨幣單位（換算一般金額除以 10^currencies.exponent；JPY exponent=0）

@@ -1,0 +1,12 @@
+id: subver_valid_from
+name: 版本生效時間
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:34+00:00'
+table: subscription_versions
+column: valid_from
+meaning: 區間 [valid_from, valid_to)；timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）。change_reason=migrated
+  的版本都從上線時點 2025-01-01 00:00 台北開始，代表上線前就存在
+semantic_type: taipei_date

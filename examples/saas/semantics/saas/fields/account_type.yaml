@@ -1,0 +1,11 @@
+id: account_type
+name: 帳號類型
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: account_type
+meaning: customer／partner 計入；internal 一律排除；sandbox 手冊未提、建置者比照排除
+codeset: account_type_code

@@ -1,0 +1,10 @@
+id: subver_change_reason
+name: 版本變更原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:35+00:00'
+table: subscription_versions
+column: change_reason
+codeset: change_reason_code

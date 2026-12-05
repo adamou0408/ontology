@@ -1,0 +1,10 @@
+id: invoice_due_at
+name: 發票到期時間
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:37+00:00'
+table: invoices
+column: due_at
+meaning: 應收帳齡依此計算；timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）

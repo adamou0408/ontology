@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:31+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "coupon_coupon_id", "name": "優惠券編號", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:31+00:00"}], "table": "coupons", "column": "coupon_id", "semantic_type": "coupon_id"}}

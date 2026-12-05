@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:36+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "invoice_currency", "name": "發票幣別", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:36+00:00"}], "table": "invoices", "column": "currency", "semantic_type": "currency_code"}}

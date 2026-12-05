@@ -1,0 +1,10 @@
+id: invoice_period_end
+name: 發票服務期間迄
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:37+00:00'
+table: invoices
+column: period_end
+meaning: date（含當天）

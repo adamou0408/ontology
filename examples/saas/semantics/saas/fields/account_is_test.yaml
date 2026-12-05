@@ -1,0 +1,12 @@
+id: account_is_test
+name: 測試帳號標記
+status: draft
+aliases:
+- 測試帳號
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: is_test
+meaning: true＝測試帳號；排除時連同所有子孫帳號一起排除（子帳號本身不一定有標記）

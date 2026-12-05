@@ -1,0 +1,10 @@
+id: subver_subscription
+name: 版本所屬訂閱
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:34+00:00'
+table: subscription_versions
+column: subscription_id
+semantic_type: subscription_id

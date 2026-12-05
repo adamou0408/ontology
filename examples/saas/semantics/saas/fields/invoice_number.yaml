@@ -1,0 +1,12 @@
+id: invoice_number
+name: 發票號碼
+status: draft
+aliases:
+- invoice number
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:36+00:00'
+table: invoices
+column: invoice_number
+meaning: 對外發票號

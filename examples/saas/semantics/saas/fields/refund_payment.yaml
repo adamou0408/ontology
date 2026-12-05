@@ -1,0 +1,10 @@
+id: refund_payment
+name: 退款原付款
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:45+00:00'
+table: refunds
+column: payment_id
+semantic_type: payment_id

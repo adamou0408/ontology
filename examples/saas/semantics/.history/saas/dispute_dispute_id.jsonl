@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:46+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "dispute_dispute_id", "name": "爭議編號", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:46+00:00"}], "table": "disputes", "column": "dispute_id"}}

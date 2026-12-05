@@ -1,0 +1,10 @@
+id: account_bill_to_parent
+name: 由母公司付款
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: bill_to_parent
+meaning: true＝這個子帳號的發票開給母公司（發票 account_id 是母公司）

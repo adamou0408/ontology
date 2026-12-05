@@ -1,0 +1,10 @@
+id: currency_exponent
+name: 幣別小數位數
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:27+00:00'
+table: currencies
+column: exponent
+meaning: 最小貨幣單位的小數位數：USD/EUR/TWD=2、JPY=0；金額欄位除以 10^exponent 才是一般金額

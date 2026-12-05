@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:27+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "fx_rate", "name": "匯率值", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:27+00:00"}], "table": "fx_rates", "column": "rate", "meaning": "1 美元可兌換多少該幣別；換算美元＝一般金額 ÷ rate"}}

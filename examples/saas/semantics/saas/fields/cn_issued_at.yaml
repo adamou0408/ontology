@@ -1,0 +1,11 @@
+id: cn_issued_at
+name: 折讓開立時間
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:42+00:00'
+table: credit_notes
+column: issued_at
+meaning: 沖減營收的時點；timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）
+semantic_type: taipei_date

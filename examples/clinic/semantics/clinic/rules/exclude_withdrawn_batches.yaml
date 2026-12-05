@@ -1,6 +1,6 @@
 id: exclude_withdrawn_batches
 name: 排除撤回的申報批次
-status: draft
+status: approved
 aliases:
 - 不算撤回批次
 provenance:

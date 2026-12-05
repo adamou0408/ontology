@@ -1,0 +1,10 @@
+id: invoice_billing_reason
+name: 開票原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:36+00:00'
+table: invoices
+column: billing_reason
+codeset: billing_reason_code

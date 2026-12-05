@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:33+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "sub_cancel_reason", "name": "取消原因", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:33+00:00"}], "table": "subscriptions", "column": "cancel_reason", "codeset": "cancel_reason_code"}}

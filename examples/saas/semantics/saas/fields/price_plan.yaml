@@ -1,0 +1,10 @@
+id: price_plan
+name: 價格所屬方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plan_prices
+column: plan_id
+semantic_type: plan_id

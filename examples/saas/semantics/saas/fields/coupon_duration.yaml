@@ -1,0 +1,11 @@
+id: coupon_duration
+name: 優惠券期限類型
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:31+00:00'
+table: coupons
+column: duration
+meaning: forever 永久（減少 MRR）；once／repeating 促銷（不影響 MRR）
+codeset: coupon_duration_code

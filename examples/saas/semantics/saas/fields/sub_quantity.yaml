@@ -1,0 +1,10 @@
+id: sub_quantity
+name: 訂閱目前數量
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:32+00:00'
+table: subscriptions
+column: quantity
+meaning: 目前席次數；歷史以 subscription_versions 為準

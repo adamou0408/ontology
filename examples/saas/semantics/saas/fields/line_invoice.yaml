@@ -1,0 +1,10 @@
+id: line_invoice
+name: 明細所屬發票
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:39+00:00'
+table: invoice_lines
+column: invoice_id
+semantic_type: invoice_id

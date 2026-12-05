@@ -1,0 +1,10 @@
+id: coupon_percent_off
+name: 優惠折扣百分比
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:31+00:00'
+table: coupons
+column: percent_off
+meaning: 百分比數字（15 = 15%）

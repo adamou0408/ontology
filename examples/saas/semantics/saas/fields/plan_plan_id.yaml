@@ -1,0 +1,11 @@
+id: plan_plan_id
+name: 方案編號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:29+00:00'
+table: plans
+column: plan_id
+meaning: 方案主鍵
+semantic_type: plan_id

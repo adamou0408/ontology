@@ -1,0 +1,11 @@
+id: sub_coupon
+name: 訂閱優惠券
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:32+00:00'
+table: subscriptions
+column: coupon_id
+meaning: 套用的優惠券（訂閱層級，所有版本都適用）
+semantic_type: coupon_id

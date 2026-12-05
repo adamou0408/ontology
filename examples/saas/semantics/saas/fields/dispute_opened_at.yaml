@@ -1,0 +1,11 @@
+id: dispute_opened_at
+name: 爭議開啟時間
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:47+00:00'
+table: disputes
+column: opened_at
+meaning: timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）
+semantic_type: taipei_date

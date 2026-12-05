@@ -1,0 +1,10 @@
+id: subver_plan
+name: 版本方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:34+00:00'
+table: subscription_versions
+column: plan_id
+semantic_type: plan_id

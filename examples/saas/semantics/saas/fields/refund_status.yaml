@@ -1,0 +1,11 @@
+id: refund_status
+name: 退款狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:46+00:00'
+table: refunds
+column: status
+meaning: 只有 succeeded 才扣現金
+codeset: refund_status_code

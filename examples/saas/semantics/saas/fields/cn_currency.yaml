@@ -1,0 +1,11 @@
+id: cn_currency
+name: 折讓幣別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:41+00:00'
+table: credit_notes
+column: currency
+meaning: ＝原發票幣別
+semantic_type: currency_code

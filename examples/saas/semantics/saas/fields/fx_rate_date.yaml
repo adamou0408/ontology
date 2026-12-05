@@ -1,0 +1,10 @@
+id: fx_rate_date
+name: 匯率日期
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:27+00:00'
+table: fx_rates
+column: rate_date
+meaning: 匯率適用日期；即期匯率只有營業日（週一至五），週末假日要用之前最近一個營業日

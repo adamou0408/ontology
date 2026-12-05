@@ -1,0 +1,10 @@
+id: dispute_amount
+name: 爭議金額
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:47+00:00'
+table: disputes
+column: amount
+meaning: 最小貨幣單位（換算一般金額除以 10^currencies.exponent；JPY exponent=0）

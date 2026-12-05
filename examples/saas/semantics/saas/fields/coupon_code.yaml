@@ -1,0 +1,12 @@
+id: coupon_code
+name: 優惠碼
+status: draft
+aliases:
+- coupon code
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:31+00:00'
+table: coupons
+column: code
+meaning: 例如 ANNUAL15

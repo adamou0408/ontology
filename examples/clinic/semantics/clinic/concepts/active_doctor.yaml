@@ -1,6 +1,6 @@
 id: active_doctor
 name: 在職醫師
-status: draft
+status: approved
 aliases:
 - 現職醫師
 provenance:

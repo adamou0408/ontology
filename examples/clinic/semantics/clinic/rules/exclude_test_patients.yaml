@@ -1,6 +1,6 @@
 id: exclude_test_patients
 name: 排除測試病歷
-status: draft
+status: approved
 aliases:
 - 不算測試病歷
 provenance:

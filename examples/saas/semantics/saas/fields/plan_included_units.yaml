@@ -1,0 +1,10 @@
+id: plan_included_units
+name: 方案內含 API 額度
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plans
+column: included_units
+meaning: 每月內含 API 呼叫數；超過部分每 1,000 次計費一次

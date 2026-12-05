@@ -1,0 +1,14 @@
+id: account_segment
+name: 客群
+status: draft
+aliases:
+- 客戶規模
+- segment
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: segment
+meaning: Enterprise／Mid-Market／SMB；子帳號一律空白，報告用最上層母公司的值
+codeset: segment_code

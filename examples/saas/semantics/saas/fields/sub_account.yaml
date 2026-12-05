@@ -1,0 +1,11 @@
+id: sub_account
+name: 訂閱帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:31+00:00'
+table: subscriptions
+column: account_id
+meaning: 訂閱所屬帳號（可能是子帳號；客戶指標要向上彙總到最上層母公司）
+semantic_type: account_id

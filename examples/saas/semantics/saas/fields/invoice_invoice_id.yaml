@@ -1,0 +1,10 @@
+id: invoice_invoice_id
+name: 發票內部編號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:35+00:00'
+table: invoices
+column: invoice_id
+semantic_type: invoice_id

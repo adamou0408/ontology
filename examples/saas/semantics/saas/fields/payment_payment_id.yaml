@@ -1,0 +1,10 @@
+id: payment_payment_id
+name: 付款編號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:43+00:00'
+table: payments
+column: payment_id
+semantic_type: payment_id

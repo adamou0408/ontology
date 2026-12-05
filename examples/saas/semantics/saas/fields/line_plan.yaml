@@ -1,0 +1,11 @@
+id: line_plan
+name: 明細方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:39+00:00'
+table: invoice_lines
+column: plan_id
+meaning: 接 plans.product_line 判斷經常性／用量／服務
+semantic_type: plan_id

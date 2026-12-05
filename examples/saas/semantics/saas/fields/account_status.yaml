@@ -1,0 +1,11 @@
+id: account_status
+name: 帳號狀態標記
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: status
+meaning: 計費系統的帳號標記；不作為付費／流失指標依據（指標一律由訂閱版本推得）
+codeset: account_status_code

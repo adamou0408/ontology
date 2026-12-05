@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:41+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cn_credit_note_id", "name": "折讓單編號", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:41+00:00"}], "table": "credit_notes", "column": "credit_note_id", "semantic_type": "credit_note_id"}}

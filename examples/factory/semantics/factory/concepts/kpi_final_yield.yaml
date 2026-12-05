@@ -1,0 +1,40 @@
+id: kpi_final_yield
+name: 最終良率
+status: draft
+aliases:
+- 良率
+- 完工良率
+- 總良率
+description: 本 SQL 依工單、月列出；整月整廠請用 compute 不分組。
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T19:00:46+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §3
+  quote: 最終良率 入庫良品 ÷ 首站投入數 含返工救回
+source: mes
+definition: 最終良率＝入庫良品÷首站投入數（output_qty ratio_to first_op_input_qty），含返工救回；只算量產工單、排除作廢、依生產日。
+not_:
+- 一次良率 FPY（扣掉返工救回）
+- 各站良率相乘
+- 良品÷計畫數量
+sql: "SELECT n.month, n.k AS work_order_no, ROUND(n.v / d.v, 4) AS rate FROM\n(SELECT\
+  \ substr(prod_date, 1, 7) AS month, work_order_no AS k, SUM(value) AS v FROM (SELECT\
+  \ date(b.bg_start, '-8 hours') AS prod_date, b.masch_nr AS machine_id, b.gd_no AS\
+  \ work_order_no, b.good_qty AS value\nFROM bg b\nJOIN gd g ON g.gd_no = b.gd_no\n\
+  JOIN gylx r ON r.item_no = g.item_no AND r.ver = g.ver AND r.op_seq = b.op_seq\n\
+  WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND r.rk_flag = 'Y') GROUP BY 1, 2) n\nJOIN\
+  \ (SELECT substr(prod_date, 1, 7) AS month, work_order_no AS k, SUM(value) AS v\
+  \ FROM (SELECT date(b.bg_start, '-8 hours') AS prod_date, b.masch_nr AS machine_id,\
+  \ b.gd_no AS work_order_no,\n       b.good_qty + b.scrap_qty + b.rework_qty AS value\n\
+  FROM bg b\nJOIN gd g ON g.gd_no = b.gd_no\nWHERE b.zf IS NULL AND g.gd_lx = 'MP'\
+  \ AND b.op_seq = 10) GROUP BY 1, 2) d\n  ON d.month = n.month AND d.k = n.k"
+uses:
+- output_qty
+- first_op_input_qty
+examples:
+- question: 11 月良率
+  correct: compute(output_qty, ratio_to=first_op_input_qty, period=202611) ≈ 96.81%
+  wrong: SUM(good)/SUM(good+scrap) 全工序

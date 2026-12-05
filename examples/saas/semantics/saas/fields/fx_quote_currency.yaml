@@ -1,0 +1,11 @@
+id: fx_quote_currency
+name: 報價幣別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:27+00:00'
+table: fx_rates
+column: quote_currency
+meaning: 被兌換的幣別
+semantic_type: currency_code

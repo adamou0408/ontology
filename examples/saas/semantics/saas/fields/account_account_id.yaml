@@ -1,0 +1,13 @@
+id: account_account_id
+name: 帳號編號
+status: draft
+aliases:
+- 客戶編號
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:27+00:00'
+table: accounts
+column: account_id
+meaning: 帳號主鍵；客戶（logo）＝最上層母公司的 account_id
+semantic_type: account_id

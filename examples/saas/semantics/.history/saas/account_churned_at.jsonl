@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:29+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "account_churned_at", "name": "帳號流失日標記", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:29+00:00"}], "table": "accounts", "column": "churned_at", "meaning": "計費系統標記的流失日期；不作為流失指標依據"}}

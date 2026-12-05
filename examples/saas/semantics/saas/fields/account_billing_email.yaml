@@ -1,0 +1,11 @@
+id: account_billing_email
+name: 帳單 Email
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:28+00:00'
+table: accounts
+column: billing_email
+meaning: 帳單寄送信箱
+sensitivity: pii

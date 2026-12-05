@@ -1,0 +1,11 @@
+id: cn_amount
+name: 折讓金額（含稅）
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:42+00:00'
+table: credit_notes
+column: amount
+meaning: 已驗證為含稅金額（tax_amount ÷ amount ＝ 稅率 ÷ (1+稅率)）；沖減營收用 amount − tax_amount；最小貨幣單位（換算一般金額除以
+  10^currencies.exponent；JPY exponent=0）

@@ -1,6 +1,6 @@
 id: checked_in_not_seen
 name: 報到未看診
-status: draft
+status: approved
 aliases:
 - 報到後未看診
 - 已報到未完診

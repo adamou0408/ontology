@@ -1,0 +1,11 @@
+id: price_price_id
+name: 價格編號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:30+00:00'
+table: plan_prices
+column: price_id
+meaning: 價格版本主鍵
+semantic_type: price_id

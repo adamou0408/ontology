@@ -1,0 +1,11 @@
+id: sub_plan
+name: 訂閱目前方案
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:00:32+00:00'
+table: subscriptions
+column: plan_id
+meaning: 目前方案；歷史以 subscription_versions 為準
+semantic_type: plan_id

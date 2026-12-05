@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T19:00:40+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "line_quantity", "name": "明細數量", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T19:00:40+00:00"}], "table": "invoice_lines", "column": "quantity"}}
