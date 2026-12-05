@@ -49,6 +49,7 @@ OPS = {"=": exp.EQ, "!=": exp.NEQ, ">": exp.GT, ">=": exp.GTE, "<": exp.LT, "<="
 ADDITIVE = ("sum", "count", "count_distinct")
 MASK = "***"
 COUNT_PREFIX = "__rows_"                          # 最小分組人數用的明細列數欄（D-070；不回傳）
+SMALL_N, SMALL_RN = "__small_n", "__small_rn"     # top 時被略過的小組數與佔位列（D-075；不回傳）
 GROUP_VALUE_COLUMNS = {"value", "numerator", "denominator", "compare_value", "diff", "growth"}
 MASKED_SENSITIVITY = {"confidential", "pii"}    # 與 server.MASKED_SENSITIVITY 相同（D-034）
 RESULT_COLUMNS = {"value", "rank", "numerator", "denominator", "compare_value", "diff", "growth"}
@@ -1042,15 +1043,23 @@ class Computer:
                 rank = exp.Window(this=exp.Anonymous(this="RANK"), order=exp.Order(expressions=keys))
                 keep = nonzero
             inner = exp.select(exp.Column(this=exp.Star(), table=exp.to_identifier("x")), rank.as_(_id("rank")))
-            inner = inner.from_(_tbl(res, "x", False)).where(keep)
             cond = exp.LTE(this=_col("rank", "t"), expression=_param("top"))
             if small_rank is not None:
-                cond = exp.Or(this=cond, expression=exp.Is(this=_col("rank", "t"), expression=exp.Null()))
+                # D-075：小組不附在結果後面；只留一列佔位（rank NULL、__small_rn＝1）帶出小組數，Python 端移除
+                flag = exp.Case(ifs=[exp.If(this=small_rank.copy(), true=_num(1))], default=_num(0))
+                inner = inner.select(
+                    exp.Window(this=exp.Sum(this=flag.copy())).as_(_id(SMALL_N)),
+                    exp.Window(this=exp.Anonymous(this="ROW_NUMBER"), order=exp.Order(
+                        expressions=[exp.Ordered(this=flag.copy(), desc=True)])).as_(_id(SMALL_RN)))
+                cond = exp.Or(this=cond, expression=exp.Paren(this=_and([
+                    exp.Is(this=_col("rank", "t"), expression=exp.Null()),
+                    exp.EQ(this=_col(SMALL_RN, "t"), expression=_num(1))])))
+            inner = inner.from_(_tbl(res, "x", False)).where(keep)
             final = exp.select("*").from_(inner.subquery("t")).where(cond)
             final = final.order_by(exp.Ordered(this=_col("rank", "t"), nulls_first=False), *dim_order)
             out_cols.append("rank")
             applied.append(f"排名用 RANK（同值並列），取前 {top} 名；值為 0 或空的不列入排名"
-                           + ("；明細列數少於最小分組門檻的組不參與排名（rank 留空，列在最後）"
+                           + ("；明細列數少於最小分組門檻的組不參與排名、不列出（D-075）"
                               if small_rank is not None else ""))
         elif order:
             last = []
@@ -1073,9 +1082,17 @@ class Computer:
         except Exception as e:  # noqa: BLE001
             return {"path": "compute", "error": f"執行失敗：{safe_error(e)}", "sql": sql,
                     "params": jsonable_params(params)}
+        cols = list(cols)
+        omitted = 0
+        if SMALL_N in cols:   # D-075：top 時小組不列出，只回報組數
+            i_n, i_rn, i_rank = cols.index(SMALL_N), cols.index(SMALL_RN), cols.index("rank")
+            omitted = int(rows[0][i_n] or 0) if rows else 0
+            rows = [r for r in rows if r[i_rank] is not None]
+            keep_c = [i for i in range(len(cols)) if i not in (i_n, i_rn)]
+            rows = [[r[i] for i in keep_c] for r in rows]
+            cols = [cols[i] for i in keep_c]
         truncated = len(rows) > limit
         rows = [list(r) for r in rows[:limit]]
-        cols = list(cols)
         small = 0
         if counts:   # D-070：明細列數 1～門檻-1 的組，指標值（含分子、分母、比較值）回 ***；列數欄不回傳
             cidx = {i: counts[c] for i, c in enumerate(cols) if c in counts}
@@ -1162,6 +1179,12 @@ class Computer:
             out["warnings"] = [f"{small} 組的明細列數少於 {k}（Source 的 min_group_rows），指標值以 {MASK} 表示："
                                "指標讀到機密欄位，組太小時彙總值可反推個別明細（D-070）；請改用較粗的維度或放寬篩選"]
             out["small_groups_masked"] = small
+        if omitted:
+            k = min(counts.values())
+            out.setdefault("warnings", []).append(
+                f"另有 {omitted} 組明細列數少於 {k}（Source 的 min_group_rows），未列入排名也不列出：指標讀到機密欄位，"
+                "組太小時彙總值可反推個別明細（D-070、D-075）")
+            out["small_groups_omitted"] = omitted
         if cmp_p:
             out["compare_period"] = cmp_p.to_json()
         if remap:

@@ -1093,6 +1093,9 @@ class Governance:
         if not full:
             return {"error": f"沒有這個語意物件：{id}"}
         entries = self._history(full)
+        from .auth import fine_grain_restricted
+        if fine_grain_restricted():   # 受 D-065 限制的身分：核可時 compute 連線算的前後值不給看（T-024 T23V-3）
+            entries = [_strip_result_values(e) for e in entries]
         obj = self.store.objects.get(full)
         return {"id": full, "status": obj.status if obj else "deleted", "pending": self._pending(full) is not None,
                 "entries": entries}
@@ -1261,3 +1264,14 @@ class Governance:
             return collect(self.store, "document", doc_id, pkg=self.package)
         except (KeyError, FileNotFoundError, ValueError) as e:
             return {"error": str(e).strip("'\"")}
+
+
+def _strip_result_values(entry: dict) -> dict:
+    """history 項目去掉 evaluation.result_change 的 before／after（compute 連線算出的值；草稿可能從未生效），
+    保留 measure 與 questions，並註明已移除（T-024 T23V-3）。"""
+    ev = entry.get("evaluation")
+    if not isinstance(ev, dict) or not isinstance(ev.get("result_change"), dict):
+        return entry
+    rc = {k: v for k, v in ev["result_change"].items() if k not in ("before", "after")}
+    rc["values_hidden"] = "你的角色看不到核可時算出的前後值（T-024）"
+    return {**entry, "evaluation": {**ev, "result_change": rc}}

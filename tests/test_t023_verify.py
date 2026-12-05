@@ -137,9 +137,10 @@ def test_non_sensitive_metrics_never_masked(tmp_path, dev):
 
 
 def test_masked_groups_do_not_take_part_in_ranking(tmp_path, dev):
-    """D-073 不採納 B4，T-024 修正：被最小分組遮掉的小組不參與排名（rank 空白、排在後面），不再洩漏大小順序。"""
+    """D-073 不採納 B4，T-024 修正：被最小分組遮掉的小組不參與排名；D-075：top 時小組也不列出，warnings 寫組數。"""
     out = C(_k_store(tmp_path)).compute("amount", period=NOV, group_by=["cat"], top=5)
-    assert {r[0]: r[2] for r in rows(out)} == {"A": 1, "B": None}
+    assert {r[0]: r[2] for r in rows(out)} == {"A": 1}
+    assert out["small_groups_omitted"] == 1
 
 
 def test_complement_differencing_is_residual_risk(tmp_path, dev):
@@ -225,7 +226,6 @@ def test_history_exposes_compute_result_change_to_business(tmp_path, dev, monkey
     assert User(name="b", token_sha256="0" * 64, read=("*",), role="business").allows("history")
 
 
-@pytest.mark.xfail(strict=True, reason="T23V-1 export 的 connection.txt／schema.sql 改用 compute 連線（D-069 改 _url 的副作用）")
 def test_export_does_not_hand_out_compute_connection(tmp_path, dev, monkeypatch):
     """T23V-1：D-069 把 evaluation._url 改成 compute_url_for，export 的 connection.txt 與 schema.sql 因此
     改用 compute（讀得到機密欄位）的連線字串——作答 agent 拿到高權限帳密。"""
@@ -236,7 +236,6 @@ def test_export_does_not_hand_out_compute_connection(tmp_path, dev, monkeypatch)
     assert (out / "connection.txt").read_text().strip() != os.environ["T23_COMPUTE_URL"]
 
 
-@pytest.mark.xfail(strict=True, reason="T23V-1 score 把作答 agent 的 SQL 跑在 compute 連線（D-069 改 question_url 的副作用）")
 def test_score_runs_answers_on_restricted_connection(tmp_path, dev, monkeypatch, capsys):
     """T23V-1：score（評作答 agent 的 SQL）改走 compute 連線：作答 SQL 讀得到受限角色讀不到的 price。"""
     r = _gov_store(tmp_path, monkeypatch)
@@ -247,7 +246,6 @@ def test_score_runs_answers_on_restricted_connection(tmp_path, dev, monkeypatch,
 
 
 @pytest.mark.skipif(not _pg_ok(), reason="PostgreSQL mock 沒有啟動")
-@pytest.mark.xfail(strict=True, reason="T23V-2 check_questions 的 gold／naive 錯誤不經 safe_error，compute 連線帶出機密值")
 def test_evaluate_gold_error_goes_through_safe_error(tmp_path, dev):
     """T23V-2：check_questions 的 gold／naive 錯誤用 str(e) 第一行（不經 safe_error），
     D-069 後跑在 compute 連線 → 錯誤訊息可帶出機密值（例：轉型失敗時的欄位值）。evaluate 給 analyst 看得到。"""

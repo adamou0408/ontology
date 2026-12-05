@@ -191,20 +191,46 @@ def test_small_group_does_not_take_real_rank(tmp_path):
     c = Computer(_k_store(tmp_path), "s", today="2026-12-01", restricted=True)
     # 10 月：A 3 列（值 60）、B 3 列（值 90）、C 1 列（值 70，小組）
     top = c.compute("amount", period="2026-10", group_by=["cat"], top=2)
-    assert rows(top) == [["B", 90.0, 1], ["A", 60.0, 2], ["C", MASK, None]], top
-    assert any("不參與排名" in a for a in top["applied"])
+    assert rows(top) == [["B", 90.0, 1], ["A", 60.0, 2]], top          # D-075：小組不列出
+    assert top["small_groups_omitted"] == 1 and any("另有 1 組" in w for w in top["warnings"])
+    assert "__small" not in str(top["columns"]) and any("不參與排名" in a for a in top["applied"])
     asc = c.compute("amount", period="2026-10", group_by=["cat"], order="asc")
-    assert [r[0] for r in rows(asc)] == ["A", "B", "C"]                  # 小組排在最後，不依真實值
+    assert [r[0] for r in rows(asc)] == ["A", "B", "C"]                  # 沒有 top：小組照舊 ***，排在最後
+    assert rows(asc)[2][1] == MASK
     desc = c.compute("amount", period="2026-10", group_by=["cat"], order="desc")
     assert [r[0] for r in rows(desc)] == ["B", "A", "C"]
     free = Computer(_k_store(tmp_path / "f"), "s", today="2026-12-01", restricted=False)
-    assert rows(free.compute("amount", period="2026-10", group_by=["cat"], top=2)) == [["B", 90.0, 1], ["C", 70.0, 2]]
+    out = free.compute("amount", period="2026-10", group_by=["cat"], top=2)
+    assert rows(out) == [["B", 90.0, 1], ["C", 70.0, 2]] and "small_groups_omitted" not in out
 
 
-def test_small_group_with_zero_value_not_filtered_by_value(tmp_path):
+def test_top_only_small_groups_still_reports_count(tmp_path):
     c = Computer(_k_store(tmp_path), "s", today="2026-12-01", restricted=True)
-    out = c.compute("amount", period=NOV, group_by=["cat"], top=1)
-    assert rows(out) == [["A", 30.0, 1], ["B", MASK, None]]
+    out = c.compute("amount", period=NOV, group_by=["cat"], top=1, filters={"cat": "B"})
+    assert rows(out) == [] and out["small_groups_omitted"] == 1, out
+    two = c.compute("amount", period=NOV, group_by=["cat"], top=1)
+    assert rows(two) == [["A", 30.0, 1]] and two["small_groups_omitted"] == 1
+
+
+def test_history_hides_result_change_values_for_restricted(tmp_path, monkeypatch):
+    from semantic_mcp import auth
+    from test_t023 import AMOUNT_SQL, _g, _gov_store
+    r = _gov_store(tmp_path, monkeypatch)
+    pkg = yaml.safe_load((r / "s/package.yaml").read_text(encoding="utf-8"))
+    write(r, "s/package.yaml", {**pkg, "approvals_required": 2})
+    assert _g(r, "alice").update("amount", {"sql": AMOUNT_SQL + " WHERE l.ono = 'O2'"})["ok"]
+    assert _g(r, "bob").approve("amount", accept_change=True)["ok"]
+
+    def changes():
+        h = _g(r, "carol").history("amount")
+        return [e["evaluation"]["result_change"] for e in h["entries"] if "result_change" in e.get("evaluation", {})]
+    assert changes()[-1]["after"] == 40                                 # analyst／stdio 照舊看得到
+    tok = auth._FINE_RESTRICTED.set(True)
+    try:
+        rc = changes()[-1]
+    finally:
+        auth._FINE_RESTRICTED.reset(tok)
+    assert "before" not in rc and "after" not in rc and rc["values_hidden"] and rc["questions"]
 
 
 # ====================================================================== D-071 延伸到驗收題 gold

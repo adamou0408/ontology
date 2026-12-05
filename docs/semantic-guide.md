@@ -50,6 +50,7 @@ dialect: postgresql
 url_env: ERP_PG_URL            # 正式連線字串所在的環境變數（受限角色：query／fanout／profile 用）
 # compute_url_env: ERP_PG_COMPUTE_URL   # 可省略；受控計算 compute 與驗收題用的角色（讀得到指標要用的機密欄位，D-065、D-069）
 # min_group_rows: 3                     # 可省略（預設 3）；business 等身分算讀到機密欄位的指標時，明細列數少於它的組值回 ***（D-070）
+#                                        # 數的是「列」不是「實體」：只擋單行被看到，一個客戶有 ≥3 行仍會顯示該客戶合計（D-074）
 dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
 refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
 ```
@@ -290,6 +291,8 @@ flowchart LR
 要求含條件的只有：`applies_to` 直接列出的物件、`uses` 直接寫了這條規則的物件，以及**自己的 SQL（去註解後）用到規則約束之表**的物件（D-071）。
 只經 `uses` 間接連到、自己 SQL 沒碰那些表的物件（例如跨 Source 比率只算分子的概念）不要求，由被用到的物件自己負責；
 規則仍會出現在它的簡報裡。規則約束的表＝`applies_to` 的表、欄位所在的表，或指標／概念等目標自己 SQL 與 `uses` 用到的表。
+判斷只認**實體表名**：SQL 讀的是資料庫 view、synonym 或表值函式（例如包住受約束表的 `v_ship_all`）時看不出來，
+不會要求條件；這種物件請直接在 `uses` 寫這條規則，或在規則的 `applies_to` 列出它。
 驗收題的標準答案（gold）同樣：只有 gold SQL（去註解後）用到規則約束的表時才要求含條件；
 例如分母在另一個 Source、只在註解寫出算法的題目不要求，gold 直接讀受約束的表卻沒寫條件仍算不一致（T-024）。
 

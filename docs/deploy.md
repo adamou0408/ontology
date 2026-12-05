@@ -92,8 +92,12 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
   欄位宣告 `grain: row`，或同一張表的複合主鍵欄全部出現。否則「依訂單號分組」就等於看單價。analyst／steward 不受這條限制。
 - 最小分組人數（D-070）：同樣的身分算讀到機密欄位的指標時，分組（含篩選後的整體）明細列數在 1 到 `min_group_rows`−1 之間的組，
   指標值（含 numerator／denominator／compare_value／diff／growth）回 `***`，回應 `warnings` 說明、`small_groups_masked` 是組數。
-  `min_group_rows` 寫在 Source，預設 3。被遮的組不參與 `top` 排名（`rank` 留空、列在最後），`order` 時也排在最後，
-  不依真實值排序（T-024）。客戶名稱這類與鍵一對一的屬性不另做推斷，由最小分組擋單列組（D-072）。
+  `min_group_rows` 寫在 Source，預設 3。用 `top` 時小組不參與排名也不列出，`warnings` 寫「另有 N 組…未列出」、
+  `small_groups_omitted` 是組數（D-075）；沒有 `top` 時小組照舊以 `***` 列出，`order` 時排在最後、不依真實值排序（T-024）。
+- **最小分組的保護範圍（D-074）**：門檻數的是**明細列數**，不是實體數。它只保證「單一行（例如一行金額）」不被直接看到；
+  一個客戶（或一張單）有 ≥ 門檻行時，依客戶名稱分組照樣回傳該客戶的合計。客戶名稱這類與鍵一對一的屬性不另做推斷。
+  客戶層級的金額若也算機密，做法是：不把讀機密欄位的指標開給業務角色（`packages`／`tools` 白名單），
+  或在資料庫端只給業務用的彙總 view，不靠最小分組。
 - 同樣的身分不能以**機密／個資欄位**當分組維度（T-024）：值雖然遮成 `***`，分組結果的順序、各組的值仍會洩漏機密值的大小，
   compute 直接拒絕（回應有 `sensitive_dimensions`）。analyst／steward 照舊可分組，維度值遮罩。
 - 指標 SQL 讀到機密欄位的判斷除了寫出欄名，也認 `別名.*`、`to_jsonb(別名)`／`row_to_json(別名)` 這類整列參照與 `SELECT *`；
@@ -107,6 +111,8 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
   3. 稽核紀錄（4 節）定期看同一身分是否對同一指標反覆換期間、換篩選查詢（差分推算的典型樣子）。
 - 驗收題（gold／naive）、approve 與 evaluate 跑指標與概念 SQL 時用 compute 連線（D-069，沒寫 `compute_url_env` 就是 `url_env`）：
   正式環境裡用到機密欄位的指標也能核可，退步照樣擋。其他 SQL（函式、query）仍用受限角色。
+  給作答 agent 的東西一律用受限角色：CLI `export` 的 `connection.txt`／`schema.sql`、`score` 執行作答 SQL（T-024）；
+  驗收與 `score` 的錯誤訊息經 `safe_error` 去掉資料值。受限身分呼叫 `history` 時，核可紀錄的 `result_change` 不含前後數值。
 
 ## 2. 環境變數
 

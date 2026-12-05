@@ -8,7 +8,9 @@
 或唯一的語意包，Source 用該語意包看得到的唯一 Source；有多個又沒寫，只有那一題回錯誤。
 
 gold／naive SQL 走 Source 的 compute 連線（compute_url_env，沒設就是一般連線；D-069）：與 compute 同一條路，
-正式環境受限角色讀不到機密欄位時驗收仍跑得了。
+正式環境受限角色讀不到機密欄位時驗收仍跑得了。給作答 agent 的東西一律用受限連線（url_for，T-024 T23V-1）：
+export 的 connection.txt／schema.sql、score 執行作答 SQL；score 的標準答案仍在 compute 連線算。
+錯誤訊息一律經 safe_error（R-14；T-024 T23V-2）。
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from pathlib import Path
 
 import yaml
 
-from .sources import clean, columns, compute_url_for, dialect_of, may_execute, quote, run
+from .sources import clean, columns, compute_url_for, dialect_of, may_execute, quote, run, safe_error, url_for
 from .store import Problem, Store, pick_package, pick_source
 
 
@@ -48,11 +50,18 @@ def question_url(store: Store, data: dict, q: dict, package: str | None = None) 
     return compute_url_for(store.objects[src], store.root.parent)
 
 
+def answer_url(store: Store, data: dict, q: dict, package: str | None = None) -> str:
+    """作答 agent 的 SQL 跑在受限連線（url_for）：作答者不該讀得到 compute 角色才讀得到的機密欄位（T-024 T23V-1）。"""
+    _, src = question_target(store, data, q, package)
+    return url_for(store.objects[src], store.root.parent)
+
+
 def _url(store: Store, data: dict, package: str | None = None) -> str:
+    """export 給作答 agent 的連線：受限連線（url_for），不給 compute 角色的帳密（T-024 T23V-1）。"""
     _, src = target(store, data, package)
     if not may_execute(store.objects[src]):
         raise ValueError(f"驗收題的 Source {src} 還沒核可，不連線執行（T-015 I-11）")
-    return compute_url_for(store.objects[src], store.root.parent)
+    return url_for(store.objects[src], store.root.parent)
 
 
 def norm(v):
@@ -169,17 +178,17 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
         try:
             g = rows(url, q["gold"])
         except Exception as e:  # noqa: BLE001
-            msg = f"gold SQL 錯誤：{str(e).splitlines()[0]}"
+            msg = f"gold SQL 錯誤：{safe_error(e)}"
             if gold_cache is not None:
                 gold_cache[(url, qid)] = msg
-            problems.append(Problem(qid, f"SQL 錯誤：{str(e).splitlines()[0]}"))
+            problems.append(Problem(qid, f"SQL 錯誤：{safe_error(e)}"))
             continue
         if gold_cache is not None:
             gold_cache[(url, qid)] = g
         try:
             n = rows(url, q["naive"])
         except Exception as e:  # noqa: BLE001
-            problems.append(Problem(qid, f"SQL 錯誤：{str(e).splitlines()[0]}"))
+            problems.append(Problem(qid, f"SQL 錯誤：{safe_error(e)}"))
             continue
         if not g or all(v is None for v in g[0]):
             problems.append(Problem(qid, "gold 沒有結果"))
@@ -200,11 +209,11 @@ def score(store: Store, eval_file: Path, answers_file: Path, package: str | None
             res, note = False, "沒有作答"
         else:
             try:
-                url = question_url(store, data, q, package)
-                res = match(rows(url, q["gold"]), rows(url, sql))
+                gold = rows(question_url(store, data, q, package), q["gold"])
+                res = match(gold, rows(answer_url(store, data, q, package), sql))
                 note = "" if res else "結果與標準答案不同"
             except Exception as e:  # noqa: BLE001
-                res, note = False, f"SQL 錯誤：{str(e).splitlines()[0][:80]}"
+                res, note = False, f"SQL 錯誤：{safe_error(e)[:80]}"
         ok += res
         for u in q["uses"]:
             t = by_use.setdefault(u, [0, 0])

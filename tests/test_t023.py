@@ -242,7 +242,8 @@ def test_fill_zero_and_top_paths(tmp_path, dev):
     assert rows(out) == [["A", 30.0], ["B", MASK], ["C", 0]]       # 沒有資料的組（0 列）沒有可反推的明細
     top = c.compute("amount", period=NOV, group_by=["cat"], top=5)
     assert top["columns"] == ["cat", "value", "rank"]
-    assert {r[0]: r[1] for r in rows(top)} == {"A": 30.0, "B": MASK}
+    assert {r[0]: r[1] for r in rows(top)} == {"A": 30.0}             # D-075：top 時小組不列出
+    assert top["small_groups_omitted"] == 1
 
 
 PG = "postgresql+psycopg://dev:dev@localhost/erp_mock"
