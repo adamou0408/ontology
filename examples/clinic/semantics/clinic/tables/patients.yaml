@@ -1,0 +1,16 @@
+id: patients
+name: 病人主檔
+status: draft
+aliases:
+- 病歷主檔
+- 病人資料
+description: 含測試病歷（PTFG='T'）。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:49+00:00'
+source: his
+physical: PTMA
+grain: 一位病人（一本病歷）
+keys:
+- PTNO

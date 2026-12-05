@@ -1,0 +1,18 @@
+id: rx_pay_type
+name: 處方給付別
+status: draft
+description: OPRX.RXTP。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:22+00:00'
+values:
+- code: '1'
+  label: 健保給付藥品
+  aliases:
+  - 健保藥
+- code: '2'
+  label: 自費藥品
+  aliases:
+  - 自費藥
+  description: SP 自費品項，或自費身分病人的 AC 藥品

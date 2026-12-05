@@ -1,0 +1,10 @@
+id: branches_brnm
+name: 院區名稱
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:28:48+00:00'
+table: branches
+column: BRNM
+meaning: 院區全名，例如『禾安聯合診所信義院』

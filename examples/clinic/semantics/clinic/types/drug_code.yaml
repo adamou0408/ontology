@@ -1,0 +1,14 @@
+id: drug_code
+name: 藥品代碼
+status: draft
+aliases:
+- 藥碼
+description: 院內藥品／品項代碼。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:25:40+00:00'
+format: AC＝健保藥品、SP＝自費品項
+examples:
+- AC10001
+- SP90001

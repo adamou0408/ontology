@@ -1,0 +1,11 @@
+id: registrations_ptno
+name: 掛號病歷號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:47+00:00'
+table: registrations
+column: PTNO
+meaning: 掛號病歷號
+semantic_type: patient_no

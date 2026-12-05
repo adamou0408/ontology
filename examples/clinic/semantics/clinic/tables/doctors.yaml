@@ -1,0 +1,15 @@
+id: doctors
+name: 醫師主檔
+status: draft
+aliases:
+- 醫師表
+description: 醫師的科別與『目前』主院區；醫師會跨院支援、也會調院，院區統計不要用這張表的 BRCD。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:47+00:00'
+source: his
+physical: DRMA
+grain: 一位醫師（目前狀態）
+keys:
+- DRID

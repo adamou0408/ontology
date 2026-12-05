@@ -1,0 +1,38 @@
+id: nhi_dept
+name: 健保科別
+status: draft
+aliases:
+- 健保科別代碼
+description: 健保署科別代碼（DPMA.DPNH、CLDT.CDDP）。和院內科別代碼（11–18）不同，要經 DPMA 對照。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:19+00:00'
+basis:
+- document: clinic_sop
+  section: §1
+values:
+- code: '01'
+  label: 健保家醫科（01）
+  description: 院內 11
+- code: '02'
+  label: 健保內科（02）
+  description: 院內 12
+- code: '04'
+  label: 健保小兒科（04）
+  description: 院內 13
+- code: 09
+  label: 健保耳鼻喉科（09）
+  description: 院內 14
+- code: '11'
+  label: 健保皮膚科（11）
+  description: 院內 15
+- code: '06'
+  label: 健保骨科（06）
+  description: 院內 16
+- code: '10'
+  label: 健保眼科（10）
+  description: 院內 17
+- code: '05'
+  label: 健保婦產科（05）
+  description: 院內 18

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:29:40+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "drugs_dgnp", "name": "藥品健保支付價", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:29:40+00:00"}], "table": "drugs", "column": "DGNP", "meaning": "每單位健保點數；自費品項為 0", "format": "點／單位"}}

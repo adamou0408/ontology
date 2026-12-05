@@ -1,0 +1,17 @@
+id: claim_lines
+name: 健保申報案件
+status: draft
+aliases:
+- 申報明細
+- 申報案件檔
+description: CDSN 對應 HIS 掛號序號。點數欄：CDTO＝CDDF＋CDDG＋CDPH＋CDTX；CDAP＝CDTO−CDCP（申請點數）。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:28:05+00:00'
+source: nhi
+physical: CLDT
+grain: 一件申報案件（一個門診人次）
+keys:
+- CLID
+- CDSQ

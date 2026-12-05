@@ -1,0 +1,22 @@
+id: claim_type
+name: 申報類別
+status: draft
+description: CLHD.CLTP。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:45+00:00'
+basis:
+- document: clinic_sop
+  section: §5.1
+values:
+- code: '1'
+  label: 一般申報
+  aliases:
+  - 送核
+  - 正常申報
+- code: '2'
+  label: 補報
+  aliases:
+  - 補申報
+  description: 漏報案件事後補送，仍歸屬原費用年月

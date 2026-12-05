@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:25:35+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "dept_code", "name": "院內科別代碼", "status": "draft", "description": "HIS 院內科別代碼，與健保科別代碼不同。", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:25:35+00:00"}], "format": "2 碼（11–18）", "examples": ["11"]}}

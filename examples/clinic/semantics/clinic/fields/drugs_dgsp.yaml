@@ -1,0 +1,11 @@
+id: drugs_dgsp
+name: 藥品自費價
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:42+00:00'
+table: drugs
+column: DGSP
+meaning: 每單位自費售價（元）
+format: 元／單位

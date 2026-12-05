@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:28:52+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "branches_brad", "name": "院區地址", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:28:52+00:00"}], "table": "branches", "column": "BRAD", "meaning": "院區地址", "sensitivity": "public"}}

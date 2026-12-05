@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:29:38+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "drugs_dgnm", "name": "藥品名稱", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:29:38+00:00"}], "table": "drugs", "column": "DGNM", "meaning": "藥品名稱"}}

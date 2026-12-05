@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:29:04+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "doctors_drnm", "name": "醫師姓名", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:29:04+00:00"}], "table": "doctors", "column": "DRNM", "meaning": "醫師姓名"}}

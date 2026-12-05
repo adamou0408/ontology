@@ -1,0 +1,29 @@
+id: fee_type
+name: 收費類別
+status: draft
+aliases:
+- 收費項目
+description: OPFE.FETP。退費（退掛）記在類別 1，金額為負數。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:26:37+00:00'
+basis:
+- document: clinic_sop
+  section: §3.1
+values:
+- code: '1'
+  label: 掛號費
+  aliases:
+  - 掛號費收入
+  description: 含退掛退費（負數）
+- code: '2'
+  label: 部分負擔
+  aliases:
+  - 健保部分負擔
+- code: '3'
+  label: 自費
+  aliases:
+  - 自費項目
+  - 自費收入
+  description: 健保不給付的藥品、療程、檢查；自費身分病人的診察費與藥費

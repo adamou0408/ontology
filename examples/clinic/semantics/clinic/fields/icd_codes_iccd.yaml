@@ -1,0 +1,11 @@
+id: icd_codes_iccd
+name: 診斷碼主檔.ICD10
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:29:31+00:00'
+table: icd_codes
+column: ICCD
+meaning: 診斷碼主檔.ICD10
+semantic_type: icd10_code

@@ -1,0 +1,14 @@
+id: icd_codes
+name: 診斷碼主檔
+status: draft
+aliases:
+- ICD 對照
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:27:51+00:00'
+source: his
+physical: ICMA
+grain: 一個 ICD-10 診斷碼
+keys:
+- ICCD
