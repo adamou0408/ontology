@@ -736,8 +736,19 @@ def recheck_seconds() -> float:
         return RECHECK_MIN * 60.0
 
 
+class SensitiveField(tuple):
+    """sensitive_fields 的一項：(實體表, 實體欄, 欄位全名)，另帶 deprecated（欄位已停用；T25V-2）。
+    仍是 3 元 tuple，原本的拆包寫法不變。"""
+
+    def __new__(cls, table: str, column: str, full: str, deprecated: bool = False):
+        obj = super().__new__(cls, (table, column, full))
+        obj.deprecated = deprecated
+        return obj
+
+
 def sensitive_problems(url: str, fields: list[tuple[str, str, str]]) -> list[str] | None:
     """fields＝[(實體表, 實體欄, 欄位全名)]；回傳連線角色讀得到或無法確認讀不到的「表.欄（全名）」清單。
+    停用（deprecated）欄位在資料庫裡找不到時只警告、不列入（欄位已刪就沒有外洩；讀得到仍列入，T25V-2）。
     資料庫沒有欄位權限（SQLite）回 None。連不上照常丟例外。"""
     readable = readable_columns(url, [(t, c) for t, c, _ in fields])
     if readable is None:
@@ -745,8 +756,14 @@ def sensitive_problems(url: str, fields: list[tuple[str, str, str]]) -> list[str
     got = {(t.lower(), c.lower()) for t, c in readable}
     out = [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) in got]
     unknown = {(t.lower(), c.lower()) for t, c in getattr(readable, "unresolved", [])}
-    out += [f"{t}.{c}（{ff}，資料庫裡找不到這個表或欄，無法確認權限）" for t, c, ff in fields
-            if (t.lower(), c.lower()) in unknown]
+    missing = [f for f in fields if (f[0].lower(), f[1].lower()) in unknown]
+    gone = [f for f in missing if getattr(f, "deprecated", False)]
+    if gone:
+        print("警告：停用的機密／個資欄位 " + "、".join(f"{t}.{c}（{ff}）" for t, c, ff in gone)
+              + " 在資料庫裡找不到（可能已刪除），不擋這個 Source；若欄位仍在請修正語意的 table／column",
+              file=sys.stderr)
+    out += [f"{t}.{c}（{ff}，資料庫裡找不到這個表或欄，無法確認權限）" for t, c, ff in
+            (f for f in missing if not getattr(f, "deprecated", False))]
     return out
 
 
