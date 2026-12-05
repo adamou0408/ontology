@@ -63,7 +63,6 @@ def test_whitespace_variant_is_same_approver(root):
     assert Store(root).objects["core.intake"].definition == "已確認訂單的金額"
 
 
-@pytest.mark.xfail(reason="身分比對區分大小寫：Alice 與 alice 算兩個不同核可者，core 一人即可湊滿 2/2", strict=True)
 def test_case_variant_is_same_approver(root):
     gov(root, "alice").update("intake", {"definition": "新口徑"})
     gov(root, "alice").approve("intake")
@@ -134,7 +133,6 @@ def test_rule_sql_any_weakened_is_blocked(root):
     assert g.approve("confirmed")["ok"] is False
 
 
-@pytest.mark.xfail(reason="驗收試算不比對指標 SQL 與 gold：把指標 SQL 改成 amt*0 仍 2/2 通過核可並生效", strict=True)
 def test_metric_sql_regression_is_blocked(root):
     alice, bob = gov(root, "alice"), gov(root, "bob")
     assert alice.update("intake", {"sql": "SELECT d, amt * 0 AS value FROM orders WHERE ok = 'Y'"})["ok"]
@@ -143,7 +141,6 @@ def test_metric_sql_regression_is_blocked(root):
     assert r["ok"] is False
 
 
-@pytest.mark.xfail(reason="找不到驗收題檔時 approve 照樣通過（0/0→0/0），應拒絕或至少要求驗收題存在", strict=True)
 def test_missing_eval_file_does_not_fail_open(root):
     g = Governance(root, user="alice", eval_file=root.parent / "no_such_eval.yaml")
     g.update("confirmed", {"applies_to": ["customers"]})
@@ -160,7 +157,6 @@ def test_propose_rejects_bad_ids(root, tmp_path, pid):
     assert snapshot(root) == before and outside_files(tmp_path, root) == out
 
 
-@pytest.mark.xfail(reason="id 正規表示式用 re.match＋$，結尾換行可通過：寫出檔名含換行的 vip\\n.yaml 與 history", strict=True)
 def test_propose_rejects_trailing_newline_id(root):
     r = gov(root).propose("concept", "vip\n", NEW_CONCEPT)
     assert r.get("ok") is not True
@@ -218,8 +214,6 @@ def test_update_approved_live_server_keeps_old_until_approved(root):
 
 # ---------------------------------------------------------------- 多個 server 行程（一人一個 stdio）
 
-@pytest.mark.xfail(reason="各 server 行程的 Store 只在自己寫入後才 reload：bob 行程核可生效後，alice 行程的 update 以過期內容為底，"
-                          "再核可就默默把 bob 核可的變更蓋回去（lost update）", strict=True)
 def test_stale_process_does_not_revert_others_approved_change(root):
     alice, bob = gov(root, "alice"), gov(root, "bob")          # 兩個長駐行程
     alice.update("intake", {"definition": "新口徑"})
@@ -271,8 +265,6 @@ def test_revert_records_entry_and_needs_reapproval(root):
     assert "core.intake" in [i["id"] for i in alice.pending()["items"]]
 
 
-@pytest.mark.xfail(reason="手寫的 draft 物件先被部分核可（history 檔已存在）後第一次經 MCP 修改，不會記 baseline，原始內容無法還原",
-                   strict=True)
 def test_baseline_kept_when_partial_approval_came_first(root):
     p = root / "core/metrics/intake.yaml"
     d = yaml.safe_load(p.read_text(encoding="utf-8"))
@@ -285,7 +277,6 @@ def test_baseline_kept_when_partial_approval_came_first(root):
     assert "baseline" in [e["action"] for e in g.history("intake")["entries"]]
 
 
-@pytest.mark.xfail(reason="_full 對找不到的 id 直接拿來拼路徑：history('core.../../../outside/x') 讀到語意目錄外的 .jsonl", strict=True)
 def test_history_cannot_read_outside_root(root, tmp_path):
     g = gov(root)
     g.propose("concept", "vip", NEW_CONCEPT)                      # 讓 .history/core 存在
@@ -296,7 +287,6 @@ def test_history_cannot_read_outside_root(root, tmp_path):
     assert "S3CRET" not in json.dumps(r, ensure_ascii=False)
 
 
-@pytest.mark.xfail(reason="revert 路徑穿越的 id 會丟 KeyError（不是 {error}），經 MCP 時回應沒有 pending_count", strict=True)
 def test_revert_traversal_id_returns_error(root, tmp_path):
     g = gov(root)
     g.propose("concept", "vip", NEW_CONCEPT)

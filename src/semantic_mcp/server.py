@@ -682,6 +682,7 @@ def build_server(tools: Tools, gov=None):
 
         @functools.wraps(fn)
         def annotated(*a, **kw):
+            gov.refresh()                     # 別的行程改過語意就先重新載入（讀取工具也看到最新內容）
             out = fn(*a, **kw)
             if isinstance(out, dict):
                 out = {**out, "pending_count": gov.pending_count()}
@@ -761,9 +762,10 @@ def _governance_tools(gov) -> list:
         """影響範圍：誰直接或間接引用它、能不能刪、哪些驗收題用到它。"""
         return gov.impact(id)
 
-    def approve(id: str) -> dict:
-        """核可待核可的變更：先跑驗收題，有題目變錯就拒絕並列出；core 需兩個不同身分，同一人兩次無效。"""
-        return gov.approve(id)
+    def approve(id: str, accept_change: bool = False) -> dict:
+        """核可待核可的變更：先跑驗收題，有題目變錯就拒絕並列出；被驗收題用到的指標 SQL 結果會變時，要 accept_change=true 明確確認。
+        core 需兩個不同身分，同一人兩次無效；草稿建在舊版本上（別人已核可新版）會被拒絕。"""
+        return gov.approve(id, accept_change)
 
     def pending() -> dict:
         """待核可清單：每筆的動作、版本、誰提的、已核可的身分與需要幾人。"""

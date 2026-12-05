@@ -17,7 +17,7 @@ from .meta import (REGISTRY, Semantic, by_folder, iter_content_hashes, iter_exec
                    iter_sections, norm_term)
 
 ASSET_FOLDER = "docs"   # 語意包裡放原始文件的資料夾（不是 YAML，不載入成物件）
-_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_\-]*$")   # 語意包名稱與 id：不得含「.」
+_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_\-]*")   # 語意包名稱與 id：不得含「.」
 
 
 @dataclass
@@ -85,7 +85,7 @@ class Store:
             self.problems.append(Problem(str(self.root), "語意目錄不存在"))
             return
         for pdir in sorted(p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")):
-            if not _NAME.match(pdir.name):
+            if not _NAME.fullmatch(pdir.name):
                 self.problems.append(Problem(pdir.name, "語意包名稱只能用英數字、底線、連字號，且不得含「.」"))
                 continue
             meta = self._yaml(pdir / "package.yaml") if (pdir / "package.yaml").exists() else {}
@@ -133,7 +133,7 @@ class Store:
         if raw["id"] != f.stem:
             self.problems.append(Problem(where, f"id「{raw['id']}」必須和檔名相同"))
             return
-        if not _NAME.match(str(raw["id"])):
+        if not _NAME.fullmatch(str(raw["id"])):
             self.problems.append(Problem(where, "id 只能用英數字、底線、連字號，且不得含「.」"))
             return
         try:

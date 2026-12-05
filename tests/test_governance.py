@@ -385,3 +385,65 @@ def test_server_registers_governance_tools_with_pending_count(root):
     out = call("propose", {"kind": "concept", "id": "vip", "data": NEW_CONCEPT})
     assert out["ok"] and out["pending_count"] == n0 + 1
     assert any(c["id"] == "core.vip" for c in call("search", {"text": "重要客戶"})["candidates"])  # 讀工具看到新 Store
+
+
+# ---------------------------------------------------------------- 驗收修正（T-006 修正）
+
+def test_stale_draft_is_refused_at_approve(root):
+    """草稿建在舊版本上：生效版本後來被改了，這份草稿核可時要被拒絕（compare-and-swap）。"""
+    alice, bob, carol = gov(root, "alice"), gov(root, "bob"), gov(root, "carol")
+    alice.update("intake", {"definition": "甲"})
+    alice.approve("intake")
+    bob.approve("intake")                                    # 甲 生效
+    carol.update("intake", {"description": "丙的說明"})       # 草稿建在 甲 上
+    p = root / "core/metrics/intake.yaml"                    # 有人繞過草稿直接改了生效版本
+    d = yaml.safe_load(p.read_text(encoding="utf-8"))
+    d["definition"] = "乙"
+    write(root, "core/metrics/intake.yaml", d)
+    r = alice.approve("intake")
+    assert r["ok"] is False and r["stale"] and "重新 update" in r["error"]
+    assert Store(root).objects["core.intake"].definition == "乙"
+
+
+def test_other_process_write_is_seen_by_read_tools(root):
+    g = gov(root, "alice")
+    tools = Tools(g.store)
+    g.tools = tools
+    server = build_server(tools, g)
+    gov(root, "bob").propose("concept", "vip", NEW_CONCEPT)  # 另一個行程寫入
+    res = anyio.run(server.call_tool, "search", {"text": "重要客戶"})
+    data = res.structured_content or json.loads(res.content[0].text)
+    assert any(c["id"] == "core.vip" for c in data["candidates"]) and data["pending_count"] >= 1
+
+
+def test_metric_result_change_needs_explicit_ack(root):
+    alice, bob = gov(root, "alice"), gov(root, "bob")
+    alice.update("intake", {"sql": "SELECT d, amt * 2 AS value FROM orders WHERE ok = 'Y'"})
+    r = alice.approve("intake")
+    assert r["ok"] is False and r["needs_ack"]
+    ch = r["evaluation"]["result_change"]
+    assert ch["before"] == 130 and ch["after"] == 260 and ch["questions"] == ["T01"]
+    assert alice.approve("intake", accept_change=True)["approvals"] == "1/2"
+    r = bob.approve("intake", accept_change=True)
+    assert r["effective"] and alice.history("intake")["entries"][-1]["accepted_change"] is True
+
+
+def test_deprecate_draft_object_needs_approval(root):
+    g = gov(root)
+    g.propose("concept", "vip", NEW_CONCEPT)
+    g.propose("concept", "vip2", {**NEW_CONCEPT, "name": "重要客戶二"})
+    r = g.deprecate("vip", "vip2")
+    assert r["ok"] and r["target"] == "draft"
+    assert Store(root).objects["core.vip"].status == "draft"
+    item = next(i for i in g.pending()["items"] if i["id"] == "core.vip")
+    assert item["action"] == "deprecate" and item["becomes"] == "deprecated"
+
+
+def test_unreachable_eval_db_fails_closed(root, tmp_path):
+    write(root, "core/sources/nodb.yaml", {"name": "壞庫", "type": "database", "dialect": "sqlite",
+                                           "dev_url": f"sqlite:///{tmp_path}/missing/none.db", "status": "approved"})
+    write(tmp_path, "eval/questions.yaml", {**QUESTIONS, "source": "nodb"})
+    g = gov(root)
+    g.update("intake", {"description": "x"})
+    r = g.approve("intake")
+    assert r["ok"] is False and "連不上" in r["error"]
