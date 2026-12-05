@@ -11,3 +11,5 @@
 | D-004 | 2026-12-05 | B | 作答由獨立 agent 進行，只能讀匯出的題本目錄 | 寫的人不自己驗收；避免看到標準答案 | lead | 是 | — | eval/runs/README.md |
 | D-005 | 2026-12-05 | A | 定位：產品是可重複使用的語意層 MCP server；Python；元模型用修飾符定義一次（SSOT）；語意由 AI 經 MCP 分析資料填空 CRUD；涵蓋資料庫、API 與資料解讀 | 使用者指定；試點證明語意能讓 AI 答對，下一步是讓任何 agent 都拿得到、且建置不靠人手寫 | 使用者 | 是（尚未寫程式） | — | INBOX、H-002、docs/architecture.md |
 | D-006 | 2026-12-05 | B | 技術：官方 mcp Python SDK（FastMCP）、pydantic v2、語意存 YAML＋git、SQLAlchemy、pyproject＋uv | 見 docs/architecture.md 第 8 節 | lead | 是 | — | D-005 |
+| D-007 | 2026-12-05 | A | AI 寫的語意需專家核可才生效；正式資料庫為 PostgreSQL；MCP 提供唯讀查詢並自動套用共通規則 | 使用者回答 OQ-009、010、011 | 使用者 | 是 | — | H-002 R4 |
+| D-008 | 2026-12-05 | B | 新增元模型物件 SemanticType、Function、Action；串接只看語意型別；函式參數一律為一組值；函式存在語意內容，不在客戶資料庫建立函式；動作依副作用決定由誰執行 | 見 architecture 3.6、3.7；讓串接與關聯都從型別自動推得（SSOT）；只需唯讀權限 | lead | 是 | — | H-003 |

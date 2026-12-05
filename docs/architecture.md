@@ -51,8 +51,94 @@ flowchart LR
 | Metric | 可計算的指標：公式、日期欄位、粒度 | 營收、訂單數、客單價 |
 | Rule | 跨物件的共通規則，明確宣告套用範圍 | 內部員工不計入任何業務指標 |
 | Example | 正面與反面例子 | 「營收」不是 `SUM(amount)` |
+| SemanticType | 語意型別：跨表、跨 API 都是同一種東西的值 | `CustomerId`：`customer.cust_id`、`orders.cust_id`、API 參數 `customerId` |
+| Function | 函式池裡一個參數化的 SQL 函式，輸入輸出都標上語意型別 | `orders_by_customer(cust_id: CustomerId[])` |
+| Action | 可以對原生系統做的事，指定執行器與副作用 | 查營收（sql）、Hold 訂單（http）、核可語意（human） |
 
-每個物件都有 `status`：`draft`（AI 寫的）→ `approved`（專家核可）→ `deprecated`。
+每個物件都有 `status`：`draft`（AI 寫的）→ `approved`（專家核可，D-007）→ `deprecated`。只有 approved 的物件會給問數的 agent 使用。
+
+## 3.5 元模型和語意內容的關係
+
+```mermaid
+classDiagram
+    class Metric {
+      <<元模型：Python 類別>>
+      name: str
+      not_: list~str~ 必填
+      base_sql: SQL 可執行
+      time_field: Ref~Field~
+      rules: list~Ref~Rule~~
+    }
+    class revenue_yaml {
+      <<語意內容：一個 YAML 檔>>
+      name = 營收
+      not_ = [orders.amount ...]
+      time_field = orders.paid_at
+      rules = [exclude_internal]
+    }
+    Metric <|.. revenue_yaml : 是它的一個實例
+```
+
+| | 元模型 | 語意內容 |
+| --- | --- | --- |
+| 比喻 | 表單的格式（有哪些欄、哪些必填、填什麼型別） | 填好的一張張表單 |
+| 寫在哪 | Python 類別＋修飾符 | YAML 檔 |
+| 誰改、多常改 | 開發者，很少改 | AI 填空、專家核可，天天改 |
+| 數量 | 全公司一套 | 每個原生系統一套 |
+| 關係 | 規定內容長什麼樣、怎麼驗證、產生哪些 MCP 工具 | 必須通過元模型驗證才能存檔 |
+
+可重複使用就是這個分工：換一個系統，元模型和 MCP server 不動，只換一套語意內容。
+
+## 3.6 動作（Action）在哪裡執行
+
+動作本身是語意內容（寫在 YAML，要核可）；「怎麼執行」是元模型裡用修飾符註冊的執行器（`@executor("sql")`、`@executor("http")`、`@executor("human")`）。在哪裡執行，依**副作用**決定：
+
+| 動作類型 | 例子 | 誰執行 | 守門 |
+| --- | --- | --- | --- |
+| 讀資料庫 | 查 11 月營收、跑函式池 | MCP server（唯讀連線） | 自動套用共通規則；只能跑 approved 的 SQL／函式 |
+| 讀 API（GET） | 查某張訂單的物流狀態 | MCP server | 依 Endpoint 定義組請求；限定白名單主機 |
+| 寫 API／寫資料庫 | Hold 訂單、建立退款 | MCP server，但先回傳「準備好的請求＋前置條件檢查結果」 | 每次都要人確認才送出（OQ-012）；全部留稽核紀錄 |
+| 人工 | 核可語意、確認退款 | 人，透過 MCP 的 approve 類工具 | 記錄誰、何時、核可了哪一版 |
+| 設計階段 | AI 分析資料、填空、提出新動作 | 建置用 agent 經 MCP | 寫出的都是 draft，不能被執行 |
+
+```mermaid
+flowchart LR
+    A[agent 呼叫 run_action] --> S{動作狀態}
+    S -->|draft| X[拒絕：尚未核可]
+    S -->|approved| E{副作用}
+    E -->|讀| R[MCP 直接執行<br/>套規則、回結果]
+    E -->|寫| P[回傳準備好的請求<br/>＋前置條件檢查] --> H{人確認}
+    H -->|是| W[執行並留稽核紀錄]
+    H -->|否| N[取消]
+```
+
+## 3.7 函式池與串接展開（fan-out）
+
+函式池裡的每個函式是一段參數化 SQL：**輸入參數與輸出欄位都標上語意型別**。只要某個函式的輸出欄位型別，等於另一個函式的輸入型別，兩者就自動接上，不必手寫串接。
+
+```mermaid
+flowchart LR
+    I([輸入 region_code = N]) --> F1[customers_by_region<br/>RegionCode → CustomerId]
+    F1 -->|DISTINCT cust_id| F2[orders_by_customer<br/>CustomerId → OrderId, StoreId]
+    F2 -->|DISTINCT order_id| F3[items_by_order<br/>OrderId → ProductId]
+    F2 -->|DISTINCT order_id| F4[refunds_by_order<br/>OrderId]
+    F2 -->|DISTINCT store_id| F5[store_info<br/>StoreId]
+    F3 -->|DISTINCT prod_id| F6[product_info<br/>ProductId]
+```
+
+輸入第一個函式的參數，系統沿語意型別自動展開，每個函式回傳一個 DataFrame。
+
+| 規則 | 理由 |
+| --- | --- |
+| 參數一律是「一組值」（`= ANY(:ids)`），不是單一值 | 展開時每個函式只查一次，不會因為有 1 萬個客戶就查 1 萬次 |
+| 上游輸出先 DISTINCT 再傳下去 | 使用者的要求；也避免重複放大 |
+| 串接只看語意型別，不看欄位名稱 | `orders.cust_id` 與 API 的 `customerId` 名字不同，但都是 `CustomerId` |
+| 不允許循環；預設最多展開 5 層，可以指定目標函式只走需要的路徑 | 避免無限展開與不必要的查詢 |
+| 每一層回報筆數；超過上限（預設 10 萬列）就停下並說明 | 防止一次撈爆資料庫 |
+| 函式存成語意內容（YAML），核可後才能執行 | 和其他語意一樣有版本、可審核；不需要對客戶資料庫有建立函式的權限 |
+| 共通規則照樣套用 | 例如 `orders_by_customer` 會自動排除內部員工，除非函式明確宣告不適用 |
+
+需要時可以把函式匯出成 PostgreSQL 的 `CREATE FUNCTION`，但第一版不要求寫入客戶資料庫。
 
 ## 4. SSOT 怎麼做到：修飾符與關聯
 
@@ -90,13 +176,15 @@ def get(id: str) -> Expanded[Metric]: ...
 | --- | --- | --- |
 | 讀 | `search(text)` | 依名稱與別名找語意物件 |
 | 讀 | `get(id)` | 取得展開後的完整定義 |
+| 讀 | `list_functions(input_type?)`、`fanout(fn, inputs, target?)` | 查函式池；從一個函式展開，回傳每個函式的 DataFrame |
+| 讀／寫 | `run_action(id, params)` | 依 3.6 的規則執行動作 |
 | 讀 | `context(question)` | 給一個問題，回傳回答它需要的所有語意（agent 最常用） |
 | 讀 | `describe_source(source)` | 原生 schema＋每個欄位的業務意思 |
-| 讀 | `query(sql)` | 唯讀執行查詢（是否提供見 OQ-011） |
+| 讀 | `query(sql)` | 唯讀執行查詢，自動套用共通規則（OQ-011：要） |
 | 建 | `profile(source, table)` | 欄位統計、相異值、樣本，讓 AI 推斷代碼與意思 |
 | 建 | `gaps()` | 空格清單：沒有意思的欄位、沒有對照的代碼、缺「不是」或例子的指標 |
 | 建 | `propose(kind, data)`／`update`／`delete` | 寫入草稿，先過元模型驗證 |
-| 建 | `approve(id)` | 專家核可（是否需要見 OQ-009） |
+| 建 | `approve(id)` | 專家核可（OQ-009：要） |
 | 建 | `evaluate()` | 用驗收題量分數，防止改壞 |
 
 另提供 MCP prompt「建立語意層」：引導建置 agent 照「profile → gaps → propose → 請人核可」的順序做。
@@ -113,8 +201,9 @@ def get(id: str) -> Expanded[Metric]: ...
 
 ```mermaid
 flowchart LR
-    P0[P0 元模型＋儲存＋檢查<br/>12 張卡轉新格式] --> P1[P1 讀取工具<br/>agent 經 MCP 作答 ≥ 95%]
-    P1 --> P2[P2 建置工具<br/>從空白由 AI 建語意，量分數與人工核可次數]
+    P0[P0 元模型＋儲存＋檢查<br/>含 SemanticType、Function、Action<br/>12 張卡轉新格式] --> P1[P1 讀取工具<br/>agent 經 MCP 作答 ≥ 95%]
+    P1 --> P1b[P1b 函式池與 fan-out<br/>動作執行器 sql／http]
+    P1b --> P2[P2 建置工具<br/>從空白由 AI 建語意，量分數與人工核可次數]
     P2 --> P3[P3 API 來源、其他資料庫、打包發佈]
 ```
 
@@ -127,5 +216,7 @@ P2 是 H-002 真正的考驗：AI 自己填出來的語意，能不能接近人�
 | MCP 實作 | 官方 Python SDK（`mcp`，FastMCP） | 修飾符式定義工具，和元模型風格一致 |
 | 驗證 | pydantic v2 | 型別即驗證，可直接輸出 JSON schema |
 | 語意內容儲存 | 一個物件一個 YAML 檔，git 管版本 | 人看得懂、diff 可審核、不需要另一個資料庫 |
-| 原生資料庫連線 | SQLAlchemy（第一版測 SQLite） | 換資料庫只換連線字串 |
+| 原生資料庫連線 | SQLAlchemy；正式目標 PostgreSQL（OQ-010），測試用 SQLite | 換資料庫只換連線字串；`= ANY(:ids)` 等寫法以 PostgreSQL 為準 |
+| 函式池 | 參數化 SQL 存在語意內容，不在客戶資料庫建立函式 | 唯讀權限就能用；版本與核可流程和其他語意一致 |
+| DataFrame | pandas | agent 與資料部門最熟悉；之後可換 polars |
 | 套件管理 | `pyproject.toml`＋uv | 掛 MCP 時可用 `uvx` 一行啟動 |
