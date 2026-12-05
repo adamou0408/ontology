@@ -4,6 +4,10 @@
 1. 語法層：只接受「單一段」SELECT／WITH／UNION；多段語句、PRAGMA、ATTACH、VACUUM、DDL、DML 一律拒絕
 2. 連線層：PostgreSQL 以 default_transaction_read_only=on 連線；SQLite 以 mode=ro 開檔
 3. 交易層：每次執行後 rollback
+
+另外擋下「讀得到伺服器檔案、拖住連線、連到別的資料庫」的函式（pg_read_file、pg_sleep、dblink、lo_import…），
+PostgreSQL 連線加上 statement_timeout（預設 30 秒，環境變數 SEMANTIC_STATEMENT_TIMEOUT_MS）。
+正式環境的帳號仍應是只有 SELECT 權限的一般角色，不可用 superuser（T-003 驗收發現 mock 帳號是 superuser）。
 """
 from __future__ import annotations
 
@@ -23,6 +27,12 @@ _PARAM = re.compile(r"(?<!:):([A-Za-z_][A-Za-z0-9_]*)")
 _READ_ROOTS = (exp.Select, exp.Union, exp.Intersect, exp.Except, exp.Subquery)
 _FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter, exp.Command,
               exp.Pragma, exp.Transaction, exp.Commit, exp.Rollback, exp.Set, exp.Into)
+# 名稱以這些開頭的函式一律拒絕（全部小寫比對）
+_DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file", "pg_logdir", "lo_", "dblink",
+                       "set_config", "pg_terminate", "pg_cancel", "pg_reload", "pg_rotate", "pg_switch", "pg_create",
+                       "pg_drop", "pg_advisory", "pg_promote", "pg_backup", "pg_start", "pg_stop", "pg_import",
+                       "pg_notify", "pg_try_advisory", "query_to_xml", "table_to_xml", "cursor_to_xml", "database_to_xml",
+                       "schema_to_xml", "load_extension", "readfile", "writefile", "fts3_tokenizer", "edit", "copy")
 _DIALECT = {"postgresql": "postgres", "sqlite": "sqlite", "mssql": "tsql", "mysql": "mysql", "oracle": "oracle"}
 
 
@@ -51,7 +61,39 @@ def guard(sql: str, dialect: str = "postgresql") -> str:
     for node in root.walk():
         if isinstance(node, _FORBIDDEN):
             raise RejectedSQL(f"查詢裡含有不允許的 {type(node).__name__}")
+        if isinstance(node, exp.Func):
+            fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
+            if fname.startswith(_DENY_FUNC_PREFIXES):
+                raise RejectedSQL(f"查詢裡含有不允許的函式 {fname}（會讀伺服器檔案、佔住連線或連到別處）")
     return body
+
+
+def _escape_literal_colons(sql: str) -> str:
+    """字串常數裡的 :word 不是參數；跳脫成 \\: 讓 SQLAlchemy text() 不把它當 bind 參數。"""
+    out, i, quote = [], 0, ""
+    while i < len(sql):
+        ch = sql[i]
+        if quote:
+            if ch == quote:
+                if i + 1 < len(sql) and sql[i + 1] == quote:   # '' 或 "" 是跳脫
+                    out.append(ch * 2)
+                    i += 2
+                    continue
+                quote = ""
+            elif ch == ":" and i + 1 < len(sql) and (sql[i + 1].isalnum() or sql[i + 1] == "_"):
+                out.append("\\")
+        elif ch in ("'", '"'):
+            quote = ch
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _timeout_ms() -> int:
+    try:
+        return max(1000, int(os.environ.get("SEMANTIC_STATEMENT_TIMEOUT_MS", "30000")))
+    except ValueError:
+        return 30000
 
 
 def url_for(src: Source, base: Path) -> str:
@@ -71,7 +113,8 @@ def engine(url: str) -> Engine:
         path = url[len("sqlite:///"):]
         return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
     if url.startswith("postgresql"):
-        return create_engine(url, connect_args={"options": "-c default_transaction_read_only=on"})
+        return create_engine(url, connect_args={
+            "options": f"-c default_transaction_read_only=on -c statement_timeout={_timeout_ms()}"})
     return create_engine(url)
 
 
@@ -80,8 +123,9 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
     eng = engine(url)
     body = guard(sql, eng.dialect.name)
     params = dict(params or {})
-    stmt = text(body)
-    names = set(_PARAM.findall(body))
+    escaped = _escape_literal_colons(body)
+    stmt = text(escaped)
+    names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
     binds = [bindparam(n, expanding=True) for n in names if isinstance(params.get(n), (list, tuple, set))]
     if binds:
         stmt = stmt.bindparams(*binds)

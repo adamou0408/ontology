@@ -115,8 +115,6 @@ def test_query_non_finite_floats_are_strict_json(tools):
     strict({"v": jsonable(Decimal("NaN"))})
 
 
-@pytest.mark.xfail(reason="字串常值裡的「 :詞」被 SQLAlchemy text() 當成綁定參數（sources.run），"
-                          "例如 WHERE memo = 'a :b' 直接 SQL 錯誤", strict=True)
 def test_query_string_literal_with_colon_word(tools):
     q = tools.query("SELECT 'note :abc' AS x")
     assert q.get("rows") == [["note :abc"]]

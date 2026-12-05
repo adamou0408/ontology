@@ -210,3 +210,27 @@ def test_cannot_delete_when_referenced(tmp_path):
     assert s.can_delete("core.intake")[0]
     assert ("core.intake", "間接（經 core.order_date）") in s.impact("core.orders", transitive=True) or \
         any(u == "core.intake" for u, _ in s.impact("core.orders", transitive=True))
+
+
+# ---- T-003 驗收：危險函式、字串裡的冒號
+
+@pytest.mark.parametrize("sql", ["select pg_read_file('/etc/hostname')", "select pg_sleep(5)", "select lo_import('/etc/passwd')",
+                                 "select set_config('default_transaction_read_only','off',false)", "select * from dblink('x','y') as t(a int)",
+                                 "select a from t where a = (select pg_ls_dir('.') limit 1)", "SELECT PG_READ_FILE('x')",
+                                 "select load_extension('x')"])
+def test_guard_rejects_dangerous_functions(sql):
+    with pytest.raises(RejectedSQL):
+        guard(sql)
+
+
+def test_harmless_functions_still_allowed():
+    guard("select upper(a), count(*), coalesce(b, 0), to_date(c, 'YYYYMMDD'), pg_typeof(a) from t group by 1, 3, 4, 5")
+
+
+def test_colon_word_inside_string_literal_is_not_a_param(tmp_path):
+    db = tmp_path / "t.db"
+    con = sqlite3.connect(db)
+    con.execute("create table t(a)")
+    con.execute("insert into t values ('x')")
+    con.commit()
+    assert run(f"sqlite:///{db}", "select 'note :abc' as n, 'it''s :x' as m from t where a in :ids", {"ids": ["x"]})[1] == [("note :abc", "it's :x")]
