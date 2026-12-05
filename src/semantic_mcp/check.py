@@ -16,7 +16,7 @@ import logging
 from .sources import RejectedSQL, dialect_of, guard, may_execute, run, safe_error, url_for, zero_rows_sql
 
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
-from .store import Problem, Store
+from .store import Problem, Store, norm_sql
 
 
 def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
@@ -57,6 +57,34 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
     return problems
 
 
+def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Problem]:
+    """草稿規則先檢查（T-017）：有 sql_any 的草稿規則，核可後會約束的物件（含草稿）SQL 裡有沒有它要求的條件。
+    核可過的規則由 Store 驗證（錯誤）；草稿規則還沒生效，回報成提醒（warning），不擋。
+    only：只回報規則或受約束物件在其中的（全名）；None 代表全部。"""
+    drafts = [(r, o) for r, o in store.of_kind("rule").items() if o.status == "draft" and o.sql_any]
+    out: list[Problem] = []
+    if not drafts:
+        return out
+    for full, obj in store.objects.items():
+        if not obj.accepts_rules or obj.status == "deprecated":
+            continue
+        sqls = [norm_sql(sql) for _, sql, _ in iter_executables(obj)]
+        if not sqls:
+            continue
+        reach = set(store.closure(full))
+        for rfull, rule in drafts:
+            if only is not None and full not in only and rfull not in only:
+                continue
+            targets = {store.resolve(a, store.package_of(rfull)) for a in rule.applies_to}
+            if rfull not in reach and not targets & reach:
+                continue
+            frags = [norm_sql(f) for f in rule.sql_any]
+            if not any(f in s for s in sqls for f in frags):
+                out.append(Problem(full, f"草稿規則 {rfull} 核可後會約束它，但 SQL 裡沒有它要求的條件"
+                                         f"（{' 或 '.join(rule.sql_any)}）", "warning"))
+    return out
+
+
 _DATE_LITERAL = re.compile(r"(?i)\b(?:date|timestamp)\s*'\d{4}-\d{2}-\d{2}[^']*'|'\d{4}-\d{2}-\d{2}'\s*::\s*(?:date|timestamp)")
 
 
@@ -84,7 +112,7 @@ def main(root: Path, eval_file: Path | None) -> int:
         problems += ep
     for p in problems:
         print("✗", p)
-    for w in [*store.warnings(), *date_literal_warnings(store)]:
+    for w in [*store.warnings(), *draft_rule_problems(store), *date_literal_warnings(store)]:
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}

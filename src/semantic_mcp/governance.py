@@ -42,7 +42,7 @@ try:                                   # POSIX：跨行程的檔案鎖；沒有 
 except ImportError:                    # pragma: no cover
     fcntl = None
 
-from .check import check_sql
+from .check import check_sql, draft_rule_problems
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, may_execute, quote, run, safe_error, sample_sql,
@@ -501,6 +501,8 @@ class Governance:
         if full and full in s.objects:
             out["gaps"] = [p.message for p in s.gaps() if p.where == full]
             out["warnings"] = [p.message for p in s.warnings() if p.where == full or p.where == self._where(s, full)]
+            # 草稿規則＋草稿指標一起先檢查 sql_any（T-017）：提醒，不擋寫入
+            out["warnings"] += [p.message if p.where == full else str(p) for p in draft_rule_problems(s, only={full})]
         return out
 
     @staticmethod
