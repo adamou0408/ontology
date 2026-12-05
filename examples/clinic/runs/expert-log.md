@@ -1,0 +1,66 @@
+# 診所語意包 專家（資料負責人）審查紀錄
+
+身分：expert｜今天：2026-12-05｜全部經 MCP（approve／update／propose）｜驗收題：`examples/clinic/eval/expert.yaml`（15 題，只有 HIS）
+
+## 1. 編輯次數
+
+**成功寫入 16 次**（update 6＋propose 10），在預算 20 以內（D-040）。
+另有 10 次 propose 被驗證擋下、什麼都沒寫入：我把 `source` 填成 `"expert"`，但只接受 human／conversation／… 這幾個值。改成 `"human"` 重送後全部成功。這 10 次沒有寫入，所以沒算進上面的 16 次；如果失敗的呼叫也要算，總數是 26。
+
+## 2. 編輯清單
+
+| # | 物件 | 動作 | 原本錯在哪／缺什麼 | 類別 |
+| --- | --- | --- | --- | --- |
+| 1 | cross_branch_support 跨院支援看診 | update | SQL 直接用 `OPRG.BRCD <> DRMA.BRCD`，會把何宗霖 9/1 調院前在信義的看診誤算成支援（定義有提到，但 SQL 沒處理）。改成依看診日判斷「當時」的主院區（P13）；2026-08＝105 人次 | 只有專家知道的政策（P13） |
+| 2 | reg_way 掛號方式 | update | 2＝網路、3＝電話原本標成推測；已確認，拿掉「待確認」 | 只有專家知道（代碼意思） |
+| 3 | session 診別 | update | 1／2／3＝上午／下午／夜診已確認（週六沒有夜診）；拿掉同義詞「診次」，避免和開診數指標撞名 | 只有專家知道 |
+| 4 | sex 性別 | update | 1 男、2 女已確認 | 只有專家知道 |
+| 5 | review_reason 審查理由代碼 | update | 原本「意義待確認」；補上依前兩碼分類：01xx 程序／整筆、02xx 藥品、03xx 處置、04xx 重複、9001 申復成功 | 只有專家知道 |
+| 6 | cut_rate 核刪率 | update | 加同義詞「累計核刪率」，並寫明多月合併時分母只含已核定月份（P4）、申復補付不論 RVDT 一律扣回 | 只有專家知道的政策（P4） |
+| 7 | child_visit_count 兒童人次 | propose | 缺：兒童＝看診當日未滿 6 歲（P2）；2026-10＝300 | 政策 P2 |
+| 8 | clinic_session_count 開診數 | propose | 缺：以醫師診計，同醫師＋日＋診別＝1 診（P3）；2026-10 信義 701／板橋 426／竹北 390 | 政策 P3（SOP 沒寫診次） |
+| 9 | branch_doctor_count 院區醫師人數 | propose | 缺：依看診院區、含支援醫師（P6）；2026-10 信義 10／板橋 8／竹北 9 | 政策 P6 |
+| 10 | appointment_show_rate 預約到診率 | propose | 缺：有到（RGST 1、2、R）÷（預約 − 取消 C）（P10）；2026-10 ≈ 0.924 | 政策 P10 |
+| 11 | chronic_rx_rate 慢箋開立率 | propose | 缺：分母只算健保身分（PTKD 1、2）的人次（P11）；2026-10 ≈ 0.1266 | 政策 P11 |
+| 12 | active_patient_count 活躍病人數 | propose | 缺：最近 6 個完整月，2026-06～11（P12）；1,961 人 | 政策 P12 |
+| 13 | drug_copay_amount 藥品部分負擔 | propose | 缺：FETP 2 每筆減 50 元後加總（P15）；2026-10＝57,590 | SOP 有寫（§3.1），builder 漏了 |
+| 14 | drug_cost_ratio 藥費占率 | propose | 缺：CDDG ÷ CDTO，唯一用 CDTO 當分母的指標（P5）；2026-10 ≈ 0.2730 | 政策 P5 |
+| 15 | appeal_success_rate 申復成功率 | propose | 缺：以件 (CLID, CDSQ) 計（P9）；135／468 ≈ 0.2885 | 政策 P9 |
+| 16 | patient_age 年齡口徑（concept） | propose | 缺：實足年齡；人次層級用看診日、「期間內病人平均年齡」每人算一次、基準日＝期間最後一天 | SOP 沒寫（第 4 節口徑） |
+
+不需要修改、已直接核可的政策：P1（new_patient_count 已經是 PTRD＋PTBR）、P7（main_dx_visit_count 已經用 DXPM）、P8（self_pay_patient 已有同義詞「自費病人」，也寫了和 FETP 3 的區別）、P14（return_rate 只比對 PTNO＋DPCD，原人次的院區用 r.BRCD）。
+
+## 3. 核可
+
+- 原有 205 筆草稿全部核可：2 個 Source 先核可，其餘 203 筆依 type → document → codeset → table → field → relation → rule → concept → metric → function → shortcut 的順序。
+- 新增的 10 筆也全部核可。**現在待核可：0**。
+- `evaluate`：15/15，gold_ok=true。
+- 數值核對：用 `compute`（不給期間）算 visit_count 22,079、net_receipts 7,028,649、cancel_rate 0.08855、clinic_session_count 8,306、branch_doctor_count 25、drug_copay_amount 273,550，appeal_success_rate 0.2885，都和我自己寫的 SQL 一致。
+
+## 4. 回答 builder 的疑點
+
+| # | 疑點 | 專家答覆 |
+| --- | --- | --- |
+| 1 | RGWY／RGSN／PTSX | 推測都對：2 網路、3 電話；1 上午、2 下午、3 夜診；1 男、2 女（已更新 codeset） |
+| 2 | 爽約率分母 | 照 SOP：全部網路＋電話預約，含後來取消的（不排除 C）。排除取消、看「有沒有到」的是另一個指標：預約到診率 |
+| 3 | 申復補付日期晚於今天 | 一律算（扣回），不加 `RVDT <= 今天` |
+| 4 | 核刪率分母 | 對，只算 CLST='2'；多月合併的累計核刪率也一樣，2026-10 不進分母 |
+| 5 | 新病人 | 維持用 PTRD，不要求看診完成；院區依建檔院區 PTBR |
+| 6 | PTKD 是目前身分 | 接受，照主檔算 |
+| 7 | RVRS 理由代碼 | 依前兩碼分類（已更新） |
+| 8 | 漏報 159 件、11 月不算 | 同意 |
+| 9 | 同日同科兩筆 | 是正常的不同人次，各算一次 |
+| 10 | 「業績」 | 不設成任何指標的同義詞，問的時候要確認是人次還是實收 |
+| 11 | 回診率 1–30 天 | 正確，不含當天；不限院區，按原人次的院區分組 |
+| 12 | 取消的 0 元收費列 | 不影響金額，人次不能用收費筆數算 |
+| — | CDCT 04 和慢箋 | 慢箋照 SOP 用 HIS 的 28 天以上健保處方，以人次計。我原本以為 04 會和慢箋一致，但資料顯示 04 有 2,846 件，比慢箋多約 40%（HIS 06–10 月是 1,821 張），所以 builder 把 chronic_case_count 分開建是對的 |
+
+## 5. 工具問題（給 lead／builder）
+
+1. **期間篩選對全部指標都失效**：所有 builder 的指標，包括我新增的，只要給 period，`compute` 都回「sql 沒有時間欄」。原因是沒有宣告 `outputs`，而且時間欄的欄名是 RGDT／FEDT／CLFM，不是 `doc_date` 或 time_field 的 id。不給期間時 compute 是對的。修正方法是每個指標加 `outputs: [{column: RGDT, type: roc_date}, …]`，約 40 次 update，超過專家預算，請 builder 處理。民國年字串欄怎麼用 period 篩選也還要再確認。分組維度也有同樣問題：例如 new_patient_count 依 patients_ptbr 分組回「到不了」。
+2. **ratio 指標 compute 不支援**（D-037）：cut_rate、avg_fee_per_visit、drug_cost_ratio 只能看定義、照 SQL 範本算，不能用 compute。
+3. **驗收題只支援一個 Source**：expert.yaml 只放了 HIS 的題目，NHI 的指標（claim_points、claim_amount、cut_rate、drug_cost_ratio、appeal_success_rate）核可時沒有回歸保護。等支援後要補的 NHI 題：2026-08 申報金額 1,475,875；2026-10 藥費占率 0.2730；申復成功率 0.2885；06–09 月的累計核刪率。
+4. **驗收題只檢查結構**：只看 uses 有沒有核可、規則條件有沒有出現在 gold，不比對指標 SQL 的結果。所以這次 15/15 不代表指標數值正確。數值是我用 compute（不給期間）另外核對的。
+5. **propose 的 `source` 只接受固定幾個值**：我填 `"expert"` 被拒，錯誤訊息很清楚。
+6. **no_show_rate、checked_in_not_seen、no_show 用 sqlite 的 `'now'`**（系統時鐘）判斷「看診日已過」，沒有用 SEMANTIC_TODAY。目前資料到 2026-11-30，結果不受影響；換環境或之後資料更新時可能不一致。建議改成參數或固定日期。
+7. 核可很慢：一筆約 6–10 秒，203 筆約 25 分鐘。
