@@ -1,6 +1,6 @@
 id: card_first_attempts
 name: 信用卡首次扣款發票數
-status: draft
+status: approved
 aliases:
 - 自動扣款發票數
 - 首次扣款數

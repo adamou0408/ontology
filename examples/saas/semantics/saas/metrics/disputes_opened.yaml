@@ -1,6 +1,6 @@
 id: disputes_opened
 name: 信用卡爭議件數
-status: draft
+status: approved
 aliases:
 - 爭議
 - 爭議件數

@@ -1,6 +1,6 @@
 id: disputes_lost_amount
 name: 爭議敗訴扣款金額
-status: draft
+status: approved
 aliases:
 - 敗訴爭議款
 - chargeback 金額

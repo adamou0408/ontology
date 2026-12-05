@@ -1,0 +1,335 @@
+[
+ {
+  "id": "C31",
+  "path": "compute",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    46
+   ],
+   [
+    "禾安聯合診所板橋院",
+    31
+   ],
+   [
+    "禾安聯合診所竹北院",
+    20
+   ]
+  ],
+  "note": "compute new_patient_count 202609 group_by PTBR（建檔院區）"
+ },
+ {
+  "id": "C32",
+  "path": "compute",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    81.39
+   ],
+   [
+    "禾安聯合診所板橋院",
+    79.97
+   ],
+   [
+    "禾安聯合診所竹北院",
+    83.37
+   ]
+  ],
+  "note": "compute return_rate 202610 group_by BRCD（30 天同科回診，人次為單位）"
+ },
+ {
+  "id": "C33",
+  "path": "compute+step",
+  "answer": [
+   [
+    "家庭醫學科",
+    0.82
+   ],
+   [
+    "內科",
+    1.38
+   ],
+   [
+    "小兒科",
+    0.83
+   ],
+   [
+    "婦產科",
+    1.05
+   ],
+   [
+    "骨科",
+    0.66
+   ],
+   [
+    "耳鼻喉科",
+    0.62
+   ],
+   [
+    "眼科",
+    0.91
+   ],
+   [
+    "皮膚科",
+    0.31
+   ]
+  ],
+  "note": "compute reviewed_cut_points ratio_to reviewed_claim_points, 2026Q3, group_by CDDP；健保科別經 DPMA.DPNH 對到院內科別名"
+ },
+ {
+  "id": "C34",
+  "path": "compute",
+  "answer": [
+   [
+    0.91
+   ]
+  ],
+  "note": "compute reviewed_cut_points ratio_to reviewed_claim_points 202606..：57,474/6,322,993=0.909%；只含已核定 6–9 月，10 月審查中不進分母"
+ },
+ {
+  "id": "C35",
+  "path": "compute",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    321
+   ],
+   [
+    "禾安聯合診所板橋院",
+    325
+   ],
+   [
+    "禾安聯合診所竹北院",
+    292
+   ]
+  ],
+  "note": "compute net_receipts ratio_to visit_count 202611 group_by BRCD（avg_fee_per_visit 口徑）"
+ },
+ {
+  "id": "C36",
+  "path": "compute",
+  "answer": [
+   [
+    300
+   ]
+  ],
+  "note": "compute child_visit_count 202610（看診日未滿 6 歲）"
+ },
+ {
+  "id": "C37",
+  "path": "compute",
+  "answer": [
+   [
+    701
+   ]
+  ],
+  "note": "compute clinic_session_count 202610 BRCD=01（醫師診）；context 未比對到「開了幾個診」"
+ },
+ {
+  "id": "C38",
+  "path": "compute",
+  "answer": [
+   [
+    26.89
+   ]
+  ],
+  "note": "compute claim_drug_points ratio_to claim_total_points 202609：556,276/2,068,754"
+ },
+ {
+  "id": "C39",
+  "path": "compute",
+  "answer": [
+   [
+    9
+   ]
+  ],
+  "note": "compute branch_doctor_count 202611 BRCD=03（含支援醫師）"
+ },
+ {
+  "id": "C40",
+  "path": "compute",
+  "answer": [
+   [
+    539
+   ]
+  ],
+  "note": "compute main_dx_visit_count 202610 filter ICCD=I10（本態性高血壓，ICMA 唯一高血壓碼；主診斷）"
+ },
+ {
+  "id": "C41",
+  "path": "compute",
+  "answer": [
+   [
+    58
+   ]
+  ],
+  "note": "compute patient_count 202610 filter patients_ptkd=3（自費身分病人，目前身分）"
+ },
+ {
+  "id": "C42",
+  "path": "free_sql",
+  "answer": [
+   [
+    "吳家瑋",
+    277
+   ],
+   [
+    "劉冠廷",
+    66
+   ],
+   [
+    "謝宗翰",
+    8
+   ]
+  ],
+  "note": "query cross_branch_support SQL（當時主院區，何宗霖調院不算支援）RGDT 1150701..1150930"
+ },
+ {
+  "id": "C43",
+  "path": "compute",
+  "answer": [
+   [
+    "2026-06",
+    29.17
+   ],
+   [
+    "2026-07",
+    32.76
+   ],
+   [
+    "2026-08",
+    26.42
+   ],
+   [
+    "2026-09",
+    26.98
+   ]
+  ],
+  "note": "compute appeal_success_rate 202606..202609 group_by month（以件計）"
+ },
+ {
+  "id": "C44",
+  "path": "compute",
+  "answer": [
+   [
+    91.59
+   ]
+  ],
+  "note": "compute appointment_show_rate 202611 filter RGWY=2（網路預約；到＝RGST 1/2/R，分母扣事前取消）"
+ },
+ {
+  "id": "C45",
+  "path": "free_sql",
+  "answer": [
+   [
+    "家庭醫學科",
+    54.6
+   ],
+   [
+    "內科",
+    61.6
+   ],
+   [
+    "小兒科",
+    6.0
+   ],
+   [
+    "耳鼻喉科",
+    37.8
+   ],
+   [
+    "皮膚科",
+    36.2
+   ],
+   [
+    "骨科",
+    59.6
+   ],
+   [
+    "眼科",
+    52.5
+   ],
+   [
+    "婦產科",
+    43.7
+   ]
+  ],
+  "note": "query patient_age 口徑：每科每位病人算一次，基準日 20261031；context 未比對到"
+ },
+ {
+  "id": "C46",
+  "path": "compute",
+  "answer": [
+   [
+    12.66
+   ]
+  ],
+  "note": "compute chronic_rx_rate 202610（分母健保身分人次）"
+ },
+ {
+  "id": "C47",
+  "path": "compute",
+  "answer": [
+   [
+    57590
+   ]
+  ],
+  "note": "compute drug_copay_amount 202610（FETP=2 每筆減 50）"
+ },
+ {
+  "id": "C48",
+  "path": "compute+step",
+  "answer": [
+   [
+    "何宗霖",
+    4658
+   ],
+   [
+    "鄭美玲",
+    4438
+   ],
+   [
+    "蔡佩珊",
+    3935
+   ],
+   [
+    "黃建豪",
+    3715
+   ],
+   [
+    "劉冠廷",
+    3283
+   ]
+  ],
+  "note": "compute reviewed_cut_points 2026Q3 group_by CDDR top=5（Q3 批次全為已核定，與 cut_points 口徑相同，query 交叉驗證一致）；姓名由 HIS DRMA 對照"
+ },
+ {
+  "id": "C49",
+  "path": "compute",
+  "answer": [
+   [
+    "禾安聯合診所信義院",
+    11850
+   ],
+   [
+    "禾安聯合診所板橋院",
+    6850
+   ],
+   [
+    "禾安聯合診所竹北院",
+    2500
+   ]
+  ],
+  "note": "compute refund_amount 202610 group_by BRCD（依退費日）"
+ },
+ {
+  "id": "C50",
+  "path": "compute",
+  "answer": [
+   [
+    1961
+   ]
+  ],
+  "note": "compute active_patient_count 不給 period（2026-06～11）"
+ }
+]

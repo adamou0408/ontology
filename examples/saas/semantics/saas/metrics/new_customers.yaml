@@ -1,6 +1,6 @@
 id: new_customers
 name: 新客戶數
-status: draft
+status: approved
 aliases:
 - 新客戶
 - 新增客戶

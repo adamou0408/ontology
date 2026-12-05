@@ -1,6 +1,6 @@
 id: new_customer_trials
 name: 新客戶試用數
-status: draft
+status: approved
 aliases:
 - 試用數
 - 新試用

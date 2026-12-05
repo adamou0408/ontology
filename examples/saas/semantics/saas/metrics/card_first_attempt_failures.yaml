@@ -1,6 +1,6 @@
 id: card_first_attempt_failures
 name: 信用卡首次扣款失敗數
-status: draft
+status: approved
 aliases:
 - 信用卡扣款失敗率
 - card failure rate
