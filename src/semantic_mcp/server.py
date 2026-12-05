@@ -666,18 +666,20 @@ approve 會先跑驗收題，退步就拒絕；core 要兩個不同身分核可�
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
-def build_server(tools: Tools, gov=None):
+def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。
-    gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。"""
+    gov（governance.Governance）有給時才註冊建置與治理工具，並在每個工具回應附上 pending_count。
+    hook（T-010b，auth.ToolHook）：包住每個工具，做身分、每包權限與稽核紀錄；server_kwargs 轉給 MCPServer（HTTP 的 token 驗證）。"""
     import functools
 
     from mcp.server.mcpserver import MCPServer
 
-    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""))
+    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS + (GOV_INSTRUCTIONS if gov else ""),
+                       **server_kwargs)
 
     def register(fn):
         if gov is None:
-            server.add_tool(fn)
+            server.add_tool(hook(fn) if hook else fn)
             return
 
         @functools.wraps(fn)
@@ -687,7 +689,7 @@ def build_server(tools: Tools, gov=None):
             if isinstance(out, dict):
                 out = {**out, "pending_count": gov.pending_count()}
             return out
-        server.add_tool(annotated)
+        server.add_tool(hook(annotated) if hook else annotated)
 
     def search(text: str, package: str | None = None) -> dict:
         """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
@@ -800,10 +802,6 @@ def _governance_tools(gov) -> list:
 
 
 def main() -> int:
-    import sys
-    tools = Tools.from_env()
-    for p in tools.store.errors():
-        print(f"語意錯誤：{p}", file=sys.stderr)
-    from .governance import Governance
-    build_server(tools, Governance.from_env(tools)).run("stdio")
-    return 0
+    """stdio 入口；啟動檢查、HTTP 與稽核在 deploy.py（T-010b）。"""
+    from .deploy import serve
+    return serve()
