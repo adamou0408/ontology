@@ -85,8 +85,10 @@ def prepare(http: bool = False):
 def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
     """Source 底下已生效（approved／deprecated）的 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。
     權限檢查只排除草稿：草稿（可能欄名打錯）不讓整個 Source fail closed（T-024 T22V-7）；停用欄位的資料庫欄位
-    仍在、仍機密，照樣檢查（T24V-5）。遮罩另外保守含草稿。"""
+    仍在、仍機密，照樣檢查（T24V-5）；停用欄位的資料庫欄已刪除時只警告（項目帶 deprecated，T25V-2）。
+    遮罩另外保守含草稿。"""
     from .compute import MASKED_SENSITIVITY
+    from .sources import SensitiveField
     out = []
     for ffull, f in sorted(store.of_kind("field").items()):
         if f.sensitivity not in MASKED_SENSITIVITY or f.status == "draft":
@@ -96,7 +98,7 @@ def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
             continue
         tobj = store.objects[t]
         if store.resolve(tobj.source, store.package_of(t)) == source_full:
-            out.append((tobj.physical or tobj.id, f.column, ffull))
+            out.append(SensitiveField(tobj.physical or tobj.id, f.column, ffull, f.status == "deprecated"))
     return out
 
 

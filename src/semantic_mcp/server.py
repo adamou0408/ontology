@@ -864,7 +864,7 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 
 # 個資樣式（T-022 N-5；T-024 T22V-6；T-025 T24V-4）：台灣身分證／新式與舊式居留證、手機、市話、Email、13～19 位卡號
 _SEP = r"[-\s‐-―]"        # 分隔符：連字號、空白，以及 NFKC 不會轉換的 U+2010～U+2015（‐ ‑ ‒ – — ―）
-_CARD = re.compile(rf"(?<!\d)\d(?:{_SEP}?\d){{12,18}}(?!\d)")
+_CARD = re.compile(rf"(?<!\d)\d(?:{_SEP}?\d){{12,}}(?!\d)")   # 整段數字（含分隔符），長度在 _card 裡判斷
 _DATE_RANGE = re.compile(rf"\d{{8}}(?:{_SEP}|~)\d{{8}}")
 
 
@@ -878,13 +878,42 @@ def _luhn(num: str) -> bool:
     return total % 10 == 0
 
 
-def _card(m: re.Match) -> str:
-    """卡號要通過 Luhn 檢查；13 位只認 4 開頭（舊式 Visa）；YYYYMMDD-YYYYMMDD 日期區間不算（T24V-4）。"""
-    raw = m.group(0)
+def _is_card(raw: str) -> bool:
+    """一段文字（數字加分隔符）是不是卡號：13～19 位、過 Luhn；13 位只認 4 開頭（舊式 Visa）；
+    YYYYMMDD-YYYYMMDD 日期區間不算（T24V-4）。"""
     num = re.sub(r"\D", "", raw)
-    if _DATE_RANGE.fullmatch(raw) or not _luhn(num) or (len(num) == 13 and num[0] != "4"):
+    return (13 <= len(num) <= 19 and not _DATE_RANGE.fullmatch(raw) and _luhn(num)
+            and not (len(num) == 13 and num[0] != "4"))
+
+
+def _card(m: re.Match) -> str:
+    """整段是卡號就整段遮。不是時（卡號前後接了 CVV、年份等，T25V-1），在分隔符切出的數字群裡找連續幾群
+    組成、過卡號檢查的子段，遮掉涵蓋所有命中子段的範圍。子段要像卡號的分群（4-4-4-4、4-6-5、4-4-4-4-3）：
+    第一群 4 位且 2～6 開頭、每一群至少 3 位，避免「1 2 3 … 13」「100 200 300 …」這類數字串湊中 Luhn。
+    沒有分隔符的長串不切（長編號容易湊中 Luhn）。"""
+    raw = m.group(0)
+    if _is_card(raw):
+        return "［卡號］"
+    groups = [(g.start(), g.end()) for g in re.finditer(r"\d+", raw)]
+    hits = []
+    for i in range(len(groups)):
+        a0, b0 = groups[i]
+        if b0 - a0 != 4 or raw[a0] not in "23456":       # 子段第一群 4 位、發卡機構碼 2～6 開頭
+            continue
+        n = 0
+        for j in range(i, len(groups)):
+            a, b = groups[j]
+            if b - a < 3:
+                break
+            n += b - a
+            if n > 19:
+                break
+            if n >= 13 and _is_card(raw[groups[i][0]:b]):
+                hits.append((groups[i][0], b))
+    if not hits:
         return raw
-    return "［卡號］"
+    lo, hi = min(a for a, _ in hits), max(b for _, b in hits)
+    return raw[:lo] + "［卡號］" + raw[hi:]
 
 
 _PII_PATTERNS = (
@@ -893,7 +922,7 @@ _PII_PATTERNS = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"), "［Email］"),   # 只認 ASCII，不吞中文
     (re.compile(rf"(?<!\d)(?:\+?886{_SEP}?|0)9\d{{2}}{_SEP}?\d{{3}}{_SEP}?\d{{3}}(?!\d)"), "［電話］"),
     (re.compile(rf"(?<!\d)(?:\(0\d{{1,2}}\)|0\d{{1,2}}){_SEP}?\d{{3,4}}{_SEP}?\d{{4}}(?!\d)"), "［電話］"),
-    (_CARD, _card),                                                       # 13～19 位（AmEx 15 位等）
+    (_CARD, _card),                                                       # 13～19 位（AmEx 15 位等）；子段見 _card
 )
 
 

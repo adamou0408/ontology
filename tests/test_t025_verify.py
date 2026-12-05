@@ -158,8 +158,6 @@ def test_redact_pii_no_false_positive(text):
 
 @pytest.mark.parametrize("text", ["卡號 4111 1111 1111 1111 123", "訂單 2026 4111 1111 1111 1111",
                                   "卡 4111-1111-1111-1111-99"])
-@pytest.mark.xfail(strict=True, reason="T25V-1：卡號比對貪婪吃到前後相鄰數字（CVV、年份等），整段 Luhn 不過就整段放行，"
-                                      "真卡號漏遮（T-025 之前會遮）")
 def test_redact_pii_card_adjacent_digits(text):
     assert "4111" not in redact_pii(text), redact_pii(text)
 
@@ -181,8 +179,6 @@ def test_deprecated_included_draft_excluded(tmp_path):
     assert "s.hdr_secret" in names and "s.ln_price" in names
 
 
-@pytest.mark.xfail(strict=True, reason="T25V-2：停用的機密欄位對應的資料庫欄已刪除時，權限檢查回「找不到、無法確認」，"
-                                      "整個 Source 啟動失敗／查詢 fail closed（停用最常見的原因就是欄位被移除）")
 def test_deprecated_field_with_dropped_column_does_not_block(tmp_path, monkeypatch):
     from test_t022 import _store
     r = _store(tmp_path)
