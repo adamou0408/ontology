@@ -498,16 +498,24 @@ def test_invisible_package_metric_refused(shop):
     assert "error" in t.compute("amount", ratio_to="hidden.secret")
 
 
-@pytest.mark.xfail(strict=True, reason="V-06 已修（T-016：比較期桶位依順序對齊，見 test_compute 的對齊測試）；"
-                                       "但本斷言要求每個月兩期都非 0，而 2026-05 只有 ok='N' 的單，比較值本來就是 0；"
-                                       "待 verifier 改斷言（例如比對 2026Q3/Q2 逐月的手寫 gold）")
 def test_compare_with_time_grouping_aligns_or_refuses(shop):
-    t, _ = shop
+    # T-015/T-016 verifier：原斷言（兩期都非 0）是錯的：2026-05 只有 ok='N' 的單，比較值本來就是 0。
+    # 改成比對手寫 gold：本期第 i 個月對比較期第 i 個月（07↔04、08↔05、09↔06）。
+    t, url = shop
     r = t.compute("amount", period="2026Q3", compare="2026Q2", group_by=["month"])
     if "error" in r:
         return
-    vals = pick(r, ["value", "compare_value"])
-    assert all(v != 0 and c != 0 for v, c in vals), vals
+    want = gold(url, """
+        WITH cur AS (SELECT substr(opened, 1, 6) AS b, SUM(amount) AS v FROM tickets
+                     WHERE ok = 'Y' AND opened >= '20260701' AND opened < '20261001' GROUP BY substr(opened, 1, 6)),
+             cmp AS (SELECT substr(opened, 1, 6) AS b, SUM(amount) AS v FROM tickets
+                     WHERE ok = 'Y' AND opened >= '20260401' AND opened < '20260701' GROUP BY substr(opened, 1, 6)),
+             pairs(cb, pb) AS (VALUES ('202607', '202604'), ('202608', '202605'), ('202609', '202606'))
+        SELECT p.cb, COALESCE(c.v, 0), COALESCE(q.v, 0) FROM pairs p
+          LEFT JOIN cur c ON c.b = p.cb LEFT JOIN cmp q ON q.b = p.pb
+         WHERE c.v IS NOT NULL OR q.v IS NOT NULL ORDER BY p.cb""")
+    assert pick(r, ["month", "value", "compare_value"]) == want
+    assert want == [("202607", 35, 70), ("202608", 5, 0), ("202609", 70, 20)]
 
 
 # =================================================================== core 指標（PostgreSQL mock）
