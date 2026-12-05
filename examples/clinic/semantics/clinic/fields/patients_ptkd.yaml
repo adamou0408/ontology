@@ -1,6 +1,6 @@
 id: patients_ptkd
 name: 病人身分別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

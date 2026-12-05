@@ -1,6 +1,6 @@
 id: patients_ptrd
 name: 病歷建檔日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

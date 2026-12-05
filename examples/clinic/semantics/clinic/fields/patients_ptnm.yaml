@@ -1,6 +1,6 @@
 id: patients_ptnm
 name: 病人姓名
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

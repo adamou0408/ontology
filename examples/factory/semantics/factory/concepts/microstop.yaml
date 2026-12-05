@@ -1,0 +1,36 @@
+id: microstop
+name: 微停機
+status: draft
+aliases:
+- 短暫停機
+- Kurzstopp
+- 微小停機
+description: 本 SQL 只列沒有和其他紀錄重疊的單筆微停機；有重疊的要先合併再判斷（見 downtime_loss_min）。
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:57:45+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §4
+  quote: 3 分鐘以下的短暫停機（微停機）不列入停機損失，歸到性能損失。
+source: mes
+definition: 同一機台重疊停機合併後，時長（實際秒數）小於等於短暫停機門檻的停機；門檻取 xt_param.KURZSTOPP_MIN 依日期生效值：2025
+  年以前 3 分，2026-01-01 起 5 分。微停機不算停機損失、不算故障，歸性能損失。依時長判斷，不依代碼 K01。
+not_:
+- 手冊寫的 3 分鐘（已過時，2026 起系統參數為 5 分）
+- 所有 K01 紀錄（K01 有 6–10 分的，超過門檻要算損失）
+- DAUER_MIN（無條件進位的分鐘）≤ 門檻
+sql: "SELECT s.STST_NR AS stop_no, s.MASCH_NR AS machine_id\nFROM STILLSTAND s JOIN\
+  \ xt_param p ON p.param_cd = 'KURZSTOPP_MIN'\n  AND date(s.BEGINN, '-8 hours') BETWEEN\
+  \ p.eff_from AND COALESCE(p.eff_to, '9999-12-31')\nWHERE (julianday(s.ENDE) - julianday(s.BEGINN))\
+  \ * 1440 <= CAST(p.param_val AS REAL)\n  AND NOT EXISTS (SELECT 1 FROM STILLSTAND\
+  \ o WHERE o.MASCH_NR = s.MASCH_NR AND o.STST_NR <> s.STST_NR AND o.BEGINN < s.ENDE\
+  \ AND s.BEGINN < o.ENDE)"
+uses:
+- downtimes
+- mes_params
+examples:
+- question: 2026-11 一筆 4.5 分鐘的 K01 算停機損失嗎
+  correct: 不算，2026 年門檻 5 分
+  wrong: 依手冊 3 分門檻算進損失

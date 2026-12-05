@@ -1,6 +1,6 @@
 id: patients_ptfg
 name: 測試病歷註記
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

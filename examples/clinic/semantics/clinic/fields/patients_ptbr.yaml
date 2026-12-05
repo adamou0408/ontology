@@ -1,6 +1,6 @@
 id: patients_ptbr
 name: 建檔院區
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

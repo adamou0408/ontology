@@ -1,0 +1,28 @@
+id: responsible_return
+name: 有責退貨
+status: draft
+aliases:
+- 有責客退
+- 本廠有責退貨
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:57:47+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §8
+  quote: 責任判定為「客戶端」的退貨不算有責。
+source: qms
+definition: 未取消的客戶退貨單中，責任單位不是客戶端（KH）的退貨：製程 ZC、供應商 GY、物流 WL 都算有責。
+not_:
+- 全部退貨
+- 只算製程責任
+- 含取消的退貨單
+sql: SELECT k.th_no AS return_no FROM kh_th k WHERE k.zt <> 'CANC' AND k.zr_dw <>
+  'KH'
+uses:
+- customer_returns
+examples:
+- question: 供應商責任的退貨算不算有責
+  correct: 算（只排除客戶端）
+  wrong: 只算製程 ZC

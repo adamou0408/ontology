@@ -1,6 +1,6 @@
 id: patients_ptno
 name: 病人主檔.病歷號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
