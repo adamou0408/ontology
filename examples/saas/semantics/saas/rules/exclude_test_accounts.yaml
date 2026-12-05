@@ -1,0 +1,18 @@
+id: exclude_test_accounts
+name: 排除測試帳號（含子孫）
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:12+00:00'
+basis:
+- document: finance_handbook
+  section: §2
+  quote: 測試帳號以 accounts.is_test = true 標記。排除時，連同它底下所有子帳號一起排除
+statement: is_test=true 的測試帳號連同它底下所有子孫帳號一律排除（子帳號本身不一定有標記，要從最上層母公司遞迴傳下去）。
+applies_to:
+- accounts
+- account_is_test
+condition_sql: 遞迴 CTE：excluded = 母帳號 excluded OR is_test
+sql_any:
+- is_test

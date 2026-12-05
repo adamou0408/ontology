@@ -1,0 +1,17 @@
+id: successful_refunds_only
+name: 只算成功的退款
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:16+00:00'
+basis:
+- document: finance_handbook
+  section: §7
+statement: 退款只算 status='succeeded'；failed 不計。
+applies_to:
+- refunds
+- refund_status
+condition_sql: refunds.status = 'succeeded'
+sql_any:
+- status = 'succeeded'

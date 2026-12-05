@@ -1,6 +1,6 @@
 id: yes_no
 name: 是否旗標
-status: draft
+status: approved
 description: Y/N（MASCHINE.ENGPASS 用 J/N，J＝是）
 provenance:
 - source: profiling

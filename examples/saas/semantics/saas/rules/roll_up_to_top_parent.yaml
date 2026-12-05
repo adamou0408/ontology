@@ -1,0 +1,18 @@
+id: roll_up_to_top_parent
+name: 客戶彙總到最上層母公司
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:13+00:00'
+basis:
+- document: finance_handbook
+  section: §2
+  quote: 一律向上彙總到最上層母公司
+statement: 客戶數、MRR、流失、留存、試用等客戶層級指標，一律把子孫帳號（parent_account_id，層數不限）向上彙總到最上層母公司；地區、國家、客群用最上層母公司的值。
+applies_to:
+- accounts
+- account_parent
+condition_sql: 遞迴 CTE 找 parent_account_id IS NULL 的祖先
+sql_any:
+- parent_account_id

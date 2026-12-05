@@ -1,6 +1,6 @@
 id: bom_eff_to
 name: BOM 失效日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

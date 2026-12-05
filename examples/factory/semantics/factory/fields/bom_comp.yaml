@@ -1,6 +1,6 @@
 id: bom_comp
 name: BOM 元件料號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

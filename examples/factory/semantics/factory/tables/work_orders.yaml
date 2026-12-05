@@ -1,6 +1,6 @@
 id: work_orders
 name: 工單
-status: draft
+status: approved
 aliases:
 - 製令
 - 工單主檔

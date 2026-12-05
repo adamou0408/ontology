@@ -1,6 +1,6 @@
 id: bom_qty_per
 name: BOM 單位用量
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

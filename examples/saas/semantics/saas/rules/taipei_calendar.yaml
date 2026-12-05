@@ -1,0 +1,25 @@
+id: taipei_calendar
+name: 日期一律依台北時間歸屬
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:15+00:00'
+basis:
+- document: finance_handbook
+  section: §1
+  quote: 公司以台北時間（Asia/Taipei）結帳
+statement: 資料庫 timestamptz 以 UTC 儲存；「某月／某季／某日」一律指台北時間（Asia/Taipei）的日曆區間，歸屬前先 AT TIME
+  ZONE 'Asia/Taipei'。月底快照＝下個月 1 日 00:00 台北時間之前一刻。
+applies_to:
+- invoices
+- payments
+- refunds
+- disputes
+- credit_notes
+- usage_events
+- subscription_versions
+- subscriptions
+condition_sql: (ts AT TIME ZONE 'Asia/Taipei')::date
+sql_any:
+- asia/taipei

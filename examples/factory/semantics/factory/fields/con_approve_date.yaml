@@ -1,6 +1,6 @@
 id: con_approve_date
 name: 特採核准日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

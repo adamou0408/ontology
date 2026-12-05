@@ -1,6 +1,6 @@
 id: con_approver
 name: 特採核准人
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,0 +1,24 @@
+id: finance_spot_fx
+name: 財務數字用即期匯率
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:19+00:00'
+basis:
+- document: finance_handbook
+  section: §6
+  quote: 即期匯率
+statement: 營收、開票、遞延收入用發票開立台北日的即期匯率（rate_type='spot'）；應收用結帳日即期匯率重新換算；收款、退款、爭議用當日即期匯率（手冊未明定，建置者假設）。當天沒有匯率（週末假日）用之前最近一個營業日。
+applies_to:
+- billings
+- recognized_revenue
+- deferred_revenue
+- accounts_receivable
+- cash_collected
+- refunds_amount
+- disputes_lost_amount
+condition_sql: fx_rates.rate_type = 'spot' AND rate_date <= 日期 ORDER BY rate_date
+  DESC LIMIT 1
+sql_any:
+- '''spot'''

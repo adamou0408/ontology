@@ -60,7 +60,6 @@ additivity: snapshot
 uses:
 - invoices
 - invoice_lines
-- credit_notes
 - plans
 - currencies
 - fx_rates

@@ -27,10 +27,11 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\npay AS (\n  SELECT p.payment_id, p.invoice_id, p.currency, p.amount, p.attempted_at,\
   \ p.status, t.customer_id\n  FROM payments p JOIN tree t ON t.account_id = p.account_id\
-  \ AND NOT t.excluded\n)\nSELECT (d.opened_at AT TIME ZONE 'Asia/Taipei')::date AS\
-  \ opened_date, pay.customer_id, d.dispute_id, d.status AS dispute_status, d.reason\
-  \ AS dispute_reason, 1 AS value\nFROM disputes d JOIN pay ON pay.payment_id = d.payment_id\
-  \ WHERE pay.status IN ('succeeded', 'refunded', 'disputed')"
+  \ AND NOT t.excluded\n  WHERE p.status IN ('succeeded', 'refunded', 'disputed')\n\
+  )\nSELECT (d.opened_at AT TIME ZONE 'Asia/Taipei')::date AS opened_date, pay.customer_id,\
+  \ d.dispute_id, d.status AS dispute_status, d.reason AS dispute_reason, 1 AS value\n\
+  FROM disputes d JOIN pay ON pay.payment_id = d.payment_id WHERE pay.status IN ('succeeded',\
+  \ 'refunded', 'disputed')"
 time_field: dispute_opened_at
 outputs:
 - column: opened_date
@@ -46,10 +47,7 @@ outputs:
 - column: value
 uses:
 - payments
-- refunds
 - disputes
-- currencies
-- fx_rates
 - accounts
 examples:
 - question: 10 月新開了幾件爭議？

@@ -25,13 +25,13 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\npay AS (\n  SELECT p.payment_id, p.invoice_id, p.currency, p.amount, p.attempted_at,\
   \ p.status, t.customer_id\n  FROM payments p JOIN tree t ON t.account_id = p.account_id\
-  \ AND NOT t.excluded\n)\nSELECT (r.created_at AT TIME ZONE 'Asia/Taipei')::date\
-  \ AS refund_date, pay.customer_id, r.amount / power(10, cu.exponent) / sfx.rate\
-  \ AS value\nFROM refunds r JOIN pay ON pay.payment_id = r.payment_id JOIN currencies\
-  \ cu ON cu.currency_code = r.currency\nJOIN LATERAL (SELECT f.rate FROM fx_rates\
-  \ f WHERE f.rate_type = 'spot' AND f.quote_currency = r.currency\n             \
-  \  AND f.rate_date <= (r.created_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date\
-  \ DESC LIMIT 1) sfx ON true\nWHERE r.status = 'succeeded'"
+  \ AND NOT t.excluded\n  WHERE p.status IN ('succeeded', 'refunded', 'disputed')\n\
+  )\nSELECT (r.created_at AT TIME ZONE 'Asia/Taipei')::date AS refund_date, pay.customer_id,\
+  \ r.amount / power(10, cu.exponent) / sfx.rate AS value\nFROM refunds r JOIN pay\
+  \ ON pay.payment_id = r.payment_id JOIN currencies cu ON cu.currency_code = r.currency\n\
+  JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency\
+  \ = r.currency\n               AND f.rate_date <= (r.created_at AT TIME ZONE 'Asia/Taipei')::date\
+  \ ORDER BY f.rate_date DESC LIMIT 1) sfx ON true\nWHERE r.status = 'succeeded'"
 time_field: refund_created_at
 outputs:
 - column: refund_date
@@ -43,7 +43,6 @@ outputs:
 uses:
 - payments
 - refunds
-- disputes
 - currencies
 - fx_rates
 - accounts

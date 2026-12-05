@@ -1,0 +1,20 @@
+id: exclude_internal_sandbox_accounts
+name: 排除內部與沙盒帳號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:13+00:00'
+basis:
+- document: finance_handbook
+  section: §2
+  quote: 公司內部使用的帳號（account_type = 'internal'）一律排除，包括它們產生的用量
+statement: account_type='internal'（公司內部，含其用量）一律排除（手冊 §2）。account_type='sandbox'（沙盒／UAT）手冊沒有提到，資料中有
+  38 個且有付款發票；建置者比照排除，待領域專家確認。partner 是付費客戶，要計入。例外：問題本身就是問內部或沙盒帳號時不排除。
+applies_to:
+- accounts
+- account_type
+condition_sql: account_type NOT IN ('internal', 'sandbox')
+sql_any:
+- account_type in ('internal', 'sandbox')
+- account_type not in ('internal', 'sandbox')

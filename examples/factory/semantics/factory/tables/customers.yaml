@@ -1,6 +1,6 @@
 id: customers
 name: 客戶
-status: draft
+status: approved
 aliases:
 - 客戶主檔
 - kehu

@@ -27,11 +27,12 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\npay AS (\n  SELECT p.payment_id, p.invoice_id, p.currency, p.amount, p.attempted_at,\
   \ p.status, t.customer_id\n  FROM payments p JOIN tree t ON t.account_id = p.account_id\
-  \ AND NOT t.excluded\n)\nSELECT (pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date\
-  \ AS paid_date, pay.customer_id, pay.invoice_id,\n       ((pay.attempted_at AT TIME\
-  \ ZONE 'Asia/Taipei')::date - (i.issued_at AT TIME ZONE 'Asia/Taipei')::date) AS\
-  \ value\nFROM pay JOIN invoices i ON i.invoice_id = pay.invoice_id\nWHERE pay.status\
-  \ IN ('succeeded', 'refunded', 'disputed') AND i.status NOT IN ('void', 'draft')"
+  \ AND NOT t.excluded\n  WHERE p.status IN ('succeeded', 'refunded', 'disputed')\n\
+  )\nSELECT (pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date AS paid_date, pay.customer_id,\
+  \ pay.invoice_id,\n       ((pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date -\
+  \ (i.issued_at AT TIME ZONE 'Asia/Taipei')::date) AS value\nFROM pay JOIN invoices\
+  \ i ON i.invoice_id = pay.invoice_id\nWHERE pay.status IN ('succeeded', 'refunded',\
+  \ 'disputed') AND i.status NOT IN ('void', 'draft')"
 aggregate: avg
 time_field: payment_attempted_at
 outputs:

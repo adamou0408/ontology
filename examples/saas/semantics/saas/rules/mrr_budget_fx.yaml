@@ -1,0 +1,25 @@
+id: mrr_budget_fx
+name: MRR／ARR 用預算匯率
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:19+00:00'
+basis:
+- document: finance_handbook
+  section: §3.1
+  quote: 固定匯率
+statement: MRR、ARR 與其衍生指標以快照所屬年度 1 月 1 日的預算匯率（rate_type='budget'）換算美元；跨期比較（月變動、GRR、NRR）兩端都用較晚那一年的預算匯率。2024-12-31
+  期初帳沒有 2024 預算匯率，暫用 2025。
+applies_to:
+- mrr
+- arr
+- mrr_movement
+- grr_base_mrr
+- grr_retained_mrr
+- gross_churned_mrr
+- nrr_base_mrr
+- nrr_current_mrr
+condition_sql: fx_rates.rate_type = 'budget' AND rate_date = 該年 1/1
+sql_any:
+- '''budget'''
