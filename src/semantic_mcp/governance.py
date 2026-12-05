@@ -1,0 +1,824 @@
+"""P2 建置與治理工具（T-006；architecture 3.9、3.11、5；D-015）。
+
+AI 只經 MCP 就能新增、修改、停用、刪除語意；人經 MCP 核可。所有寫入都：
+1. 先用元模型驗證（Store 以 overrides 載入「套用變更後」的語意，比對新增的錯誤＋SQL 實際執行），通過才寫檔；
+2. 一律成為待核可：新物件存成 draft；改「已生效」（approved／deprecated）的物件時，變更另存
+   `<語意目錄>/.drafts/<語意包>/<id>.yaml`，現行版本在核可前照常生效；
+3. 記錄在 `<語意目錄>/.history/<語意包>/<id>.jsonl`（版本號、時間、身分、動作、完整內容），可 revert。
+
+核可（approve）先跑驗收題，有題目從對變錯就拒絕並列出；語意包的 approvals_required（core＝2）
+決定要幾個不同身分；同一人核可同一版兩次無效。
+
+身分只從環境變數 SEMANTIC_USER 讀（stdio 一人一個 server 行程；之後換公司登入，D-016）；
+沒有身分時拒絕所有寫入，讀取類工具照常可用。
+
+驗收題「分數」不需要作答 agent：每一題檢查 (a) uses 都解析得到且已核可（停用的沿 replaced_by 找替代品）、
+(b) uses 的參照閉包裡沒有驗證錯誤、(c) 套用在 uses 上的規則（有 sql_any 的）標準答案 gold 都有含、
+(d) 原本套用且 gold 含有的規則沒有消失、(e) gold 可執行且有結果。這是「語意與標準答案是否一致」的判定。
+"""
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .check import check_sql
+from .meta import REGISTRY, Semantic
+from .sources import run, url_for
+from .store import Problem, Store, norm_sql
+
+HISTORY = ".history"
+DRAFTS = ".drafts"
+EFFECTIVE = ("approved", "deprecated")       # 已生效（或曾生效）的狀態：改它要另存草稿
+_ID = re.compile(r"[A-Za-z][A-Za-z0-9_\-]*")    # 語意包名稱與 id；一律 fullmatch（不用 $，結尾換行也擋）
+NO_USER = "沒有身分，拒絕寫入：請在啟動 MCP server 的環境設定 SEMANTIC_USER（之後改用公司登入）"
+PROFILE_SAMPLE = 10_000
+
+
+def valid_name(x: Any) -> bool:
+    return isinstance(x, str) and _ID.fullmatch(x) is not None
+
+
+def norm_user(user: str | None) -> str | None:
+    """身分正規化：NFKC、去頭尾空白、不分大小寫（Alice 與 alice 是同一人）。"""
+    u = unicodedata.normalize("NFKC", user or "").strip().casefold()
+    return u or None
+
+
+def _fresh(method):
+    """每個工具呼叫前，語意目錄在磁碟上變了（別的行程寫入、手動編輯）就重新載入。"""
+    @functools.wraps(method)
+    def wrapper(self, *a, **kw):
+        self.refresh()
+        return method(self, *a, **kw)
+    return wrapper
+
+
+def _hash(content: dict | None) -> str | None:
+    if content is None:
+        return None
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def dump(obj: Semantic) -> dict:
+    """物件 → 寫進 YAML 的內容（省略預設值，但 id、name、status 一定寫）。"""
+    d = obj.model_dump(mode="json", exclude_defaults=True)
+    return {"id": obj.id, "name": obj.name, "status": obj.status, **{k: v for k, v in d.items()
+                                                                     if k not in ("id", "name", "status")}}
+
+
+def _write_yaml(path: Path, data: dict):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _value(v: Any) -> Any:
+    from .server import jsonable
+    return jsonable(v)
+
+
+class Governance:
+    """建置與治理工具的邏輯；每個方法回傳 JSON 可序列化的 dict。錯誤以 {"error": ...} 回傳，不丟例外。"""
+
+    def __init__(self, root: Path | str, package: str = "core", user: str | None = None,
+                 eval_file: Path | str | None = None, tools=None, store: Store | None = None):
+        self.root = Path(root)
+        self.package = package
+        self.user = norm_user(user)
+        self.eval_file = Path(eval_file) if eval_file else self.root.parent / "eval" / "questions.yaml"
+        self.tools = tools                    # server.Tools：寫入後同步換成新的 Store
+        self.store = store or (tools.store if tools is not None else Store(self.root))
+        self._fp = self._fingerprint()
+
+    @classmethod
+    def from_env(cls, tools=None) -> "Governance":
+        root = tools.store.root if tools is not None else Path(os.environ.get("SEMANTIC_ROOT", "semantics"))
+        return cls(root, os.environ.get("SEMANTIC_PACKAGE", "core"), os.environ.get("SEMANTIC_USER"),
+                   os.environ.get("SEMANTIC_EVAL") or None, tools=tools)
+
+    def _fingerprint(self) -> str:
+        """語意目錄的指紋：每個檔案的路徑、修改時間（ns）、大小。"""
+        h = hashlib.sha256()
+        if self.root.is_dir():
+            for f in sorted(self.root.rglob("*")):
+                if f.is_file():
+                    st = f.stat()
+                    h.update(f"{f.relative_to(self.root).as_posix()}|{st.st_mtime_ns}|{st.st_size}\n".encode())
+        return h.hexdigest()
+
+    def reload(self):
+        self.store = Store(self.root)
+        self._fp = self._fingerprint()
+        if self.tools is not None:
+            self.tools.store = self.store
+
+    def refresh(self):
+        """磁碟上的語意變了才重新載入（server 每個工具呼叫前都會叫）。"""
+        if self._fingerprint() != self._fp:
+            self.reload()
+
+    # ------------------------------------------------------------ 路徑與紀錄
+
+    def _full(self, id: str) -> str | None:
+        """id → 全名：現有物件、待核可草稿或歷史紀錄裡找得到的（已刪除的物件也能 revert）。"""
+        if not isinstance(id, str) or not id:
+            return None
+        cand = id if "." in id else f"{self.package}.{id}"
+        pkg, _, oid = cand.partition(".")
+        if not (valid_name(pkg) and valid_name(oid)):   # 先驗名稱，才拼路徑（防路徑穿越）
+            return None
+        full = self.store.resolve(id, self.package) or (id if id in self.store.objects else None)
+        if full:
+            return full
+        if (self.root / HISTORY / pkg / f"{oid}.jsonl").exists() or (self.root / DRAFTS / pkg / f"{oid}.yaml").exists():
+            return cand
+        return None
+
+    def _split(self, full: str) -> tuple[str, str]:
+        pkg, _, oid = full.partition(".")
+        if not (valid_name(pkg) and valid_name(oid)):
+            raise ValueError(f"不合法的語意名稱：{full!r}")
+        return pkg, oid
+
+    def _rel(self, full: str, kind: str) -> str:
+        if full in self.store.files:
+            return self.store.files[full].relative_to(self.root).as_posix()
+        pkg, oid = self._split(full)
+        return f"{pkg}/{REGISTRY[kind].folder}/{oid}.yaml"
+
+    def _hist_path(self, full: str) -> Path:
+        pkg, oid = self._split(full)
+        return self.root / HISTORY / pkg / f"{oid}.jsonl"
+
+    def _draft_path(self, full: str) -> Path:
+        pkg, oid = self._split(full)
+        return self.root / DRAFTS / pkg / f"{oid}.yaml"
+
+    def _history(self, full: str) -> list[dict]:
+        p = self._hist_path(full)
+        if not p.exists():
+            return []
+        return [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+    def _last_version(self, full: str) -> int:
+        return max((e.get("version", 0) for e in self._history(full)), default=0)
+
+    def _record(self, full: str, action: str, content: dict | None, kind: str, **extra) -> int:
+        """記一筆會改變內容的寫入；回傳新版本號。
+        物件第一次經 MCP 修改時（之前手寫、沒有紀錄），先記一筆 baseline 保存原本的內容，才能還原回去。"""
+        if full in self.store.objects and not any("content" in e for e in self._history(full)):
+            self._append(full, {"version": self._last_version(full) + 1, "at": _now(), "by": self.user,
+                                "action": "baseline",
+                                "kind": self.store.objects[full].kind, "content": dump(self.store.objects[full])})
+        version = self._last_version(full) + 1
+        self._append(full, {"version": version, "at": _now(), "by": self.user, "action": action, "kind": kind,
+                            **extra, "content": content})
+        return version
+
+    def _append(self, full: str, entry: dict):
+        p = self._hist_path(full)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    def _pending(self, full: str) -> dict | None:
+        """待核可的變更：.drafts 裡的另存草稿，或狀態仍是 draft 的物件本身。"""
+        dp = self._draft_path(full)
+        if dp.exists():
+            return yaml.safe_load(dp.read_text(encoding="utf-8"))
+        obj = self.store.objects.get(full)
+        if obj is not None and obj.status == "draft":
+            return {"action": "propose", "kind": obj.kind, "version": self._last_version(full),
+                    "final_status": "approved", "content": dump(obj), "live": True}
+        return None
+
+    def _approvals(self, full: str, version: int) -> list[str]:
+        """這一版已核可的身分（版本一變，之前的核可就不算）。"""
+        out = []
+        for e in self._history(full):
+            if e.get("action") == "approve" and not e.get("effective") and e.get("version") == version:
+                who = norm_user(e.get("by"))
+                if who and who not in out:
+                    out.append(who)
+        return out
+
+    def _denied(self) -> dict | None:
+        return {"error": NO_USER, "denied": True} if not self.user else None
+
+    # ------------------------------------------------------------ 驗證
+
+    def _try(self, overrides: dict[str, dict | None], focus: set[str]) -> tuple[Store, list[str]]:
+        """套用變更後重新載入；回傳 (試算的 Store, 新增的錯誤)。focus 的 SQL 會實際執行。"""
+        cand = Store(self.root, overrides)
+        before = {str(p) for p in self.store.errors()}
+        new = [str(p) for p in cand.errors() if str(p) not in before]
+        if not new:
+            new += [str(p) for p in check_sql(cand, only=focus & set(cand.objects))]
+        return cand, new
+
+    def _with_meta(self, out: dict, store: Store | None = None, full: str | None = None) -> dict:
+        s = store or self.store
+        if full and full in s.objects:
+            out["gaps"] = [p.message for p in s.gaps() if p.where == full]
+            out["warnings"] = [p.message for p in s.warnings() if p.where == full or p.where == self._where(s, full)]
+        return out
+
+    @staticmethod
+    def _where(store: Store, full: str) -> str:
+        return store.files[full].relative_to(store.root).as_posix() if full in store.files else full
+
+    # ------------------------------------------------------------ propose / update / deprecate / delete
+
+    @_fresh
+    def propose(self, kind: str, id: str, data: dict, package: str = "core", source: str = "conversation") -> dict:
+        if (d := self._denied()):
+            return d
+        if kind not in REGISTRY:
+            return {"error": f"不認得的種類 {kind}；可用：{'、'.join(sorted(REGISTRY))}"}
+        if package not in self.store.packages:
+            return {"error": f"沒有語意包 {package}；有的：{'、'.join(sorted(self.store.packages))}"}
+        if not valid_name(package):
+            return {"error": "語意包名稱不合法"}
+        if not valid_name(id):
+            return {"error": "id 只能用英數字、底線、連字號，且不得含「.」，開頭要是英文字母"}
+        full = f"{package}.{id}"
+        rel = f"{package}/{REGISTRY[kind].folder}/{id}.yaml"
+        if full in self.store.objects or (self.root / rel).exists() or self._draft_path(full).exists():
+            return {"error": f"{full} 已存在；要修改請用 update"}
+        data = dict(data or {})
+        if data.get("id", id) != id:
+            return {"error": "data 裡的 id 和參數 id 不同"}
+        note = []
+        if data.get("status", "draft") != "draft":
+            note.append(f"status 一律存成 draft（你給的是 {data['status']}）；要生效請 approve")
+        data.update(id=id, status="draft")
+        data["provenance"] = [*(data.get("provenance") or []), {"source": source, "by": self.user, "at": _now()}]
+        cand, errors = self._try({rel: data}, {full})
+        if errors:
+            return {"ok": False, "id": full, "errors": errors, "note": "驗證沒過，沒有寫入任何檔案"}
+        content = dump(cand.objects[full])
+        _write_yaml(self.root / rel, content)
+        version = self._record(full, "propose", content, kind, target="live")
+        self.reload()
+        return self._with_meta({"ok": True, "id": full, "version": version, "status": "draft",
+                                "note": "已存成草稿，待核可（approve）後才生效", **({"notes": note} if note else {})},
+                               full=full)
+
+    def _change(self, full: str, action: str, content: dict | None, *, final_status: str | None = None,
+                extra: dict | None = None) -> dict:
+        """寫入一個變更：物件仍是 draft（或不存在）就直接改檔；已生效就另存 .drafts，等核可。"""
+        live = self.store.objects.get(full)
+        kind = (content or {}).get("kind") or (live.kind if live else None)
+        content = {k: v for k, v in (content or {}).items() if k != "kind"} if content is not None else None
+        rel = self._rel(full, kind)
+        # 已生效的物件、以及任何停用（D-024 修正：停用一律要核可），變更都另存 .drafts
+        effective = live is not None and (live.status in EFFECTIVE or action == "deprecate")
+        if content is not None:  # 寫進檔案的狀態；核可後的狀態另記在 final_status
+            content["status"] = "deprecated" if action == "deprecate" else "draft"
+        cand, errors = self._try({rel: content}, {full})
+        if errors:
+            return {"ok": False, "id": full, "errors": errors, "note": "驗證沒過，沒有寫入任何檔案"}
+        if content is not None:
+            content = dump(cand.objects[full])
+        if effective:
+            prev = self._pending(full) if self._draft_path(full).exists() else None
+            fs = final_status or (prev or {}).get("final_status") or (live.status if live.status in EFFECTIVE
+                                                                       else "approved")
+            base = (prev or {}).get("base_hash") if prev else _hash(dump(live))
+            version = self._record(full, action, content, kind, target="draft", final_status=fs, **(extra or {}))
+            _write_yaml(self._draft_path(full), {"action": action, "kind": kind, "version": version, "final_status": fs,
+                                                 "base_hash": base, "by": self.user, "at": _now(),
+                                                 "content": content})
+            self.reload()
+            return {"ok": True, "id": full, "version": version, "target": "draft", "pending_action": action,
+                    "note": f"{full} 已生效，變更另存草稿；核可前現行版本照常生效"}
+        if content is None:
+            (self.root / rel).unlink(missing_ok=True)
+        else:
+            _write_yaml(self.root / rel, content)
+        version = self._record(full, action, content, kind, target="live", **(extra or {}))
+        self.reload()
+        return self._with_meta({"ok": True, "id": full, "version": version, "target": "live",
+                                "status": content["status"] if content else "deleted"}, full=full)
+
+    @_fresh
+    def update(self, id: str, patch: dict) -> dict:
+        if (d := self._denied()):
+            return d
+        full = self._full(id)
+        if not full or full not in self.store.objects:
+            return {"error": f"沒有這個語意物件：{id}"}
+        patch = dict(patch or {})
+        bad = sorted(set(patch) & {"id", "kind", "status"})
+        if bad:
+            return {"error": f"不能用 update 改 {'、'.join(bad)}：id 不可改；狀態只能經 approve／deprecate 改"}
+        live = self.store.objects[full]
+        rec = self._pending(full) if self._draft_path(full).exists() else None
+        base = dict(rec["content"]) if rec and rec.get("content") else dump(live)
+        for k, v in patch.items():
+            if v is None:
+                base.pop(k, None)
+            else:
+                base[k] = v
+        return self._change(full, "update", {**base, "kind": live.kind})
+
+    @_fresh
+    def deprecate(self, id: str, replaced_by: str) -> dict:
+        if (d := self._denied()):
+            return d
+        full = self._full(id)
+        if not full or full not in self.store.objects:
+            return {"error": f"沒有這個語意物件：{id}"}
+        if not (replaced_by or "").strip():
+            return {"error": "停用要指定 replaced_by（替代的物件）"}
+        live = self.store.objects[full]
+        content = {**dump(live), "replaced_by": replaced_by, "kind": live.kind}
+        return self._change(full, "deprecate", content, final_status="deprecated")
+
+    @_fresh
+    def delete(self, id: str) -> dict:
+        if (d := self._denied()):
+            return d
+        full = self._full(id)
+        if not full or full not in self.store.objects:
+            return {"error": f"沒有這個語意物件：{id}"}
+        ok, users = self.store.can_delete(full)
+        if not ok:
+            return {"ok": False, "id": full, "error": "還有物件引用它，不能刪除；可先改指到替代品，或改用 deprecate",
+                    "impact": self._impact_list(full)}
+        return self._change(full, "delete", None, final_status="deleted")
+
+    def _impact_list(self, full: str) -> list[dict]:
+        return [{"id": u, "via": p, "kind": self.store.objects[u].kind, "status": self.store.objects[u].status}
+                for u, p in self.store.impact(full, transitive=True)]
+
+    @_fresh
+    def impact(self, id: str) -> dict:
+        full = self._full(id)
+        if not full or full not in self.store.objects:
+            return {"error": f"沒有這個語意物件：{id}"}
+        ok, _ = self.store.can_delete(full)
+        return {"id": full, "impact": self._impact_list(full), "can_delete": ok,
+                "questions": self._questions_touching(self.store, full)}
+
+    # ------------------------------------------------------------ 驗收題（不需作答 agent）
+
+    def _questions(self) -> list[dict]:
+        if not self.eval_file.exists():
+            return []
+        from .evaluation import load
+        return list((load(self.eval_file) or {}).get("questions") or [])
+
+    def _effective_uses(self, store: Store, q: dict) -> tuple[list[str], list[str]]:
+        objs, reasons = [], []
+        for u in q.get("uses") or []:
+            full = store.resolve(u, "core")
+            if not full:
+                reasons.append(f"uses 指到不存在的語意「{u}」")
+                continue
+            seen = {full}
+            while store.objects[full].status == "deprecated" and store.objects[full].replaced_by:
+                nxt = store.resolve(store.objects[full].replaced_by, store.package_of(full))
+                if not nxt or nxt in seen:
+                    break
+                seen.add(nxt)
+                full = nxt
+            if store.objects[full].status != "approved":
+                reasons.append(f"用到的 {full} 是 {store.objects[full].status}")
+            objs.append(full)
+        return objs, reasons
+
+    def _questions_touching(self, store: Store, full: str) -> list[str]:
+        out = []
+        for q in self._questions():
+            objs, _ = self._effective_uses(store, q)
+            if any(full in store.closure(o) for o in objs if o in store.objects):
+                out.append(q.get("id", "?"))
+        return out
+
+    def score(self, store: Store, *, sql_problems: list[Problem] | None = None, baseline: dict | None = None,
+              gold_cache: dict | None = None) -> dict[str, dict]:
+        """每一題：語意與標準答案是否一致。回傳 {題號: {ok, reasons, rules}}。"""
+        questions = self._questions()
+        if not questions:
+            return {}
+        from .evaluation import load, rows
+        data = load(self.eval_file)
+        gold_cache = {} if gold_cache is None else gold_cache
+        try:
+            src = store.resolve(data.get("source", "erp_pg"), "core")
+            url = url_for(store.objects[src], store.root.parent) if src else None
+            url_error = None if url else f"沒有 Source {data.get('source', 'erp_pg')}"
+        except RuntimeError as e:
+            url, url_error = None, str(e)
+        file_to_full = {self._where(store, f): f for f in store.files}
+        bad = {file_to_full.get(p.where, p.where) for p in [*store.errors(), *(sql_problems or [])]}
+        out: dict[str, dict] = {}
+        for q in questions:
+            qid = q.get("id", "?")
+            objs, reasons = self._effective_uses(store, q)
+            closure: set[str] = set()
+            for o in objs:
+                closure |= set(store.closure(o))
+            reasons += [f"{x} 有驗證錯誤" for x in sorted(closure & bad)]
+            applied = set()          # 直接寫在 uses 的規則不算「套用」：題目可能正是在問規則的反面（Q19）
+            for o in objs:
+                applied |= set(store.rules_for(o))
+            applied = {r for r in applied if store.objects[r].sql_any}
+            g = norm_sql(q.get("gold") or "")
+            satisfied = {r for r in applied if any(norm_sql(f) in g for f in store.objects[r].sql_any)}
+            reasons += [f"套用規則 {r}，但標準答案沒有它的條件（{' 或 '.join(store.objects[r].sql_any)}）"
+                        for r in sorted(applied - satisfied)]
+            if baseline and qid in baseline:
+                reasons += [f"不再套用規則 {r}（標準答案需要它）" for r in sorted(set(baseline[qid]["rules"]) - applied)]
+            if url_error:
+                reasons.append(url_error)
+            else:
+                key = (url, qid)
+                if key not in gold_cache:
+                    try:
+                        gold_cache[key] = rows(url, q["gold"])
+                    except Exception as e:  # noqa: BLE001
+                        gold_cache[key] = f"gold SQL 錯誤：{str(e).splitlines()[0]}"
+                res = gold_cache[key]
+                if isinstance(res, str):
+                    reasons.append(res)
+                elif not res or all(v is None for v in res[0]):
+                    reasons.append("gold 沒有結果")
+            out[qid] = {"ok": not reasons, "reasons": reasons, "rules": sorted(satisfied)}
+        return out
+
+    @_fresh
+    def evaluate(self) -> dict:
+        """用目前語意跑驗收題：gold 檢查（check_questions）＋語意與標準答案的一致性分數。"""
+        if not self.eval_file.exists():
+            return {"error": f"找不到驗收題 {self.eval_file}"}
+        from .evaluation import check_questions
+        try:
+            problems, n = check_questions(self.store, self.eval_file)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"驗收題無法執行：{str(e).splitlines()[0]}"}
+        sc = self.score(self.store)
+        ok = sum(1 for r in sc.values() if r["ok"])
+        return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
+                "score": f"{ok}/{len(sc)}", "passed": ok,
+                "failing": [{"id": k, "reasons": v["reasons"]} for k, v in sc.items() if not v["ok"]]}
+
+    # ------------------------------------------------------------ approve / pending
+
+    @_fresh
+    def _eval_unavailable(self) -> str | None:
+        """驗收題跑不了的原因（沒有題目檔、沒有題目、資料庫連不上）；跑得了回傳 None。核可時一律 fail closed。"""
+        if not self.eval_file.exists():
+            return f"找不到驗收題 {self.eval_file}，不能核可（核可前必須先跑驗收題）"
+        from .evaluation import load
+        try:
+            data = load(self.eval_file) or {}
+        except Exception as e:  # noqa: BLE001
+            return f"驗收題檔讀不了：{str(e).splitlines()[0]}"
+        if not data.get("questions"):
+            return "驗收題是空的，不能核可"
+        try:
+            src = self.store.resolve(data.get("source", "erp_pg"), "core")
+            if not src:
+                return f"驗收題的 Source {data.get('source', 'erp_pg')} 不存在"
+            run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
+        except Exception as e:  # noqa: BLE001
+            return f"驗收題的資料庫連不上，不能核可：{str(e).splitlines()[0]}"
+        return None
+
+    @staticmethod
+    def _sql_value(store: Store, full: str):
+        """指標：依 aggregate 彙總 value_column 的全部列；概念：列數。回傳數字，或錯誤字串。"""
+        obj = store.objects[full]
+        src = store.resolve(obj.source, store.package_of(full)) if getattr(obj, "source", None) else None
+        if not src or not obj.sql:
+            return "沒有 SQL 或 Source"
+        try:
+            cols, rs = run(url_for(store.objects[src], store.root.parent), obj.sql)
+        except Exception as e:  # noqa: BLE001
+            return f"SQL 錯誤：{str(e).splitlines()[0]}"
+        if obj.kind != "metric":
+            return len(rs)
+        low = [c.lower() for c in cols]
+        if obj.value_column.lower() not in low:
+            return len(rs)
+        i = low.index(obj.value_column.lower())
+        vals = [r[i] for r in rs if r[i] is not None]
+        if obj.aggregate == "count":
+            return len(vals)
+        if obj.aggregate == "count_distinct":
+            return len(set(vals))
+        nums = [float(v) for v in vals]
+        if obj.aggregate == "avg":
+            return sum(nums) / len(nums) if nums else None
+        return sum(nums)
+
+    def _result_change(self, full: str, cand: Store) -> dict | None:
+        """被驗收題用到的指標／概念，SQL 結果在核可前後不同 → 回傳前後數字。"""
+        if full not in self.store.objects or full not in cand.objects:
+            return None
+        old, new = self.store.objects[full], cand.objects[full]
+        if old.kind not in ("metric", "concept") or not getattr(new, "sql", ""):
+            return None
+        if norm_sql(old.sql or "") == norm_sql(new.sql or "") or not self._questions_touching(self.store, full):
+            return None
+        from .evaluation import same
+        a, b = self._sql_value(self.store, full), self._sql_value(cand, full)
+        if a == b or (isinstance(a, (int, float)) and isinstance(b, (int, float)) and same(a, b)):
+            return None
+        how = {"metric": f"{old.aggregate}({old.value_column})", "concept": "列數"}[old.kind]
+        return {"measure": how, "before": a, "after": b, "questions": self._questions_touching(self.store, full)}
+
+    def approve(self, id: str, accept_change: bool = False) -> dict:
+        if (d := self._denied()):
+            return d
+        full = self._full(id)
+        if not full:
+            return {"error": f"沒有這個語意物件：{id}"}
+        rec = self._pending(full)
+        if rec is None:
+            return {"error": f"{full} 沒有待核可的變更"}
+        version = rec.get("version", 0)
+        prior = self._approvals(full, version)
+        if self.user in prior:
+            return {"ok": False, "id": full, "error": f"{self.user} 已核可過這一版（第 {version} 版）；同一人核可兩次無效，需要另一個身分"}
+        if not rec.get("live") and "base_hash" in rec:   # compare-and-swap：草稿要建在目前生效的版本上
+            live = self.store.objects.get(full)
+            if rec["base_hash"] != (_hash(dump(live)) if live else None):
+                return {"ok": False, "id": full, "stale": True,
+                        "error": "已有新版本生效，這份草稿是建在舊版本上；請重新 update 後再核可"}
+        if (why := self._eval_unavailable()):
+            return {"ok": False, "id": full, "error": why}
+        kind = rec["kind"]
+        rel = self._rel(full, kind)
+        final = rec.get("final_status", "approved")
+        content = None if rec.get("content") is None or final == "deleted" else {**rec["content"], "status": final}
+        if content is None and full in self.store.objects:
+            ok, _ = self.store.can_delete(full)
+            if not ok:
+                return {"ok": False, "id": full, "error": "還有物件引用它，不能刪除", "impact": self._impact_list(full)}
+        cand, errors = self._try({rel: content}, {full})
+        if errors:
+            return {"ok": False, "id": full, "errors": errors, "note": "核可後的語意驗證沒過，拒絕核可"}
+        # 驗收題：有題目從對變錯就拒絕
+        focus = {full} if kind != "source" else set(cand.objects)
+        cache: dict = {}
+        before = self.score(self.store, sql_problems=check_sql(self.store, only=focus & set(self.store.objects)),
+                            gold_cache=cache)
+        after = self.score(cand, sql_problems=check_sql(cand, only=focus & set(cand.objects)), baseline=before,
+                           gold_cache=cache)
+        broken = [{"id": q, "reasons": after[q]["reasons"]} for q in before
+                  if before[q]["ok"] and q in after and not after[q]["ok"]]
+        n_before = sum(r["ok"] for r in before.values())
+        n_after = sum(r["ok"] for r in after.values())
+        evaluation = {"before": f"{n_before}/{len(before)}", "after": f"{n_after}/{len(after)}",
+                      "affected": self._questions_touching(cand if content is not None else self.store, full)}
+        if broken:
+            return {"ok": False, "id": full, "error": f"驗收題退步（{evaluation['before']} → {evaluation['after']}），拒絕核可",
+                    "broken": broken, "evaluation": evaluation}
+        if content is not None and (change := self._result_change(full, cand)):
+            evaluation["result_change"] = change
+            if not accept_change:
+                return {"ok": False, "id": full, "needs_ack": True, "evaluation": evaluation,
+                        "error": f"{full} 的 SQL 結果會改變（{change['measure']}：{change['before']} → {change['after']}），"
+                                 f"驗收題 {'、'.join(change['questions'])} 用到它；確認是要改口徑，請用 approve(id, accept_change=true)"}
+        approvals = [*prior, self.user]
+        required = self.store.packages[self._split(full)[0]].approvals_required
+        if len(approvals) < required:
+            self._append(full, {"version": version, "at": _now(), "by": self.user, "action": "approve",
+                                "effective": False, "approvals": approvals, "evaluation": evaluation,
+                                **({"accepted_change": True} if "result_change" in evaluation else {})})
+            return {"ok": True, "id": full, "effective": False, "approvals": f"{len(approvals)}/{required}",
+                    "approved_by": approvals, "evaluation": evaluation,
+                    "note": f"已核可 {len(approvals)}/{required}；{self._split(full)[0]} 需要另一個不同身分核可才生效"}
+        target = self.root / rel
+        if content is None:
+            target.unlink(missing_ok=True)
+        else:
+            _write_yaml(target, dump(cand.objects[full]))
+        self._draft_path(full).unlink(missing_ok=True)
+        new_version = self._record(full, "approve", dump(cand.objects[full]) if content is not None else None, kind,
+                                   effective=True, of_version=version, approvals=approvals, evaluation=evaluation,
+                                   **({"accepted_change": True} if "result_change" in evaluation else {}))
+        self.reload()
+        return {"ok": True, "id": full, "effective": True, "version": new_version, "status": final,
+                "approvals": f"{len(approvals)}/{required}", "approved_by": approvals, "evaluation": evaluation}
+
+    def _pending_ids(self) -> list[str]:
+        out = []
+        d = self.root / DRAFTS
+        if d.is_dir():
+            for f in sorted(d.glob("*/*.yaml")):
+                out.append(f"{f.parent.name}.{f.stem}")
+        for full, obj in self.store.objects.items():
+            if obj.status == "draft" and full not in out:
+                out.append(full)
+        return out
+
+    def pending_count(self) -> int:
+        try:
+            self.refresh()
+            return len(self._pending_ids())
+        except Exception:  # noqa: BLE001  附註失敗不該讓工具本身失敗
+            return 0
+
+    @_fresh
+    def pending(self) -> dict:
+        items = []
+        for full in self._pending_ids():
+            rec = self._pending(full)
+            if rec is None:
+                continue
+            required = self.store.packages.get(self._split(full)[0])
+            approvals = self._approvals(full, rec.get("version", 0))
+            items.append({"id": full, "kind": rec["kind"], "action": rec["action"], "version": rec.get("version", 0),
+                          "becomes": rec.get("final_status", "approved"), "by": rec.get("by"), "at": rec.get("at"),
+                          "approved_by": approvals, "approvals_required": required.approvals_required if required else 1,
+                          "name": (rec.get("content") or {}).get("name") or getattr(self.store.objects.get(full), "name", "")})
+        return {"count": len(items), "items": items}
+
+    # ------------------------------------------------------------ history / revert
+
+    @_fresh
+    def history(self, id: str) -> dict:
+        full = self._full(id)
+        if not full:
+            return {"error": f"沒有這個語意物件：{id}"}
+        entries = self._history(full)
+        obj = self.store.objects.get(full)
+        return {"id": full, "status": obj.status if obj else "deleted", "pending": self._pending(full) is not None,
+                "entries": entries}
+
+    @_fresh
+    def revert(self, id: str, version: int) -> dict:
+        if (d := self._denied()):
+            return d
+        full = self._full(id)
+        if not full:
+            return {"error": f"沒有這個語意物件：{id}"}
+        hits = [e for e in self._history(full) if e.get("version") == int(version) and "content" in e]
+        if not hits:
+            return {"error": f"{full} 沒有第 {version} 版；用 history 看有哪些版本"}
+        e = hits[-1]
+        if e["content"] is None:
+            return {"error": f"第 {version} 版是刪除，沒有內容可還原；要刪除請用 delete"}
+        content = dict(e["content"])
+        old = content.get("status", "approved")
+        final = old if old in EFFECTIVE else "approved"
+        return self._change(full, "revert", {**content, "kind": e["kind"]}, final_status=final,
+                            extra={"reverted_to": int(version)})
+
+    # ------------------------------------------------------------ profile
+
+    @_fresh
+    def profile(self, source: str | None, table: str, columns: list[str] | None = None,
+                sample: int = PROFILE_SAMPLE) -> dict:
+        """欄位統計（唯讀，最多取 sample 列）：非空比例、相異值數、前 20 常見值、最小最大、樣本 5 筆。"""
+        from .server import Tools
+        tools = Tools(self.store, self.package)
+        try:
+            src, url = tools._source_url(source)
+        except RuntimeError as e:
+            return {"error": str(e)}
+        if src is None:
+            return {"error": url}
+        sem_table = None
+        t_full = self.store.resolve(table, self.package)
+        if t_full and self.store.objects[t_full].kind == "table":
+            sem_table = t_full
+            physical_name = self.store.objects[t_full].physical
+        else:
+            physical_name = table
+        try:
+            physical = tools._physical_columns(url)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"讀不到資料庫結構：{str(e).splitlines()[0]}"}
+        cols_all = physical.get(physical_name.lower())
+        if cols_all is None:
+            return {"error": f"資料庫裡沒有表「{table}」"}
+        names = {c.lower(): c for c, _ in cols_all}
+        if columns:
+            missing = [c for c in columns if c.lower() not in names]
+            if missing:
+                return {"error": f"表 {physical_name} 沒有欄位：{'、'.join(missing)}"}
+            pick = [names[c.lower()] for c in columns]
+        else:
+            pick = [c for c, _ in cols_all]
+        sample = max(1, min(int(sample), 100_000))
+        q = lambda s: '"' + s.replace('"', '""') + '"'  # noqa: E731
+        sql = f"SELECT {', '.join(q(c) for c in pick)} FROM {q(physical_name.lower())} LIMIT {sample}"
+        try:
+            _, rs = run(url, sql)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}"}
+        fields = {}
+        if sem_table is None:
+            sem_table = next((f for f, t in self.store.of_kind("table").items()
+                              if t.physical.lower() == physical_name.lower()
+                              and self.store.resolve(t.source, self.store.package_of(f)) == src), None)
+        if sem_table:
+            for ff, fo in self.store.of_kind("field").items():
+                if self.store.resolve(fo.table, self.store.package_of(ff)) == sem_table:
+                    fields[fo.column.lower()] = (ff, fo.meaning)
+        types = dict(cols_all)
+        n = len(rs)
+        out_cols = []
+        for i, c in enumerate(pick):
+            vals = [r[i] for r in rs]
+            nn = [v for v in vals if v is not None]
+            blank = sum(1 for v in nn if isinstance(v, str) and not v.strip())
+            cnt = Counter(_value(v) for v in nn)
+            try:
+                lo, hi = (min(nn), max(nn)) if nn else (None, None)
+            except TypeError:
+                lo, hi = min(map(str, nn)), max(map(str, nn))
+            samples = []
+            for v in nn:
+                jv = _value(v)
+                if jv not in samples:
+                    samples.append(jv)
+                if len(samples) == 5:
+                    break
+            col = {"column": c, "data_type": types.get(c), "non_null_ratio": round(len(nn) / n, 4) if n else None,
+                   "blank": blank, "distinct": len(cnt),
+                   "top": [{"value": v, "count": k} for v, k in cnt.most_common(20)],
+                   "min": _value(lo), "max": _value(hi), "samples": samples}
+            if c.lower() in fields:
+                col["field"], col["meaning"] = fields[c.lower()]
+            out_cols.append(col)
+        return {"source": src, "table": physical_name, "semantic_table": sem_table, "sampled_rows": n,
+                "sample_limit": sample, "sampled": n >= sample, "columns": out_cols,
+                "note": "統計只來自抽樣（LIMIT）；只是線索，推斷出的代碼意思要寫成 draft 並請人核可"}
+
+    # ------------------------------------------------------------ 文件（T-005 建議介面）
+
+    def _doc(self, id: str) -> str | None:
+        full = self.store.resolve(id, self.package) or (id if id in self.store.objects else None)
+        return full if full and self.store.objects[full].kind == "document" else None
+
+    @_fresh
+    def list_documents(self, package: str | None = None) -> dict:
+        from .documents import sha256
+        from .meta import iter_content_hashes
+        vis = self.store.visible(package or self.package)
+        out = []
+        for full, obj in self.store.of_kind("document").items():
+            if self.store.package_of(full) not in vis:
+                continue
+            _, recorded, rel = next(iter_content_hashes(obj))
+            path = self.store.asset_path(full, rel)
+            d = {"id": full, "name": obj.name, "path": obj.path, "version": obj.version, "owner": obj.owner,
+                 "status": obj.status, "cited_by": [u for u, _ in self.store.impact(full)]}
+            if path and path.is_file():
+                d["changed"] = bool(recorded) and recorded != sha256(path)
+                try:
+                    d["sections"] = len(self.store.sections(full))
+                except Exception as e:  # noqa: BLE001
+                    d["error"] = str(e)
+            else:
+                d["error"] = f"找不到檔案 {rel}"
+            out.append(d)
+        return {"documents": out}
+
+    @_fresh
+    def read_document(self, id: str, section: str | None = None) -> dict:
+        from .collectors import cited_sections
+        from .documents import find_section
+        full = self._doc(id)
+        if not full:
+            docs = "、".join(self.store.of_kind("document")) or "（無）"
+            return {"error": f"沒有這份文件：{id}；有的：{docs}"}
+        try:
+            secs = self.store.sections(full)
+        except Exception as e:  # noqa: BLE001
+            return {"error": str(e)}
+        cited = cited_sections(self.store, full)
+        if section is None:
+            return {"id": full, "name": self.store.objects[full].name,
+                    "sections": [{"id": s.id, "title": s.title, "cited_by": cited.get(s.id, [])} for s in secs]}
+        s = find_section(secs, section)
+        if s is None:
+            return {"error": f"{full} 沒有段落「{section}」", "sections": [x.id for x in secs]}
+        return {"document": full, "id": s.id, "title": s.title, "text": s.text, "cited_by": cited.get(s.id, [])}
+
+    @_fresh
+    def collect(self, doc_id: str) -> dict:
+        from .collectors import collect
+        try:
+            return collect(self.store, "document", doc_id, pkg=self.package)
+        except (KeyError, FileNotFoundError, ValueError) as e:
+            return {"error": str(e).strip("'\"")}
