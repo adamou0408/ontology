@@ -23,7 +23,8 @@
 | T-024 | 已合併、驗收 PASS WITH ISSUES（T24V-1～6） | 由 T-025 修 |
 | T-025 | 已合併、fly check 綠（1489）；驗收 PASS WITH ISSUES（T25V-1～4） | T-026 修 T25V-1／2 |
 | T-026 | 已合併、fly check 綠（1567）；驗收 PASS WITH ISSUES（T26V-1～3 低） | T-027 修 |
-| T-027 | 已合併、fly check 綠；獨立驗收 **PASS** | 下一輪：T25V-3、T25V-4（低） |
+| T-027 | 已合併、fly check 綠；獨立驗收 **PASS** | — |
+| T-028 | 已合併、fly check 綠；驗收 PASS WITH ISSUES（T28V-1～3 低） | T-029 修 |
 | 學習循環 | ERP 兩輪、診所一輪完成 | 下一輪：診所 HIS 月份民國格式（C22） |
 
 ## 等使用者（早上確認）
