@@ -8,3 +8,4 @@ provenance:
 table: invoice_lines
 column: period_start
 meaning: date（含）；營收逐日攤提的起點
+semantic_type: taipei_date

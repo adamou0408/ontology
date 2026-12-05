@@ -9,3 +9,4 @@ table: subscriptions
 column: trial_start
 meaning: timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）；與 trialing 版本的
   valid_from 一致
+semantic_type: taipei_date

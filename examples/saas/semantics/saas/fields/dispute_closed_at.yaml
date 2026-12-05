@@ -8,3 +8,4 @@ provenance:
 table: disputes
 column: closed_at
 meaning: 敗訴款在結案時點扣現金；timestamptz，以 UTC 儲存；歸屬日期要先轉台北時間（AT TIME ZONE 'Asia/Taipei'）
+semantic_type: taipei_date
