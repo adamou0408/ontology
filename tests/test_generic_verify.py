@@ -113,6 +113,8 @@ def build(root):
 
     ok(gb.propose("source", "clinic", {"name": "掛號系統", "type": "database", "dialect": "sqlite",
                                        "dev_url": "sqlite:///clinic.db"}))
+    assert "還沒核可" in tb.query("SELECT 1")["error"]     # 草稿 Source 不能連（T-010 R-04）
+    approve_all(gb, gb, ["clinic"])
     assert tb.query("SELECT 1")["rows"] == [[1]]           # base 只看到一個 Source：直接用
     ok(gb.propose("semantic_type", "patient_id", {"name": "病歷號", "examples": ["P1"]}))
     ok(gb.propose("semantic_type", "appt_id", {"name": "預約號", "base": "number", "examples": ["10"]}))
@@ -132,7 +134,7 @@ def build(root):
         "name": "病人的預約", "source": "clinic", "params": [{"name": "p", "type": "patient_id"}],
         "outputs": [{"column": "appt_id", "type": "appt_id"}],
         "sql": "SELECT patient_id, appt_id FROM appointments WHERE patient_id IN :p AND status <> 'C'"}))
-    approve_all(gb, gb, ["clinic", "patient_id", "appt_id", "patients", "visit_notes", "appointments",
+    approve_all(gb, gb, ["patient_id", "appt_id", "patients", "visit_notes", "appointments",
                          "patient_name", "appt_status", "exclude_cancelled", "patient_appts"])
 
     # dept：import base，再加一個 Source → dept 看得到兩個 Source
@@ -142,6 +144,7 @@ def build(root):
     assert ga.package == "dept"
     ok(ga.propose("source", "billing", {"name": "帳務", "type": "database", "dialect": "sqlite",
                                         "dev_url": "sqlite:///billing.db"}))
+    approve_all(ga, gbob, ["billing"])                     # 草稿 Source 不能連，先核可才能驗證下面的 SQL（R-04）
     ok(ga.propose("table", "invoices", {"name": "帳單", "source": "billing", "physical": "invoices", "grain": "一張帳單"}))
     ok(ga.propose("function", "appt_invoices", {
         "name": "預約的帳單", "source": "billing", "params": [{"name": "a", "type": "appt_id"}],
@@ -154,7 +157,7 @@ def build(root):
         "sql": "SELECT appt_id FROM appointments WHERE status = 'D' AND strftime('%Y-%m', appt_date) = '2026-11'",
         "examples": [{"question": "11 月完成幾次", "correct": "2", "wrong": "3"}]}))
     assert r["status"] == "draft"
-    approve_all(ga, gbob, ["billing", "invoices", "appt_invoices", "done_visits_nov"])
+    approve_all(ga, gbob, ["invoices", "appt_invoices", "done_visits_nov"])
     return td, gb, ga, gbob
 
 
@@ -211,7 +214,8 @@ def test_stdio_mcp_with_two_packages(blank):
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
     base_env = {"SEMANTIC_ROOT": str(blank), "SEMANTIC_USER": "carol", "PATH": os.environ.get("PATH", ""),
-                "PYTHONPATH": os.pathsep.join([str(SRC.parent), os.environ.get("PYTHONPATH", "")])}
+                "PYTHONPATH": os.pathsep.join([str(SRC.parent), os.environ.get("PYTHONPATH", "")]),
+           "SEMANTIC_ALLOW_DEV_URL": "1", "SEMANTIC_ALLOW_SUPERUSER": "1"}
     params = StdioServerParameters(command=sys.executable, args=["-m", "semantic_mcp", "serve"],
                                    env={**base_env, "SEMANTIC_PACKAGE": "dept"}, cwd=str(blank.parent))
 
@@ -264,8 +268,10 @@ def test_sqlite_identifiers_and_empty_table(blank):
     assert und == {"waitlist"}
 
     # 引號識別字、字串裡的冒號（時間、內文）不是參數、日期函式
+    r = td.query('SELECT "PatientID" FROM "Patients" WHERE "Full Name" = \'王小明\'', source="clinic")
+    assert r["rows"] == [["P1"]], r
     r = td.query('SELECT "Full Name" FROM "Patients" WHERE "PatientID" = \'P1\'', source="clinic")
-    assert r["rows"] == [["王小明"]], r
+    assert r["rows"] == [["***"]] and r["masked"] == ["Full Name"], r      # pii 欄位遮罩（T-010 R-03）
     r = td.query("SELECT COUNT(*) FROM appointments WHERE appt_time = '10:30' AND status <> 'C'", source="clinic")
     assert r["rows"] == [[1]], r
     r = td.query("SELECT body FROM \"Visit Notes\" WHERE body LIKE 'ok:%'", source="clinic")
@@ -281,10 +287,12 @@ def test_sqlite_identifiers_and_empty_table(blank):
 def test_sqlite_bracket_and_backtick_identifiers(blank):
     """SQLite 也接受 [名稱] 與 `名稱`；不該被唯讀檢查誤擋。"""
     td, *_ = build(blank)
+    r = td.query("SELECT [PatientID] FROM [Patients] WHERE [Full Name] = '李小華'", source="clinic")
+    assert r.get("rows") == [["P2"]], r
+    r = td.query("SELECT `PatientID` FROM `Patients` WHERE `Full Name` = '李小華'", source="clinic")
+    assert r.get("rows") == [["P2"]], r
     r = td.query("SELECT [Full Name] FROM [Patients] ORDER BY 1 LIMIT 1", source="clinic")
-    assert r.get("rows") == [["李小華"]], r
-    r = td.query("SELECT `Full Name` FROM `Patients` ORDER BY 1 LIMIT 1", source="clinic")
-    assert r.get("rows") == [["李小華"]], r
+    assert r.get("rows") == [["***"]], r                                     # pii 欄位遮罩（T-010 R-03）
 
 
 def test_sqlite_is_still_read_only(blank):
@@ -312,6 +320,7 @@ def test_undefined_tables_keep_real_case(blank):
     store = Store(blank)
     Governance(blank, "base", user="a").propose("source", "clinic", {"name": "c", "type": "database",
                                                                      "dialect": "sqlite", "dev_url": "sqlite:///clinic.db"})
+    Governance(blank, "base", user="a").approve("clinic")
     t = Tools(Store(blank), "base")
     und = {x["physical"] for x in t.describe_source()["undefined_tables"]}
     assert {"Patients", "Visit Notes"} <= und, und

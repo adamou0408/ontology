@@ -7,6 +7,8 @@
 - 不允許循環：依「先能執行的先執行」排出順序，往回指的邊（循環）丟掉
 - 層數：起點是第 0 層，max_depth 是最多往下幾步（預設 5）
 - 任一函式輸出超過 max_rows 就截斷、停止往下；參數超過 batch 個值自動分批查詢再合併
+- 上限（R-09）：MCP 工具（server.Tools.fanout）把 max_depth 夾在 ≤ 5、max_rows ≤ 100000（notes 說明）、多參數函式最多分 200 批（批數相乘）
+- 只連 status=approved 的 Source（R-04）
 - 只執行 status=approved 的函式；其他狀態出現在 plan 但不執行
 - 每個函式依自己的 Source 連線（可跨資料庫），經 sources.run 唯讀執行
 """
@@ -24,7 +26,7 @@ import pandas as pd
 import sqlglot
 from sqlglot import exp
 
-from .sources import _PARAM, dialect_of, parse_dialect, run, url_for
+from .sources import _PARAM, dialect_of, parse_dialect, run, safe_error, url_for
 
 
 @dataclass(frozen=True)
@@ -280,6 +282,9 @@ def _distinct_sql(sql: str, dialect: str) -> bool:
 
 
 MAX_UNBATCHED = 50_000   # 不能分批的函式，一次最多帶這麼多個值（D-022）
+MAX_BATCHES = 200        # 多參數函式最多分幾批查詢（批數是各參數批數相乘，R-09；單一參數的批數與輸入量成正比，不另設限）
+MAX_DEPTH = 5            # 串接最多幾層（規格：≤5，R-09）
+MAX_ROWS = 100_000       # 每個函式最多幾列（規格：≤100k，R-09）
 
 
 def _batch_unsafe(sql: str, dialect: str) -> str:
@@ -403,6 +408,8 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
 
         # 3. 分批執行、合併
         try:
+            if src_full not in store.objects or store.objects[src_full].status != "approved":
+                raise _Refused(f"Source {src_full} 還沒核可，不執行（只連已核可的 Source，T-010 R-04）")
             url = url_for(store.objects[src_full], base)
             dialect = store.objects[src_full].dialect or dialect_of(url)
             keys = list(params)
@@ -417,6 +424,9 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
                     size = max(len(v) for v in params.values())
                     step["reason"] = (step["reason"] + "；" if step["reason"] else "") + f"不分批、一次查完：{unsafe}"
             dedup = _distinct_sql(f.sql, dialect)
+            n_combos = math.prod(len(_chunks(params[k], size)) for k in keys) if keys else 1
+            if len(keys) > 1 and n_combos > MAX_BATCHES:
+                raise _Refused(f"分批後要查 {n_combos} 次，超過上限 {MAX_BATCHES}（多參數函式的批次是相乘的）；請縮小輸入範圍")
             combos = list(itertools.product(*[_chunks(params[k], size) for k in keys])) if keys else [()]
             cols: list[str] = []
             rows: list[tuple] = []
@@ -442,7 +452,7 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         except Exception as e:  # noqa: BLE001  一個函式失敗不影響其他分支
             step["status"] = "error"
             status[fn] = "執行失敗"
-            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + str(e).splitlines()[0]
+            step["reason"] = (step["reason"] + "；" if step["reason"] else "") + safe_error(e)
             continue
         if len(rows) > max_rows:
             rows = rows[:max_rows]
