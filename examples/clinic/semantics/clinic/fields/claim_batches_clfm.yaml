@@ -1,6 +1,6 @@
 id: claim_batches_clfm
 name: 費用年月
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
