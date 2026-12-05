@@ -91,7 +91,6 @@ def test_query_limit_edges(tools, limit, rows, trunc):
     assert q["row_count"] == len(q["rows"]) == rows and q["truncated"] is trunc
 
 
-@pytest.mark.xfail(reason="limit 沒有上限也沒有夾住：limit=10**12 被傳到 fetchmany，變成「SQL 錯誤：Python int too large」", strict=True)
 def test_query_huge_limit_is_clamped_not_an_error(tools):
     q = tools.query("SELECT no FROM orders", limit=10**12)
     assert "error" not in q and q["row_count"] == 3
@@ -108,8 +107,6 @@ def test_jsonable_types():
     assert jsonable(memoryview(b"a")) == "YQ=="
 
 
-@pytest.mark.xfail(reason="NaN／Infinity 原樣輸出：json 文字裡出現 NaN、Infinity，不是合法 JSON（PG 的 'NaN'::numeric、"
-                          "'Infinity'::float8 也一樣；stdio 回應文字實測含 Infinity）", strict=True)
 def test_query_non_finite_floats_are_strict_json(tools):
     strict(tools.query("SELECT 1e999 AS pos_inf, -1e999 AS neg_inf"))
     strict({"v": jsonable(Decimal("NaN"))})
@@ -174,7 +171,7 @@ def test_get_odd_ids_never_raise(tools, ident):
 
 
 def test_get_rules_statements_and_related(tools):
-    g = strict(tools.get("core.orders"))
+    g = strict(tools.get("core.orders", detail="full"))
     assert [r["statement"] for r in g["rules"]] == ["確認碼 Y 才算"]
     assert g["rules"][0]["sql_any"] == ["ok = 'Y'"]
     assert "core.db" in {r["id"] for r in g["related"]["references"]}
@@ -183,7 +180,7 @@ def test_get_rules_statements_and_related(tools):
 
 
 def test_get_field_includes_physical_and_rules(tools):
-    g = strict(tools.get("order_ok"))
+    g = strict(tools.get("order_ok", detail="full"))
     assert g["physical"] == "orders.ok"
     assert "core.confirmed" in {r["id"] for r in g["rules"]}
 
@@ -215,8 +212,6 @@ def test_context_draft_metric_and_rule_never_detailed(root):
     assert not {"core.big_order", "core.draft_rule", "core.draft_rel"} & set(c["objects"])
 
 
-@pytest.mark.xfail(reason="已核可欄位指到草稿表時（Store 只給 warning），context 把草稿表當正式表詳述："
-                          "名稱、grain 出現在「表與欄位」，id 進 objects，也沒列進 drafts_skipped", strict=True)
 def test_context_draft_table_reached_through_approved_field(root):
     write(root, "core/tables/draft_tbl.yaml", {"name": "秘密草稿表", "source": "db", "physical": "extra",
                                                "grain": "DRAFTGRAIN"})
@@ -228,6 +223,7 @@ def test_context_draft_table_reached_through_approved_field(root):
     main = c["markdown"].split("## 未核可")[0]
     assert "DRAFTGRAIN" not in main and "秘密草稿表" not in main
     assert "core.draft_tbl" not in c["objects"]
+    assert "core.draft_tbl" in c["drafts_skipped"]       # T-003 修正：列進未核可
 
 
 def test_context_with_store_errors_still_works(root):
