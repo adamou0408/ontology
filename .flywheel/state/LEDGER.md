@@ -38,3 +38,4 @@
 | 2026-12-05 | T-030（T29V-1／2＋MySQL guard） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 6605470；tests/test_t030.py 148 項；worktree fly check 2147 passed |
 | 2026-12-05 | T-030 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t030-verify.md；PASS WITH ISSUES（T30V-1～5 低），360 passed |
 | 2026-12-05 | T-031（T30V-1～5＋MySQL 連線層） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | addb8ec；tests/test_t031.py 191 項；可重用資產：_fake_dbapi（測 MySQL 連線層） |
+| 2026-12-05 | T-031 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t031-verify.md；PASS WITH ISSUES（T31V-1 中、T31V-2 低～中），467 passed |
