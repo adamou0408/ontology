@@ -103,8 +103,11 @@ class Metric(Semantic):
     # D-037（compute 用）：宣告 sql 的輸出欄與語意型別。時間欄＝型別與 time_field 相同的欄；鍵欄＝型別可接到某表主鍵的欄；
     # 度量欄＝value_column。沒寫時退回慣例（時間欄 doc_date、欄名等於語意型別 id 的欄是鍵欄）。
     outputs: list[Output] = []
-    # snapshot＝存量（餘額類）：compute 不跨期間加總（不依時間分組、不做期間比較）
-    additivity: Literal["additive", "snapshot"] = "additive"
+    # snapshot＝存量（餘額類）：compute 不跨期間加總（不依時間分組、不做期間比較）；給 period 時取期末的存量（D-064）
+    # per_period＝跨期不可加的流量（流失家數、新客數…）：每個 period_grain 桶位各自成立，跨多個桶位相加會失真，
+    #   compute 拒絕跨多個桶位的 period（沒有依同粒度或更細的時間分組時）與更粗的時間分組（D-064）
+    additivity: Literal["additive", "snapshot", "per_period"] = "additive"
+    period_grain: Literal["day", "month", "quarter", "year"] = "month"   # per_period 指標的粒度（其他 additivity 不用）
     uses: list[Ref["*"]] = []
     examples: list[Example] = gap("正反例")
 

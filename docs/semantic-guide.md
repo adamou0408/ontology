@@ -151,8 +151,19 @@ outputs:
 - {column: doc_date, type: date_ymd}
 - {column: customer_id, type: customer_id}
 - {column: value}
-additivity: additive      # 餘額這類存量寫 snapshot：compute 不依時間分組、不做期間比較
+additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的流量（流失家數、新客數）寫 per_period
 ```
+
+- `additivity: snapshot`（存量）：compute 不依時間分組、不做期間比較；給 period 時取**期末**的存量（D-064）：
+  `:as_of` 綁期末（期間最後一天，不超過今天），回應的 `applied` 寫「存量：以 YYYY-MM-DD 計」。
+  - 時間欄是快照日（SQL 產生的月底等，不是 time_field 的實體欄）：只取期間內最後一個快照日，
+    `mrr` 給 `2026Q3` 等於 9 月底，不會把三個月底相加。
+  - 時間欄是事件日（由 time_field 的實體欄算出，例如看診日）而且 SQL 用 `:as_of` 算存量：期末那天的結果就是答案，不再依事件日篩列。
+  - 時間欄是事件日、SQL 沒有 `:as_of`（例如 `ar_balance`）：period 篩的是事件日（「10/31 以前結帳、現在仍未收」），
+    不是期末存量，`applied` 會註明。實體快照表（time_field 本身就是快照日）目前也走這條：period 請只給一天或一個快照期。
+- `additivity: per_period`（逐期流量，粒度 `period_grain`，預設 `month`）：每個桶位的值不能相加。
+  period 跨多個桶位（或不給 period）時要依同粒度或更細的時間分組，否則 compute 拒絕；更粗的時間分組也拒絕。
+  跨期的數字（例如季流失＝季初、季末直接比較）請另外寫指標。
 
 - 時間欄不要先轉型或套函式；期間條件會用欄位原生格式比較（例如 `'YYYYMMDD'` 字串），索引才用得到。
   含時分秒的字串（語意型別 `format: 'YYYY-MM-DD hh:mm:ss'`）可以直接用：邊界只排到日（`>= '2026-11-01' AND < '2026-12-01'`），
@@ -264,7 +275,10 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
 寫法：
 
 - 每個實體欄位寫一段，例如 `confirmed_only` 列出五種單據各自的確認碼欄位。
-- 比對前會先去掉 SQL 註解（`--`、`/* */`；字串常數裡的不算），註解裡寫條件不能讓檢查通過（T-020）；
+- 比對前會先去掉 SQL 註解（`--`、`/* */`；字串常數裡的不算），註解裡寫條件不能讓檢查通過（T-020）。
+  依 Source 的 `dialect` 掃描（T-021）：PostgreSQL 認巢狀 `/* /* */ */`、`E'…'`（反斜線跳脫）、`$tag$…$tag$` 字串；
+  其他方言（含沒寫 dialect）遇到這些寫法、兩種解讀不同時一律當成「條件缺少」。雙引號識別字（`AS "ok = 'Y'"`）不算條件。
+  SQLite 的 Source：比較運算子後面、`IN (…)` 裡的 `"Y"` 與 `'Y'` 等價（SQLite 把找不到欄位的雙引號當字串）；
   再轉小寫、合併空白、統一運算子（`!=` 視同 `<>`），並去掉表別名（`c.ma017` → `ma017`）；
   所以 `sql_any` 寫不帶別名的 `ma017 <> '3'` 即可。只有草稿以外、已核可的規則會套用。
 - 草稿規則也會先檢查（T-017）：`fly check` 與 propose／update 的 `warnings` 會列出「草稿規則核可後會約束、

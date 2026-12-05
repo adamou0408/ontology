@@ -710,11 +710,15 @@ class Governance:
             objs.append(full)
         return objs, reasons
 
-    def _questions_touching(self, store: Store, full: str) -> list[str]:
+    def _questions_touching(self, store: Store, full: str, rules: bool = False) -> list[str]:
+        """uses 的參照閉包含 full 的題目；rules=True（full 是規則）時，用到受它約束的物件的題目也算
+        （與 _affected_questions 的重跑範圍一致，T-021 T20V-4）。"""
         out = []
         for q in self._questions():
             objs, _ = self._effective_uses(store, q)
-            if any(full in store.closure(o) for o in objs if o in store.objects):
+            objs = [o for o in objs if o in store.objects]
+            if any(full in store.closure(o) for o in objs) or \
+                    (rules and any(full in store.rules_for(o) for o in objs)):
                 out.append(q.get("id", "?"))
         return out
 
@@ -753,7 +757,7 @@ class Governance:
         questions = [q for q in self._questions() if only is None or q.get("id", "?") in only]
         if not questions:
             return {}
-        from .evaluation import load, question_url, rows
+        from .evaluation import load, question_target, question_url, rows
         data = load(self.eval_file)
         gold_cache = {} if gold_cache is None else gold_cache
         file_to_full = {self._where(store, f): f for f in store.files}
@@ -770,8 +774,12 @@ class Governance:
             for o in objs:
                 applied |= set(store.rules_for(o))
             applied = {r for r in applied if store.objects[r].sql_any}
-            g = norm_sql(q.get("gold") or "")
-            satisfied = {r for r in applied if any(norm_sql(f) in g for f in store.objects[r].sql_any)}
+            try:                       # gold 跑在哪種資料庫：規則比對依方言掃描（T-021）
+                gd = getattr(store.objects.get(question_target(store, data, q, self.package)[1]), "dialect", None) or None
+            except Exception:  # noqa: BLE001  判斷不了：兩種解讀都要成立（norm_sql 的 fail closed）
+                gd = None
+            g = norm_sql(q.get("gold") or "", gd)
+            satisfied = {r for r in applied if any(norm_sql(f, gd) in g for f in store.objects[r].sql_any)}
             reasons += [f"套用規則 {r}，但標準答案沒有它的條件（{' 或 '.join(store.objects[r].sql_any)}）"
                         for r in sorted(applied - satisfied)]
             if baseline and qid in baseline:
@@ -976,7 +984,8 @@ class Governance:
         n_before = sum(r["ok"] for r in before.values())
         n_after = sum(r["ok"] for r in after.values())
         evaluation = {"before": f"{n_before}/{len(before)}", "after": f"{n_after}/{len(after)}",
-                      "affected": self._questions_touching(cand if content is not None else self.store, full),
+                      "affected": self._questions_touching(cand if content is not None else self.store, full,
+                                                           rules=kind == "rule"),
                       "scope": "all" if scope is None else "affected",
                       "rerun": sorted(before)}
         untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}

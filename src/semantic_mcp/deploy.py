@@ -119,6 +119,10 @@ def check_sensitive_reads(tools) -> list[str]:
             continue
         got = {(t.lower(), c.lower()) for t, c in readable}
         hit = [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) in got]
+        # 資料庫裡找不到的表或欄（大小寫、schema 對不上）：無法確認讀不到，當成失敗（fail closed，T-021 V3-03）
+        unknown = {(t.lower(), c.lower()) for t, c in getattr(readable, "unresolved", [])}
+        hit += [f"{t}.{c}（{ff}，資料庫裡找不到這個表或欄，無法確認權限）" for t, c, ff in fields
+                if (t.lower(), c.lower()) in unknown]
         if not hit:
             continue
         listed = "、".join(hit)
@@ -126,7 +130,7 @@ def check_sensitive_reads(tools) -> list[str]:
             print(f"警告：Source {full} 的資料庫帳號讀得到機密／個資欄位 {listed}；"
                   "SEMANTIC_ALLOW_SENSITIVE_READ=1 已明確放行，只剩應用層遮罩", file=sys.stderr)
             continue
-        bad.append(f"{full}：資料庫帳號讀得到機密／個資欄位 {listed}；請對這個角色 REVOKE 這些欄位的 SELECT"
+        bad.append(f"{full}：資料庫帳號讀得到（或無法確認讀不到）機密／個資欄位 {listed}；請對這個角色 REVOKE 這些欄位的 SELECT"
                    "（docs/deploy.md 1.1），確定要放行請設 SEMANTIC_ALLOW_SENSITIVE_READ=1")
     return bad
 

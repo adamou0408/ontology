@@ -68,8 +68,8 @@ def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Prob
     for full, obj in store.objects.items():
         if not obj.accepts_rules or obj.status == "deprecated":
             continue
-        sqls = [norm_sql(sql) for _, sql, _ in iter_executables(obj)]
-        if not sqls:
+        execs = [(sql, store.dialect_of(full, sf)) for _, sql, sf in iter_executables(obj)]
+        if not execs:
             continue
         reach = set(store.closure(full))
         for rfull, rule in drafts:
@@ -78,8 +78,7 @@ def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Prob
             targets = {store.resolve(a, store.package_of(rfull)) for a in rule.applies_to}
             if rfull not in reach and not targets & reach:
                 continue
-            frags = [norm_sql(f) for f in rule.sql_any]
-            if not any(f in s for s in sqls for f in frags):
+            if not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in rule.sql_any):
                 out.append(Problem(full, f"草稿規則 {rfull} 核可後會約束它，但 SQL 裡沒有它要求的條件"
                                          f"（{' 或 '.join(rule.sql_any)}）", "warning"))
     return out
@@ -91,7 +90,11 @@ _DATE_LITERAL = re.compile(
     r"|'\d{4}-\d{2}-\d{2}[^']*'\s*::\s*(?:date|timestamp)"                  # '2026-12-01'::date
     rf"|\bcast\s*\(\s*{_YMD}\s+as\s+(?:date|timestamp)[^)]*\)"              # CAST('2026-12-01' AS DATE)（T12V-01）
     rf"|\b(?:to_date|to_timestamp|date|datetime|julianday)\s*\(\s*{_YMD}"   # to_date('20261201', …)、SQLite date('…')
-    r"|'(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])'")            # ERP 的 'YYYYMMDD' 字串（只警告，可能誤報）
+    r"|'(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])'"            # ERP 的 'YYYYMMDD' 字串（只警告，可能誤報）
+    r"|'(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T][^']*)?'"  # 純 ISO 字串 '2026-12-01'（T-021 V3-09）
+    r"|'1[01]\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])'"                     # 民國年 'YYYMMDD'：'1151130'（民國 100～119 年）
+    r"|'(?:0\d\d|1[01]\d)[/-](?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])'"   # 民國年 'YYY/MM/DD'、'115-11-30'
+    r"|\bmake_date\s*\(\s*(?:19|20)\d{2}\s*,")                                # make_date(2026, 12, 1)
 
 
 def date_literal_warnings(store: Store) -> list[str]:

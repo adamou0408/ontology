@@ -8,7 +8,12 @@ AI 不傳任何 SQL 片段。伺服器只用核可過的東西，以 sqlglot AST
 - 期間：條件轉成時間欄的原生格式比較（不對欄位套函式），值一律參數綁定；
 - 基準日：指標 sql 裡的 `:as_of` 綁定成今天（SEMANTIC_TODAY）；
 - 比率：衍生指標＝分子指標 ÷ 分母指標（ratio_to），各自在分組粒度彙總後相除；不支援 aggregate: ratio；
-- 存量型指標（additivity: snapshot）不跨期間加總：不依時間分組、不做期間比較。
+- 存量型指標（additivity: snapshot）不跨期間加總：不依時間分組、不做期間比較；給 period 時取期末的存量（D-064）：
+  :as_of 綁期末（期間最後一天，不超過今天）。時間欄是事件日（輸出欄由 time_field 的實體欄算出，而且 sql 用到
+  :as_of）時，期末那天的存量就是整個結果，不再依時間欄篩列；否則時間欄當成快照日，只取期間內最後一個
+  快照日（time_col = 期間內 MAX(time_col)），不會把多個月底相加；
+- 跨期不可加的流量指標（additivity: per_period，粒度 period_grain，預設 month）：period 跨多個桶位時要依同粒度或更細的
+  時間分組，否則拒絕；更粗的時間分組也拒絕（D-064）。
 
 指標輸出欄的宣告（Metric.outputs）與退回慣例：
 | 角色 | 有 outputs | 沒有 outputs（慣例） |
@@ -94,6 +99,9 @@ def _and(conds: list[exp.Expression]) -> exp.Expression:
 
 # ------------------------------------------------------------ 期間
 
+OPEN_START, OPEN_END = date(1, 1, 1), date(9999, 12, 31)   # 開放期間（'2026-11..'、'..2026-11'）的哨兵
+
+
 @dataclass(frozen=True)
 class Period:
     start: date
@@ -146,8 +154,8 @@ def parse_period(p) -> Period | None:
     else:
         s, e = _point(p)
         return Period(s, e, str(p))
-    start = _point(lo)[0] if lo else date(1, 1, 1)
-    end = _point(hi)[1] if hi else date(9999, 12, 31)
+    start = _point(lo)[0] if lo else OPEN_START
+    end = _point(hi)[1] if hi else OPEN_END
     if end <= start:
         raise ComputeError(f"期間的迄 {hi} 早於起 {lo}")
     return Period(start, end, f"{lo or ''}..{hi or ''}")
@@ -397,6 +405,51 @@ class Computer:
         self._dims[mi.full] = dims
         return dims
 
+    def _snapshot_mode(self, mi: MetricInfo) -> str:
+        """存量型指標給 period 時的算法（D-064）：
+        "end"＝時間欄由 time_field 的實體欄算出（事件日，例如看診日、結帳日）而且 sql 用 :as_of 算存量
+               → :as_of 綁期末、不依時間欄篩列（期末那天的存量就是整個結果）；
+        "event"＝時間欄是事件日但 sql 沒有 :as_of → 存量算不到期末，沿用「依期間篩事件日」（例如 ar_balance 的
+               '..2026-10-31'＝10/31 以前結帳、目前仍未收），applied 註明不是期末存量；
+        "last"＝時間欄不是 time_field 的實體欄（快照日，例如 generate_series 產生的月底）→ :as_of（有用到時）綁期末、
+               只取期間內最後一個快照日，不把多個快照相加。"""
+        if not mi.time_col:
+            return "last"
+        tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
+        phys = (self._obj(tf).column or "").lower() if tf else ""
+        try:
+            tree = self._parse(mi.obj.sql, mi.dialect)
+        except Exception:  # noqa: BLE001  解析不了：當成快照日（只取最後一個，不會相加）
+            return "last"
+        event = False
+        for e in (tree.expressions if isinstance(tree, exp.Select) else []):
+            if e.alias_or_name == mi.time_col:
+                event = bool(phys) and any(c.name.lower() == phys for c in e.find_all(exp.Column))
+        if not event:
+            return "last"
+        return "end" if ":as_of" in (mi.obj.sql or "") else "event"
+
+    @staticmethod
+    def _check_per_period(m: MetricInfo, period, dims: list[Dim], label: str = "period") -> None:
+        """per_period 指標（D-064）：每個 period_grain 桶位各自成立，跨桶位相加會失真。"""
+        if m.obj.additivity != "per_period":
+            return
+        g = m.obj.period_grain
+        order = {x: i for i, x in enumerate(GRAINS)}
+        coarse = [d.id for d in dims if d.kind == "time" and order[d.grain] > order[g]]
+        hint = ("每個桶位的值不能相加：要跨期的數字請改用規則定義的指標（例如季初、季末直接比較的流失數），"
+                f"或依 {g} 分組逐期查看")
+        if coarse:
+            raise ComputeError(f"指標 {m.full} 是逐期流量（additivity: per_period，粒度 {g}），不能依較粗的 {coarse[0]} "
+                               f"分組；{hint}")
+        if any(d.kind == "time" for d in dims):
+            return
+        n = len(buckets(period, g)) if period else None
+        if n is None or n > 1:
+            what = f"{label} 跨了 {n if n is not None and n < 5000 else '多'} 個 {g}" if period else "沒有給 period（等於全部期間）"
+            raise ComputeError(f"指標 {m.full} 是逐期流量（additivity: per_period，粒度 {g}），{what}；{hint}",
+                               period_grain=g)
+
     def _dim(self, mi: MetricInfo, ref: str, via: list[str]) -> Dim:
         if not isinstance(ref, str) or not ref.strip():
             raise ComputeError(f"維度要是字串（維度 id 或欄位名稱），收到 {ref!r}",
@@ -544,17 +597,21 @@ class Computer:
             sel = sel.join(_tbl(physical, a), on=cond, join_type="left")
         return sel, aliases
 
-    def _time_cond(self, mi: MetricInfo, p: Period, tag: str, params: dict) -> exp.Expression:
+    def _time_cond(self, mi: MetricInfo, p: Period, tag: str, params: dict, alias: str = "m") -> exp.Expression:
         if not mi.time_col:
             raise ComputeError(mi.problems[0] if mi.problems else f"指標 {mi.full} 沒有時間欄")
-        try:   # 原生格式比較，欄位不套函式（D-037）
-            params[f"{tag}_from"] = time_bound(mi.dialect, p.start, mi.time_fmt, mi.time_base)
-            params[f"{tag}_to"] = time_bound(mi.dialect, p.end, mi.time_fmt, mi.time_base)
+        c = _col(mi.time_col, alias)
+        conds = []
+        try:   # 原生格式比較，欄位不套函式（D-037）；開放的一側不加條件（民國年寫不出哨兵日期，T-021 T20V-3）
+            if p.start != OPEN_START:
+                params[f"{tag}_from"] = time_bound(mi.dialect, p.start, mi.time_fmt, mi.time_base)
+                conds.append(exp.GTE(this=c.copy(), expression=_param(f"{tag}_from")))
+            if p.end != OPEN_END:
+                params[f"{tag}_to"] = time_bound(mi.dialect, p.end, mi.time_fmt, mi.time_base)
+                conds.append(exp.LT(this=c.copy(), expression=_param(f"{tag}_to")))
         except ValueError as e:
             raise ComputeError(f"指標 {mi.full}：{e}") from e
-        c = _col(mi.time_col, "m")
-        return exp.And(this=exp.GTE(this=c, expression=_param(f"{tag}_from")),
-                       expression=exp.LT(this=c.copy(), expression=_param(f"{tag}_to")))
+        return _and(conds) if conds else exp.Boolean(this=True)
 
     def _code(self, d: Dim, v, op: str = "="):
         """代碼欄位：值可以是代碼、代碼名稱或代碼同義詞；=／!=／in／not_in 對不到任何代碼時報錯並列出可用代碼（V-09）。"""
@@ -590,13 +647,18 @@ class Computer:
                 out.append(OPS[op](this=e, expression=_param(n)))
         return out
 
-    def _series(self, mi, cte, dims, filters, period, tag, params, remap=None) -> exp.Select:
-        """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。"""
+    def _series(self, mi, cte, dims, filters, period, tag, params, remap=None, snap=None) -> exp.Select:
+        """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。
+        snap：存量型＋period 的算法（"end"＝不依時間欄篩列；"last"＝只取期間內最後一個快照日；D-064）。"""
         sel, aliases = self._base(mi, cte, dims + [d for d, _, _ in filters])
         exprs = [self._expr(mi, d, aliases, remap) for d in dims]
         sel = sel.select(*[e.as_(_id(d.id)) for e, d in zip(exprs, dims)], self._agg(mi).as_(_id("value")))
         where = self._filters(mi, filters, aliases, params)
-        if period:
+        if period and snap == "last":
+            last = exp.select(exp.Max(this=_col(mi.time_col, "s"))).from_(_tbl(cte, "s", quoted=False)).where(
+                self._time_cond(mi, period, tag, params, "s"))
+            where.insert(0, exp.EQ(this=_col(mi.time_col, "m"), expression=exp.Subquery(this=last)))
+        elif period and snap != "end":
             where.insert(0, self._time_cond(mi, period, tag, params))
         for w in where:
             sel = sel.where(w)
@@ -670,6 +732,9 @@ class Computer:
         cmp_p = parse_period(compare)
         if cmp_p and mi.obj.additivity == "snapshot":
             raise ComputeError(f"指標 {mi.full} 是存量型（additivity: snapshot），不能做期間比較")
+        self._check_per_period(mi, cur, dims)
+        if cmp_p:
+            self._check_per_period(mi, cmp_p, dims, "compare")
         if cmp_p and not cur:
             raise ComputeError("compare 要搭配 period（本期）一起給")
         if cmp_p and cmp_p.start < cur.end and cur.start < cmp_p.end:
@@ -690,6 +755,9 @@ class Computer:
             if cmp_p and mi2.obj.additivity == "snapshot":
                 raise ComputeError(f"指標 {mi2.full} 是存量型（additivity: snapshot），不能做期間比較")
             dims2 = [self._dim(mi2, g, via) for g in ids]
+            self._check_per_period(mi2, cur, dims2)
+            if cmp_p:
+                self._check_per_period(mi2, cmp_p, dims2, "compare")
             flt2 = [(self._dim(mi2, d.id, via), op, v) for d, op, v in flt]
             for d2, _, _ in flt2:   # 分母指標同名的維度也可能源自機密欄位（T-019 VC-1）
                 if self._sensitive(mi2, d2):
@@ -706,12 +774,24 @@ class Computer:
 
         params: dict = {}
         ctes: list[tuple[str, exp.Expression]] = []
-        if any(":as_of" in m.obj.sql for m in (mi, mi2) if m):
+        # 存量型＋period（D-064）：:as_of 綁期末（不超過今天），快照日欄只取期間內最後一個快照日
+        snap = {m.full: self._snapshot_mode(m) for m in (mi, mi2)
+                if m and cur and m.obj.additivity == "snapshot"}
+        period_end = min(cur.end - timedelta(days=1), self.today) if cur else self.today
+        today_asof = any(":as_of" in m.obj.sql for m in (mi, mi2) if m and m.full not in snap)
+        end_asof = "as_of_end" if today_asof else "as_of"   # 同一次計算兩種基準日並存時，期末的改名綁定
+        if today_asof:
             params["as_of"] = time_bound(mi.dialect, self.today, "", "date")
+        if any(":as_of" in m.obj.sql for m in (mi, mi2) if m and m.full in snap):
+            params[end_asof] = time_bound(mi.dialect, period_end, "", "date")
 
         def metric_cte(m: MetricInfo, name: str) -> str:
             # 每次使用各給一份指標 CTE：只被引用一次，PostgreSQL 會內聯，期間條件下推到來源表（V-08）
-            ctes.append((name, self._parse(m.obj.sql, m.dialect)))
+            tree = self._parse(m.obj.sql, m.dialect)
+            if m.full in snap and end_asof != "as_of":     # 存量型＋period：:as_of 換成期末
+                tree = tree.transform(lambda n: _param(end_asof) if isinstance(n, exp.Var)
+                                      and n.name == ":as_of" else n)
+            ctes.append((name, tree))
             return name
 
         remap = None
@@ -731,11 +811,13 @@ class Computer:
         def one(p: Period | None, tag: str) -> str:
             rm = remap if tag == "cmp" else None
             name = "m1" if tag == "cur" else f"m1_{tag}"
-            ctes.append((f"{tag}_a", self._series(mi, metric_cte(mi, name), dims, flt, p, tag, params, rm)))
+            ctes.append((f"{tag}_a", self._series(mi, metric_cte(mi, name), dims, flt, p, tag, params, rm,
+                                                  snap.get(mi.full))))
             if not mi2:
                 return f"{tag}_a"
             name2 = "m2" if tag == "cur" else f"m2_{tag}"
-            ctes.append((f"{tag}_b", self._series(mi2, metric_cte(mi2, name2), dims2, flt2, p, tag, params, rm)))
+            ctes.append((f"{tag}_b", self._series(mi2, metric_cte(mi2, name2), dims2, flt2, p, tag, params, rm,
+                                                  snap.get(mi2.full))))
             ctes.append((tag, self._combine(f"{tag}_a", f"{tag}_b", ids, [
                 _col("value", "l").as_(_id("numerator")), _col("value", "r").as_(_id("denominator")),
                 _div(_coalesce0(_col("value", "l")), _col("value", "r")).as_(_id("value"))])))
@@ -846,8 +928,18 @@ class Computer:
             applied.append("growth＝(value − compare_value) ÷ compare_value（小數；要百分比請 ×100）")
         if mi2:
             applied.append(f"value＝{mi.full} ÷ {mi2.full}（各自在分組粒度彙總後相除，同期間）")
-        if "as_of" in params:
+        if today_asof:
             applied.append(f"基準日 :as_of＝{self.today.isoformat()}")
+        elif "as_of" in params:
+            applied.append(f"基準日 :as_of＝{period_end.isoformat()}（存量型指標的期末）")
+        for full, mode in snap.items():
+            if mode == "event":
+                applied.append(f"存量：{full} 的時間欄是事件日、sql 沒有 :as_of，period 篩的是事件日（目前的餘額），"
+                               "不是期末那天的存量")
+                continue
+            how = ("期末那天的存量就是整個結果，不再依時間欄篩列" if mode == "end"
+                   else "只取期間內最後一個快照日（時間欄的最大值），不把多個快照相加")
+            applied.append(f"存量：{full} 以 {period_end.isoformat()} 計（:as_of 綁期末；{how}）")
 
         rule_ids: list[str] = []
         for full in [mi.full] + ([mi2.full] if mi2 else []):

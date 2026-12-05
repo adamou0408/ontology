@@ -20,7 +20,8 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
   steward   全部工具（寫入仍看 propose／approve 的語意包清單）
 
 設定檔改了會自動重新載入（依檔案的修改時間與大小）；新檔案有錯（YAML、欄位）時沿用上一版，在 stderr 警告並寫一筆
-稽核紀錄（status config_error）。檔案被刪除、改名或讀不到時 fail closed：所有 token 都無效（T-018，T12V-03）。
+稽核紀錄（status config_error）。檔案被刪除、改名或讀不到時 fail closed：所有 token 都無效（T-018，T12V-03）；
+`users: []`（空清單）也一樣全部停用並寫 config_error（T-021 V3-10）。
 名稱一律正規化（NFKC、去掉零寬等格式字元、去頭尾空白、不分大小寫），正規化後重複就拒絕載入。
 
 發 token：`python -m semantic_mcp token <name>`，印出 token（交給本人）與要貼進設定檔的 token_sha256。
@@ -134,6 +135,10 @@ class AuthFileUnreadable(AuthConfigError):
     """授權設定檔不存在或讀不到（刪除、改名、權限）：fail closed（T12V-03）。"""
 
 
+class AuthEmpty(AuthConfigError):
+    """users: 是空清單：設定錯誤，但不沿用上一版，全部 token 停用並寫稽核 config_error（T-021 V3-10）。"""
+
+
 def _parse(p: Path) -> list[User]:
     try:
         text = p.read_text(encoding="utf-8")
@@ -144,7 +149,9 @@ def _parse(p: Path) -> list[User]:
     except yaml.YAMLError as e:
         raise AuthConfigError(f"讀不到授權設定檔 {p}（不是合法的 YAML）：{e}") from e
     items = raw.get("users") if isinstance(raw, dict) else None
-    if not isinstance(items, list) or not items:
+    if isinstance(items, list) and not items:
+        raise AuthEmpty(f"授權設定檔 {p} 的 users 是空清單（沒有任何人能用）")
+    if not isinstance(items, list):
         raise AuthConfigError(f"授權設定檔 {p} 要有 users: 清單")
     users, names, hashes = [], set(), set()
     for i, it in enumerate(items):
@@ -241,6 +248,10 @@ class AuthTable:
                 self._set([])
                 self._report(f"授權設定檔不見或讀不到，全部 token 停用（fail closed）：{e}")
                 return
+            except AuthEmpty as e:   # users: [] 是設定錯誤，但意圖多半是「全部撤銷」：全部停用（T-021 V3-10）
+                self._set([])
+                self._report(f"授權設定檔設定錯誤，全部 token 停用（fail closed）：{e}")
+                return
             except AuthConfigError as e:
                 self._report(f"授權設定檔改過但有錯，沿用上一版：{e}")
                 return
@@ -292,7 +303,10 @@ def _denied(msg: str) -> dict:
 
 # 這些參數指到的物件所在的語意包也要有讀取權限（V-01；T12V-04 加 compute／list_dimensions 的 metric、ratio_to，
 # fanout 的 fn、target）
-ID_ARGS = ("id", "doc_id", "metric", "ratio_to", "fn", "target")
+ID_ARGS = ("id", "doc_id", "metric", "ratio_to", "fn", "target", "input_type")
+# describe_source／profile 的 table、source（T-021 V3-04）：可能是語意物件 id，也可能是實體表名（可帶 schema，例如
+# public.coptd）；前綴是已知的語意包時才檢查讀取權，不然當成實體名稱（屬於主語意包的 Source）
+NAME_ARGS = ("table", "source")
 
 
 class ToolHook:
@@ -369,6 +383,13 @@ class ToolHook:
                 pkg = self._package_of(v)
                 if not u.can("read", pkg):
                     return _denied(f"{u.name} 沒有語意包 {pkg} 的讀取權限")
+        known = set(getattr(getattr(self.gov, "store", None), "packages", None) or ())
+        for k in NAME_ARGS:
+            v = args.get(k)
+            if isinstance(v, str) and v:
+                pkg = self._package_of(v)
+                if (not known or pkg in known) and not u.can("read", pkg):
+                    return _denied(f"{u.name} 沒有語意包 {pkg} 的讀取權限（{tool} 的 {k}）")
         return None
 
     def authorize_write(self, tool: str, package: str) -> dict | None:
@@ -393,6 +414,11 @@ class ToolHook:
         if tool == "pending" and isinstance(out.get("items"), list):
             items = [i for i in out["items"] if u.can("read", str(i.get("id", "")).partition(".")[0])]
             out = {**out, "items": items, "count": len(items)}
+        elif tool == "describe_source" and isinstance(out.get("tables"), list):
+            # 共用 Source 時，別的語意包定義的表不列出（主包的讀取權不代表 imports 包的讀取權，D-054；T-021 V3-04）
+            ts = [t for t in out["tables"] if not isinstance(t, dict) or "." not in str(t.get("table", ""))
+                  or u.can("read", str(t["table"]).partition(".")[0])]
+            out = {**out, "tables": ts}
         elif tool == "gaps" and isinstance(out.get("gaps"), list):
             gs = [g for g in out["gaps"] if u.can("read", str(g.get("where", "")).partition(".")[0])]
             out = {**out, "gaps": gs, "count": len(gs)}
