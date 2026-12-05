@@ -51,14 +51,15 @@ def rows(r):
 # ====================================================================== D-065：compute_url 只給 compute
 
 def test_compute_url_only_referenced_by_compute_and_startup_checks():
-    """query／fanout／profile／describe_source／evaluate／approve 都不碰 compute_url_for（靜態檢查）。"""
+    """query／fanout／profile／describe_source 都不碰 compute_url_for（靜態檢查）。
+    D-069（T-023）起，核可與 evaluate 跑指標／概念／驗收題 SQL 也走 compute 連線：check／evaluation／governance 列入。"""
     users = sorted(p.name for p in SRC.glob("*.py") if "compute_url_for" in p.read_text(encoding="utf-8"))
-    assert users == ["compute.py", "deploy.py", "server.py", "sources.py"]
+    assert users == ["check.py", "compute.py", "deploy.py", "evaluation.py", "governance.py", "server.py", "sources.py"]
     server = (SRC / "server.py").read_text(encoding="utf-8")
     # server.py 只在 check_roles（啟動帳號檢查）用到
     body = server[server.index("def check_roles"):]
     assert server.count("compute_url_for") == body.count("compute_url_for")
-    for mod in ("evaluation.py", "governance.py", "fanout.py"):
+    for mod in ("fanout.py",):  # evaluation／governance 依 D-069 改走 compute 連線
         assert "compute_url" not in (SRC / mod).read_text(encoding="utf-8")
 
 
