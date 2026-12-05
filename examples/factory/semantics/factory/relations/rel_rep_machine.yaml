@@ -1,6 +1,6 @@
 id: rel_rep_machine
 name: 報工 → 機台
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: rel_ret_ship_lot_xdb
 name: QMS 退貨批 → MES 出貨批（跨庫）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

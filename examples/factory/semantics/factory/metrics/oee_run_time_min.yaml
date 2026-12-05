@@ -1,6 +1,6 @@
 id: oee_run_time_min
 name: 運轉時間（OEE）
-status: draft
+status: approved
 aliases:
 - 運轉時間
 - 稼動時間
@@ -17,7 +17,7 @@ basis:
   section: §4
   quote: 停機損失 = 非計畫停機（故障、缺料、品質異常等）＋ 換模換線。
 source: mes
-definition: 計畫生產時間－停機損失（見 downtime_loss_min）；同計畫生產時間的範圍（排除試產班次）。可用率＝本指標÷計畫生產時間；性能稼動率分母。單位：分鐘。
+definition: 計畫生產時間－停機損失（見 downtime_loss_min；合併後停機時長 ≥ 門檻才算損失，< 門檻是微停機）；同計畫生產時間的範圍（排除試產班次）。可用率＝本指標÷計畫生產時間；性能稼動率分母。單位：分鐘。
 not_:
 - 報工 bg_start～bg_end 加總
 - 沒扣換模換線
@@ -46,7 +46,7 @@ sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COAL
   \ < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end)\
   \ - julianday(e.ev_begin)) * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin,\
   \ '-8 hours') BETWEEN par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end)\
-  \ - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
+  \ - julianday(e.ev_begin)) * 1440 >= par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
   \ sh.banbie, sh.machine_id, sh.engpass,\n       sh.open_min - COALESCE(ps.min, 0)\
   \ - COALESCE(l.min, 0) AS value\nFROM shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR\
   \ = sh.machine_id AND ps.prod_date = sh.prod_date AND ps.banbie = sh.banbie\nLEFT\

@@ -1,6 +1,6 @@
 id: wo_customer
 name: 工單客戶
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: stock_point_operation
 name: 入庫點工序
-status: draft
+status: approved
 aliases:
 - 入庫點
 - 完工入庫站

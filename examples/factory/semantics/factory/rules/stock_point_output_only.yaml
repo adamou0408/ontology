@@ -1,6 +1,6 @@
 id: stock_point_output_only
 name: 產出只算入庫點良品
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

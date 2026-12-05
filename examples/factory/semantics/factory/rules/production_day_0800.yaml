@@ -1,6 +1,6 @@
 id: production_day_0800
 name: 生產日以 08:00 換日
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

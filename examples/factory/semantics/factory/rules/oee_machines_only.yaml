@@ -1,6 +1,6 @@
 id: oee_machines_only
 name: OEE 與設備指標不含返工站
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

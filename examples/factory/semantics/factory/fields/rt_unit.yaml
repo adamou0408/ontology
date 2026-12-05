@@ -1,6 +1,6 @@
 id: rt_unit
 name: 途程報工單位
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

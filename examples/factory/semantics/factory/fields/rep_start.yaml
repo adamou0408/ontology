@@ -1,6 +1,6 @@
 id: rep_start
 name: 報工開始時間
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

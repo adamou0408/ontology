@@ -1,6 +1,6 @@
 id: sch_line
 name: 排班產線
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

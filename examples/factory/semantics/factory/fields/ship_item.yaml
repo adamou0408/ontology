@@ -1,6 +1,6 @@
 id: ship_item
 name: 出貨料號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

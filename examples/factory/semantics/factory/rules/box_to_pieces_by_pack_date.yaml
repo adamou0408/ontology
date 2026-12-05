@@ -1,6 +1,6 @@
 id: box_to_pieces_by_pack_date
 name: 退貨箱數依包裝當時規格換件
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

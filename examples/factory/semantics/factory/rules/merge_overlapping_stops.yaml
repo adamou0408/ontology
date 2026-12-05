@@ -1,6 +1,6 @@
 id: merge_overlapping_stops
 name: 重疊停機合併
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

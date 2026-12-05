@@ -1,6 +1,6 @@
 id: rel_mo_stop
 name: 維修工單 → 停機紀錄
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

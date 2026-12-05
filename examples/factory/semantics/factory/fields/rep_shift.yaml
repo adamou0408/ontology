@@ -1,6 +1,6 @@
 id: rep_shift
 name: 報工班別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

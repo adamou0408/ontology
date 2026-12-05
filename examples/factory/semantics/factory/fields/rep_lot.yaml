@@ -1,6 +1,6 @@
 id: rep_lot
 name: 報工批號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

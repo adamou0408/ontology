@@ -1,0 +1,52 @@
+action: update
+kind: metric
+version: 3
+final_status: approved
+base_hash: a9c634b70bbb88fd
+by: builder
+at: '2026-12-05T19:12:27+00:00'
+content:
+  id: new_patient_count
+  name: 新病人數
+  status: draft
+  aliases:
+  - 新病人
+  - 新病患數
+  - 新客數
+  - 新增病人
+  provenance:
+  - source: profiling
+    by: builder
+    at: '2026-12-05T18:34:29+00:00'
+  basis:
+  - document: clinic_sop
+    section: §2.4
+    quote: 第一次到本院（任一院區）就醫，櫃台需建立病歷，建檔當天即為該病人成為本院病人的日子。
+  source: his
+  definition: 病歷建檔日 PTMA.PTRD 落在期間內的病人數（第一次到本院任一院區、櫃台建病歷的那天），排除測試病歷。分院區時用建檔院區 PTMA.PTBR。建檔當天即使最後沒有看診完成也算（SOP
+    定義），約 90 位新病人建檔日沒有看診完成。
+  not_:
+  - 初診人次（以科為單位）
+  - 病人第一次看診完成的日期
+  - 依看診院區分組（新病人依建檔院區）
+  sql: "SELECT p.PTNO, p.PTRD, p.PTBR,\n       (CAST(SUBSTR(p.PTRD,1,3) AS INTEGER)\
+    \ + 1911) || '-' || SUBSTR(p.PTRD,4,2) || '-' || SUBSTR(p.PTRD,6,2) AS reg_date\n\
+    FROM PTMA p\nWHERE COALESCE(p.PTFG,'') <> 'T'"
+  value_column: PTNO
+  aggregate: count
+  time_field: patients_ptrd
+  outputs:
+  - column: PTNO
+    type: patient_no
+    description: 病歷號（鍵欄：接 patients 的建檔院區等）
+  - column: PTRD
+  - column: PTBR
+  - column: reg_date
+    type: roc_date
+    description: 建檔日 PTRD 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
+  uses:
+  - patients
+  examples:
+  - question: 11 月竹北院新病人幾位
+    correct: 上面 SQL 加 p.PTRD LIKE '11511%' AND p.PTBR='03'
+    wrong: 看 RGFV='1' 的初診人次，或 OPRG.BRCD 分院區

@@ -1,0 +1,71 @@
+id: microstop_count
+name: 微停機次數
+status: approved
+aliases:
+- 微停機件數
+- 短暫停機次數
+- Kurzstopp 次數
+provenance:
+- source: conversation
+  by: expert
+  at: '2026-12-05T19:15:14+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §4
+  quote: 3 分鐘以下的短暫停機（微停機）不列入停機損失，歸到性能損失。
+source: mes
+definition: 非計畫停機（STGRUND.KAT=U：故障 S01–S04、缺料 M01、品質 Q01、短暫停機 K01）與換模換線（TYP=RUEST，R01）的紀錄，同一機台重疊的先合併成一段；合併後時長（BEGINN／ENDE
+  實際秒數）小於短暫停機門檻（xt_param.KURZSTOPP_MIN 依生產日生效：2026-01-01 起 5 分，之前 3 分）的每一段算一次微停機。剛好等於門檻的算停機損失，不是微停機。所有開班班次都算（含試產班次，比照設備指標），依事件開始的生產日（08:00
+  換日）歸屬。單位：次。
+not_:
+- K01 代碼筆數（K01 約 12% 是 ≥ 5 分，要算停機損失；S01–S04 也有 < 5 分的快速排除，算微停機）
+- 用手冊的 3 分門檻（2026 年起是 5 分）
+- DAUER_MIN（無條件進位）判斷
+- 未合併的原始紀錄筆數
+- 含計畫停機 G01–G03
+sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COALESCE(eff_to,\
+  \ '9999-12-31') AS eff_to\n  FROM xt_param WHERE param_cd = 'KURZSTOPP_MIN'),\n\
+  st AS (\n  SELECT s.MASCH_NR, s.BEGINN, s.ENDE\n  FROM STILLSTAND s JOIN STGRUND\
+  \ r ON r.GRUND_CD = s.GRUND_CD\n  WHERE r.KAT = 'U' OR r.TYP = 'RUEST'),\nst_ord\
+  \ AS (\n  SELECT st.*, MAX(ENDE) OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE\
+  \ ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prev_end\n  FROM st),\nst_grp\
+  \ AS (\n  SELECT st_ord.*, SUM(CASE WHEN prev_end IS NULL OR BEGINN >= prev_end\
+  \ THEN 1 ELSE 0 END)\n         OVER (PARTITION BY MASCH_NR ORDER BY BEGINN, ENDE)\
+  \ AS grp\n  FROM st_ord),\nev AS (\n  SELECT MASCH_NR, MIN(BEGINN) AS ev_begin,\
+  \ MAX(ENDE) AS ev_end FROM st_grp GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin,\
+  \ '-8 hours') AS prod_date,\n       CASE WHEN time(ev.ev_begin) >= '08:00:00' AND\
+  \ time(ev.ev_begin) < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n       ev.MASCH_NR\
+  \ AS machine_id, m.XIAN_DM AS line_id, ev.ev_begin, ev.ev_end,\n       ROUND((julianday(ev.ev_end)\
+  \ - julianday(ev.ev_begin)) * 1440, 2) AS dur_min,\n       1 AS value\nFROM ev\n\
+  JOIN par ON date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from AND par.eff_to\n\
+  JOIN MASCHINE m ON m.MASCH_NR = ev.MASCH_NR\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin))\
+  \ * 1440 < par.thr_min"
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: banbie
+  description: 班別 B 白班／Y 夜班（依事件開始時間）
+- column: machine_id
+  type: machine_id
+  description: 機台
+- column: line_id
+  description: 產線
+- column: ev_begin
+  description: 合併後事件開始
+- column: ev_end
+  description: 合併後事件結束
+- column: dur_min
+  description: 合併後時長（分）
+- column: value
+  description: 1＝一次微停機
+uses:
+- downtimes
+- stop_reasons
+- mes_params
+- machines
+examples:
+- question: 11 月全廠微停機幾次
+  correct: compute(microstop_count, period=202611) → 1,878 次
+  wrong: COUNT(*) FROM STILLSTAND WHERE GRUND_CD='K01'

@@ -1,6 +1,6 @@
 id: pm_grace_by_param
 name: 保養寬限天數依系統參數
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

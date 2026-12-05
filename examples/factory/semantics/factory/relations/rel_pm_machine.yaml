@@ -1,6 +1,6 @@
 id: rel_pm_machine
 name: 保養計畫 → 機台
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

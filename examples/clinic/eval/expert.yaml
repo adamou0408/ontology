@@ -1,7 +1,7 @@
 context: 今天是 2026-12-05。
 package: clinic
 source: his
-note: 資料負責人（領域專家）的驗收題；gold 依內部真相與報表口徑。只含 HIS（server 一個題目檔只支援一個 Source），NHI 題（申報點數、申報金額、核刪率、藥費占率、申復成功率）待工具支援多 Source 後補。
+note: 資料負責人（領域專家）的驗收題；gold 依內部真相與報表口徑。E01–E15 在 HIS（檔案預設 source）；E16–E19 是 NHI 題，每題各自寫 source＝nhi（server 已支援每題覆蓋 Source）。
 questions:
 - id: E01
   uses: [visit_count]
@@ -147,3 +147,43 @@ questions:
   naive: |
     SELECT o.BRCD, COUNT(DISTINCT o.RGDT || o.RGSN) FROM OPRG o
     WHERE o.RGST = '2' AND o.RGDT BETWEEN '1151001' AND '1151031' GROUP BY o.BRCD
+- id: E16
+  source: nhi
+  uses: [claim_amount]
+  question: 2026 年 8 月的健保申報金額（申請點數 × 當月點值，排除抽回批次）？【回答一個數字，元】
+  gold: |
+    SELECT ROUND(SUM(d.CDAP) * v.PVVL) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID JOIN PVMA v ON v.PVYM = h.CLFM
+    WHERE h.CLST <> 'X' AND h.CLFM = '2026-08'
+  naive: |
+    SELECT SUM(d.CDTO) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID WHERE h.CLFM = '2026-08'
+- id: E17
+  source: nhi
+  uses: [drug_cost_ratio]
+  question: 2026 年 10 月的藥費占率（藥費點數 ÷ 合計點數）？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * SUM(d.CDDG) / SUM(d.CDTO) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID
+    WHERE h.CLST <> 'X' AND h.CLFM = '2026-10'
+  naive: |
+    SELECT 1.0 * SUM(d.CDDG) / SUM(d.CDAP) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID WHERE h.CLFM = '2026-10'
+- id: E18
+  source: nhi
+  uses: [appeal_success_rate]
+  question: 到目前為止的申復成功率（以件計：有申復補付的案件 ÷ 被核減或核刪的案件）？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * COUNT(DISTINCT CASE WHEN v.RVTP = '3' THEN v.CLID || '-' || v.CDSQ END)
+         / COUNT(DISTINCT CASE WHEN v.RVTP IN ('1','2') THEN v.CLID || '-' || v.CDSQ END)
+    FROM CLRV v JOIN CLHD h ON h.CLID = v.CLID WHERE h.CLST <> 'X'
+  naive: |
+    SELECT 1.0 * SUM(CASE WHEN RVTP = '3' THEN RVPT ELSE 0 END) / SUM(CASE WHEN RVTP IN ('1','2') THEN RVPT ELSE 0 END) FROM CLRV
+- id: E19
+  source: nhi
+  uses: [cut_rate]
+  question: 2026 年 6–9 月的累計核刪率（淨核刪點數 ÷ 已核定月份的申請點數）？【回答一個比例，小數】
+  gold: |
+    SELECT 1.0 * (SELECT SUM(CASE WHEN v.RVTP IN ('1','2') THEN v.RVPT WHEN v.RVTP = '3' THEN -v.RVPT ELSE 0 END)
+                  FROM CLRV v JOIN CLHD h ON h.CLID = v.CLID
+                  WHERE h.CLST = '2' AND h.CLFM BETWEEN '2026-06' AND '2026-09')
+         / (SELECT SUM(d.CDAP) FROM CLDT d JOIN CLHD h ON h.CLID = d.CLID
+            WHERE h.CLST = '2' AND h.CLFM BETWEEN '2026-06' AND '2026-09')
+  naive: |
+    SELECT 1.0 * (SELECT SUM(RVPT) FROM CLRV) / (SELECT SUM(d.CDTO) FROM CLDT d)

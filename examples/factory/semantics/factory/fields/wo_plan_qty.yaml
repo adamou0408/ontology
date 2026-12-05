@@ -1,6 +1,6 @@
 id: wo_plan_qty
 name: 工單計畫數量
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

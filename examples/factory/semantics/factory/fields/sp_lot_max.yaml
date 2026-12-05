@@ -1,6 +1,6 @@
 id: sp_lot_max
 name: 批量上限
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

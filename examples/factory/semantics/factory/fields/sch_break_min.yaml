@@ -1,6 +1,6 @@
 id: sch_break_min
 name: 休息分鐘
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

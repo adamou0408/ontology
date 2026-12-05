@@ -1,6 +1,6 @@
 id: rep_op
 name: 報工工序
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

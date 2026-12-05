@@ -1,6 +1,6 @@
 id: equipment_run_time_min
 name: 運轉時間（設備指標）
-status: draft
+status: approved
 aliases:
 - 設備運轉時間
 - MTBF 運轉時間
@@ -16,7 +16,7 @@ basis:
   section: §4
   quote: 計畫生產時間 = 開班時間 − 休息時間 − 計畫停機。
 source: mes
-definition: 同 OEE 運轉時間（計畫生產時間－停機損失），但不排除試產班次（設備指標看機台本身）。MTBF＝本指標÷故障次數。單位：分鐘。
+definition: 同 OEE 運轉時間（計畫生產時間－停機損失），但不排除試產班次；停機損失＝非計畫停機＋換模換線合併後時長 ≥ 微停機門檻者（設備指標看機台本身）。MTBF＝本指標÷故障次數。單位：分鐘。
 not_:
 - OEE 運轉時間（排除了試產班次）
 - 日曆時間
@@ -41,9 +41,9 @@ sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COAL
   \ >= '08:00:00' AND time(e.ev_begin) < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n\
   \         SUM((julianday(e.ev_end) - julianday(e.ev_begin)) * 1440) AS min\n  FROM\
   \ loss_ev e JOIN par ON date(e.ev_begin, '-8 hours') BETWEEN par.eff_from AND par.eff_to\n\
-  \  WHERE (julianday(e.ev_end) - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP\
-  \ BY 1, 2, 3)\nSELECT sh.prod_date, sh.banbie, sh.machine_id, sh.engpass,\n    \
-  \   sh.open_min - COALESCE(ps.min, 0) - COALESCE(l.min, 0) AS value\nFROM shift\
+  \  WHERE (julianday(e.ev_end) - julianday(e.ev_begin)) * 1440 >= par.thr_min\n \
+  \ GROUP BY 1, 2, 3)\nSELECT sh.prod_date, sh.banbie, sh.machine_id, sh.engpass,\n\
+  \       sh.open_min - COALESCE(ps.min, 0) - COALESCE(l.min, 0) AS value\nFROM shift\
   \ sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR = sh.machine_id AND ps.prod_date\
   \ = sh.prod_date AND ps.banbie = sh.banbie\nLEFT JOIN loss l ON l.MASCH_NR = sh.machine_id\
   \ AND l.prod_date = sh.prod_date AND l.banbie = sh.banbie"

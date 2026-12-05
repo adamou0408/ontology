@@ -1,6 +1,6 @@
 id: trial_work_order
 name: 試產工單
-status: draft
+status: approved
 aliases:
 - 試產
 - 工程樣品工單

@@ -1,6 +1,6 @@
 id: ret_unit
 name: 退貨單位
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

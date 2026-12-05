@@ -15,11 +15,24 @@ definition: 期間內在該院區（OPRG.BRCD）有看診完成紀錄（非測�
 not_:
 - 醫師主檔 DRMA.BRCD 在該院區的醫師數（會漏掉支援醫師、把調院醫師算錯月份）
 - 在職醫師數（active_doctor）
-sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID\nFROM OPRG r\nJOIN PTMA p ON p.PTNO\
-  \ = r.PTNO\nWHERE r.RGST = '2'\n  AND COALESCE(p.PTFG,'') <> 'T'"
+sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID,\n       (CAST(SUBSTR(r.RGDT,1,3)\
+  \ AS INTEGER) + 1911) || '-' || SUBSTR(r.RGDT,4,2) || '-' || SUBSTR(r.RGDT,6,2)\
+  \ AS visit_date\nFROM OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGST = '2'\n\
+  \  AND COALESCE(p.PTFG,'') <> 'T'"
 value_column: DRID
 aggregate: count_distinct
 time_field: registrations_rgdt
+outputs:
+- column: RGNO
+  type: visit_no
+  description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+- column: RGDT
+- column: BRCD
+- column: DPCD
+- column: DRID
+- column: visit_date
+  type: roc_date
+  description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 uses:
 - registrations
 - patients

@@ -1,6 +1,6 @@
 id: rework_sent_qty
 name: 送返工數
-status: draft
+status: approved
 aliases:
 - 返工數
 - 返工件數

@@ -85,7 +85,13 @@ def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Prob
     return out
 
 
-_DATE_LITERAL = re.compile(r"(?i)\b(?:date|timestamp)\s*'\d{4}-\d{2}-\d{2}[^']*'|'\d{4}-\d{2}-\d{2}'\s*::\s*(?:date|timestamp)")
+_YMD = r"'(?:\d{4}-\d{2}-\d{2}|\d{8})[^']*'"
+_DATE_LITERAL = re.compile(
+    r"(?i)\b(?:date|timestamp)\s*'\d{4}-\d{2}-\d{2}[^']*'"                  # DATE '2026-12-01'
+    r"|'\d{4}-\d{2}-\d{2}[^']*'\s*::\s*(?:date|timestamp)"                  # '2026-12-01'::date
+    rf"|\bcast\s*\(\s*{_YMD}\s+as\s+(?:date|timestamp)[^)]*\)"              # CAST('2026-12-01' AS DATE)（T12V-01）
+    rf"|\b(?:to_date|to_timestamp|date|datetime|julianday)\s*\(\s*{_YMD}"   # to_date('20261201', …)、SQLite date('…')
+    r"|'(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])'")            # ERP 的 'YYYYMMDD' 字串（只警告，可能誤報）
 
 
 def date_literal_warnings(store: Store) -> list[str]:

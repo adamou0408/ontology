@@ -1,6 +1,6 @@
 id: labor_rate_by_completion_date
 name: 人工費率依完工日
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

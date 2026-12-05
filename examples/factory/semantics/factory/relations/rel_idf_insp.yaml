@@ -1,6 +1,6 @@
 id: rel_idf_insp
 name: 不良明細 → 檢驗單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -20,6 +20,16 @@ sql: "SELECT v.CLID, v.CDSQ, h.CLFM, h.CLBR,\n       MAX(CASE WHEN EXISTS (SELEC
   \ <> 'X'\n  AND v.RVTP IN ('1','2')\nGROUP BY v.CLID, v.CDSQ, h.CLFM, h.CLBR"
 aggregate: avg
 time_field: claim_batches_clfm
+outputs:
+- column: CLID
+  type: claim_batch_id
+  description: 申報批次（鍵欄：接 claim_batches 的院區、類別、狀態與點值）
+- column: CDSQ
+- column: CLFM
+  type: fee_ym
+  description: 費用年月（西元 YYYY-MM），compute 的時間欄
+- column: CLBR
+- column: value
 uses:
 - claim_reviews
 - claim_batches

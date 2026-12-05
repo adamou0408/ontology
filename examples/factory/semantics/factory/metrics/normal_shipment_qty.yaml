@@ -1,6 +1,6 @@
 id: normal_shipment_qty
 name: 一般出貨件數
-status: draft
+status: approved
 aliases:
 - 出貨件數
 - 出貨量

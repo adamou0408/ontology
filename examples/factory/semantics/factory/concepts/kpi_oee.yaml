@@ -1,6 +1,6 @@
 id: kpi_oee
 name: OEE（設備綜合效率）
-status: draft
+status: approved
 aliases:
 - OEE
 - 設備綜合效率
@@ -53,7 +53,7 @@ sql: "WITH pl AS (SELECT substr(prod_date, 1, 7) AS month, machine_id, engpass, 
   \ < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end)\
   \ - julianday(e.ev_begin)) * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin,\
   \ '-8 hours') BETWEEN par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end)\
-  \ - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
+  \ - julianday(e.ev_begin)) * 1440 >= par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
   \ sh.banbie, sh.machine_id, sh.engpass,\n       sh.open_min - COALESCE(ps.min, 0)\
   \ AS value\nFROM shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR = sh.machine_id\
   \ AND ps.prod_date = sh.prod_date AND ps.banbie = sh.banbie\nLEFT JOIN loss l ON\
@@ -85,7 +85,7 @@ sql: "WITH pl AS (SELECT substr(prod_date, 1, 7) AS month, machine_id, engpass, 
   \ 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end) - julianday(e.ev_begin))\
   \ * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin, '-8 hours') BETWEEN\
   \ par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end) - julianday(e.ev_begin))\
-  \ * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date, sh.banbie, sh.machine_id,\
+  \ * 1440 >= par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date, sh.banbie, sh.machine_id,\
   \ sh.engpass,\n       sh.open_min - COALESCE(ps.min, 0) - COALESCE(l.min, 0) AS\
   \ value\nFROM shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR = sh.machine_id\
   \ AND ps.prod_date = sh.prod_date AND ps.banbie = sh.banbie\nLEFT JOIN loss l ON\

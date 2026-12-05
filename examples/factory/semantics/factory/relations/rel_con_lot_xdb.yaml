@@ -1,6 +1,6 @@
 id: rel_con_lot_xdb
 name: QMS 特採批 → MES 入庫報工批號（跨庫）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

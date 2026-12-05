@@ -15,8 +15,12 @@ basis:
   section: §3.3
   quote: 實收金額除以同期門診人次
 source: his
-definition: 同一期間的實收金額 ÷ 門診人次。明細把兩部分疊在一起：收費列（amount＝金額、visits＝0，日期為收費日 FEDT）與看診完成人次列（amount＝0、visits＝1，日期為看診日
+definition: '同一期間的實收金額 ÷ 門診人次。明細把兩部分疊在一起：收費列（amount＝金額、visits＝0，日期為收費日 FEDT）與看診完成人次列（amount＝0、visits＝1，日期為看診日
   RGDT），依 period_date 篩選期間後 SUM(amount)/SUM(visits)。都排除測試病歷。
+
+
+  【compute 用法】compute 不支援 aggregate: ratio；這個指標只當指標說明與 query 範本。用 compute 算時：compute(metric=net_receipts,
+  ratio_to=visit_count)，兩者各自在相同期間、相同分組彙總後相除（結果的 value＝比率、numerator／denominator＝分子分母）。'
 not_:
 - 只除以有收費的人次
 - 實收依看診日歸屬

@@ -1,6 +1,6 @@
 id: rel_ret_lot_xdb
 name: QMS 退貨批 → MES 入庫報工批號（跨庫）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: cancelled_returns_excluded
 name: 取消的退貨單不算
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

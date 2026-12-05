@@ -1,6 +1,6 @@
 id: downtime_loss_min
 name: 停機損失時間
-status: draft
+status: approved
 aliases:
 - 停機損失
 - 非計畫停機時間
@@ -14,7 +14,7 @@ basis:
   section: §4
   quote: 停機損失 = 非計畫停機（故障、缺料、品質異常等）＋ 換模換線。
 source: mes
-definition: 非計畫停機（故障、缺料、品質異常、短暫停機中超過門檻者）＋換模換線 R01；同一機台重疊的紀錄合併成一段只算一次；合併後時長小於等於短暫停機門檻（xt_param.KURZSTOPP_MIN，依日期：2026
+definition: 非計畫停機（故障、缺料、品質異常、短暫停機中超過門檻者）＋換模換線 R01；同一機台重疊的紀錄合併成一段只算一次；合併後時長未達（小於）短暫停機門檻（xt_param.KURZSTOPP_MIN，依日期：2026
   起 5 分，2025 年前 3 分）的視為微停機，不算停機損失（歸性能損失）。用 BEGINN／ENDE 實際秒數計算。排除試產班次。單位：分鐘。
 not_:
 - DAUER_MIN 直接加總（重疊重複算、整數進位）
@@ -46,7 +46,7 @@ sql: "WITH par AS (\n  SELECT CAST(param_val AS REAL) AS thr_min, eff_from, COAL
   \ < '20:00:00' THEN 'B' ELSE 'Y' END AS banbie,\n         SUM((julianday(e.ev_end)\
   \ - julianday(e.ev_begin)) * 1440) AS min\n  FROM loss_ev e JOIN par ON date(e.ev_begin,\
   \ '-8 hours') BETWEEN par.eff_from AND par.eff_to\n  WHERE (julianday(e.ev_end)\
-  \ - julianday(e.ev_begin)) * 1440 > par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
+  \ - julianday(e.ev_begin)) * 1440 >= par.thr_min\n  GROUP BY 1, 2, 3)\nSELECT sh.prod_date,\
   \ sh.banbie, sh.machine_id, sh.engpass,\n       COALESCE(l.min, 0) AS value\nFROM\
   \ shift sh\nLEFT JOIN planned_stop ps ON ps.MASCH_NR = sh.machine_id AND ps.prod_date\
   \ = sh.prod_date AND ps.banbie = sh.banbie\nLEFT JOIN loss l ON l.MASCH_NR = sh.machine_id\

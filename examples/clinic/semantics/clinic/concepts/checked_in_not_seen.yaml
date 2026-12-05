@@ -15,8 +15,9 @@ not_:
 - 爽約
 - 退掛
 sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.PTNO\nFROM OPRG r\nJOIN PTMA\
-  \ p ON p.PTNO = r.PTNO\nWHERE r.RGST = '1'\n  AND r.RGDT < printf('%03d%s', strftime('%Y','now','localtime')\
-  \ - 1911, strftime('%m%d','now','localtime'))\n  AND COALESCE(p.PTFG,'') <> 'T'"
+  \ p ON p.PTNO = r.PTNO\nWHERE r.RGST = '1'\n  AND r.RGDT < printf('%03d%s', CAST(strftime('%Y',\
+  \ :as_of) AS INTEGER) - 1911, strftime('%m%d', :as_of))\n  AND COALESCE(p.PTFG,'')\
+  \ <> 'T'"
 uses:
 - registrations
 - patients

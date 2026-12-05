@@ -1,6 +1,6 @@
 id: rel_insp_orig
 name: 複檢 → 原檢驗單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
