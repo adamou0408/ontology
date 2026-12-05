@@ -21,3 +21,4 @@
 | 2026-12-05 | 診所學習循環一輪（10 個說法全部對到；新增 denial_case_count；cut_points 可依醫師分組；診次鍵加院區；E21–E23） | implementer＋expert | full | strong | 雲端 | M | 0 | 0 | 0 | examples/clinic/runs/expert-log.md §7；evaluate 23/23；專家修改 18/20 |
 | 2026-12-05 | T-021 驗收第三輪修正（V3-01～10、T20V-1～4、SQLite 雙引號） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t021.py 41 個；移除 12 個 xfail；fly check 1154 passed |
 | 2026-12-05 | T-022 上線審查第二輪修正（N-3～N-11、snapshot_field、T21V-1～7） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t022.py 49 個；移除 16 個 xfail；fly check 1266 passed |
+| 2026-12-05 | T-023 核可走 compute 角色、最小分組、規則覆蓋只看直接引用（D-069～D-071）；fly check 納入 3 個 examples 包 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tests/test_t023.py 21 個；工廠包恢復可啟動 |

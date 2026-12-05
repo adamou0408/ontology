@@ -147,7 +147,13 @@ def test_restricted_role_cannot_filter_by_fine_dims(tmp_path, dev):
 
 
 def test_restricted_role_coarse_dims_and_non_sensitive_metric_ok(tmp_path, dev):
-    s = Store(_store(tmp_path))
+    # D-065 本身只限細粒度維度；最小分組（D-070，預設 3）另測於 test_t023，這裡關掉以免這組小資料全被遮
+    r = _store(tmp_path)
+    import yaml as _y
+    src = r / "s/sources/db.yaml"
+    d = _y.safe_load(src.read_text(encoding="utf-8")); d["min_group_rows"] = 1
+    src.write_text(_y.safe_dump(d, allow_unicode=True), encoding="utf-8")
+    s = Store(r)
     c = Computer(s, "s", today="2026-12-01", restricted=True)
     assert rows(c.compute("amount", group_by=["cat"])) == [["A", 60.0], ["B", 10.0]]
     assert rows(c.compute("amount", group_by=["hdr_region"])) == [["N", 30.0], ["S", 40.0]]
