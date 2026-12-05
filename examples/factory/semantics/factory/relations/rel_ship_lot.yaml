@@ -1,0 +1,12 @@
+id: rel_ship_lot
+name: 出貨 → 入庫報工（批號）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:52+00:00'
+from_fields:
+- ship_lot
+to_fields:
+- rep_lot
+use_when: 由出貨批號追溯到入庫點報工（再到工單）；報工表裡每個批號只有一筆入庫點報工（作廢單沒有批號）

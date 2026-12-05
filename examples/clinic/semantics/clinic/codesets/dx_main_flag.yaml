@@ -1,6 +1,6 @@
 id: dx_main_flag
 name: 主診斷註記
-status: draft
+status: approved
 description: OPDX.DXPM。主診斷不一定是 DXSQ=1（約 2,000 筆主診斷在第 2 序位），找主診斷要用 DXPM='1'。
 provenance:
 - source: profiling

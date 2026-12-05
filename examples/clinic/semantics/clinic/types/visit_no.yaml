@@ -1,6 +1,6 @@
 id: visit_no
 name: 掛號序號
-status: draft
+status: approved
 aliases:
 - 就診序號
 - 掛號號碼

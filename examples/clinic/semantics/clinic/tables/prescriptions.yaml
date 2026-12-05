@@ -1,6 +1,6 @@
 id: prescriptions
 name: 門診處方檔
-status: draft
+status: approved
 aliases:
 - 處方檔
 - 用藥檔

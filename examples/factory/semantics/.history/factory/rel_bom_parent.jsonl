@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:55+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_bom_parent", "name": "BOM → 成品料件", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:55+00:00"}], "from_fields": ["bom_parent"], "to_fields": ["prod_item"], "use_when": "BOM 的成品"}}

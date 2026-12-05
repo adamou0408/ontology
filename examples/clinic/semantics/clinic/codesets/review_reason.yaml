@@ -1,6 +1,6 @@
 id: review_reason
 name: 審查理由代碼
-status: draft
+status: approved
 aliases:
 - 核減理由
 description: CLRV.RVRS 審查理由代碼。院內沒有逐碼對照表，依代碼前兩碼分類（資料負責人確認）：01xx 程序／整筆不符（整件核刪）、02xx

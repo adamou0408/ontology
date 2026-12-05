@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:52+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_pm_machine", "name": "保養計畫 → 機台", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:52+00:00"}], "from_fields": ["pm_machine"], "to_fields": ["machine_no"], "use_when": "保養計畫屬於哪台機台"}}

@@ -1,6 +1,6 @@
 id: claim_type
 name: 申報類別
-status: draft
+status: approved
 description: CLHD.CLTP。
 provenance:
 - source: profiling

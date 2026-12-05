@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:53+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_pm_mo", "name": "保養計畫 → 維修工單", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:52+00:00"}], "from_fields": ["pm_wo"], "to_fields": ["mo_no"], "use_when": "保養計畫由哪張維修工單執行（看完工時間、狀態）"}}

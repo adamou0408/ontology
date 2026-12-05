@@ -1,6 +1,6 @@
 id: patients
 name: 病人主檔
-status: draft
+status: approved
 aliases:
 - 病歷主檔
 - 病人資料

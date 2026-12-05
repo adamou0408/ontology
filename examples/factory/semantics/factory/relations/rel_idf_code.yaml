@@ -1,0 +1,12 @@
+id: rel_idf_code
+name: 不良明細 → 不良代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:56+00:00'
+from_fields:
+- idf_code
+to_fields:
+- dc_code
+use_when: 不良細項名稱與上階分類

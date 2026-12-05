@@ -1,6 +1,6 @@
 id: sex
 name: 性別
-status: draft
+status: approved
 description: PTMA.PTSX（資料負責人確認：1 男、2 女）。
 provenance:
 - source: profiling

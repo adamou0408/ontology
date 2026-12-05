@@ -1,0 +1,13 @@
+id: rel_insp_lot_xdb
+name: QMS 檢驗批 → MES 入庫報工批號（跨庫）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:52:00+00:00'
+from_fields:
+- insp_lot
+to_fields:
+- rep_lot
+cardinality: n-n
+use_when: 跨資料庫批號追溯：檢驗批→MES 入庫點報工（實際多對一）；分兩次查

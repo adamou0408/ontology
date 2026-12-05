@@ -1,6 +1,6 @@
 id: claim_reviews
 name: 健保審查結果
-status: draft
+status: approved
 aliases:
 - 審查檔
 - 核減核刪檔

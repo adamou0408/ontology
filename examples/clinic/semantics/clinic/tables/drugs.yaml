@@ -1,6 +1,6 @@
 id: drugs
 name: 藥品主檔
-status: draft
+status: approved
 aliases:
 - 藥品檔
 description: DGNP 健保支付價（點／單位），DGSP 自費售價（元／單位）。SP 開頭為健保不給付的自費品項。

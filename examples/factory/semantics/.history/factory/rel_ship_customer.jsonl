@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:51+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_ship_customer", "name": "出貨 → 客戶", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:51+00:00"}], "from_fields": ["ship_customer"], "to_fields": ["cust_no"], "use_when": "出貨給哪位客戶"}}

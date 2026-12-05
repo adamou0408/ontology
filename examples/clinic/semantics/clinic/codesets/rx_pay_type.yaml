@@ -1,6 +1,6 @@
 id: rx_pay_type
 name: 處方給付別
-status: draft
+status: approved
 description: OPRX.RXTP。
 provenance:
 - source: profiling

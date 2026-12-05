@@ -1,0 +1,12 @@
+id: rel_dt_machine
+name: 停機紀錄 → 機台
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:46+00:00'
+from_fields:
+- dt_machine
+to_fields:
+- machine_no
+use_when: 停機紀錄要看機台名稱、產線、是否瓶頸

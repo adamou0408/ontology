@@ -1,6 +1,6 @@
 id: branches_brnm
 name: 院區名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

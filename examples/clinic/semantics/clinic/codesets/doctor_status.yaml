@@ -1,6 +1,6 @@
 id: doctor_status
 name: 醫師在職狀態
-status: draft
+status: approved
 description: DRMA.DRST。
 provenance:
 - source: profiling

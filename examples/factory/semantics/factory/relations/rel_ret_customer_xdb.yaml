@@ -1,0 +1,13 @@
+id: rel_ret_customer_xdb
+name: QMS 退貨 → MES 客戶（跨庫）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:52:04+00:00'
+from_fields:
+- ret_customer
+to_fields:
+- cust_no
+cardinality: n-n
+use_when: 退貨客戶名稱在 MES 客戶主檔（實際多對一）；分兩次查

@@ -1,0 +1,12 @@
+id: rel_machine_line
+name: 機台 → 產線
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:45+00:00'
+from_fields:
+- machine_line
+to_fields:
+- line_code
+use_when: 查機台屬於哪條產線；產線別的 OEE、停機、設備指標都經這條

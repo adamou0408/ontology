@@ -1,0 +1,12 @@
+id: rel_dc_parent
+name: 不良代碼 → 上階不良代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:57+00:00'
+from_fields:
+- dc_parent
+to_fields:
+- dc_code
+use_when: 細項彙總到中類、中類到大類

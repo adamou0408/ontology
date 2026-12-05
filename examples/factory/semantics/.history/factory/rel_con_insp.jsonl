@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:58+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_con_insp", "name": "特採 → 檢驗單", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:58+00:00"}], "from_fields": ["con_insp"], "to_fields": ["insp_no"], "use_when": "特採針對哪張不合格檢驗單"}}

@@ -1,0 +1,12 @@
+id: rel_rep_machine
+name: 報工 → 機台
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:48+00:00'
+from_fields:
+- rep_machine
+to_fields:
+- machine_no
+use_when: 報工要看機台、產線

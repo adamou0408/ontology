@@ -1,6 +1,6 @@
 id: claim_batches
 name: 健保申報批次
-status: draft
+status: approved
 aliases:
 - 申報批次檔
 - 申報總表
