@@ -19,7 +19,8 @@
 
 | 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
 | --- | --- | --- | --- | --- |
-| P0 元模型 | lead | claude/eloquent-faraday-o5nh8z | 待開始 | 使用者看過 architecture.md 後動工 |
+| T-001 需求訪談 | lead | claude/eloquent-faraday-o5nh8z | 進行中（第 1 輪） | 等使用者回答主題 1–3 |
+| P0 元模型 | lead | claude/eloquent-faraday-o5nh8z | 暫停 | 等 T-001 完成、requirements.md 確認 |
 
 ## 下一步（依序）
 
