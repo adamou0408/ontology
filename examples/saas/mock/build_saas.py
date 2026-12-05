@@ -1165,6 +1165,13 @@ def usage_issue(cyc: date) -> datetime:
 
 
 # ---------------------------------------------------------------- usage generation
+def last_weekday(d: date) -> date:
+    x = next_month(d) - timedelta(days=1)
+    while x.weekday() >= 5:
+        x -= timedelta(days=1)
+    return x
+
+
 def hour_cum(offset_h):
     """cumulative weights over Taipei-clock hours for an account whose local offset is offset_h"""
     local = [0.15, 0.1, 0.08, 0.08, 0.1, 0.2, 0.4, 0.8, 1.3, 1.7, 1.8, 1.7, 1.4, 1.6, 1.8, 1.7, 1.5, 1.2, 0.9, 0.7, 0.55, 0.45, 0.35, 0.25]
@@ -1220,6 +1227,7 @@ def build_usage(world: World, out):
     for s in ents[:4]:
         big_batch.add(s.id)
     world.big_batch = big_batch
+    print('big batch subs', sorted(big_batch), file=sys.stderr)
 
     for s in world.subs:
         if s.kind != "core":
@@ -1278,8 +1286,8 @@ def build_usage(world: World, out):
                     if rng.random() < 0.08:
                         emit(a.id, s.id, "webhook_deliveries", max(1, q // 20), occ,
                              occ + timedelta(seconds=rng.randint(1, 5)), "sdk", f"{a.id:05d}-{rng.getrandbits(48):012x}")
-                # month-end reconciliation batch for a few enterprise tenants (Taipei 00:30-07:30 on last day)
-                if s.id in big_batch and billable and (d + timedelta(days=1)).day == 1:
+                # month-end reconciliation batch for a few enterprise tenants (Taipei 00:30-07:30, last weekday)
+                if s.id in big_batch and billable and d == last_weekday(d):
                     for j in range(30):
                         occ = base_t + timedelta(seconds=1800 + j * 840 + rng.randint(0, 600))
                         if occ < vf or occ >= vt:

@@ -14,8 +14,6 @@ basis:
 values:
 - code: '1'
   label: 掛號費
-  aliases:
-  - 掛號費收入
   description: 含退掛退費（負數）
 - code: '2'
   label: 部分負擔
@@ -25,5 +23,4 @@ values:
   label: 自費
   aliases:
   - 自費項目
-  - 自費收入
   description: 健保不給付的藥品、療程、檢查；自費身分病人的診察費與藥費
