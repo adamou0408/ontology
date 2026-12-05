@@ -105,6 +105,24 @@ def date_literal_warnings(store: Store) -> list[str]:
     return out
 
 
+def server_tool_names(tools, gov=None) -> set[str]:
+    """這個 server 實際註冊的工具名稱（auth 檔 tools: 白名單比對用）。"""
+    import anyio
+
+    from .server import build_server
+    return {t.name for t in anyio.run(build_server(tools, gov).list_tools)}
+
+
+def auth_tool_warnings(table, known: set[str]) -> list[str]:
+    """授權設定檔裡 tools: 寫了不存在的工具名稱（T-020）：多半是打錯字，那個人會被默默擋掉。"""
+    out = []
+    for u in getattr(table, "users", []):
+        bad = sorted(set(u.tools or ()) - known)
+        if bad:
+            out.append(f"{u.name} 的 tools 有不存在的工具：{'、'.join(bad)}（可用：{'、'.join(sorted(known))}）")
+    return out
+
+
 def main(root: Path, eval_file: Path | None) -> int:
     t0 = time.time()
     store = Store(root)

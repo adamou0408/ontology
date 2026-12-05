@@ -518,11 +518,25 @@ def sample_sql(url: str, table: str, cols: list[str], n: int) -> str:
 GRAINS = ("day", "month", "quarter", "year")
 
 
-def _date_positions(fmt: str) -> tuple[int, int, int]:
-    """字串日期格式裡 YYYY、MM、DD 的位置（0 起算）；不是「年、月、日依序且位置固定」的格式就丟 ValueError。"""
-    y, m, d = fmt.find("YYYY"), fmt.find("MM"), fmt.find("DD")
+ROC_OFFSET = 1911   # 民國年＝西元年－1911
+
+
+def _date_layout(fmt: str) -> tuple[int, int, int, int]:
+    """字串日期格式 → (年位置, 年位數, 月位置, 日位置)（0 起算，沒有日為 -1）。
+    YYYY 是西元年；YYY 是民國三位年（補零，例如 1151201＝2026-12-01，T-020）。
+    不是「年、月、日依序且位置固定」的格式就丟 ValueError。"""
+    y, ylen = fmt.find("YYYY"), 4
+    if y < 0:
+        y, ylen = fmt.find("YYY"), 3
+    m, d = fmt.find("MM"), fmt.find("DD")
     if y < 0 or m < 0 or not (y < m and (d < 0 or m < d)):
-        raise ValueError(f"日期格式 {fmt!r} 不能依字串比較期間（要年、月、日依序且位置固定，例如 YYYYMMDD、YYYY-MM-DD）")
+        raise ValueError(f"日期格式 {fmt!r} 不能依字串比較期間（要年、月、日依序且位置固定，"
+                         "例如 YYYYMMDD、YYYY-MM-DD；民國年用 YYYMMDD、YYY/MM/DD）")
+    return y, ylen, m, d
+
+
+def _date_positions(fmt: str) -> tuple[int, int, int]:
+    y, _, m, d = _date_layout(fmt)
     return y, m, d
 
 
@@ -547,15 +561,20 @@ def time_bucket(col: exp.Expression, grain: str, fmt: str = "", base: str = "str
         if grain == "quarter":
             return _quarter(f("%Y"), f("%m"))
         return f({"day": "%Y%m%d", "month": "%Y%m", "year": "%Y"}[grain])
-    y, m, d = _date_positions(fmt)
+    y, ylen, m, d = _date_layout(fmt)
 
     def sub(start: int, n: int) -> exp.Expression:
         return exp.Substring(this=col.copy(), start=_num(start + 1), length=_num(n))
+    if ylen == 4:
+        year = sub(y, 4)
+    else:   # 民國年：桶位仍用西元（與其他指標一致），只在分組運算式換算，期間條件不套函式
+        year = exp.cast(exp.Paren(this=exp.Add(this=exp.cast(sub(y, ylen), "int"), expression=_num(ROC_OFFSET))),
+                        "text")
     if grain == "year":
-        return sub(y, 4)
+        return year
     if grain == "quarter":
-        return _quarter(sub(y, 4), sub(m, 2))
-    month = exp.DPipe(this=sub(y, 4), expression=sub(m, 2))
+        return _quarter(year, sub(m, 2))
+    month = exp.DPipe(this=year.copy(), expression=sub(m, 2))
     if grain == "month":
         return month
     if d < 0:
@@ -570,8 +589,15 @@ def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
     日期型別（含原生 timestamp）在 PostgreSQL 綁 date（與 timestamp 比較時視為當天 0 點）、其他方言綁 ISO 字串。"""
     if base == "date" or not fmt:
         return d if dialect == "postgresql" else d.isoformat()
-    y, m, dd = _date_positions(fmt)
-    out = fmt[:y] + f"{d.year:04d}" + fmt[y + 4:m] + f"{d.month:02d}"
+    y, ylen, m, dd = _date_layout(fmt)
+    if ylen == 4:
+        yy = f"{d.year:04d}"
+    else:
+        roc = d.year - ROC_OFFSET
+        if not 0 < roc < 1000:
+            raise ValueError(f"{d.isoformat()} 無法寫成民國三位年（格式 {fmt!r}）")
+        yy = f"{roc:03d}"
+    out = fmt[:y] + yy + fmt[y + ylen:m] + f"{d.month:02d}"
     return out + fmt[m + 2:dd] + f"{d.day:02d}" if dd >= 0 else out
 
 

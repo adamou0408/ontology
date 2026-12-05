@@ -42,9 +42,41 @@ class Package:
     require_eval: bool = False              # true：沒有驗收題覆蓋的物件不得核可（T-012）
 
 
+def strip_sql_comments(sql: str) -> str:
+    """去掉 SQL 註解（-- 到行尾、/* … */），字串常數與引號識別字裡的不動（T-020：註解不能讓規則檢查通過）。
+    註解換成一個空白，避免前後兩段黏成一個詞。"""
+    out: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in ("'", '"'):
+            j = i + 1
+            while j < n:
+                if sql[j] == c:
+                    if j + 1 < n and sql[j + 1] == c:   # '' 或 "" 是跳脫，不是結尾
+                        j += 2
+                        continue
+                    break
+                j += 1
+            out.append(sql[i:j + 1])
+            i = j + 1
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            out.append(" ")
+            i = n if j < 0 else j
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            out.append(" ")
+            i = n if j < 0 else j + 2
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def norm_sql(sql: str) -> str:
-    """規則覆蓋檢查用：小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。"""
-    s = " ".join(sql.lower().split())
+    """規則覆蓋檢查用：去掉註解、小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。"""
+    s = " ".join(strip_sql_comments(sql).lower().split())
     s = re.sub(r"\s*(<>|!=|<=|>=|=|<|>)\s*", r" \1 ", s)          # tg023='Y' 與 tg023 = 'Y' 視為相同
     s = s.replace("!=", "<>").replace('"', "")
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
@@ -110,6 +142,11 @@ class Store:
             self.packages[pdir.name] = Package(pdir.name, imports, meta.get("description", ""),
                                                int(meta.get("approvals_required", 1)), approvers,
                                                meta.get("require_eval") is True)
+            pk = self.packages[pdir.name]
+            if pk.approvers is not None and len(set(pk.approvers)) < pk.approvals_required:   # T-020：永遠湊不齊核可人數
+                self.problems.append(Problem(f"{pdir.name}/package.yaml",
+                                             f"approvers 只有 {len(set(pk.approvers))} 人，少於 approvals_required "
+                                             f"{pk.approvals_required}：任何變更都無法生效", "warning"))
             seen: set[str] = set()
             for sub in sorted(p for p in pdir.iterdir() if p.is_dir() and not p.name.startswith(".")):
                 if sub.name == ASSET_FOLDER:

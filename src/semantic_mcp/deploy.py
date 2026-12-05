@@ -61,6 +61,9 @@ def prepare(http: bool = False):
             unknown = sorted({p for r in ("read", "propose", "approve") for p in getattr(u, r)} - known - {"*"})
             if unknown:
                 print(f"提醒：{u.name} 的權限提到不存在的語意包：{'、'.join(unknown)}", file=sys.stderr)
+        from .check import auth_tool_warnings, server_tool_names
+        for w in auth_tool_warnings(table, server_tool_names(tools, gov)):   # T-020
+            print(f"提醒：{w}", file=sys.stderr)
         if not any(u.can("read", tools.package) for u in table.users):
             print(f"提醒：授權設定檔裡沒有人能讀語意包 {tools.package}", file=sys.stderr)
     return tools, gov, audit, table

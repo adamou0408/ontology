@@ -62,6 +62,7 @@ GIT_COMMIT_ENV = "SEMANTIC_GIT_COMMIT"
 STRUCTURAL_KINDS = frozenset({"source", "table", "field", "semantic_type", "codeset", "relation", "document"})
 EMPTY_EVAL = "驗收題是空的，不能核可"
 RATIO_DENOMINATOR = "denominator"   # aggregate: ratio 的分母欄（慣例；D-037 之後改衍生比率）
+APPROVE_EVAL_ENV = "SEMANTIC_APPROVE_EVAL"   # all：核可時跑全部驗收題；預設只跑受影響的（T-020）
 UNTESTED = "沒有任何驗收題用到 {id}（含參照閉包），這次核可沒有回歸保護；建議先補一題驗收題"
 log = logging.getLogger("semantic_mcp.governance")
 
@@ -483,6 +484,10 @@ class Governance:
                 out.append(who)
         return out
 
+    def _last_at(self, full: str) -> str | None:
+        hist = self._history(full)
+        return hist[-1].get("at") if hist else None
+
     def _denied(self) -> dict | None:
         return {"error": NO_USER, "denied": True} if not self.user else None
 
@@ -713,10 +718,39 @@ class Governance:
                 out.append(q.get("id", "?"))
         return out
 
+    def _affected_questions(self, cand: Store, full: str, kind: str) -> set[str] | None:
+        """核可 full 會影響的驗收題（T-020）：核可前或核可後，題目 uses 的參照閉包含 full、
+        或用到受 full（規則）約束的物件、或題目本身在 full（Source）上執行。
+        SEMANTIC_APPROVE_EVAL=all 時回傳 None（全部重跑）。"""
+        if os.environ.get(APPROVE_EVAL_ENV, "").strip().lower() == "all":
+            return None
+        from .evaluation import load, question_target
+        try:
+            data = load(self.eval_file) or {}
+        except Exception:  # noqa: BLE001  讀不了的題目檔：全部重跑（由 score 回報）
+            return None
+        out: set[str] = set()
+        for q in self._questions():
+            qid = q.get("id", "?")
+            for st in (self.store, cand):
+                objs, _ = self._effective_uses(st, q)
+                objs = [o for o in objs if o in st.objects]
+                if any(full in st.closure(o) for o in objs):
+                    out.add(qid)
+                elif kind == "rule" and any(full in st.rules_for(o) for o in objs):
+                    out.add(qid)
+                elif kind == "source":
+                    try:
+                        if question_target(st, data, q, self.package)[1] == full:
+                            out.add(qid)
+                    except ValueError:
+                        out.add(qid)      # 決定不了 Source：保守起見重跑
+        return out
+
     def score(self, store: Store, *, sql_problems: list[Problem] | None = None, baseline: dict | None = None,
-              gold_cache: dict | None = None) -> dict[str, dict]:
-        """每一題：語意與標準答案是否一致。回傳 {題號: {ok, reasons, rules}}。"""
-        questions = self._questions()
+              gold_cache: dict | None = None, only: set[str] | None = None) -> dict[str, dict]:
+        """每一題：語意與標準答案是否一致。回傳 {題號: {ok, reasons, rules}}。only：只算這些題號（None＝全部）。"""
+        questions = [q for q in self._questions() if only is None or q.get("id", "?") in only]
         if not questions:
             return {}
         from .evaluation import load, question_url, rows
@@ -928,16 +962,19 @@ class Governance:
         # 驗收題：有題目從對變錯就拒絕
         focus = {full} if kind != "source" else set(cand.objects)
         cache: dict = {}
+        scope = self._affected_questions(cand, full, kind)   # T-020：預設只重跑受影響的題目
         before = self.score(self.store, sql_problems=check_sql(self.store, only=focus & set(self.store.objects)),
-                            gold_cache=cache)
+                            gold_cache=cache, only=scope)
         after = self.score(cand, sql_problems=check_sql(cand, only=focus & set(cand.objects)), baseline=before,
-                           gold_cache=cache)
+                           gold_cache=cache, only=scope)
         broken = [{"id": q, "reasons": after[q]["reasons"]} for q in before
                   if before[q]["ok"] and q in after and not after[q]["ok"]]
         n_before = sum(r["ok"] for r in before.values())
         n_after = sum(r["ok"] for r in after.values())
         evaluation = {"before": f"{n_before}/{len(before)}", "after": f"{n_after}/{len(after)}",
-                      "affected": self._questions_touching(cand if content is not None else self.store, full)}
+                      "affected": self._questions_touching(cand if content is not None else self.store, full),
+                      "scope": "all" if scope is None else "affected",
+                      "rerun": sorted(before)}
         untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}
         evaluation.update(untested)
         if (untested and content is not None and kind == "metric" and pkg_meta is not None and pkg_meta.require_eval):
@@ -1012,8 +1049,11 @@ class Governance:
                 continue
             required = self.store.packages.get(self._split(full)[0])
             approvals = self._approvals(full, rec.get("version", 0))
+            authors = self._authors(full)      # T-020：上次生效以來寫過的身分（作者不可核可自己的提案）
             items.append({"id": full, "kind": rec["kind"], "action": rec["action"], "version": rec.get("version", 0),
-                          "becomes": rec.get("final_status", "approved"), "by": rec.get("by"), "at": rec.get("at"),
+                          "becomes": rec.get("final_status", "approved"),
+                          "by": rec.get("by") or (authors[-1] if authors else None), "authors": authors,
+                          "at": rec.get("at") or self._last_at(full),
                           "approved_by": approvals, "approvals_required": required.approvals_required if required else 1,
                           "name": (rec.get("content") or {}).get("name") or getattr(self.store.objects.get(full), "name", "")})
         return {"count": len(items), "items": items}
