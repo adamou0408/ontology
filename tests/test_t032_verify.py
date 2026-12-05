@@ -130,8 +130,6 @@ def test_mode_string_variants(mode):
 
 @pytest.mark.parametrize("ch", ["\u3000", "\xa0", "\x85", "\u2028", "\u2003"])
 @pytest.mark.parametrize("mode", ["", "NO_BACKSLASH_ESCAPES", None])
-@pytest.mark.xfail(strict=True, reason="T32V-1：-- 後接非 ASCII 空白（U+00A0、U+3000…）時 sqlglot 當註解（str.isspace），"
-                                       "MySQL 只認 ASCII 空白／控制字元，會執行後面的 SLEEP")
 def test_dash_followed_by_unicode_space_is_not_mysql_comment(ch, mode):
     # MySQL：--<U+3000> 不是註解，U+3000 是識別字字元（U+0080～U+FFFF 可當未加引號的識別字）。
     # 下面的 WHERE 是 1 - (-`<U+3000>`) AND SLEEP(5) = 0，SLEEP 會執行；sqlglot 把整行當註解。
@@ -311,7 +309,6 @@ def test_mssql_lock_hint_variants(sql):
 
 @pytest.mark.parametrize("dialect", ["mssql", None])
 @pytest.mark.parametrize("sql", ["SELECT x FROM t AS tablock", "SELECT * FROM t WITH (INDEX(holdlock))"])
-@pytest.mark.xfail(strict=True, reason="T32V-3：表底下的任何名稱（別名、索引名）叫 TABLOCK／HOLDLOCK 等就被當鎖提示誤擋")
 def test_mssql_lock_word_as_alias_or_index_not_blocked(dialect, sql):
     assert not _rejected(sql, dialect)
 
@@ -332,14 +329,12 @@ def test_100k_sql_many_columns_under_1s(dialect, mode):
     assert len(sql) > 100_000 and _elapsed(sql, dialect, mode) < 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="T32V-2：讀法不明＋字串沒收尾時 _CALL_GAP 正規式是平方時間（100k 字約 400 秒）")
 def test_unknown_mode_long_word_with_unclosed_reading_under_1s():
     # 這裡用 10k 字（約 2 秒）就能看出問題，避免測試跑太久；100k 字實測約 400 秒
     sql = "SELECT " + "a" * 10_000 + " FROM t WHERE x = 'a\\'"
     assert _elapsed(sql, "mysql", None) < 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="T32V-2：讀法不明＋字串沒收尾時 _CALL_GAP 正規式是平方時間（-- 註解連發）")
 def test_unknown_mode_many_comments_with_unclosed_reading_under_1s():
     sql = "SELECT 1 " + "-- x\n" * 8_000 + " FROM t WHERE x='a\\''"
     assert _elapsed(sql, "mysql", None) < 1.0
