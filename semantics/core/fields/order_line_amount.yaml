@@ -1,0 +1,11 @@
+id: order_line_amount
+name: 行金額
+status: approved
+provenance:
+- source: conversation
+  by: analyst
+  at: '2026-12-05T19:49:17+00:00'
+table: order_lines
+column: td012
+meaning: 未稅行金額＝數量×單價；可由此與數量推回單價，故與單價同列機密（D-066）
+sensitivity: confidential
