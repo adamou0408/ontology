@@ -3,6 +3,8 @@ name: 應收結帳單頭
 aliases:
 - 應收帳款
 - 結帳單
+- 對帳單
+- 月結對帳單
 source: erp_pg
 physical: acrta
 grain: 一張結帳單（每月月底就一筆銷貨開立）

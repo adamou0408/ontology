@@ -1,6 +1,6 @@
 context: 今天是 2026-12-01。資料庫是 PostgreSQL（鼎新 ERP 的抄寫）。
 source: erp_pg
-note: holdout 第三批：另一個 AI 出題（口語、不寫口徑）；gold 由 gold 撰寫 agent 依語意層與資料庫寫成；語意層沒定義的詞（對帳單、第一次下單、結案）在各題 note 記下取的口徑；K14 改寫問法（拿掉「我們區」、補分母提示）。未經使用者審。
+note: holdout 第三批：另一個 AI 出題（口語、不寫口徑）；gold 由 gold 撰寫 agent 依語意層與資料庫寫成；語意層沒定義的詞（對帳單、第一次下單、結案）在各題 note 記下取的口徑；K14 改寫問法（拿掉「我們區」、補分母提示）。未經使用者審。；第一次作答 19/20（eval/runs/2026-12-05-holdout3-20.md）後已用來補語意，不再是 holdout
 questions:
 - id: K01
   uses:
