@@ -1,6 +1,6 @@
 id: planned_downtime
 name: 計畫停機
-status: draft
+status: approved
 aliases:
 - 計畫內停機
 - geplante Stillstände

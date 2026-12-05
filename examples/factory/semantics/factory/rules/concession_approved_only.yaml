@@ -1,6 +1,6 @@
 id: concession_approved_only
 name: 特採核准才視同合格
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

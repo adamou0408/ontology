@@ -1,6 +1,6 @@
 id: pm_ontime_count
 name: 如期完成保養計畫數
-status: draft
+status: approved
 aliases:
 - 保養達成數
 - 如期保養數

@@ -1,0 +1,350 @@
+[
+ {
+  "id": "C01",
+  "path": "compute",
+  "answer": [
+   [
+    4477
+   ]
+  ],
+  "note": "visit_count（看診完成、排除測試病歷），RGDT 篩 2026-10；『看了多少診』依題目要求以人次回答"
+ },
+ {
+  "id": "C02",
+  "path": "compute",
+  "answer": [
+   [
+    "信義院",
+    1793
+   ],
+   [
+    "板橋院",
+    1009
+   ],
+   [
+    "竹北院",
+    961
+   ]
+  ],
+  "note": "visit_count 依看診院區 OPRG.BRCD 分組，RGDT 2026-09"
+ },
+ {
+  "id": "C03",
+  "path": "compute",
+  "answer": [
+   [
+    "家庭醫學科",
+    45
+   ],
+   [
+    "內科",
+    39
+   ],
+   [
+    "小兒科",
+    25
+   ],
+   [
+    "耳鼻喉科",
+    28
+   ],
+   [
+    "皮膚科",
+    18
+   ],
+   [
+    "骨科",
+    33
+   ],
+   [
+    "眼科",
+    21
+   ],
+   [
+    "婦產科",
+    13
+   ]
+  ],
+  "note": "first_visit_count（RGFV='1'、看診完成、非測試），依 OPRG.DPCD，RGDT 2026-10"
+ },
+ {
+  "id": "C04",
+  "path": "compute",
+  "answer": [
+   [
+    1091550
+   ]
+  ],
+  "note": "net_receipts：OPFE 全類別含退費淨額，依收費日 FEDT 2026-08，排除測試病歷"
+ },
+ {
+  "id": "C05",
+  "path": "compute",
+  "answer": [
+   [
+    1566832
+   ]
+  ],
+  "note": "claim_points：申請點數 CDAP，有效批次（排除撤回），CLFM=2026-07（含補報批次）"
+ },
+ {
+  "id": "C06",
+  "path": "compute",
+  "answer": [
+   [
+    1475875
+   ]
+  ],
+  "note": "claim_amount：申請點數 × 2026-08 點值 0.9431，有效批次；原值 1475875.1089 取整"
+ },
+ {
+  "id": "C07",
+  "path": "compute+step",
+  "answer": [
+   [
+    "2026-06",
+    1.06
+   ],
+   [
+    "2026-07",
+    0.94
+   ],
+   [
+    "2026-08",
+    0.93
+   ],
+   [
+    "2026-09",
+    0.75
+   ]
+  ],
+  "note": "cut_rate＝淨核刪點數（核減+核刪−申復補付）÷申請點數，已核定批次，依 CLFM。cut_rate 為 ratio 型 compute 不支援，改 compute(cut_points, ratio_to=claim_points)（6–9 月批次皆 CLST=2），並以 query 依原 SQL 驗算一致"
+ },
+ {
+  "id": "C08",
+  "path": "compute",
+  "answer": [
+   [
+    "劉冠廷",
+    394
+   ],
+   [
+    "蔡佩珊",
+    363
+   ],
+   [
+    "何宗霖",
+    340
+   ],
+   [
+    "鄭美玲",
+    294
+   ],
+   [
+    "王思穎",
+    275
+   ]
+  ],
+  "note": "visit_count 依 OPRG.DRID 分組 top 5（不論院區），RGDT 2026-10；姓名取自醫師主檔 DRMA"
+ },
+ {
+  "id": "C09",
+  "path": "compute",
+  "answer": [
+   [
+    "吳家瑋",
+    108
+   ],
+   [
+    "何宗霖",
+    308
+   ],
+   [
+    "謝宗翰",
+    2
+   ],
+   [
+    "廖文彬",
+    74
+   ],
+   [
+    "賴雅雯",
+    82
+   ],
+   [
+    "周子軒",
+    29
+   ],
+   [
+    "徐嘉慧",
+    118
+   ],
+   [
+    "蘇冠宇",
+    165
+   ],
+   [
+    "江婉婷",
+    75
+   ]
+  ],
+  "note": "visit_count，看診院區 OPRG.BRCD='03'，RGDT 2026-09，依 DRID；含支援醫師（吳家瑋、謝宗翰）與 9/1 調入的何宗霖"
+ },
+ {
+  "id": "C10",
+  "path": "free_sql",
+  "answer": [
+   [
+    307
+   ]
+  ],
+  "note": "avg_fee_per_visit：實收（依收費日 FEDT 2026-10）÷ 門診人次（依看診日 2026-10）；ratio 型 compute 不支援且分子分母期間欄不同，用 query 照核可 SQL；307.33 取整"
+ },
+ {
+  "id": "C11",
+  "path": "free_sql",
+  "answer": [
+   [
+    364
+   ]
+  ],
+  "note": "9 月有看診完成的非測試病人（去重），實足年齡以期間最後一天 2026-09-30 為基準 ≥65（patient_age 口徑）；用看診日當基準也同為 364"
+ },
+ {
+  "id": "C12",
+  "path": "compute",
+  "answer": [
+   [
+    "I10",
+    "本態性高血壓",
+    539
+   ],
+   [
+    "E11.9",
+    "第二型糖尿病",
+    408
+   ],
+   [
+    "E78.5",
+    "高血脂症",
+    332
+   ],
+   [
+    "M81.0",
+    "骨質疏鬆症",
+    271
+   ],
+   [
+    "H40.9",
+    "青光眼",
+    216
+   ],
+   [
+    "J06.9",
+    "急性上呼吸道感染",
+    215
+   ],
+   [
+    "J30.9",
+    "過敏性鼻炎",
+    178
+   ],
+   [
+    "J02.9",
+    "急性咽炎",
+    159
+   ],
+   [
+    "J32.9",
+    "慢性鼻竇炎",
+    146
+   ],
+   [
+    "M54.5",
+    "下背痛",
+    124
+   ]
+  ],
+  "note": "main_dx_visit_count：主診斷 DXPM='1'，看診完成、非測試，RGDT 2026-10，top 10"
+ },
+ {
+  "id": "C13",
+  "path": "compute",
+  "answer": [
+   [
+    8.63
+   ]
+  ],
+  "note": "cancel_rate：（取消 C＋退掛 R）÷ 全部掛號，排除測試病歷，RGDT 2026-09（0.086328）"
+ },
+ {
+  "id": "C14",
+  "path": "compute",
+  "answer": [
+   [
+    7.78
+   ]
+  ],
+  "note": "no_show_rate：網路/電話預約（RGWY 2,3）且看診日已過，RGST 仍為 0 的比例；分母含之後取消的預約，RGDT 2026-11（0.077818）"
+ },
+ {
+  "id": "C15",
+  "path": "compute",
+  "answer": [
+   [
+    432570
+   ]
+  ],
+  "note": "self_pay_revenue：FETP='3'，依收費日 FEDT 2026-08，排除測試病歷"
+ },
+ {
+  "id": "C16",
+  "path": "compute",
+  "answer": [
+   [
+    259640
+   ]
+  ],
+  "note": "copay_revenue：FETP='2'（含基本 50 元與藥品部分負擔），依收費日 FEDT 2026-10"
+ },
+ {
+  "id": "C17",
+  "path": "compute",
+  "answer": [
+   [
+    97
+   ]
+  ],
+  "note": "new_patient_count：病歷建檔日 PTMA.PTRD 在 2026-09，排除測試病歷"
+ },
+ {
+  "id": "C18",
+  "path": "compute",
+  "answer": [
+   [
+    80.95
+   ]
+  ],
+  "note": "return_rate：以 9 月門診人次為分母，看診後 1–30 天回同科看診完成者算回診（0.809461）"
+ },
+ {
+  "id": "C19",
+  "path": "compute+step",
+  "answer": [
+   [
+    34
+   ]
+  ],
+  "note": "missed_claim：應申報人次 claimable_visit_count（9 月，PTKD 1/2、看診完成、非測試）3604 − 健保申報件數 claim_case_count（CLFM 2026-09，有效批次）3570＝34；fanout his_claimable_visits→nhi_claim_lines_by_visit 步驟筆數 3604→3570 一致"
+ },
+ {
+  "id": "C20",
+  "path": "compute",
+  "answer": [
+   [
+    542
+   ]
+  ],
+  "note": "chronic_rx_count：看診完成、非測試人次中有健保藥 RXTP='1' 且 RXDY=28 者，每人次一張，RGDT 2026-10"
+ }
+]

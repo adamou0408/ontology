@@ -1,6 +1,6 @@
 id: output_qty
 name: 產出（完工入庫量）
-status: draft
+status: approved
 aliases:
 - 產出
 - 產量

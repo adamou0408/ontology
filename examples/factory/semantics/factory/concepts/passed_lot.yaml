@@ -1,6 +1,6 @@
 id: passed_lot
 name: 合格批
-status: draft
+status: approved
 aliases:
 - 允收批
 - FQC 合格批

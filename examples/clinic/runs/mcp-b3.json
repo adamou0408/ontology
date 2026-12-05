@@ -1,0 +1,335 @@
+[
+ {
+  "id": "C31",
+  "path": "compute",
+  "answer": [
+   [
+    "信義院",
+    46
+   ],
+   [
+    "板橋院",
+    31
+   ],
+   [
+    "竹北院",
+    20
+   ]
+  ],
+  "note": "new_patient_count 依建檔院區 PTMA.PTBR，PTRD 2026-09"
+ },
+ {
+  "id": "C32",
+  "path": "compute",
+  "answer": [
+   [
+    "信義院",
+    81.39
+   ],
+   [
+    "板橋院",
+    79.97
+   ],
+   [
+    "竹北院",
+    83.37
+   ]
+  ],
+  "note": "return_rate 依看診院區 OPRG.BRCD，RGDT 2026-10（回同科 1–30 天）"
+ },
+ {
+  "id": "C33",
+  "path": "free_sql",
+  "answer": [
+   [
+    "家庭醫學科",
+    0.82
+   ],
+   [
+    "內科",
+    1.38
+   ],
+   [
+    "小兒科",
+    0.83
+   ],
+   [
+    "婦產科",
+    1.05
+   ],
+   [
+    "骨科",
+    0.66
+   ],
+   [
+    "耳鼻喉科",
+    0.62
+   ],
+   [
+    "眼科",
+    0.91
+   ],
+   [
+    "皮膚科",
+    0.31
+   ]
+  ],
+  "note": "cut_rate 依申報健保科別 CLDT.CDDP（經 DPMA 對到院內科別名稱），CLFM 2026-07～09，CLST='2'；compute 到不了 CDDP 維度，改 query 照核可 SQL"
+ },
+ {
+  "id": "C34",
+  "path": "compute+step",
+  "answer": [
+   [
+    0.91
+   ]
+  ],
+  "note": "累計 cut_rate：6 月起到現在，只含已核定月份 2026-06～09（2026-10 審查中 CLST=1 不進分子分母，11 月未申報）；57474/6322993＝0.009090；compute(cut_points, ratio_to=claim_points) 篩 CLFM 6–9"
+ },
+ {
+  "id": "C35",
+  "path": "free_sql",
+  "answer": [
+   [
+    "信義院",
+    321
+   ],
+   [
+    "板橋院",
+    325
+   ],
+   [
+    "竹北院",
+    292
+   ]
+  ],
+  "note": "avg_fee_per_visit 依 OPRG.BRCD：實收依收費日 FEDT 2026-11 ÷ 人次依看診日 2026-11；ratio 型 compute 不支援，用 query 照核可 SQL"
+ },
+ {
+  "id": "C36",
+  "path": "compute",
+  "answer": [
+   [
+    300
+   ]
+  ],
+  "note": "child_visit_count：看診日實足年齡 <6 歲的門診人次（不是小兒科人次），RGDT 2026-10"
+ },
+ {
+  "id": "C37",
+  "path": "compute",
+  "answer": [
+   [
+    701
+   ]
+  ],
+  "note": "clinic_session_count：醫師‖日‖診別有看診完成算一診，看診院區 01 信義，RGDT 2026-10"
+ },
+ {
+  "id": "C38",
+  "path": "free_sql",
+  "answer": [
+   [
+    26.89
+   ]
+  ],
+  "note": "drug_cost_ratio：SUM(CDDG)/SUM(CDTO)，有效批次，CLFM 2026-09（0.268894）；ratio 型 compute 不支援，用 query"
+ },
+ {
+  "id": "C39",
+  "path": "compute",
+  "answer": [
+   [
+    9
+   ]
+  ],
+  "note": "branch_doctor_count：11 月在竹北院（OPRG.BRCD=03）有看診完成的不重複醫師數，含支援醫師"
+ },
+ {
+  "id": "C40",
+  "path": "compute",
+  "answer": [
+   [
+    539
+   ]
+  ],
+  "note": "main_dx_visit_count 主診斷 ICD I10（本態性高血壓，ICMA 中唯一的高血壓碼），RGDT 2026-10；只算主診斷，不含次診斷"
+ },
+ {
+  "id": "C41",
+  "path": "free_sql",
+  "answer": [
+   [
+    58
+   ]
+  ],
+  "note": "self_pay_patient（PTMA.PTKD='3'，非測試）中 10 月有看診完成的不重複病人數；不是『有自費收費的病人』"
+ },
+ {
+  "id": "C42",
+  "path": "compute+step",
+  "answer": [
+   [
+    "吳家瑋",
+    277
+   ],
+   [
+    "劉冠廷",
+    66
+   ],
+   [
+    "謝宗翰",
+    8
+   ]
+  ],
+  "note": "cross_branch_support：在當時主院區以外院區看診完成的人次，RGDT 2026-07～09；何宗霖 9/1 調院不算支援。compute visit_count 依 DRID×BRCD 分組後套主院區判斷，並以 query 照概念 SQL 驗算一致"
+ },
+ {
+  "id": "C43",
+  "path": "compute",
+  "answer": [
+   [
+    "2026-06",
+    29.17
+   ],
+   [
+    "2026-07",
+    32.76
+   ],
+   [
+    "2026-08",
+    26.42
+   ],
+   [
+    "2026-09",
+    26.98
+   ]
+  ],
+  "note": "appeal_success_rate：以件計，有申復補付（RVTP=3）的案件 ÷ 被核減或核刪（RVTP 1,2）的案件，有效批次，依 CLFM；query 驗算一致（35/120、38/116、28/106、34/126）"
+ },
+ {
+  "id": "C44",
+  "path": "compute",
+  "answer": [
+   [
+    91.59
+   ]
+  ],
+  "note": "appointment_show_rate 篩 RGWY='2'（網路預約）：扣掉事前取消後，RGST 1/2/R 算到診，RGDT 2026-11（0.915916）"
+ },
+ {
+  "id": "C45",
+  "path": "free_sql",
+  "answer": [
+   [
+    "家庭醫學科",
+    54.6
+   ],
+   [
+    "內科",
+    61.6
+   ],
+   [
+    "小兒科",
+    6.0
+   ],
+   [
+    "耳鼻喉科",
+    37.8
+   ],
+   [
+    "皮膚科",
+    36.2
+   ],
+   [
+    "骨科",
+    59.6
+   ],
+   [
+    "眼科",
+    52.5
+   ],
+   [
+    "婦產科",
+    43.7
+   ]
+  ],
+  "note": "patient_age 口徑：各科 10 月有看診完成的非測試病人，每科每人算一次，實足年齡以 2026-10-31 為基準取整數後平均；依看診科別 OPRG.DPCD"
+ },
+ {
+  "id": "C46",
+  "path": "compute",
+  "answer": [
+   [
+    12.66
+   ]
+  ],
+  "note": "chronic_rx_rate：分母健保身分（PTKD 1/2）門診人次，分子有健保藥且給藥日數 ≥28 者，RGDT 2026-10（0.126606）"
+ },
+ {
+  "id": "C47",
+  "path": "compute",
+  "answer": [
+   [
+    57590
+   ]
+  ],
+  "note": "drug_copay_amount：FETP='2' 每筆金額減基本部分負擔 50 元後加總，依收費日 FEDT 2026-10"
+ },
+ {
+  "id": "C48",
+  "path": "free_sql",
+  "answer": [
+   [
+    "何宗霖",
+    4658
+   ],
+   [
+    "鄭美玲",
+    4438
+   ],
+   [
+    "蔡佩珊",
+    3935
+   ],
+   [
+    "黃建豪",
+    3715
+   ],
+   [
+    "劉冠廷",
+    3283
+   ]
+  ],
+  "note": "cut_points（核減+核刪−申復補付），有效批次，CLFM 2026-07～09，依申報案件醫師 CLDT.CDDR 分組 top 5；compute 到不了 CDDR，用 query；姓名取自 HIS 醫師主檔"
+ },
+ {
+  "id": "C49",
+  "path": "compute",
+  "answer": [
+   [
+    "信義院",
+    11850
+   ],
+   [
+    "板橋院",
+    6850
+   ],
+   [
+    "竹北院",
+    2500
+   ]
+  ],
+  "note": "refund_amount：負數收費的絕對值，依退費日 FEDT 2026-10，依看診院區 OPRG.BRCD"
+ },
+ {
+  "id": "C50",
+  "path": "compute",
+  "answer": [
+   [
+    1961
+   ]
+  ],
+  "note": "active_patient_count：最近 6 個完整月 2026-06-01～2026-11-30 有看診完成的非測試病人（不重複）"
+ }
+]

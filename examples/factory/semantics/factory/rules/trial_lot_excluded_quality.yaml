@@ -1,6 +1,6 @@
 id: trial_lot_excluded_quality
 name: 試產批不列入品質統計
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

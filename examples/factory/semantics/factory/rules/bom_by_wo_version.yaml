@@ -1,6 +1,6 @@
 id: bom_by_wo_version
 name: BOM 版次依工單版本
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

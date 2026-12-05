@@ -1,6 +1,6 @@
 id: fqc_only
 name: 品質統計只算 FQC
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

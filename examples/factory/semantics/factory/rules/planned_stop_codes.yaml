@@ -1,6 +1,6 @@
 id: planned_stop_codes
 name: 計畫停機只有 G01/G02/G03
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder

@@ -1,6 +1,6 @@
 id: oee_good_qty
 name: 良品數（OEE 品質稼動率分子）
-status: draft
+status: approved
 aliases:
 - 機台良品數
 - OEE 良品

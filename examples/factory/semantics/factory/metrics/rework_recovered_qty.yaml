@@ -1,6 +1,6 @@
 id: rework_recovered_qty
 name: 返工救回件數
-status: draft
+status: approved
 aliases:
 - 返工救回
 - 返修救回

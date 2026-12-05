@@ -1,6 +1,6 @@
 id: pm_due_count
 name: 到期保養計畫數
-status: draft
+status: approved
 aliases:
 - 應保養數
 - 保養計畫數

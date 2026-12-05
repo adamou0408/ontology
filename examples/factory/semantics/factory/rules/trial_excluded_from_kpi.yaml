@@ -1,6 +1,6 @@
 id: trial_excluded_from_kpi
 name: 試產／工程樣品不列入產出、良率、OEE
-status: draft
+status: approved
 provenance:
 - source: document
   by: builder
