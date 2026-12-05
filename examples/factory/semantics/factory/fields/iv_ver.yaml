@@ -1,6 +1,6 @@
 id: iv_ver
 name: 版本代號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

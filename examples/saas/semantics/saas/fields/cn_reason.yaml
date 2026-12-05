@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:42+00:00'
 table: credit_notes
 column: reason
+meaning: 折讓原因代碼，值的意思見代碼表 credit_note_reason_code
 codeset: credit_note_reason_code

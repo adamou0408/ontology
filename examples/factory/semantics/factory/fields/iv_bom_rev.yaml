@@ -1,6 +1,6 @@
 id: iv_bom_rev
 name: 版本對應 BOM 版次
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

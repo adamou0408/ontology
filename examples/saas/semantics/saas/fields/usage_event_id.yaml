@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-05T19:00:48+00:00'
 table: usage_events
 column: event_id
+meaning: 用量事件編號，usage_events 的主鍵

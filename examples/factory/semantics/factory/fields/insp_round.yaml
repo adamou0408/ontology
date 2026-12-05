@@ -1,6 +1,6 @@
 id: insp_round
 name: 檢驗輪次
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

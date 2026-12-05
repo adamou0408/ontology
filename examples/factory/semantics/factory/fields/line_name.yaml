@@ -1,6 +1,6 @@
 id: line_name
 name: 產線名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

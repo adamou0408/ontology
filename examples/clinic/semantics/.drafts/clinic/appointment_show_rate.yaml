@@ -1,0 +1,56 @@
+action: update
+kind: metric
+version: 3
+final_status: approved
+base_hash: 742bb6c6dfc407b7
+by: builder
+at: '2026-12-05T19:11:02+00:00'
+content:
+  id: appointment_show_rate
+  name: 預約到診率
+  status: draft
+  aliases:
+  - 預約報到率
+  - 到診率
+  provenance:
+  - source: human
+    by: expert
+    at: '2026-12-05T19:02:54+00:00'
+  source: his
+  definition: 預約掛號（RGWY IN ('2','3')）扣掉事前取消（RGST='C'）之後，病人有到的比例：有到＝RGST IN ('1','2','R')（報到未看、看診完成、退掛都算有到）。分母＝預約掛號
+    − 事前取消；事前取消的不算爽約也不算到診。排除測試病歷，依看診日歸屬。明細每筆（非取消的）預約一列，value=1 表示有到，取平均即比率。（資料負責人政策
+    P10）
+  not_:
+  - 1 − 爽約率（爽約率的分母含取消）
+  - 只把看診完成算到診（退掛、報到未看的病人有到）
+  - 分母含現場掛號
+  sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.RGWY, r.RGST,\n       CASE\
+    \ WHEN r.RGST IN ('1','2','R') THEN 1 ELSE 0 END AS value,\n       (CAST(SUBSTR(r.RGDT,1,3)\
+    \ AS INTEGER) + 1911) || '-' || SUBSTR(r.RGDT,4,2) || '-' || SUBSTR(r.RGDT,6,2)\
+    \ AS visit_date\nFROM OPRG r\nJOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGWY IN\
+    \ ('2','3')\n  AND r.RGST <> 'C'\n  AND COALESCE(p.PTFG,'') <> 'T'"
+  aggregate: avg
+  time_field: registrations_rgdt
+  outputs:
+  - column: RGNO
+    type: visit_no
+    description: 掛號序號（鍵欄：接 registrations 的院區、科別、醫師、病人等）
+  - column: RGDT
+  - column: BRCD
+  - column: DPCD
+  - column: DRID
+  - column: RGWY
+  - column: RGST
+  - column: value
+  - column: visit_date
+    type: roc_date
+    description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
+  uses:
+  - registrations
+  - patients
+  - reg_way
+  - reg_status
+  examples:
+  - question: 2026 年 10 月預約到診率
+    correct: 上面 SQL 加 r.RGDT BETWEEN '1151001' AND '1151031' 的 AVG(value)（約 0.924）
+    wrong: 看診完成 ÷ 全部預約

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:43+00:00'
 table: payments
 column: account_id
+meaning: 外鍵，指向 account 這筆資料的編號
 semantic_type: account_id

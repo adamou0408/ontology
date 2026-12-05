@@ -1,6 +1,6 @@
 id: dt_machine
 name: 停機機台
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

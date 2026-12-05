@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:41+00:00'
 table: credit_notes
 column: credit_note_id
+meaning: 折讓單編號，credit_notes 的主鍵
 semantic_type: credit_note_id

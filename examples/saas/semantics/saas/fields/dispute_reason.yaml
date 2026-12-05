@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:47+00:00'
 table: disputes
 column: reason
+meaning: 爭議原因代碼，值的意思見代碼表 dispute_reason_code
 codeset: dispute_reason_code

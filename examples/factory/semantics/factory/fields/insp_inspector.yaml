@@ -1,6 +1,6 @@
 id: insp_inspector
 name: 檢驗員
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

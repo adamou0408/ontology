@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-05T19:00:39+00:00'
 table: invoice_lines
 column: line_id
+meaning: 明細編號，invoice_lines 的主鍵

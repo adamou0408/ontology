@@ -1,6 +1,6 @@
 id: dt_source
 name: 停機紀錄來源
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

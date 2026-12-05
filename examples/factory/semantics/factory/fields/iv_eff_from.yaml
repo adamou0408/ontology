@@ -1,6 +1,6 @@
 id: iv_eff_from
 name: 版本生效日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

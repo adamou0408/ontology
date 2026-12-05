@@ -1,6 +1,6 @@
 id: insp_type
 name: 檢驗類型
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:47+00:00'
 table: disputes
 column: currency
+meaning: 幣別（ISO 三碼），與原始單據相同；金額要依此幣別的 exponent 與匯率換算
 semantic_type: currency_code

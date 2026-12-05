@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:44+00:00'
 table: payments
 column: method
+meaning: 付款方式代碼，值的意思見代碼表 payment_method_code
 codeset: payment_method_code

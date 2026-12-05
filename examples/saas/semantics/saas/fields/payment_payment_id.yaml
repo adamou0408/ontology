@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:43+00:00'
 table: payments
 column: payment_id
+meaning: 付款編號，payments 的主鍵
 semantic_type: payment_id

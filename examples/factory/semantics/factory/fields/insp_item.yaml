@@ -1,6 +1,6 @@
 id: insp_item
 name: 檢驗料號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

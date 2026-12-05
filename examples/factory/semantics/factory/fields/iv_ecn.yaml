@@ -1,6 +1,6 @@
 id: iv_ecn
 name: 工程變更單號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
