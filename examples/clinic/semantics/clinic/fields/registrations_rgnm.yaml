@@ -1,6 +1,6 @@
 id: registrations_rgnm
 name: 看診號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

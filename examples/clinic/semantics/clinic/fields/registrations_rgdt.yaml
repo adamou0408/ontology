@@ -1,6 +1,6 @@
 id: registrations_rgdt
 name: 看診日期
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: registrations_rgfv
 name: 初診註記
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

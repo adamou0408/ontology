@@ -51,3 +51,7 @@
 | D-044 | 2026-12-05 | B | 授權設定檔依 mtime＋大小自動重載；新檔有錯時沿用上一版並在 stderr 警告（不 fail closed）；expires 只寫日期時當天結束前有效 | T-012；打錯字不該把所有人擋在外面；撤銷改檔即生效 |
 | D-045 | 2026-12-05 | B | 角色白名單用「排除法」：business＝全部工具減 query、profile、治理寫入，analyst＝減寫入；之後新增的讀取工具（如 compute）自動開放；沒寫 role／tools 的舊設定維持全部工具 | T-012、D-038；與 T-011 並行不必互相等 |
 | D-046 | 2026-12-05 | B | 收款率遷移為衍生比率：新增 ar_settled_amount、ar_billed_amount，ar_collection_rate 保留為指引（aggregate: ratio 仍可載入，供自由 SQL 參考；compute 拒絕並指向 ratio_to）；:as_of 在 sources.run 統一自動綁定 | T-012、D-037；不動受保護的 eval/questions.yaml |
+| D-047 | 2026-12-05 | B | compute：confidential／pii 維度一律不能當篩選（含 =、in），因為等值也能逐一列舉 | T-016（T-011 驗收 V-04）；D-034 只允許彙總 |
+| D-048 | 2026-12-05 | B | compute：指標值不遮罩（即使來自機密欄），遮罩改在 compute.py 依維度判斷，只看維度欄與其 _label | T-016（V-07）；與 D-034「彙總允許」及 query 一致 |
+| D-049 | 2026-12-05 | B | compute：compare＋時間分組依序對齊期間桶（偏移），桶數不同或期間無終點就拒絕，不做部分對齊 | T-016（V-06） |
+| D-050 | 2026-12-05 | B | compute：不信任宣告的基數；關聯的目標欄不是目標表 keys 就跳過並在 list_dimensions.problems 說明，不嘗試去重 | T-016（V-01）；寧可到不了也不重複計算 |
