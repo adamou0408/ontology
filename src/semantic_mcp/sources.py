@@ -798,8 +798,15 @@ class _PrivGuard:
                 print(f"警告：{self.label} 的資料庫帳號讀得到機密／個資欄位 {listed}；SEMANTIC_ALLOW_SENSITIVE_READ=1 已放行",
                       file=sys.stderr)
                 return
-            self.bad = (f"{self.label} 的資料庫帳號讀得到（或無法確認讀不到）機密／個資欄位 {listed}，"
-                        "拒絕在這個連線上執行（docs/deploy.md 1.1）；REVOKE 之後會自動恢復")
+            missing = [p for p in problems if "找不到這個表或欄" in p]
+            readable = [p for p in problems if p not in missing]
+            parts = []   # 讀得到→REVOKE；找不到→修欄名或結構（T-024 T22V-7：訊息依原因分開）
+            if readable:
+                parts.append(f"讀得到機密／個資欄位 {'、'.join(readable)}（REVOKE 之後會自動恢復）")
+            if missing:
+                parts.append(f"無法確認讀不到機密／個資欄位 {'、'.join(missing)}（核可欄位的表名或欄名與資料庫不符；"
+                             "修正語意的 table／column 或資料庫結構後會自動恢復）")
+            self.bad = (f"{self.label} 的資料庫帳號{'；'.join(parts)}，拒絕在這個連線上執行（docs/deploy.md 1.1）")
             log.error("%s", self.bad)
         if self.bad:
             raise SensitiveReadable(self.bad)

@@ -15,6 +15,7 @@ import base64
 import math
 import os
 import re
+import unicodedata
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
@@ -861,13 +862,14 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 改錯了：history(id) 看版本，revert(id, version) 還原（還原後要重新核可）。文件：list_documents、read_document、collect。"""
 
 
-# 個資樣式（T-022 N-5）：台灣身分證／居留證、手機、市話、Email、16 位卡號
+# 個資樣式（T-022 N-5；T-024 T22V-6）：台灣身分證／新式與舊式居留證、手機、市話、Email、13～19 位卡號
 _PII_PATTERNS = (
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)"), "［身分證］"),
+    (re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{8}(?!\d)"), "［身分證］"),     # 舊式居留證（兩個英文字）
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "［Email］"),
     (re.compile(r"(?<!\d)(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)"), "［電話］"),
     (re.compile(r"(?<!\d)(?:\(0\d{1,2}\)|0\d{1,2})[-\s]?\d{3,4}[-\s]?\d{4}(?!\d)"), "［電話］"),
-    (re.compile(r"(?<!\d)\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}(?!\d)"), "［卡號］"),
+    (re.compile(r"(?<!\d)\d(?:[-\s]?\d){12,18}(?!\d)"), "［卡號］"),        # 13～19 位（AmEx 15 位等）
 )
 
 
@@ -875,9 +877,12 @@ def redact_pii(text: Any) -> Any:
     """把字串裡的身分證字號、電話、Email、卡號樣式換成標記（只認樣式，人名等仍可能留著）。"""
     if not isinstance(text, str):
         return text
+    # 先 NFKC：全形英數與＠（Ａ１２３…、０９１２…）也認得（T-024 T22V-6）；沒有命中就原樣回傳
+    norm = unicodedata.normalize("NFKC", text)
+    out = norm
     for pat, tag in _PII_PATTERNS:
-        text = pat.sub(tag, text)
-    return text
+        out = pat.sub(tag, out)
+    return text if out == norm else out
 
 
 def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):

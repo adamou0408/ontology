@@ -105,8 +105,6 @@ def test_confidential_dim_values_are_masked(tmp_path):
     assert {r[0] for r in rows(out)} == {"***"}
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-2 受限身分可依機密欄位分組：值遮了但結果依機密值排序（排名外洩），"
-                                       "而且這段 SQL 在 compute 角色（讀得到機密欄）上執行")
 def test_restricted_cannot_group_by_confidential_dimension(tmp_path):
     s = _with_conf_dim(tmp_path)
     out = Computer(s, "s", today="2026-12-01", restricted=True).compute("line_count", group_by=["hdr_cost"])
@@ -114,8 +112,6 @@ def test_restricted_cannot_group_by_confidential_dimension(tmp_path):
     assert "error" in out, out
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-8 指標 SQL 不寫出機密欄名（l.*、to_jsonb(l)）也讀得到機密值，"
-                                       "_reads_sensitive 判成沒讀到，細粒度限制不套用")
 def test_reads_sensitive_sees_star_and_row_value(tmp_path):
     r = _store(tmp_path)
     write(r, "s/metrics/amount2.yaml", {
@@ -168,8 +164,6 @@ def test_redact_pii_mixed_chinese(text):
     assert not re.search(r"\d{6,}|@", out.replace("-", "").replace(" ", "")), out
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-6 全形字（Ａ１２３…、０９１２…、＠）、舊式居留證（兩個英文字）、"
-                                       "15 位卡號沒有遮")
 @pytest.mark.parametrize("text", [
     "身分證Ａ１２３４５６７８９",
     "手機０９１２３４５６７８",
@@ -183,8 +177,6 @@ def test_redact_pii_fullwidth_and_variants(text):
 
 # ====================================================================== N-4 權限重查
 
-@pytest.mark.xfail(strict=True, reason="T22V-7 權限重查與啟動檢查把草稿欄位也算進去：一個打錯欄名的草稿"
-                                       "就讓整個 Source 對所有人 fail closed")
 def test_privilege_fields_exclude_drafts(tmp_path):
     r = _store(tmp_path)
     write(r, "s/fields/ln_typo.yaml", {"name": "打錯", "table": "ln", "column": "pricee", "meaning": "m",
@@ -195,8 +187,6 @@ def test_privilege_fields_exclude_drafts(tmp_path):
 
 # ====================================================================== 存量（snapshot）
 
-@pytest.mark.xfail(strict=True, reason="T22V-3 宣告 snapshot_field 但 SQL 沒輸出快照日欄：沒給 period 時把所有快照"
-                                       "相加（109，應為 13），沒有錯誤也沒有說明")
 def test_snapshot_field_not_in_outputs_is_refused_or_latest(tmp_path):
     s = _snap_table(tmp_path, {"snapshot_field": "bal_snap"})
     write(s.root, "s/metrics/balance.yaml", {
@@ -208,15 +198,12 @@ def test_snapshot_field_not_in_outputs_is_refused_or_latest(tmp_path):
     assert s.errors() or "error" in out or out["rows"] == [[13.0]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-3 存量型指標沒有 time_field：沒給 period 時把所有快照相加，沒有警告")
 def test_snapshot_without_time_field_warns_or_refuses(tmp_path):
     s = _snap_table(tmp_path, {})
     out = Computer(s, "s", today="2026-12-01").compute("balance")
     assert "error" in out or out.get("warnings") or out.get("applied"), out
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-4 事件日模式（主鍵不含時間欄）沒給 period：applied 說「不把各期相加」，"
-                                       "實際把所有列相加（109）")
 def test_event_mode_implicit_period_note_is_truthful(tmp_path):
     s = _snap_table(tmp_path, {"time_field": "bal_snap"})
     write(s.root, "s/tables/bal.yaml", {"name": "月底餘額", "source": "db", "physical": "bal", "grain": "一筆",
@@ -266,8 +253,6 @@ def test_named_window_variants_masked(sql):
 NON_LETTER_TAGS = ["１", "😀", "　", "・"]
 
 
-@pytest.mark.xfail(strict=True, reason="T22V-5 PG 的 $tag$ 可用任何非 ASCII 字元（全形數字、emoji、全形空白、・），"
-                                       "_DOLLAR_TAG 只認 Unicode 字母，規則條件被當成有寫")
 @pytest.mark.parametrize("dialect", ["postgresql", None])
 @pytest.mark.parametrize("tag", NON_LETTER_TAGS)
 def test_non_letter_dollar_tag_does_not_satisfy_rule(dialect, tag):

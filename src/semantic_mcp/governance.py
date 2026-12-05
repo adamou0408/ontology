@@ -779,9 +779,11 @@ class Governance:
             except Exception:  # noqa: BLE001  判斷不了：兩種解讀都要成立（norm_sql 的 fail closed）
                 gd = None
             g = norm_sql(q.get("gold") or "", gd)
+            # D-071 延伸到 gold（T-024）：gold（去註解後）沒碰規則約束的表時不要求它的條件（例：分母在另一個 Source）
+            applied_sql = {r for r in applied if store.sql_binds_rule(q.get("gold") or "", gd, r)}
             satisfied = {r for r in applied if any(norm_sql(f, gd) in g for f in store.objects[r].sql_any)}
             reasons += [f"套用規則 {r}，但標準答案沒有它的條件（{' 或 '.join(store.objects[r].sql_any)}）"
-                        for r in sorted(applied - satisfied)]
+                        for r in sorted(applied_sql - satisfied)]
             if baseline and qid in baseline:
                 reasons += [f"不再套用規則 {r}（標準答案需要它）" for r in sorted(set(baseline[qid]["rules"]) - applied)]
             try:                       # 每題在自己的 Source 上跑（T-012：題目可覆蓋 source／package）
