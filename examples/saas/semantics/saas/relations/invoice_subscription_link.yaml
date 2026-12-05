@@ -1,6 +1,6 @@
 id: invoice_subscription_link
 name: 發票 → 訂閱
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: plan_id
 name: 方案編號
-status: draft
+status: approved
 aliases:
 - plan id
 provenance:

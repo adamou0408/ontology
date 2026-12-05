@@ -1,6 +1,6 @@
 id: invoice_billing_reason
 name: 開票原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

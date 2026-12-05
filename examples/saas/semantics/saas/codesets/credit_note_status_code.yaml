@@ -1,6 +1,6 @@
 id: credit_note_status_code
 name: 折讓單狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

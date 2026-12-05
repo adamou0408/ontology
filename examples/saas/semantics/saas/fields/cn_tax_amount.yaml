@@ -1,6 +1,6 @@
 id: cn_tax_amount
 name: 折讓稅額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

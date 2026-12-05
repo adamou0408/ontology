@@ -1,6 +1,6 @@
 id: price_unit_amount
 name: 方案單價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

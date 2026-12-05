@@ -1,19 +1,27 @@
-"""敏感欄位遮罩（T-010 R-03，D-034；T-015 補強整列參照與別名欄位清單）。
+"""敏感欄位遮罩（T-010 R-03，D-034；T-015 補強整列參照與別名欄位清單；T-019 補 star 欄位清單與表函式）。
 
 規則：輸出欄位的運算式裡直接用到敏感欄位（直接選取、CAST、運算、CASE、MIN／MAX、string_agg、視窗函式…）就遮罩成 ***；
 只在 SUM／AVG／COUNT／STDDEV／VARIANCE（非視窗）裡用到的不遮罩（彙總數字允許）。
 經過 CTE、子查詢、UNION 改名的欄位會追到底（名稱層級：改名後的別名也當成敏感）。SELECT * 依結果欄名比對。
 
-T-015（驗收 I-1、I-2）另外當成「沾到敏感欄位」、一律遮罩（不確定就遮，安全的一側）：
-- 整列參照：把表名、別名、CTE 名當欄位用（`SELECT c FROM coptd c`、`row_to_json(c)`、`json_agg(c)`、
-  `to_jsonb(c) -> 'x'`），以及出現在運算式裡的 `c.*`、`*`（`to_jsonb(c.*)`、`ROW(c.*)`）。COUNT(*) 不算
+「沾到敏感欄位的關係」（受污染關係）：實體表（這裡不知道實體表有哪些欄位，一律算）、內容沾到敏感欄位的
+CTE／子查詢、參數沾到敏感欄位的表函式（unnest、json_each、jsonb_each_text、generate_series…）、VALUES、LATERAL。
+以下一律當成沾到敏感欄位、遮罩（不確定就遮，安全的一側）：
+- 整列參照：把受污染關係的名稱當欄位用（`SELECT c FROM coptd c`、`row_to_json(c)`、`json_agg(c)`、
+  `to_jsonb(c) -> 'x'`），以及出現在運算式裡的 `c.*`、`*`（`to_jsonb(c.*)`、`ROW(c.*)`）。COUNT(*) 不算。
+  沒沾到敏感欄位的表函式別名（`generate_series('2026-01-01'::date, …) m` 的 m）不算整列參照（T-019：不過度遮罩）
 - 實體表的別名欄位清單（`coptd AS c(a, b, …)`）：這裡不知道實體欄位順序，清單裡的名字全部當成敏感
-- VALUES、unnest、表函式、LATERAL 等來源：參數或內容沾到敏感欄位，就把它的別名和別名欄位都當成敏感
+- CTE／子查詢的欄位清單套在含 `*` 的查詢上（`WITH x(a, …, g) AS (SELECT * FROM coptd)`）：`*` 之後位置對不上，
+  從 `*` 起的名字全部當成敏感；UNION 某一段有 `*` 時同理（T-019 VM-1、VM-2）
+- 受污染的表函式：別名、別名欄位都當成敏感；`別名.欄` 一律遮；沒有欄位清單時（`json_each(json_array(amt))`
+  的 value、`unnest(ARRAY[amt])` 的 unnest），同一層 SELECT 裡沒有指明來源的欄位一律遮（T-019 VM-3）
 
 這是應用層的縱深防禦，擋不住所有繞法（例如 WHERE 條件逐步試值、以唯一鍵 GROUP BY 再 SUM）；
-真正的防線是資料庫：各部門角色對敏感欄位 REVOKE SELECT（docs/deploy.md）。
+真正的防線是資料庫：各部門角色對敏感欄位 REVOKE SELECT（docs/deploy.md 1.1；正式模式啟動時檢查，T-019）。
 """
 from __future__ import annotations
+
+from dataclasses import dataclass, field
 
 import sqlglot
 from sqlglot import exp
@@ -25,10 +33,20 @@ _SAFE_AGGS = tuple(getattr(exp, n) for n in ("Sum", "Avg", "Count", "Stddev", "S
 _SETOP = getattr(exp, "SetOperation", exp.Union)
 
 
-def _leaks(node, names: set[str], rels: set[str] = frozenset(), safe: bool = True) -> bool:
-    """運算式是否讓敏感欄位的值原樣（或可還原地）出現在結果裡。rels：查詢裡的表名、別名、CTE 名（整列參照）。"""
+@dataclass
+class _Ctx:
+    names: set[str]                                   # 敏感欄名（含改名後的別名）
+    rels: set[str] = field(default_factory=set)       # 受污染關係的名稱（整列參照會洩漏）
+    fnrels: set[str] = field(default_factory=set)     # 受污染表函式的別名（別名.欄 一律遮）
+    bare: set[int] = field(default_factory=set)       # id(SELECT)：FROM 有沒欄位清單的受污染表函式
+
+
+def _leaks(node, names: set[str], rels: set[str] = frozenset(), safe: bool = True,
+           fnrels: set[str] = frozenset(), bare: bool = False) -> bool:
+    """運算式是否讓敏感欄位的值原樣（或可還原地）出現在結果裡。rels：受污染關係名稱（整列參照）；
+    fnrels：受污染表函式的別名；bare：同一層 FROM 有沒欄位清單的受污染表函式（沒有指明來源的欄位一律算）。"""
     if isinstance(node, exp.Window):
-        return _leaks(node.this, names, rels, safe=False) if node.this is not None else False
+        return _leaks(node.this, names, rels, False, fnrels, bare) if node.this is not None else False
     if safe and isinstance(node, _SAFE_AGGS):
         return False
     if isinstance(node, exp.Column):
@@ -37,14 +55,16 @@ def _leaks(node, names: set[str], rels: set[str] = frozenset(), safe: bool = Tru
         name = node.name.lower()
         if name in names:
             return True
-        if not node.table and name in rels:            # 表名／別名當欄位用 = 整列
+        if not node.table and (bare or name in rels):  # 表名／別名當欄位用 = 整列
+            return True
+        if node.table and node.table.lower() in fnrels:
             return True
     if isinstance(node, exp.Star):                     # 運算式裡的 *（COUNT(*) 在上面已放行）
         return True
     if isinstance(node, exp.Dot) and isinstance(node.expression, exp.Identifier) \
             and node.expression.name.lower() in names:
         return True
-    return any(_leaks(c, names, rels, safe) for c in node.iter_expressions())
+    return any(_leaks(c, names, rels, safe, fnrels, bare) for c in node.iter_expressions())
 
 
 def _branches(node) -> list:
@@ -60,16 +80,29 @@ def _is_star(p) -> bool:
     return isinstance(p, exp.Star) or (isinstance(p, exp.Column) and isinstance(p.this, exp.Star))
 
 
-def _relations(tree) -> set[str]:
-    """查詢裡所有表名、別名、CTE 名（小寫）。"""
-    out = set()
-    for t in tree.find_all(exp.Table):
-        if t.name:
-            out.add(t.name.lower())
-    for ta in tree.find_all(exp.TableAlias):
-        if ta.name:
-            out.add(ta.name.lower())
-    return out
+def _from_items(sel: exp.Select) -> list:
+    """SELECT 的 FROM／JOIN 來源（表、子查詢、表函式、LATERAL、VALUES…）。"""
+    f = sel.args.get("from_") or sel.args.get("from")
+    items = [f.this] if f is not None and f.this is not None else []
+    items += [j.this for j in sel.args.get("joins") or [] if j.this is not None]
+    items += list(sel.args.get("laterals") or [])
+    return items
+
+
+def _query_body(item):
+    """FROM 來源是子查詢（含 LATERAL 子查詢）而且裡面是 SELECT／UNION 時回傳查詢本體；VALUES 等回傳 None。"""
+    if isinstance(item, exp.Lateral) and isinstance(item.this, exp.Subquery):
+        item = item.this
+    if isinstance(item, exp.Subquery) and _branches(item.this):
+        return item.this
+    return None
+
+
+def _alias(item) -> tuple[str, list[str]]:
+    ta = item.args.get("alias")
+    if not isinstance(ta, exp.TableAlias):
+        return "", []
+    return (ta.name or "").lower(), [c.name.lower() for c in ta.args.get("columns") or []]
 
 
 def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str]) -> list[int]:
@@ -82,59 +115,99 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
         return list(range(len(result_cols)))
     if tree is None:
         return list(range(len(result_cols)))
-    names = {n.lower() for n in sensitive}
-    rels = _relations(tree)
+    cx = _Ctx({n.lower() for n in sensitive})
+    ctes = {c.alias_or_name.lower(): c for c in tree.find_all(exp.CTE) if c.alias_or_name}
 
-    def leaks(node) -> bool:
-        return _leaks(node, names, rels)
+    def leaks(node, sel=None) -> bool:
+        return _leaks(node, cx.names, cx.rels, True, cx.fnrels, sel is not None and id(sel) in cx.bare)
 
-    def add(new) -> bool:
-        new = {a for a in new if a} - names
-        names.update(new)
+    def add(s: set, new) -> bool:
+        new = {a for a in new if a} - s
+        s.update(new)
         return bool(new)
 
+    def star_tainted(sel) -> bool:
+        return any(item_tainted(i) for i in _from_items(sel))
+
+    def body_tainted(body) -> bool:
+        return any(_is_star(p) and star_tainted(b) or not _is_star(p) and leaks(p, b)
+                   for b in _branches(body) for p in b.expressions)
+
+    def item_tainted(item) -> bool:
+        if isinstance(item, exp.Table) and isinstance(item.this, exp.Identifier):
+            cte = ctes.get(item.name.lower())
+            return body_tainted(cte.this) if cte is not None and not item.db else True   # 實體表：不知道欄位，算
+        body = _query_body(item)
+        if body is not None:
+            return body_tainted(body)
+        return any(leaks(c) for c in item.iter_expressions() if not isinstance(c, exp.TableAlias))
+
     def add_positional(bs, targets) -> bool:
-        return add(a for i, a in enumerate(targets)
-                   if any(i < len(b.expressions) and leaks(b.expressions[i]) for b in bs))
+        """欄位清單或 UNION 第一段的名稱：任一段同位置沾到敏感欄位就加入；某段有 * 時，從 * 起位置對不上，全部加入。"""
+        hit = []
+        for i, a in enumerate(targets):
+            for b in bs:
+                ps = b.expressions
+                star = next((k for k, p in enumerate(ps) if _is_star(p)), None)
+                if star is not None and i >= star:
+                    if star_tainted(b):
+                        hit.append(a)
+                        break
+                elif i < len(ps) and leaks(ps[i], b):
+                    hit.append(a)
+                    break
+        return add(cx.names, hit)
 
     changed = True
-    while changed:   # 別名、欄位清單、UNION 同位置欄位：沾到敏感欄位的名稱都加入，直到不再增加
+    while changed:   # 別名、欄位清單、UNION 同位置欄位、受污染關係：加入後再掃，直到不再增加
         changed = False
+        for name, cte in ctes.items():
+            if body_tainted(cte.this):
+                changed |= add(cx.rels, [name])
+            _, cols = _alias(cte)
+            if cols:
+                changed |= add_positional(_branches(cte.this), cols)
         for sel in tree.find_all(exp.Select):
-            changed |= add(p.alias_or_name.lower() for p in sel.expressions if not _is_star(p) and leaks(p))
+            changed |= add(cx.names, (p.alias_or_name.lower() for p in sel.expressions if not _is_star(p) and leaks(p, sel)))
+            for item in _from_items(sel):
+                alias, cols = _alias(item)
+                body = _query_body(item)
+                if body is not None:
+                    if cols:
+                        changed |= add_positional(_branches(body), cols)
+                    if alias and body_tainted(body):
+                        changed |= add(cx.rels, [alias])
+                    continue
+                if not item_tainted(item):
+                    continue
+                if isinstance(item, exp.Table) and isinstance(item.this, exp.Identifier):
+                    # 實體表（或 CTE）：整列參照；改名的欄位清單不知道實體欄位順序，清單裡的名字都當成敏感
+                    changed |= add(cx.rels, [item.name.lower(), alias])
+                    changed |= add(cx.names, cols)
+                    continue
+                # 表函式、unnest、VALUES、LATERAL 函式：別名與別名欄位都當成敏感；沒欄位清單時同層未指明來源的欄位都遮
+                changed |= add(cx.rels, [alias]) | add(cx.fnrels, [alias]) | add(cx.names, [alias, *cols])
+                if not cols and id(sel) not in cx.bare:
+                    cx.bare.add(id(sel))
+                    changed = True
         for node in list(tree.find_all(_SETOP)):
             bs = _branches(node)
             if bs:
                 changed |= add_positional(bs, [p.alias_or_name.lower() for p in bs[0].expressions])
-        for ta in tree.find_all(exp.TableAlias):
-            cols = [c.name.lower() for c in ta.args.get("columns") or []]
-            parent = ta.parent
-            if isinstance(parent, exp.Lateral) and isinstance(parent.this, exp.Subquery):
-                parent = parent.this
-            if isinstance(parent, (exp.Subquery, exp.CTE)) and _branches(parent.this):
-                if cols:
-                    changed |= add_positional(_branches(parent.this), cols)
-                continue
-            if isinstance(parent, exp.Table) and isinstance(parent.this, exp.Identifier):
-                # 實體表（或 CTE）改名：不知道實體欄位順序，清單裡的名字都當成敏感
-                changed |= add(cols)
-                continue
-            # VALUES、unnest、表函式、LATERAL 函式…：內容沾到敏感欄位就把別名和別名欄位都當成敏感
-            body = [c for c in parent.iter_expressions() if c is not ta] if parent is not None else []
-            if any(leaks(c) for c in body):
-                changed |= add([ta.name.lower(), *cols])
     outer = _branches(tree)
     if not outer:
         return list(range(len(result_cols)))
     n = len(result_cols)
-    out: set[int] = {i for i, c in enumerate(result_cols) if str(c).lower() in names}
+    out: set[int] = {i for i, c in enumerate(result_cols) if str(c).lower() in cx.names}
     for b in outer:
         ps = b.expressions
         stars = [i for i, p in enumerate(ps) if _is_star(p)]
         if not stars:
-            out |= {i for i, p in enumerate(ps) if leaks(p)}
+            out |= {i for i, p in enumerate(ps) if leaks(p, b)}
             continue
-        out |= {i for i, p in enumerate(ps[:stars[0]]) if leaks(p)}          # * 前面的欄位位置固定
+        out |= {i for i, p in enumerate(ps[:stars[0]]) if leaks(p, b)}       # * 前面的欄位位置固定
         tail = ps[stars[-1] + 1:]                                               # * 後面的欄位從結尾數
-        out |= {n - len(tail) + j for j, p in enumerate(tail) if leaks(p)}
+        out |= {n - len(tail) + j for j, p in enumerate(tail) if leaks(p, b)}
+        if id(b) in cx.bare:                                                    # * 展開了沒欄位清單的受污染表函式
+            out |= set(range(stars[0], n - len(tail)))
     return sorted(i for i in out if 0 <= i < n)

@@ -1,6 +1,6 @@
 id: invoice_tax_amount
 name: 發票稅額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: invoice_invoice_id
 name: 發票內部編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

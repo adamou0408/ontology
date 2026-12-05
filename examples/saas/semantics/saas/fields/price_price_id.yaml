@@ -1,6 +1,6 @@
 id: price_price_id
 name: 價格編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

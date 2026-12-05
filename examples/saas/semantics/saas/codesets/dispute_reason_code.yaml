@@ -1,6 +1,6 @@
 id: dispute_reason_code
 name: 爭議原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

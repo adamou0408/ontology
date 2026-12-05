@@ -1,6 +1,6 @@
 id: payments
 name: 付款嘗試
-status: draft
+status: approved
 aliases:
 - 付款紀錄
 - 扣款紀錄

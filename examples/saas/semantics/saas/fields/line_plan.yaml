@@ -1,6 +1,6 @@
 id: line_plan
 name: 明細方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

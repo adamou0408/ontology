@@ -1,6 +1,6 @@
 id: payment_account
 name: 付款帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

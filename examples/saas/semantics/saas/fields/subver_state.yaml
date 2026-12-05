@@ -1,6 +1,6 @@
 id: subver_state
 name: 版本狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

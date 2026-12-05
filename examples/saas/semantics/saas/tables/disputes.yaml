@@ -1,6 +1,6 @@
 id: disputes
 name: 信用卡爭議
-status: draft
+status: approved
 aliases:
 - chargeback
 - 爭議款

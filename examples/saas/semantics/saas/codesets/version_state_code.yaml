@@ -1,6 +1,6 @@
 id: version_state_code
 name: 訂閱版本狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

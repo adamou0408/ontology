@@ -1,6 +1,6 @@
 id: account_churned_at
 name: 帳號流失日標記
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

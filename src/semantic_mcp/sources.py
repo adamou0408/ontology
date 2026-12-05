@@ -25,7 +25,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-from datetime import date
+import sqlite3
+from datetime import date, time as _dtime, timedelta as _timedelta
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -54,7 +55,9 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
                        "xmlexists", "pg_exec", "pg_logical", "pg_replication",
                        "pg_current_logfile", "pg_hba", "pg_ident", "pg_config", "pg_show_all_file", "pg_read_binary",
                        # pg_stat_get_activity()、pg_stat_get_backend_activity() 等於 pg_stat_activity 的函式版本（T-015 I-7）
-                       "pg_stat_get_")
+                       "pg_stat_get_",
+                       # pg_stat_statements(true)：同名檢視的函式版本（T-019 VD-1）
+                       "pg_stat_statements")
 # 這些系統表／檢視看得到別人的 SQL、密碼雜湊、伺服器設定檔（R-19）
 _DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping", "pg_user_mappings",
                 "pg_hba_file_rules", "pg_ident_file_mappings", "pg_file_settings", "pg_stat_statements",
@@ -234,6 +237,8 @@ def engine(url: str) -> Engine:
 
 _QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')
 _HEX = re.compile(r"\b0x[0-9a-f]{2,}\b", re.I)
+_DIGITS = re.compile(r"[-+]?\d+(?:[.,:]\d+)*")
+_DATA_STATES = ("22", "23", "54")
 _CONN_WORDS = ("connection to server", "could not connect", "connection refused", "timeout expired",
                "could not translate host", "server closed the connection", "connection failed",
                "failed to resolve host", "name or service not known", "nodename nor servname",
@@ -250,13 +255,14 @@ class ResultTooLarge(RuntimeError):
 
 
 class QueryTimeout(RuntimeError):
-    """超過語句時限（SQLite 用 progress_handler 中斷，T-015 I-8）。"""
+    """超過語句時限（SQLite 用 progress_handler 中斷，T-015 I-8），或 SQLite 單一字串／blob 超過大小上限（T-019 VT-1）。"""
 
 
 def safe_error(e: BaseException, sql: str | None = None) -> str:
     """回給用戶端的資料庫錯誤（R-14，T-015 I-3、I-6 加強）：
     - 只留第一行；引號裡的片段一律換成 "…"，除非它原樣出現在使用者自己的 SQL 裡（例如不存在的欄名，agent 才能自己修）
-      而且不是資料類錯誤（SQLSTATE 22／23）。資料值（例如 regclass、current_setting 轉型失敗）不在 SQL 裡，所以不會回傳
+      而且不是資料類錯誤（SQLSTATE 22／23／54）。資料值（例如 regclass、current_setting 轉型失敗）不在 SQL 裡，所以不會回傳
+    - 資料類錯誤（SQLSTATE 22／23／54）的訊息裡所有數字換成 …：chr／make_date／get_byte 的錯誤不加引號就帶出值（T-019 VE-1）
     - 0x 開頭的位元組序列去掉；主機、埠去掉
     - 連線階段的錯誤（SQLSTATE 08／28、DNS 失敗、PostgreSQL 驅動沒有 SQLSTATE 的錯誤）只說「連不上」
     - 附上 SQLSTATE 與類別提示
@@ -277,7 +283,8 @@ def safe_error(e: BaseException, sql: str | None = None) -> str:
     if "interrupted" == low.strip() or state == "57014":
         return "查詢超過時限被中斷（SEMANTIC_STATEMENT_TIMEOUT_MS）；請加條件縮小範圍或改用彙總"
     stmt = (sql if sql is not None else str(getattr(e, "statement", "") or "")).lower()
-    data_error = state.startswith(("22", "23"))
+    # 資料類錯誤（22 資料值、23 限制條件、54 程式限制）的訊息會帶出資料值（chr(單價+…) → 「… 2002080」，T-019 VE-1）
+    data_error = state.startswith(_DATA_STATES)
 
     def keep(m: re.Match) -> str:
         q = m.group(0)
@@ -288,6 +295,8 @@ def safe_error(e: BaseException, sql: str | None = None) -> str:
     msg = _QUOTED.sub(keep, msg)
     msg = _HEX.sub("0x…", msg)
     msg = re.sub(r"\b(?:host|hostaddr|port)\s*[=:]\s*\S+", "", msg)
+    if data_error:   # 只留錯誤種類的文字，數字一律去掉（不論有沒有引號）
+        msg = _DIGITS.sub("…", msg)
     if state:
         hint = _STATE_HINT.get(state[:2])
         msg += f"（SQLSTATE {state}" + (f"，{hint}" if hint else "") + "）"
@@ -338,18 +347,23 @@ def max_result_bytes() -> int:
         return MAX_RESULT_BYTES
 
 
+_time_types = (_dtime, _timedelta)
+
+
 def _row_bytes(row) -> int:
-    """一列大約佔多少位元組（字串、位元組算長度，其他值算 16）。"""
+    """一列大約佔多少位元組：字串、位元組算長度；None、bool、int、float、日期算 16；
+    其他（Decimal、range、dict、list、未知型別）算 len(str(v))（10 萬位的 numeric 不會只算 16，T-019 VB-1）。"""
     n = 0
     for v in row:
         if isinstance(v, (str, bytes, bytearray)):
             n += len(v)
         elif isinstance(v, memoryview):
             n += v.nbytes
-        elif isinstance(v, (dict, list, tuple)):
-            n += len(repr(v))
-        else:
+        elif v is None or isinstance(v, (bool, float, date, _time_types)) or \
+                (isinstance(v, int) and -(1 << 63) <= v < (1 << 63)):
             n += 16
+        else:
+            n += max(16, len(str(v)))
     return n
 
 
@@ -384,7 +398,17 @@ def _sqlite_deadline(con):
     raw = con.connection.driver_connection
     deadline = time.monotonic() + _timeout_ms() / 1000
     raw.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 10_000)
-    return lambda: raw.set_progress_handler(None, 0)
+    # progress_handler 只在指令之間檢查：單一個很慢的字串函式（巢狀 replace(hex(zeroblob(N)))）要跑完才中斷。
+    # 再限制單一字串／blob 的大小（SQLITE_LIMIT_LENGTH＝結果位元組上限），超過時 SQLite 立刻報錯（T-019 VT-1）
+    old = None
+    if hasattr(raw, "setlimit"):
+        old = raw.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, max(1_000_000, max_result_bytes()))
+
+    def restore():
+        raw.set_progress_handler(None, 0)
+        if old is not None:
+            raw.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, old)
+    return restore
 
 
 def run(url: str, sql: str, params: dict | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
@@ -438,6 +462,9 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
             if restore and "interrupted" in str(e).lower():
                 raise QueryTimeout(f"查詢超過時限 {_timeout_ms()} ms 被中斷（SEMANTIC_STATEMENT_TIMEOUT_MS）；"
                                    "請加條件縮小範圍或改用彙總") from e
+            if restore and "too big" in str(e).lower():
+                raise QueryTimeout("查詢中的字串或 blob 超過大小上限（SEMANTIC_MAX_RESULT_BYTES）被中斷；"
+                                   "請加條件縮小範圍或改用彙總") from e
             raise
         finally:
             if restore:
@@ -454,6 +481,31 @@ _COLUMNS_SQL = {
     "postgresql": ("SELECT table_name, column_name, data_type FROM information_schema.columns "
                    "WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position"),
 }
+
+
+# 連線角色對哪些欄位有 SELECT 權（表層級或欄位層級都算；T-019）。表或欄位不存在的不列（不報錯）
+_COLUMN_PRIV_SQL = {
+    "postgresql": text(
+        "SELECT x.t, x.c FROM unnest(CAST(:ts AS text[]), CAST(:cs AS text[])) AS x(t, c) "
+        "JOIN pg_class k ON k.oid = to_regclass(quote_ident(x.t)) "
+        "JOIN pg_attribute a ON a.attrelid = k.oid AND lower(a.attname) = lower(x.c) AND a.attnum > 0 "
+        "AND NOT a.attisdropped "
+        "WHERE has_column_privilege(k.oid, a.attnum, 'SELECT') ORDER BY 1, 2"),
+}
+
+
+def readable_columns(url: str, cols: list[tuple[str, str]]) -> list[tuple[str, str]] | None:
+    """cols＝[(實體表, 實體欄)] 裡，目前連線角色讀得到（有 SELECT 權）的那些。
+    資料庫沒有欄位權限（SQLite）或不支援這項檢查的方言回傳 None。連不上照常丟例外。"""
+    if not cols:
+        return []
+    sql = _COLUMN_PRIV_SQL.get(dialect_of(url))
+    if sql is None:
+        return None
+    with engine(url).connect() as con:
+        rows = con.execute(sql, {"ts": [t for t, _ in cols], "cs": [c for _, c in cols]}).fetchall()
+        con.rollback()
+    return [(str(t), str(c)) for t, c in rows]
 
 
 def dialect_of(url: str) -> str:

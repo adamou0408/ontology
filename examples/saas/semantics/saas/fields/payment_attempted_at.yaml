@@ -1,6 +1,6 @@
 id: payment_attempted_at
 name: 付款時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

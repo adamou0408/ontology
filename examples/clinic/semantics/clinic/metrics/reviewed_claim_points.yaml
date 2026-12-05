@@ -1,6 +1,6 @@
 id: reviewed_claim_points
 name: 已核定批次申請點數
-status: draft
+status: approved
 aliases:
 - 核刪率分母
 provenance:

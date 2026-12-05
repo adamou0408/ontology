@@ -21,8 +21,8 @@ not_:
 - 看診日還沒到的預約
 sql: "SELECT r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, r.PTNO, r.RGWY\nFROM OPRG r\n\
   JOIN PTMA p ON p.PTNO = r.PTNO\nWHERE r.RGST = '0'\n  AND r.RGWY IN ('2','3')\n\
-  \  AND r.RGDT < printf('%03d%s', strftime('%Y','now','localtime') - 1911, strftime('%m%d','now','localtime'))\n\
-  \  AND COALESCE(p.PTFG,'') <> 'T'"
+  \  AND r.RGDT < printf('%03d%s', CAST(strftime('%Y', :as_of) AS INTEGER) - 1911,\
+  \ strftime('%m%d', :as_of))\n  AND COALESCE(p.PTFG,'') <> 'T'"
 uses:
 - registrations
 - patients

@@ -84,35 +84,29 @@ def test_masking_blocks_common_bypasses(sql, cols):
 
 
 # ---- 缺陷 VM-1：CTE／子查詢的欄位清單套在 SELECT * 上，只有第一個別名被當成敏感
-@pytest.mark.xfail(strict=True, reason="VM-1：WITH x(a,…,e) AS (SELECT * FROM t) 只遮第一個別名，第 5 欄（amt）改名後不遮")
 def test_cte_column_list_over_star_is_masked_sqlite(mt):
     _no_amt(mt.query("WITH x(a, b, c, d, e, f, g) AS (SELECT * FROM orders) SELECT e FROM x"))
 
 
-@pytest.mark.xfail(strict=True, reason="VM-1：子查詢別名欄位清單套在 SELECT * 上")
 def test_subquery_column_list_over_star_is_masked():
     assert masked_columns("SELECT e FROM (SELECT * FROM orders) AS s(a, b, c, d, e)", "postgresql",
                           {"amt"}, ["e"]) == [0]
 
 
 # ---- 缺陷 VM-2：UNION 非第一段是 SELECT *：只有第 0 欄被加入敏感名單，其他位置的敏感值照原樣
-@pytest.mark.xfail(strict=True, reason="VM-2：UNION 第二段 SELECT * FROM (SELECT doc, amt …)，amt 出現在 cust 欄")
 def test_union_star_branch_is_masked_sqlite(mt):
     _no_amt(mt.query("SELECT doc, cust FROM orders UNION ALL SELECT * FROM (SELECT doc, amt FROM orders)"))
 
 
 # ---- 缺陷 VM-3：表函式沒有欄位清單（或只有表別名）時，輸出欄名不受遮罩
-@pytest.mark.xfail(strict=True, reason="VM-3：json_each(json_array(amt)) 沒有欄位清單，value 欄是 amt 原值")
 def test_table_function_without_column_list_is_masked_sqlite(mt):
     _no_amt(mt.query("SELECT value FROM orders, json_each(json_array(amt))"))
 
 
-@pytest.mark.xfail(strict=True, reason="VM-3：表函式只有表別名（j），j.value 不檢查別名是否沾到敏感欄位")
 def test_table_function_alias_only_is_masked_sqlite(mt):
     _no_amt(mt.query("SELECT j.value FROM orders, json_each(json_object('k', amt)) j"))
 
 
-@pytest.mark.xfail(strict=True, reason="VM-3：PG 的 unnest／jsonb_each_text／generate_series 沒有欄位清單")
 @pytest.mark.parametrize("sql,cols", [
     ("SELECT unnest FROM orders, unnest(ARRAY[amt])", ["unnest"]),
     ("SELECT key, value FROM orders o, jsonb_each_text(to_jsonb(o))", ["key", "value"]),
@@ -122,7 +116,6 @@ def test_table_function_without_column_list_pg(sql, cols):
     assert masked_columns(sql, "postgresql", {"amt"}, cols)[-1:] == [len(cols) - 1]
 
 
-@pytest.mark.xfail(strict=True, reason="VM-1／VM-3：core（PostgreSQL）上 td011（單價，confidential）原值外流")
 @pytest.mark.parametrize("sql", [
     "WITH x(a, b, c, d, e, f, g) AS (SELECT * FROM coptd) SELECT g FROM x ORDER BY a, b, c LIMIT 3",
     "SELECT g FROM (SELECT * FROM coptd) AS s(a, b, c, d, e, f, g) ORDER BY a, b, c LIMIT 3",
@@ -145,8 +138,6 @@ def test_core_price_not_leaked(core, sql):
 
 # =================================================================== T-015 錯誤訊息（I-3、I-6）
 
-@pytest.mark.xfail(strict=True, reason="VE-1：safe_error 只遮引號裡的片段；chr／make_date／get_byte 的錯誤不加引號，"
-                                       "把機密值帶回來")
 @pytest.mark.parametrize("expr", [
     "chr(td011::int + 2000000)",
     "make_date(2020, td011::int, 1)",
@@ -172,8 +163,6 @@ def test_byte_cap_stops_wide_text(core, monkeypatch):
         run(PG_MOCK, "SELECT repeat('x', 100000) FROM generate_series(1, 500)")
 
 
-@pytest.mark.xfail(strict=True, reason="VB-1：_row_bytes 把 Decimal／Range 算成 16 位元組；10 萬位的 numeric × 500 列"
-                                       "（50 MB）穿過 1 MB 上限")
 @pytest.mark.parametrize("expr", ["repeat('9', 100000)::numeric", "numrange(0, repeat('9', 100000)::numeric)"])
 def test_byte_cap_counts_numeric_and_ranges(core, monkeypatch, expr):
     monkeypatch.setenv("SEMANTIC_MAX_RESULT_BYTES", str(1024 * 1024))
@@ -192,8 +181,6 @@ def test_sqlite_timeout_interrupts_loops(tmp_path, monkeypatch):
         run(f"sqlite:///{db}", "WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r) SELECT count(*) FROM r")
 
 
-@pytest.mark.xfail(strict=True, reason="VT-1：progress_handler 每 10000 個指令才檢查；單一個很慢的字串函式"
-                                       "（巢狀 replace(hex(zeroblob(N)))）跑完才中斷，超過時限數倍")
 def test_sqlite_timeout_single_heavy_function(tmp_path, monkeypatch):
     import sqlite3
     db = tmp_path / "t.db"
@@ -219,7 +206,6 @@ def test_deny_list_variants(sql):
         guard(sql, "postgresql")
 
 
-@pytest.mark.xfail(strict=True, reason="VD-1：pg_stat_statements 檢視被擋，但同名函式 pg_stat_statements(true) 沒擋")
 def test_pg_stat_statements_function_denied():
     with pytest.raises(Exception):
         guard("SELECT query FROM pg_stat_statements(true)", "postgresql")
@@ -306,8 +292,6 @@ def test_confidential_group_masked_with_order_and_top(shop):
     assert r["masked"] == ["client_score"] and r["rows"][0][0] == "***"
 
 
-@pytest.mark.xfail(strict=True, reason="VC-1：機密篩選只檢查主指標的維度；ratio_to 指標同名輸出欄源自機密欄時，"
-                                       "範圍篩選照樣套到分母，denominator 依門檻變化可二分出 clients.score")
 def test_confidential_filter_via_ratio_to_metric(tmp_path):
     url = load_sqlite(tmp_path / "shop.db")
     build_sem(tmp_path / "sem", url, "sqlite")
@@ -321,8 +305,6 @@ def test_confidential_filter_via_ratio_to_metric(tmp_path):
     assert "error" in r, r
 
 
-@pytest.mark.xfail(strict=True, reason="VC-2：fill_zero 把 growth 的 NULL（比較期為 0）也補成 0；"
-                                       "5 對 0 不是 0% 成長，與不加 fill_zero 的結果（None）不一致")
 def test_fill_zero_does_not_turn_undefined_growth_into_zero(shop):
     t, _ = shop
     kw = dict(period="2026Q3", compare="2026Q2", group_by=["month"])
@@ -332,8 +314,6 @@ def test_fill_zero_does_not_turn_undefined_growth_into_zero(shop):
     assert filled == plain
 
 
-@pytest.mark.xfail(strict=True, reason="VC-3：compare＋時間分組＋時間維度篩選：篩選值沒有對齊到比較期，"
-                                       "比較期被篩成空的，compare_value 靜默變 0（應為 202604 的 70 或拒絕）")
 def test_compare_with_time_filter_aligns_or_refuses(shop):
     t, _ = shop
     r = t.compute("amount", period="2026Q3", compare="2026Q2", group_by=["month"], filters={"month": "202607"})

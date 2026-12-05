@@ -1,6 +1,6 @@
 id: sub_collection_method
 name: 收款方式
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

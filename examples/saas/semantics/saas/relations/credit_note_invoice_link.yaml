@@ -1,6 +1,6 @@
 id: credit_note_invoice_link
 name: 折讓單 → 原發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

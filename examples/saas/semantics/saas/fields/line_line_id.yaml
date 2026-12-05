@@ -1,6 +1,6 @@
 id: line_line_id
 name: 明細編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

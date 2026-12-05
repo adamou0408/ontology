@@ -1,6 +1,6 @@
 id: sub_plan
 name: 訂閱目前方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

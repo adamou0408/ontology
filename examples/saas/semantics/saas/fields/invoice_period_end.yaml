@@ -1,6 +1,6 @@
 id: invoice_period_end
 name: 發票服務期間迄
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

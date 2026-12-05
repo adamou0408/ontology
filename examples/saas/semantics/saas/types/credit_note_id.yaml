@@ -1,6 +1,6 @@
 id: credit_note_id
 name: 折讓單編號
-status: draft
+status: approved
 aliases:
 - credit note id
 provenance:

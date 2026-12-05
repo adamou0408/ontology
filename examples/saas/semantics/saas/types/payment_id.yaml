@@ -1,6 +1,6 @@
 id: payment_id
 name: 付款嘗試編號
-status: draft
+status: approved
 aliases:
 - payment id
 provenance:

@@ -6,7 +6,9 @@
                                 身分與每包權限來自 token；路徑 /mcp
 
 兩種模式啟動前都檢查：語意包要存在（SEMANTIC_PACKAGE 不明確或不存在就拒絕）、語意不能有錯誤、
-稽核紀錄寫得進去、每個已核可 Source 在正式環境有連線環境變數且資料庫帳號不是 superuser（T-010c）；不通過就印出原因並以結束碼 2 結束，不帶病上線。
+稽核紀錄寫得進去、每個已核可 Source 在正式環境有連線環境變數且資料庫帳號不是 superuser（T-010c）、
+正式環境的資料庫帳號讀不到語意裡標成 confidential／pii 的欄位（T-019；SEMANTIC_ALLOW_SENSITIVE_READ=1 明確放行）；
+不通過就印出原因並以結束碼 2 結束，不帶病上線。
 """
 from __future__ import annotations
 
@@ -41,6 +43,9 @@ def prepare(http: bool = False):
     bad = check_roles(tools)              # 正式環境缺連線設定、資料庫帳號權限太大 → 不啟動（T-010c R-04、R-06）
     if bad:
         raise StartupError("Source 檢查沒通過：\n" + "\n".join(f"  {b}" for b in bad))
+    bad = check_sensitive_reads(tools)    # 正式環境：資料庫帳號讀得到機密欄位 → 不啟動（T-019）
+    if bad:
+        raise StartupError("資料庫權限檢查沒通過（docs/deploy.md 1.1）：\n" + "\n".join(f"  {b}" for b in bad))
     gov = Governance.from_env(tools)
     audit = AuditLog(default_path(tools.store.root))
     try:
@@ -67,6 +72,63 @@ def prepare(http: bool = False):
         if not any(u.can("read", tools.package) for u in table.users):
             print(f"提醒：授權設定檔裡沒有人能讀語意包 {tools.package}", file=sys.stderr)
     return tools, gov, audit, table
+
+
+def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
+    """Source 底下 confidential／pii 欄位：[(實體表, 實體欄, 欄位全名)]。"""
+    from .compute import MASKED_SENSITIVITY
+    out = []
+    for ffull, f in sorted(store.of_kind("field").items()):
+        if f.sensitivity not in MASKED_SENSITIVITY:
+            continue
+        t = store.resolve(f.table, store.package_of(ffull)) if f.table else None
+        if not t or t not in store.objects:
+            continue
+        tobj = store.objects[t]
+        if store.resolve(tobj.source, store.package_of(t)) == source_full:
+            out.append((tobj.physical or tobj.id, f.column, ffull))
+    return out
+
+
+def check_sensitive_reads(tools) -> list[str]:
+    """正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）啟動檢查（T-019）：每個已核可 Source 的資料庫帳號，
+    對語意裡標成 confidential／pii 的欄位不可有 SELECT 權（真正的防線在資料庫，應用層遮罩只是縱深防禦，D-034）。
+    回傳不能啟動的原因。SEMANTIC_ALLOW_SENSITIVE_READ=1 時只在 stderr 警告；資料庫沒有欄位權限（SQLite）或連不上只警告。"""
+    from .sources import dev_mode, readable_columns, safe_error, url_for
+    from .store import visible_sources
+    if dev_mode():
+        return []
+    allow = os.environ.get("SEMANTIC_ALLOW_SENSITIVE_READ", "0") == "1"
+    bad = []
+    for full in visible_sources(tools.store, tools.package):
+        src = tools.store.objects[full]
+        if src.status != "approved":
+            continue
+        fields = sensitive_fields(tools.store, full)
+        if not fields:
+            continue
+        try:
+            url = url_for(src, tools.store.root.parent)
+            readable = readable_columns(url, [(t, c) for t, c, _ in fields])
+        except Exception as e:  # noqa: BLE001  沒設連線已由 check_roles 擋下；連不上只警告
+            print(f"警告：Source {full} 現在連不上，沒有檢查機密欄位的資料庫權限（{safe_error(e)}）", file=sys.stderr)
+            continue
+        if readable is None:
+            print(f"警告：Source {full} 的資料庫沒有欄位權限（例如 SQLite），機密／個資欄位只靠應用層遮罩；"
+                  "正式環境請用 PostgreSQL 並 REVOKE（docs/deploy.md 1.1）", file=sys.stderr)
+            continue
+        got = {(t.lower(), c.lower()) for t, c in readable}
+        hit = [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) in got]
+        if not hit:
+            continue
+        listed = "、".join(hit)
+        if allow:
+            print(f"警告：Source {full} 的資料庫帳號讀得到機密／個資欄位 {listed}；"
+                  "SEMANTIC_ALLOW_SENSITIVE_READ=1 已明確放行，只剩應用層遮罩", file=sys.stderr)
+            continue
+        bad.append(f"{full}：資料庫帳號讀得到機密／個資欄位 {listed}；請對這個角色 REVOKE 這些欄位的 SELECT"
+                   "（docs/deploy.md 1.1），確定要放行請設 SEMANTIC_ALLOW_SENSITIVE_READ=1")
+    return bad
 
 
 def build_http_app(tools, gov, audit, table, host: str = "127.0.0.1"):

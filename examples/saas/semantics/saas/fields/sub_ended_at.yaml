@@ -1,6 +1,6 @@
 id: sub_ended_at
 name: 訂閱實際結束時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

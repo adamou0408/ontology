@@ -1,6 +1,6 @@
 id: dispute_closed_at
 name: 爭議結案時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

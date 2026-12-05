@@ -1,6 +1,6 @@
 id: refund_refund_id
 name: 退款編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

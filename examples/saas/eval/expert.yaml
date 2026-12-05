@@ -1,0 +1,1178 @@
+context: 今天是 2026-12-01。
+package: saas
+source: billing
+note: 領域專家（財務／RevOps 資料負責人）出的驗收題；gold 依公司正式口徑，naive 是常見的錯誤讀法。expect 為人工核對過的答案。
+questions:
+- id: E01
+  uses:
+  - mrr
+  question: 2026 年 10 月底的 MRR 是多少美元？【回答一個數字，取到小數 2 位】
+  expect: '9750089.89'
+  gold: |-
+    SELECT ROUND(SUM(value)::numeric, 2) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    )
+    SELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id, v.currency,
+           v.mrr_local / bfx.rate AS value
+    FROM ver v JOIN fx_rates bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int, 2025), 1, 1)
+    WHERE v.state IN ('active', 'past_due')
+    ) q WHERE snapshot_date = DATE '2026-10-31'
+  naive: |-
+    SELECT ROUND(SUM(mrr) / 100.0, 2) FROM subscriptions WHERE status IN ('active', 'past_due')
+- id: E02
+  uses:
+  - arr
+  - account_region
+  question: 2026 年 11 月底各地區（APAC、EMEA、NA）的 ARR 各是多少美元？【依 APAC、EMEA、NA 順序回答三個數字】
+  expect: 52184156.68 / 33964773.22 / 37498246.71
+  gold: |-
+    SELECT ROUND(SUM(CASE WHEN a.region = 'APAC' THEN q.value END)::numeric, 2) AS apac,
+           ROUND(SUM(CASE WHEN a.region = 'EMEA' THEN q.value END)::numeric, 2) AS emea,
+           ROUND(SUM(CASE WHEN a.region = 'NA' THEN q.value END)::numeric, 2) AS na
+    FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    )
+    SELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id, v.currency,
+           v.mrr_local / bfx.rate * 12 AS value
+    FROM ver v JOIN fx_rates bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int, 2025), 1, 1)
+    WHERE v.state IN ('active', 'past_due')
+    ) q JOIN accounts a ON a.account_id = q.customer_id WHERE q.snapshot_date = DATE '2026-11-30'
+  naive: |-
+    SELECT ROUND(SUM(CASE WHEN a.region = 'APAC' THEN s.mrr END) * 12 / 100.0, 2), ROUND(SUM(CASE WHEN a.region = 'EMEA' THEN s.mrr END) * 12 / 100.0, 2), ROUND(SUM(CASE WHEN a.region = 'NA' THEN s.mrr END) * 12 / 100.0, 2) FROM subscriptions s JOIN accounts a ON a.account_id = s.account_id WHERE s.status IN ('active', 'past_due') AND NOT a.is_test
+- id: E03
+  uses:
+  - churned_customers
+  question: 2026 年第三季流失了幾個客戶？【回答一個整數】
+  expect: '71'
+  gold: |-
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    w AS (
+      SELECT customer_id,
+             SUM(CASE WHEN snapshot_date = DATE '2026-06-30' THEN mrr ELSE 0 END) AS m0,
+             SUM(CASE WHEN snapshot_date = DATE '2026-09-30' THEN mrr ELSE 0 END) AS m1,
+             BOOL_OR(snapshot_date = DATE '2026-09-30' AND live) AS live1
+      FROM cust WHERE snapshot_date IN (DATE '2026-06-30', DATE '2026-09-30') GROUP BY customer_id
+    )
+    SELECT COUNT(*) FROM w WHERE m0 > 0 AND NOT COALESCE(live1, false)
+  naive: |-
+    SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    firstpaid AS (SELECT customer_id, MIN(snapshot_date) AS first_paid FROM cust WHERE mrr > 0 GROUP BY customer_id),
+    pairs AS (
+      SELECT x.end_date, x.customer_id,
+             SUM(x.start_local / bfx.rate) AS start_mrr, SUM(x.end_local / bfx.rate) AS end_mrr,
+             BOOL_OR(x.start_live) AS start_live, BOOL_OR(x.end_live) AS end_live
+      FROM (
+        SELECT sn.snapshot_date AS end_date, c.customer_id, c.currency, c.mrr_local AS start_local, 0 AS end_local,
+               c.live AS start_live, false AS end_live
+        FROM snaps sn JOIN cc c ON c.snapshot_date = (date_trunc('month', sn.snapshot_date) - INTERVAL '1 day')::date
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local, false, c.live FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.end_date)::int, 2025), 1, 1)
+      WHERE x.end_date > DATE '2024-12-31'
+      GROUP BY x.end_date, x.customer_id
+    )
+    SELECT p.end_date AS month_end, p.customer_id, 1 AS value
+    FROM pairs p WHERE p.start_mrr > 0 AND NOT p.end_live
+    ) q WHERE month_end BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'
+- id: E04
+  uses:
+  - gross_churned_mrr
+  - grr_base_mrr
+  - grr_retained_mrr
+  question: 2026 年第三季的毛收入流失率（gross revenue churn）是多少？【回答百分比，取到小數 2 位】
+  expect: '2.72'
+  gold: |-
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    w AS (
+      SELECT customer_id,
+             SUM(CASE WHEN snapshot_date = DATE '2026-06-30' THEN mrr ELSE 0 END) AS m0,
+             SUM(CASE WHEN snapshot_date = DATE '2026-09-30' THEN mrr ELSE 0 END) AS m1,
+             BOOL_OR(snapshot_date = DATE '2026-09-30' AND live) AS live1
+      FROM cust WHERE snapshot_date IN (DATE '2026-06-30', DATE '2026-09-30') GROUP BY customer_id
+    )
+    SELECT ROUND(100.0 * (1 - SUM(LEAST(m1, m0)) / SUM(m0))::numeric, 2) FROM w WHERE m0 > 0
+  naive: |-
+    SELECT ROUND((100.0 * (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    firstpaid AS (SELECT customer_id, MIN(snapshot_date) AS first_paid FROM cust WHERE mrr > 0 GROUP BY customer_id),
+    pairs AS (
+      SELECT x.end_date, x.customer_id,
+             SUM(x.start_local / bfx.rate) AS start_mrr, SUM(x.end_local / bfx.rate) AS end_mrr,
+             BOOL_OR(x.start_live) AS start_live, BOOL_OR(x.end_live) AS end_live
+      FROM (
+        SELECT sn.snapshot_date AS end_date, c.customer_id, c.currency, c.mrr_local AS start_local, 0 AS end_local,
+               c.live AS start_live, false AS end_live
+        FROM snaps sn JOIN cc c ON c.snapshot_date = (date_trunc('month', sn.snapshot_date) - INTERVAL '1 day')::date
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local, false, c.live FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.end_date)::int, 2025), 1, 1)
+      WHERE x.end_date > DATE '2024-12-31'
+      GROUP BY x.end_date, x.customer_id
+    )
+    SELECT p.end_date AS month_end, p.customer_id, p.start_mrr - LEAST(p.end_mrr, p.start_mrr) AS value
+    FROM pairs p WHERE p.start_mrr > 0
+    ) x WHERE month_end BETWEEN DATE '2026-07-01' AND DATE '2026-09-30') / (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    firstpaid AS (SELECT customer_id, MIN(snapshot_date) AS first_paid FROM cust WHERE mrr > 0 GROUP BY customer_id),
+    pairs AS (
+      SELECT x.end_date, x.customer_id,
+             SUM(x.start_local / bfx.rate) AS start_mrr, SUM(x.end_local / bfx.rate) AS end_mrr,
+             BOOL_OR(x.start_live) AS start_live, BOOL_OR(x.end_live) AS end_live
+      FROM (
+        SELECT sn.snapshot_date AS end_date, c.customer_id, c.currency, c.mrr_local AS start_local, 0 AS end_local,
+               c.live AS start_live, false AS end_live
+        FROM snaps sn JOIN cc c ON c.snapshot_date = (date_trunc('month', sn.snapshot_date) - INTERVAL '1 day')::date
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local, false, c.live FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.end_date)::int, 2025), 1, 1)
+      WHERE x.end_date > DATE '2024-12-31'
+      GROUP BY x.end_date, x.customer_id
+    )
+    SELECT p.end_date AS month_end, p.customer_id, p.start_mrr AS value
+    FROM pairs p WHERE p.start_mrr > 0
+    ) y WHERE month_end BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'))::numeric, 2)
+- id: E05
+  uses:
+  - nrr_current_mrr
+  - nrr_base_mrr
+  question: 截至 2026 年 11 月底的 12 個月 NRR 是多少？【回答百分比，取到小數 2 位】
+  expect: '104.51'
+  gold: |-
+    SELECT ROUND((100.0 * (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    )
+    , nrr AS (
+      SELECT x.month_end, x.customer_id, SUM(x.base_local / bfx.rate) AS base_mrr, SUM(x.cur_local / bfx.rate) AS cur_mrr
+      FROM (
+        SELECT (date_trunc('month', c.snapshot_date) + INTERVAL '13 month' - INTERVAL '1 day')::date AS month_end,
+               c.customer_id, c.currency, c.mrr_local AS base_local, 0 AS cur_local
+        FROM cc c
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.month_end)::int, 2025), 1, 1)
+      WHERE x.month_end IN (SELECT snapshot_date FROM snaps)
+      GROUP BY x.month_end, x.customer_id
+    )
+    SELECT month_end, customer_id, cur_mrr AS value FROM nrr WHERE base_mrr > 0
+    ) x WHERE month_end = DATE '2026-11-30') / (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    )
+    , nrr AS (
+      SELECT x.month_end, x.customer_id, SUM(x.base_local / bfx.rate) AS base_mrr, SUM(x.cur_local / bfx.rate) AS cur_mrr
+      FROM (
+        SELECT (date_trunc('month', c.snapshot_date) + INTERVAL '13 month' - INTERVAL '1 day')::date AS month_end,
+               c.customer_id, c.currency, c.mrr_local AS base_local, 0 AS cur_local
+        FROM cc c
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.month_end)::int, 2025), 1, 1)
+      WHERE x.month_end IN (SELECT snapshot_date FROM snaps)
+      GROUP BY x.month_end, x.customer_id
+    )
+    SELECT month_end, customer_id, base_mrr AS value FROM nrr WHERE base_mrr > 0
+    ) y WHERE month_end = DATE '2026-11-30'))::numeric, 2)
+  naive: |-
+    SELECT ROUND((100.0 * (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    )
+    SELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id, v.currency,
+           v.mrr_local / bfx.rate AS value
+    FROM ver v JOIN fx_rates bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int, 2025), 1, 1)
+    WHERE v.state IN ('active', 'past_due')
+    ) a WHERE snapshot_date = DATE '2026-11-30') / (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    )
+    SELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id, v.currency,
+           v.mrr_local / bfx.rate AS value
+    FROM ver v JOIN fx_rates bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int, 2025), 1, 1)
+    WHERE v.state IN ('active', 'past_due')
+    ) b WHERE snapshot_date = DATE '2025-11-30'))::numeric, 2)
+- id: E06
+  uses:
+  - converted_trials
+  - new_customer_trials
+  question: 2026 上半年開始的新客戶試用，轉換率是多少？【回答百分比，取到小數 2 位】
+  expect: '80.33'
+  gold: |-
+    SELECT ROUND((100.0 * (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    )
+    , paid AS (
+      SELECT t.customer_id, v.valid_from, v.change_reason
+      FROM subscription_versions v
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree t ON t.account_id = s.account_id
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      WHERE v.state IN ('active', 'past_due')
+        AND COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity * (1 - v.discount_pct / 100.0) > 0
+    ), trials AS (
+      SELECT s.subscription_id, t.customer_id, (s.trial_start AT TIME ZONE 'Asia/Taipei')::date AS trial_start_date,
+             EXISTS (SELECT 1 FROM paid pd WHERE pd.customer_id = t.customer_id
+                       AND pd.valid_from >= s.trial_start
+                       AND pd.valid_from <= s.trial_end + INTERVAL '30 day') AS converted
+      FROM subscriptions s JOIN tree t ON t.account_id = s.account_id AND NOT t.excluded
+      WHERE s.trial_start IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM paid pd WHERE pd.customer_id = t.customer_id
+                          AND (pd.change_reason = 'migrated' OR pd.valid_from < s.trial_start))
+    )
+    SELECT trial_start_date, customer_id, subscription_id, 1 AS value FROM trials WHERE converted
+    ) x WHERE trial_start_date BETWEEN DATE '2026-01-01' AND DATE '2026-06-30') / (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    )
+    , paid AS (
+      SELECT t.customer_id, v.valid_from, v.change_reason
+      FROM subscription_versions v
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree t ON t.account_id = s.account_id
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      WHERE v.state IN ('active', 'past_due')
+        AND COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity * (1 - v.discount_pct / 100.0) > 0
+    ), trials AS (
+      SELECT s.subscription_id, t.customer_id, (s.trial_start AT TIME ZONE 'Asia/Taipei')::date AS trial_start_date,
+             EXISTS (SELECT 1 FROM paid pd WHERE pd.customer_id = t.customer_id
+                       AND pd.valid_from >= s.trial_start
+                       AND pd.valid_from <= s.trial_end + INTERVAL '30 day') AS converted
+      FROM subscriptions s JOIN tree t ON t.account_id = s.account_id AND NOT t.excluded
+      WHERE s.trial_start IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM paid pd WHERE pd.customer_id = t.customer_id
+                          AND (pd.change_reason = 'migrated' OR pd.valid_from < s.trial_start))
+    )
+    SELECT trial_start_date, customer_id, subscription_id, 1 AS value FROM trials
+    ) y WHERE trial_start_date BETWEEN DATE '2026-01-01' AND DATE '2026-06-30'))::numeric, 2)
+  naive: |-
+    SELECT ROUND(100.0 * COUNT(DISTINCT CASE WHEN v.change_reason = 'trial_converted' THEN s.subscription_id END) / COUNT(DISTINCT s.subscription_id), 2) FROM subscriptions s LEFT JOIN subscription_versions v ON v.subscription_id = s.subscription_id WHERE s.trial_start >= TIMESTAMPTZ '2026-01-01' AND s.trial_start < TIMESTAMPTZ '2026-07-01'
+- id: E07
+  uses:
+  - recognized_revenue
+  question: 2026 年第三季認列營收是多少美元？【回答一個數字，取到小數 2 位】
+  expect: '28123056.15'
+  gold: |-
+    SELECT ROUND(SUM(value)::numeric, 2) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    inv AS (
+      SELECT i.invoice_id, i.account_id, i.currency, i.status, i.total, i.due_at, i.issued_at, t.customer_id,
+             (i.issued_at AT TIME ZONE 'Asia/Taipei')::date AS issue_date, power(10, cu.exponent) * sfx.rate AS divisor
+      FROM invoices i
+      JOIN tree t ON t.account_id = i.account_id AND NOT t.excluded
+      JOIN currencies cu ON cu.currency_code = i.currency
+      JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency
+                   AND f.rate_date <= (i.issued_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+      WHERE i.status NOT IN ('void', 'draft')
+    ),
+    rl AS (
+      SELECT l.line_id, l.plan_id, inv.customer_id, inv.issue_date, inv.divisor, l.amount, l.period_start, l.period_end,
+             p.product_line, l.line_type,
+             (l.period_end - l.period_start + 1) AS days
+      FROM invoice_lines l
+      JOIN inv ON inv.invoice_id = l.invoice_id
+      LEFT JOIN plans p ON p.plan_id = l.plan_id
+      WHERE l.line_type <> 'tax'
+    )
+    SELECT gs.m::date AS rev_date, rl.customer_id, rl.plan_id,
+           CASE WHEN rl.product_line = 'metered' THEN 'usage' ELSE 'subscription' END AS revenue_type,
+           rl.amount / rl.divisor
+             * ((LEAST(rl.period_end, (gs.m + INTERVAL '1 month' - INTERVAL '1 day')::date) - GREATEST(rl.period_start, gs.m::date) + 1)::numeric
+                / rl.days) AS value
+    FROM rl
+    CROSS JOIN LATERAL generate_series(date_trunc('month', rl.period_start), date_trunc('month', rl.period_end), INTERVAL '1 month') AS gs(m)
+    WHERE rl.line_type <> 'one_time'
+    UNION ALL
+    SELECT rl.issue_date, rl.customer_id, rl.plan_id, 'service', rl.amount / rl.divisor FROM rl WHERE rl.line_type = 'one_time'
+    UNION ALL
+    SELECT (cn.issued_at AT TIME ZONE 'Asia/Taipei')::date, inv.customer_id, NULL::int, 'credit_note',
+           -(cn.amount - cn.tax_amount) / inv.divisor
+    FROM credit_notes cn JOIN inv ON inv.invoice_id = cn.invoice_id
+    WHERE cn.status = 'issued'
+    ) q WHERE rev_date BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'
+  naive: |-
+    SELECT ROUND(SUM(l.amount / power(10, cu.exponent) / (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency AND f.rate_date <= i.issued_at::date ORDER BY f.rate_date DESC LIMIT 1))::numeric, 2) FROM invoice_lines l JOIN invoices i ON i.invoice_id = l.invoice_id JOIN currencies cu ON cu.currency_code = i.currency WHERE i.status NOT IN ('void', 'draft') AND l.line_type <> 'tax' AND i.issued_at >= TIMESTAMPTZ '2026-07-01 00:00+00' AND i.issued_at < TIMESTAMPTZ '2026-10-01 00:00+00'
+- id: E08
+  uses:
+  - deferred_revenue
+  question: 2026 年 11 月 30 日的遞延收入餘額是多少美元？【回答一個數字，取到小數 2 位】
+  expect: '54199008.33'
+  gold: |-
+    SELECT ROUND(SUM(value)::numeric, 2) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    inv AS (
+      SELECT i.invoice_id, i.account_id, i.currency, i.status, i.total, i.due_at, i.issued_at, t.customer_id,
+             (i.issued_at AT TIME ZONE 'Asia/Taipei')::date AS issue_date, power(10, cu.exponent) * sfx.rate AS divisor
+      FROM invoices i
+      JOIN tree t ON t.account_id = i.account_id AND NOT t.excluded
+      JOIN currencies cu ON cu.currency_code = i.currency
+      JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency
+                   AND f.rate_date <= (i.issued_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+      WHERE i.status NOT IN ('void', 'draft')
+    ),
+    rl AS (
+      SELECT l.line_id, l.plan_id, inv.customer_id, inv.issue_date, inv.divisor, l.amount, l.period_start, l.period_end,
+             p.product_line, l.line_type,
+             (l.period_end - l.period_start + 1) AS days
+      FROM invoice_lines l
+      JOIN inv ON inv.invoice_id = l.invoice_id
+      LEFT JOIN plans p ON p.plan_id = l.plan_id
+      WHERE l.line_type <> 'tax'
+    )
+    SELECT sn.snapshot_date, rl.customer_id, rl.plan_id,
+           rl.amount / rl.divisor
+             * ((rl.period_end - GREATEST(rl.period_start, sn.snapshot_date + 1) + 1)::numeric / rl.days) AS value
+    FROM rl JOIN snaps sn ON rl.issue_date <= sn.snapshot_date AND rl.period_end > sn.snapshot_date
+    WHERE rl.line_type <> 'one_time'
+    ) q WHERE snapshot_date = DATE '2026-11-30'
+  naive: |-
+    SELECT ROUND(SUM(l.amount * GREATEST(l.period_end - DATE '2026-11-30', 0) / NULLIF(l.period_end - l.period_start, 0) / power(10, cu.exponent) / (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency AND f.rate_date <= DATE '2026-11-30' ORDER BY f.rate_date DESC LIMIT 1))::numeric, 2) FROM invoice_lines l JOIN invoices i ON i.invoice_id = l.invoice_id JOIN currencies cu ON cu.currency_code = i.currency WHERE i.status NOT IN ('void', 'draft') AND l.line_type <> 'tax' AND l.period_end > DATE '2026-11-30'
+- id: E09
+  uses:
+  - cash_collected
+  - refunds_amount
+  - disputes_lost_amount
+  question: 2026 年第三季實收現金淨額（扣退款與敗訴爭議款）是多少美元？【回答一個數字，取到小數 2 位】
+  expect: '27491505.03'
+  gold: |-
+    SELECT ROUND(SUM(value)::numeric, 2) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    pay AS (
+      SELECT p.payment_id, p.invoice_id, p.currency, p.amount, p.attempted_at, p.status, t.customer_id
+      FROM payments p JOIN tree t ON t.account_id = p.account_id AND NOT t.excluded
+      WHERE p.status IN ('succeeded', 'refunded', 'disputed')
+    )
+    SELECT (pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date AS cash_date, pay.customer_id, 'payment' AS cash_component,
+           pay.amount / power(10, cu.exponent) / sfx.rate AS value
+    FROM pay JOIN currencies cu ON cu.currency_code = pay.currency
+    JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = pay.currency
+                   AND f.rate_date <= (pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+    WHERE pay.status IN ('succeeded', 'refunded', 'disputed')
+    UNION ALL
+    SELECT (r.created_at AT TIME ZONE 'Asia/Taipei')::date, pay.customer_id, 'refund',
+           -r.amount / power(10, cu.exponent) / sfx.rate
+    FROM refunds r JOIN pay ON pay.payment_id = r.payment_id JOIN currencies cu ON cu.currency_code = r.currency
+    JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = r.currency
+                   AND f.rate_date <= (r.created_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+    WHERE r.status = 'succeeded'
+    UNION ALL
+    SELECT (d.closed_at AT TIME ZONE 'Asia/Taipei')::date, pay.customer_id, 'dispute_lost',
+           -d.amount / power(10, cu.exponent) / sfx.rate
+    FROM disputes d JOIN pay ON pay.payment_id = d.payment_id JOIN currencies cu ON cu.currency_code = d.currency
+    JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = d.currency
+                   AND f.rate_date <= (d.closed_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+    WHERE d.status = 'lost'
+    ) q WHERE cash_date BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'
+  naive: |-
+    SELECT ROUND((SELECT SUM(p.amount / power(10, cu.exponent) / (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = p.currency AND f.rate_date <= p.attempted_at::date ORDER BY f.rate_date DESC LIMIT 1)) FROM payments p JOIN currencies cu ON cu.currency_code = p.currency WHERE p.status = 'succeeded' AND p.attempted_at >= TIMESTAMPTZ '2026-07-01 00:00+00' AND p.attempted_at < TIMESTAMPTZ '2026-10-01 00:00+00')::numeric, 2)
+- id: E10
+  uses:
+  - accounts_receivable
+  question: 2026 年 11 月 30 日的應收帳款，依帳齡（未逾期、逾期 1–30、31–60、61–90、90 天以上）各是多少美元？【依序回答五個數字】
+  expect: 6112921.11 / 1393353.25 / 313596.44 / 2440.16 / 1612549.69
+  gold: |-
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    ar AS (
+      SELECT DATE '2026-11-30' - (i.due_at AT TIME ZONE 'Asia/Taipei')::date AS days_overdue,
+             (i.total - COALESCE((SELECT SUM(cn.amount) FROM credit_notes cn WHERE cn.invoice_id = i.invoice_id
+                                    AND cn.status = 'issued'), 0)) / power(10, cu.exponent) / sfx.rate AS value
+      FROM invoices i
+      JOIN tree t ON t.account_id = i.account_id AND NOT t.excluded
+      JOIN currencies cu ON cu.currency_code = i.currency
+      JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency
+                     AND f.rate_date <= DATE '2026-11-30' ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
+      WHERE i.status = 'open' AND i.status NOT IN ('void', 'draft', 'uncollectible')
+    )
+    SELECT ROUND(SUM(CASE WHEN days_overdue <= 0 THEN value END)::numeric, 2) AS current_,
+           ROUND(SUM(CASE WHEN days_overdue BETWEEN 1 AND 30 THEN value END)::numeric, 2) AS d1_30,
+           ROUND(SUM(CASE WHEN days_overdue BETWEEN 31 AND 60 THEN value END)::numeric, 2) AS d31_60,
+           ROUND(SUM(CASE WHEN days_overdue BETWEEN 61 AND 90 THEN value END)::numeric, 2) AS d61_90,
+           ROUND(SUM(CASE WHEN days_overdue > 90 THEN value END)::numeric, 2) AS d90p
+    FROM ar
+  naive: |-
+    SELECT ROUND(SUM(CASE WHEN i.due_at >= TIMESTAMPTZ '2026-12-01 00:00+00' THEN i.amount_remaining END) / 100.0, 2), ROUND(SUM(CASE WHEN TIMESTAMPTZ '2026-12-01 00:00+00' - i.due_at BETWEEN INTERVAL '0' AND INTERVAL '30 days' THEN i.amount_remaining END) / 100.0, 2), ROUND(SUM(CASE WHEN TIMESTAMPTZ '2026-12-01 00:00+00' - i.due_at BETWEEN INTERVAL '30 days' AND INTERVAL '60 days' THEN i.amount_remaining END) / 100.0, 2), ROUND(SUM(CASE WHEN TIMESTAMPTZ '2026-12-01 00:00+00' - i.due_at BETWEEN INTERVAL '60 days' AND INTERVAL '90 days' THEN i.amount_remaining END) / 100.0, 2), ROUND(SUM(CASE WHEN TIMESTAMPTZ '2026-12-01 00:00+00' - i.due_at > INTERVAL '90 days' THEN i.amount_remaining END) / 100.0, 2) FROM invoices i WHERE i.status IN ('open', 'uncollectible')
+- id: E11
+  uses:
+  - card_first_attempt_failures
+  - card_first_attempts
+  question: 2026 年第三季信用卡扣款失敗率是多少？【回答百分比，取到小數 2 位】
+  expect: '7.83'
+  gold: |-
+    SELECT ROUND((100.0 * (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    )
+    , first_attempt AS (
+      SELECT DISTINCT ON (p.invoice_id) p.invoice_id, p.method, p.status, p.attempted_at, t.customer_id
+      FROM payments p
+      JOIN invoices i ON i.invoice_id = p.invoice_id AND i.status NOT IN ('void', 'draft')
+      JOIN tree t ON t.account_id = p.account_id AND NOT t.excluded
+      ORDER BY p.invoice_id, p.attempted_at, p.payment_id
+    )
+    SELECT (attempted_at AT TIME ZONE 'Asia/Taipei')::date AS attempt_date, customer_id, invoice_id, 1 AS value
+    FROM first_attempt WHERE method = 'card' AND status NOT IN ('succeeded', 'refunded', 'disputed')
+    ) x WHERE attempt_date BETWEEN DATE '2026-07-01' AND DATE '2026-09-30') / (SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    )
+    , first_attempt AS (
+      SELECT DISTINCT ON (p.invoice_id) p.invoice_id, p.method, p.status, p.attempted_at, t.customer_id
+      FROM payments p
+      JOIN invoices i ON i.invoice_id = p.invoice_id AND i.status NOT IN ('void', 'draft')
+      JOIN tree t ON t.account_id = p.account_id AND NOT t.excluded
+      ORDER BY p.invoice_id, p.attempted_at, p.payment_id
+    )
+    SELECT (attempted_at AT TIME ZONE 'Asia/Taipei')::date AS attempt_date, customer_id, invoice_id, 1 AS value
+    FROM first_attempt WHERE method = 'card' AND status IN ('succeeded', 'refunded', 'disputed', 'failed')
+    ) y WHERE attempt_date BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'))::numeric, 2)
+  naive: |-
+    SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE status = 'failed') / COUNT(*), 2) FROM payments WHERE method = 'card' AND attempted_at >= TIMESTAMPTZ '2026-07-01 00:00+00' AND attempted_at < TIMESTAMPTZ '2026-10-01 00:00+00'
+- id: E12
+  uses:
+  - api_calls
+  question: 2026 年 10 月的 API 呼叫量是多少？【回答一個整數】
+  expect: '2610694820'
+  gold: |-
+    SELECT SUM(value) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    )
+    , ev AS (
+      SELECT DISTINCT ON (u.idempotency_key) u.idempotency_key, u.account_id, u.subscription_id, u.meter, u.quantity, u.occurred_at
+      FROM usage_events u ORDER BY u.idempotency_key, u.event_id
+    )
+    SELECT (ev.occurred_at AT TIME ZONE 'Asia/Taipei')::date AS usage_date, t.customer_id, ev.subscription_id, ev.quantity AS value
+    FROM ev JOIN tree t ON t.account_id = ev.account_id AND NOT t.excluded
+    WHERE ev.meter = 'api_calls'
+    ) q WHERE usage_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31'
+  naive: |-
+    SELECT SUM(u.quantity) FROM usage_events u JOIN accounts a ON a.account_id = u.account_id WHERE NOT a.is_test AND a.account_type <> 'internal' AND u.meter = 'api_calls' AND u.occurred_at >= TIMESTAMPTZ '2026-10-01 00:00+00' AND u.occurred_at < TIMESTAMPTZ '2026-11-01 00:00+00'
+- id: E13
+  uses:
+  - days_to_collect
+  question: 2026 年第三季開立的發票，平均收款天數是幾天？【回答一個數字，取到小數 2 位】
+  expect: '3.73'
+  gold: |-
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    pay AS (
+      SELECT DISTINCT ON (p.invoice_id) p.invoice_id, p.attempted_at
+      FROM payments p JOIN tree t ON t.account_id = p.account_id AND NOT t.excluded
+      WHERE p.status IN ('succeeded', 'refunded', 'disputed')
+      ORDER BY p.invoice_id, p.attempted_at
+    )
+    SELECT ROUND(AVG((pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date - (i.issued_at AT TIME ZONE 'Asia/Taipei')::date)::numeric, 2)
+    FROM pay JOIN invoices i ON i.invoice_id = pay.invoice_id
+    WHERE i.status NOT IN ('void', 'draft')
+      AND (i.issued_at AT TIME ZONE 'Asia/Taipei')::date BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'
+  naive: |-
+    SELECT ROUND(AVG(paid_at::date - issued_at::date)::numeric, 2) FROM invoices WHERE status = 'paid' AND paid_at >= TIMESTAMPTZ '2026-07-01 00:00+00' AND paid_at < TIMESTAMPTZ '2026-10-01 00:00+00'
+- id: E14
+  uses:
+  - mrr_movement
+  question: 2026 年第三季有幾個客戶縮減（contraction），縮減的 MRR 合計是多少美元？【回答客戶數與金額（負數，取到小數 2 位）】
+  expect: 52 / -73225.25
+  gold: |-
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    w AS (
+      SELECT customer_id,
+             SUM(CASE WHEN snapshot_date = DATE '2026-06-30' THEN mrr ELSE 0 END) AS m0,
+             SUM(CASE WHEN snapshot_date = DATE '2026-09-30' THEN mrr ELSE 0 END) AS m1,
+             BOOL_OR(snapshot_date = DATE '2026-09-30' AND live) AS live1
+      FROM cust WHERE snapshot_date IN (DATE '2026-06-30', DATE '2026-09-30') GROUP BY customer_id
+    )
+    SELECT COUNT(*), ROUND(SUM(m1 - m0)::numeric, 2) FROM w WHERE m0 > 0 AND m1 > 0 AND m0 - m1 > 0.005
+  naive: |-
+    SELECT COUNT(DISTINCT customer_id), ROUND(SUM(value)::numeric, 2) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    ),
+    firstpaid AS (SELECT customer_id, MIN(snapshot_date) AS first_paid FROM cust WHERE mrr > 0 GROUP BY customer_id),
+    pairs AS (
+      SELECT x.end_date, x.customer_id,
+             SUM(x.start_local / bfx.rate) AS start_mrr, SUM(x.end_local / bfx.rate) AS end_mrr,
+             BOOL_OR(x.start_live) AS start_live, BOOL_OR(x.end_live) AS end_live
+      FROM (
+        SELECT sn.snapshot_date AS end_date, c.customer_id, c.currency, c.mrr_local AS start_local, 0 AS end_local,
+               c.live AS start_live, false AS end_live
+        FROM snaps sn JOIN cc c ON c.snapshot_date = (date_trunc('month', sn.snapshot_date) - INTERVAL '1 day')::date
+        UNION ALL
+        SELECT c.snapshot_date, c.customer_id, c.currency, 0, c.mrr_local, false, c.live FROM cc c
+      ) x JOIN fx_rates bfx ON bfx.quote_currency = x.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM x.end_date)::int, 2025), 1, 1)
+      WHERE x.end_date > DATE '2024-12-31'
+      GROUP BY x.end_date, x.customer_id
+    )
+    , mv AS (
+      SELECT p.end_date AS month_end, p.customer_id, p.start_mrr, p.end_mrr,
+             CASE
+               WHEN p.start_mrr = 0 AND p.end_mrr > 0 AND p.start_live THEN 'expansion'
+               WHEN p.start_mrr = 0 AND p.end_mrr > 0 AND f.first_paid = p.end_date THEN 'new'
+               WHEN p.start_mrr = 0 AND p.end_mrr > 0 THEN 'reactivation'
+               WHEN p.start_mrr > 0 AND p.end_mrr = 0 AND NOT COALESCE(p.end_live, false) THEN 'churn'
+               WHEN p.end_mrr > p.start_mrr THEN 'expansion'
+               WHEN p.end_mrr < p.start_mrr THEN 'contraction'
+             END AS movement_type
+      FROM pairs p LEFT JOIN firstpaid f ON f.customer_id = p.customer_id
+    )
+    SELECT month_end, customer_id, movement_type, end_mrr - start_mrr AS value
+    FROM mv WHERE movement_type IS NOT NULL AND abs(end_mrr - start_mrr) > 0.000001
+    ) q WHERE movement_type = 'contraction' AND month_end BETWEEN DATE '2026-07-01' AND DATE '2026-09-30'
+- id: E15
+  uses:
+  - paying_customers
+  question: 2026 年 9 月底有幾個付費客戶？【回答一個整數】
+  expect: '1473'
+  gold: |-
+    SELECT COUNT(DISTINCT customer_id) FROM (
+    WITH RECURSIVE tree AS (
+      SELECT a.account_id, a.account_id AS customer_id,
+             (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded
+      FROM accounts a WHERE a.parent_account_id IS NULL
+      UNION ALL
+      SELECT c.account_id, t.customer_id,
+             (t.excluded OR c.is_test OR c.account_type IN ('internal', 'sandbox'))
+      FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id
+    ),
+    snaps AS (
+      SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,
+             ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at
+      FROM generate_series(DATE '2024-12-01',
+             (date_trunc('month', TIMESTAMP '2026-12-01 00:00') - INTERVAL '1 month')::date,
+             INTERVAL '1 month') AS m
+    ),
+    ver AS (
+      SELECT sn.snapshot_date, tr.customer_id, s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,
+             COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity
+               * (1 - v.discount_pct / 100.0)
+               * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)
+               / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END
+               / power(10, cu.exponent) AS mrr_local
+      FROM snaps sn
+      JOIN subscription_versions v
+        ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at
+       AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)
+      JOIN subscriptions s ON s.subscription_id = v.subscription_id
+      JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded
+      JOIN plans p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')
+      JOIN plan_prices pp ON pp.price_id = v.price_id
+      JOIN currencies cu ON cu.currency_code = s.currency
+      LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id
+    ),
+    cc AS (
+      SELECT snapshot_date, customer_id, currency,
+             SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END) AS mrr_local,
+             BOOL_OR(state IN ('active', 'past_due', 'paused')) AS live
+      FROM ver GROUP BY snapshot_date, customer_id, currency
+    ),
+    cust AS (
+      SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live
+      FROM cc JOIN fx_rates bfx ON bfx.quote_currency = cc.currency AND bfx.rate_type = 'budget'
+       AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM cc.snapshot_date)::int, 2025), 1, 1)
+      GROUP BY cc.snapshot_date, cc.customer_id
+    )
+    SELECT snapshot_date, customer_id FROM cust WHERE mrr > 0
+    ) q WHERE snapshot_date = DATE '2026-09-30'
+  naive: |-
+    SELECT COUNT(DISTINCT COALESCE(a.parent_account_id, a.account_id)) FROM subscriptions s JOIN accounts a ON a.account_id = s.account_id WHERE s.status IN ('active', 'past_due') AND NOT a.is_test AND a.account_type <> 'internal'

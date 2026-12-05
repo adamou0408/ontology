@@ -1,6 +1,6 @@
 id: refund_created_at
 name: 退款時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

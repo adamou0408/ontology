@@ -1,6 +1,6 @@
 id: coupon_coupon_id
 name: 優惠券編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: claim_drug_points
 name: 申報藥費點數
-status: draft
+status: approved
 aliases:
 - 藥費點數
 provenance:

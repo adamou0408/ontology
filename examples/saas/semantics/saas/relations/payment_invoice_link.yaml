@@ -1,6 +1,6 @@
 id: payment_invoice_link
 name: 付款 → 發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

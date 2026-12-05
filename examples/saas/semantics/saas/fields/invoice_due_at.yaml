@@ -1,6 +1,6 @@
 id: invoice_due_at
 name: 發票到期時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

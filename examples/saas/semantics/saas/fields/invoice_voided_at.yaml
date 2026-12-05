@@ -1,6 +1,6 @@
 id: invoice_voided_at
 name: 發票作廢時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

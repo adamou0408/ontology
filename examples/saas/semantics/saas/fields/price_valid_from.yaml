@@ -1,6 +1,6 @@
 id: price_valid_from
 name: 價格生效日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: line_type_code
 name: 發票明細類型
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

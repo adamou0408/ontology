@@ -1,6 +1,6 @@
 id: line_subscription
 name: 明細所屬訂閱
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

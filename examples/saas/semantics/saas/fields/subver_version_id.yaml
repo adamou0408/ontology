@@ -1,6 +1,6 @@
 id: subver_version_id
 name: 訂閱版本編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

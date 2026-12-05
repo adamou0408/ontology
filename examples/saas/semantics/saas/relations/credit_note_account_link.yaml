@@ -1,6 +1,6 @@
 id: credit_note_account_link
 name: 折讓單 → 帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

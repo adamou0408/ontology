@@ -1,6 +1,6 @@
 id: cancel_reason_code
 name: 取消原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

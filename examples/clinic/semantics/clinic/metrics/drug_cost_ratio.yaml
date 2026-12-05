@@ -9,9 +9,13 @@ provenance:
   by: expert
   at: '2026-12-05T19:02:56+00:00'
 source: nhi
-definition: 藥費點數 CDDG ÷ 合計點數 CDTO（健保署藥費占率指標口徑，分母不扣部分負擔）；有效批次（CLST<>'X'），依費用年月 CLFM。這是唯一用
+definition: '藥費點數 CDDG ÷ 合計點數 CDTO（健保署藥費占率指標口徑，分母不扣部分負擔）；有效批次（CLST<>''X''），依費用年月 CLFM。這是唯一用
   CDTO 當分母的指標。明細每件案件一列：value＝CDDG、denominator＝CDTO；比率＝SUM(value)/SUM(denominator)。（資料負責人政策
   P5）
+
+
+  【compute 用法】compute 不支援 aggregate: ratio；這個指標只當指標說明與 query 範本。用 compute 算時：compute(metric=claim_drug_points,
+  ratio_to=claim_total_points)，兩者各自在相同期間、相同分組彙總後相除（結果的 value＝比率、numerator／denominator＝分子分母）。'
 not_:
 - 藥費 ÷ 申請點數 CDAP
 - 逐件比率再平均

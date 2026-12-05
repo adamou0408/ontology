@@ -1,6 +1,6 @@
 id: sub_quantity
 name: 訂閱目前數量
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

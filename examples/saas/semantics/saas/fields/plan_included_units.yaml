@@ -1,6 +1,6 @@
 id: plan_included_units
 name: 方案內含 API 額度
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

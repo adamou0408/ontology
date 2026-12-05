@@ -1,6 +1,6 @@
 id: subscription_coupon_link
 name: 訂閱 → 優惠券
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

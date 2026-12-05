@@ -1,6 +1,6 @@
 id: payment_currency
 name: 付款幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

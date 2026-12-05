@@ -1,6 +1,6 @@
 id: sub_coupon
 name: 訂閱優惠券
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

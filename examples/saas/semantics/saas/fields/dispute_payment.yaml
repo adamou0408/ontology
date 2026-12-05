@@ -1,6 +1,6 @@
 id: dispute_payment
 name: 爭議原付款
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

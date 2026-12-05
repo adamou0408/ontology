@@ -1,6 +1,6 @@
 id: invoices
 name: 發票
-status: draft
+status: approved
 aliases:
 - 帳單
 - invoice

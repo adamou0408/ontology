@@ -1,6 +1,6 @@
 id: plan_billing_interval
 name: 計費週期單位
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

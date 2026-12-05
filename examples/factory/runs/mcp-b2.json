@@ -1,0 +1,172 @@
+[
+ {
+  "id": "F21",
+  "path": "compute+step",
+  "answer": [
+   [
+    73.34
+   ]
+  ],
+  "note": "全廠OEE=三線瓶頸機台OEE以其計畫生產時間加權，2026-11；與 kpi_oee 概念 SQL (0.7334) 一致"
+ },
+ {
+  "id": "F22",
+  "path": "compute",
+  "answer": [
+   [
+    6509,
+    5521
+   ]
+  ],
+  "note": "rework_sent_qty(不含返工站處理量、公斤換件)與 rework_recovered_qty(返工站良品), 202610"
+ },
+ {
+  "id": "F23",
+  "path": "compute+step",
+  "answer": [
+   [
+    "宏晟工業有限公司",
+    2140
+   ],
+   [
+    "富陽機電股份有限公司",
+    2118
+   ],
+   [
+    "北辰精工股份有限公司",
+    2047
+   ]
+  ],
+  "note": "return_qty 202609..202611 group_by customer_id top3（C004/C002/C005），名稱查 MES kehu"
+ },
+ {
+  "id": "F24",
+  "path": "free_sql",
+  "answer": [
+   [
+    10,
+    6973
+   ]
+  ],
+  "note": "FQC、排除試產批、每批最後一次檢驗 pd_jg=N 且無 APPR 特採（PEND/REJ 不算放行），依首次檢驗日在 2026-10；件數=批量 lot_qty 合計（=fqc_lot_count 277−合格 267）"
+ },
+ {
+  "id": "F25",
+  "path": "free_sql",
+  "answer": [
+   [
+    "白班",
+    1.846
+   ],
+   [
+    "夜班",
+    2.677
+   ]
+  ],
+  "note": "QMS：最後一次檢驗不良數÷抽樣數（FQC、排除試產、首次檢驗日 2026-09~11），批號到 MES 入庫報工(工序40) banbie 分班後合併；若改以批的生產日 9~11 月歸屬則 白班1.838／夜班2.688"
+ },
+ {
+  "id": "F26",
+  "path": "compute",
+  "answer": [
+   [
+    "SAE-101",
+    249
+   ],
+   [
+    "PRS-301",
+    248
+   ],
+   [
+    "DGM-201",
+    240
+   ]
+  ],
+  "note": "microstop_count 202610 top3（合併後 <5 分，含試產班次）"
+ },
+ {
+  "id": "F27",
+  "path": "compute",
+  "answer": [
+   [
+    "202606",
+    205496
+   ],
+   [
+    "202607",
+    231558
+   ],
+   [
+    "202608",
+    222379
+   ],
+   [
+    "202609",
+    209881
+   ],
+   [
+    "202610",
+    211263
+   ],
+   [
+    "202611",
+    225426
+   ]
+  ],
+  "note": "output_qty 202606..202611 group_by month"
+ },
+ {
+  "id": "F28",
+  "path": "compute+step",
+  "answer": [
+   [
+    "DGM-201",
+    477.4
+   ],
+   [
+    "DPR-204",
+    477.9
+   ],
+   [
+    "FRS-202",
+    478.3
+   ],
+   [
+    "WSC-203",
+    478.4
+   ]
+  ],
+  "note": "oee_planned_time_min 202610 machine_line=L2，分鐘÷60（開班班次720−休息−G01~G03，排除試產班次）"
+ },
+ {
+  "id": "F29",
+  "path": "compute",
+  "answer": [
+   [
+    94.69,
+    84.18,
+    97.1
+   ]
+  ],
+  "note": "DRH-102 202609：run/planned、ideal/run、good/processed 三個 compute ratio"
+ },
+ {
+  "id": "F30",
+  "path": "compute",
+  "answer": [
+   [
+    "一線",
+    2.46
+   ],
+   [
+    "二線",
+    6.29
+   ],
+   [
+    "三線",
+    3.02
+   ]
+  ],
+  "note": "scrap_qty ratio_to first_op_input_qty, 202610, 依產線（含返工站報廢、公斤換件）"
+ }
+]

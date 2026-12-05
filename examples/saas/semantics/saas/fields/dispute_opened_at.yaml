@@ -1,6 +1,6 @@
 id: dispute_opened_at
 name: 爭議開啟時間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

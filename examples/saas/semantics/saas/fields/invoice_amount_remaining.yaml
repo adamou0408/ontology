@@ -1,6 +1,6 @@
 id: invoice_amount_remaining
 name: 發票未收金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

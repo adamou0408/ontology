@@ -1,6 +1,6 @@
 id: plan_price_plan_link
 name: 價格 → 方案
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

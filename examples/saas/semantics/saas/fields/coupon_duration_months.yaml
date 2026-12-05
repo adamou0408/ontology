@@ -1,6 +1,6 @@
 id: coupon_duration_months
 name: 優惠月數
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

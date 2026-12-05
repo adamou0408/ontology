@@ -1,6 +1,6 @@
 id: refunds
 name: 退款
-status: draft
+status: approved
 aliases:
 - 退款紀錄
 provenance:
