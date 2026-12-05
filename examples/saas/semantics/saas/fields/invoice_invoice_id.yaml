@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:35+00:00'
 table: invoices
 column: invoice_id
+meaning: 發票內部編號，invoices 的主鍵
 semantic_type: invoice_id

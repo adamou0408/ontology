@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-05T19:00:30+00:00'
 table: plan_prices
 column: valid_from
+meaning: 價格版本生效日（含）

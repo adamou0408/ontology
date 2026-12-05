@@ -1,6 +1,6 @@
 id: sch_open
 name: 是否開班
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

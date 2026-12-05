@@ -1,6 +1,6 @@
 id: mo_parts_cost
 name: 零件費
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

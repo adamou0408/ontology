@@ -1,6 +1,6 @@
 id: insp_wo
 name: 檢驗工單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

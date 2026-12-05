@@ -1,6 +1,6 @@
 id: bom_eff_from
 name: BOM 生效日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: con_insp
 name: 特採檢驗單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

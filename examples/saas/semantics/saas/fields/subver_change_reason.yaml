@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:35+00:00'
 table: subscription_versions
 column: change_reason
+meaning: 版本變更原因代碼，值的意思見代碼表 change_reason_code
 codeset: change_reason_code

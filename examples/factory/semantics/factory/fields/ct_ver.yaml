@@ -1,6 +1,6 @@
 id: ct_ver
 name: 標準週期版本
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

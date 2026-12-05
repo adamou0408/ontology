@@ -1,6 +1,6 @@
 id: ret_item
 name: 退貨料號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

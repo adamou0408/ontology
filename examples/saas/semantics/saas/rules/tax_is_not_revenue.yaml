@@ -1,0 +1,19 @@
+id: tax_is_not_revenue
+name: 稅金不是營收
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:14+00:00'
+basis:
+- document: finance_handbook
+  section: §6
+  quote: 稅金不是營收
+statement: 稅金不是營收：營收、遞延收入排除 line_type='tax' 的明細（只有部分發票把稅列成明細）；折讓單沖減營收用 amount − tax_amount。開票金額（billings）則是含稅
+  total。
+applies_to:
+- invoice_lines
+- line_type
+condition_sql: invoice_lines.line_type <> 'tax'
+sql_any:
+- line_type <> 'tax'

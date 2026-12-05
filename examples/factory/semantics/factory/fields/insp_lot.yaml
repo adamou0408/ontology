@@ -1,6 +1,6 @@
 id: insp_lot
 name: 檢驗批號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

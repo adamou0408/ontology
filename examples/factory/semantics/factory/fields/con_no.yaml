@@ -1,6 +1,6 @@
 id: con_no
 name: 特採單號（主檔）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

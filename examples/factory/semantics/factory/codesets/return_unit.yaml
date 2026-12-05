@@ -1,6 +1,6 @@
 id: return_unit
 name: 退貨單位
-status: draft
+status: approved
 description: QMS xt_dm dm_lb=th_dw
 provenance:
 - source: profiling

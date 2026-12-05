@@ -1,0 +1,19 @@
+id: exclude_void_draft_invoices
+name: 作廢與草稿發票不計
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:14+00:00'
+basis:
+- document: finance_handbook
+  section: §6
+  quote: 作廢（void）與草稿（draft）發票不列入任何財務數字
+statement: 作廢（void）與草稿（draft）發票不列入任何財務數字（營收、開票、應收、收款天數、扣款失敗率）。應收另外排除已轉呆帳（uncollectible）。
+applies_to:
+- invoices
+- invoice_lines
+- invoice_status
+condition_sql: invoices.status NOT IN ('void', 'draft')
+sql_any:
+- status not in ('void', 'draft'

@@ -32,7 +32,7 @@ sql: "SELECT n.month, n.k AS machine_id, ROUND(n.v / d.v, 4) AS rate FROM\n(SELE
   \ GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin, '-8 hours') AS prod_date, ev.MASCH_NR\
   \ AS machine_id, ev.ev_begin, ev.ev_end,\n       (julianday(ev.ev_end) - julianday(ev.ev_begin))\
   \ * 1440 AS value\nFROM ev JOIN par ON date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from\
-  \ AND par.eff_to\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin)) * 1440 >\
+  \ AND par.eff_to\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin)) * 1440 >=\
   \ par.thr_min) GROUP BY 1, 2) n\nJOIN (SELECT substr(prod_date, 1, 7) AS month,\
   \ machine_id AS k, SUM(value) AS v FROM (WITH par AS (\n  SELECT CAST(param_val\
   \ AS REAL) AS thr_min, eff_from, COALESCE(eff_to, '9999-12-31') AS eff_to\n  FROM\
@@ -46,7 +46,7 @@ sql: "SELECT n.month, n.k AS machine_id, ROUND(n.v / d.v, 4) AS rate FROM\n(SELE
   \ AS ev_begin, MAX(ENDE) AS ev_end FROM f_grp GROUP BY MASCH_NR, grp)\nSELECT date(ev.ev_begin,\
   \ '-8 hours') AS prod_date, ev.MASCH_NR AS machine_id, ev.ev_begin, ev.ev_end,\n\
   \       1 AS value\nFROM ev JOIN par ON date(ev.ev_begin, '-8 hours') BETWEEN par.eff_from\
-  \ AND par.eff_to\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin)) * 1440 >\
+  \ AND par.eff_to\nWHERE (julianday(ev.ev_end) - julianday(ev.ev_begin)) * 1440 >=\
   \ par.thr_min) GROUP BY 1, 2) d\n  ON d.month = n.month AND d.k = n.k"
 uses:
 - failure_downtime_min

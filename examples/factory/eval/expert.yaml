@@ -1,0 +1,283 @@
+context: 今天是 2026-12-05。生產日以 08:00 換日；月份都指 2026 年。
+package: factory
+source: mes
+note: 廠務／品保資料負責人（專家）的正式驗收題：守住各 KPI 的正確口徑。gold 依廠內實際口徑寫成，naive 為常見錯誤解法。
+questions:
+- id: E01
+  uses:
+  - output_qty
+  question: 2026 年 11 月全廠產出（完工入庫量）是多少件？【回答一個數字】
+  gold: SELECT SUM(b.good_qty) FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN gylx r ON r.item_no = g.item_no AND r.ver = g.ver AND r.op_seq = b.op_seq WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND r.rk_flag = 'Y' AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT SUM(good_qty) FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.op_seq = 99 AND g.gd_lx <> 'TR' AND bg_rq BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E02
+  uses:
+  - first_pass_good_qty
+  - first_op_input_qty
+  - kpi_fpy
+  question: 2026 年 11 月全廠一次良率（FPY）是多少？【回答小數，例如 0.95】
+  gold: |-
+    SELECT (SUM(CASE WHEN r.rk_flag = 'Y' THEN b.good_qty ELSE 0 END) - SUM(CASE WHEN b.op_seq = 99 THEN b.good_qty ELSE 0 END)) * 1.0
+         / SUM(CASE WHEN b.op_seq = 10 THEN b.good_qty + b.scrap_qty + b.rework_qty ELSE 0 END)
+    FROM bg b JOIN gd g ON g.gd_no = b.gd_no LEFT JOIN gylx r ON r.item_no = g.item_no AND r.ver = g.ver AND r.op_seq = b.op_seq
+    WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT SUM(CASE WHEN b.op_seq = 40 THEN b.good_qty END) * 1.0 / SUM(CASE WHEN b.op_seq = 10 THEN b.good_qty + b.scrap_qty + b.rework_qty END) FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E03
+  uses:
+  - scrap_qty
+  - first_op_input_qty
+  - kpi_scrap_rate
+  question: 2026 年 11 月全廠報廢率是多少？【回答小數】
+  gold: |-
+    SELECT SUM(CASE WHEN b.dw = 'KG' THEN ROUND(b.scrap_qty * 1000.0 / p.unit_wt_g) ELSE b.scrap_qty END) * 1.0
+         / SUM(CASE WHEN b.op_seq = 10 THEN b.good_qty + b.scrap_qty + b.rework_qty ELSE 0 END)
+    FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN product p ON p.item_no = g.item_no
+    WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT SUM(CASE WHEN op_seq = 40 THEN scrap_qty END) * 1.0 / SUM(CASE WHEN op_seq = 10 THEN good_qty + scrap_qty + rework_qty END) FROM bg WHERE bg_rq BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E04
+  uses:
+  - rework_sent_qty
+  question: 2026 年 11 月全廠送返工的件數是多少？【回答一個數字】
+  gold: SELECT SUM(CASE WHEN b.dw = 'KG' THEN ROUND(b.rework_qty * 1000.0 / p.unit_wt_g) ELSE b.rework_qty END) FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN product p ON p.item_no = g.item_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.op_seq <> 99 AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT SUM(rework_qty) FROM bg WHERE bg_rq BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E05
+  uses:
+  - oee_planned_time_min
+  - oee_run_time_min
+  - oee_ideal_time_min
+  - oee_good_qty
+  - oee_processed_qty
+  - kpi_oee
+  question: 2026 年 11 月二線（L2）的 OEE 是多少？【回答小數】
+  gold: |-
+    WITH trial AS (SELECT DISTINCT m.XIAN_DM x, date(b.bg_start, '-8 hours') d, b.banbie s FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN MASCHINE m ON m.MASCH_NR = b.masch_nr WHERE g.gd_lx IN ('TR','EN') AND b.zf IS NULL),
+    sh AS (SELECT p.sc_rq d, p.banbie s, m.MASCH_NR mn, 720 - p.xiuxi_min open FROM pb p JOIN MASCHINE m ON m.XIAN_DM = p.xian_dm
+           WHERE p.kaiban = 'Y' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30' AND m.MASCH_NR IN ('FRS-202')
+             AND NOT EXISTS (SELECT 1 FROM trial t WHERE t.x = p.xian_dm AND t.d = p.sc_rq AND t.s = p.banbie)),
+    pl AS (SELECT s.MASCH_NR mn, date(s.BEGINN, '-8 hours') d, CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00' THEN 'B' ELSE 'Y' END s,
+           SUM((julianday(s.ENDE) - julianday(s.BEGINN)) * 1440) m FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD
+           WHERE r.KAT = 'G' AND r.TYP <> 'RUEST' GROUP BY 1, 2, 3),
+    ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND s.MASCH_NR IN ('FRS-202')),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g),
+    ls AS (SELECT mn, d, s, SUM(dur) m FROM ev WHERE dur >= 5 GROUP BY 1, 2, 3),
+    tm AS (SELECT sh.mn, SUM(sh.open - COALESCE(pl.m, 0)) ppt, SUM(sh.open - COALESCE(pl.m, 0) - COALESCE(ls.m, 0)) run
+           FROM sh LEFT JOIN pl ON pl.mn = sh.mn AND pl.d = sh.d AND pl.s = sh.s LEFT JOIN ls ON ls.mn = sh.mn AND ls.d = sh.d AND ls.s = sh.s GROUP BY sh.mn),
+    rp AS (SELECT b.masch_nr mn, date(b.bg_start, '-8 hours') d, b.good_qty + b.scrap_qty + b.rework_qty proc, b.good_qty good,
+            (SELECT c.ideal_ct_s FROM std_ct c WHERE c.item_no = g.item_no AND c.ver = g.ver AND c.op_seq = b.op_seq AND c.eff_from <= date(b.bg_start, '-8 hours') ORDER BY c.eff_from DESC LIMIT 1) ct
+           FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.masch_nr IN ('FRS-202')
+             AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'),
+    q AS (SELECT mn, SUM(proc * ct) ideal_s, SUM(proc) proc, SUM(good) good FROM rp GROUP BY mn),
+    o AS (SELECT tm.mn, tm.ppt, (tm.run / tm.ppt) * (q.ideal_s / (tm.run * 60.0)) * (q.good * 1.0 / q.proc) oee FROM tm JOIN q ON q.mn = tm.mn)
+    SELECT oee FROM o
+  naive: |-
+    WITH trial AS (SELECT DISTINCT m.XIAN_DM x, date(b.bg_start, '-8 hours') d, b.banbie s FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN MASCHINE m ON m.MASCH_NR = b.masch_nr WHERE g.gd_lx IN ('TR','EN') AND b.zf IS NULL),
+    sh AS (SELECT p.sc_rq d, p.banbie s, m.MASCH_NR mn, 720 - p.xiuxi_min open FROM pb p JOIN MASCHINE m ON m.XIAN_DM = p.xian_dm
+           WHERE p.kaiban = 'Y' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30' AND m.MASCH_NR IN ('DGM-201','FRS-202','WSC-203','DPR-204')
+             AND NOT EXISTS (SELECT 1 FROM trial t WHERE t.x = p.xian_dm AND t.d = p.sc_rq AND t.s = p.banbie)),
+    pl AS (SELECT s.MASCH_NR mn, date(s.BEGINN, '-8 hours') d, CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00' THEN 'B' ELSE 'Y' END s,
+           SUM((julianday(s.ENDE) - julianday(s.BEGINN)) * 1440) m FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD
+           WHERE r.KAT = 'G' AND r.TYP <> 'RUEST' GROUP BY 1, 2, 3),
+    ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND s.MASCH_NR IN ('DGM-201','FRS-202','WSC-203','DPR-204')),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g),
+    ls AS (SELECT mn, d, s, SUM(dur) m FROM ev WHERE dur >= 5 GROUP BY 1, 2, 3),
+    tm AS (SELECT sh.mn, SUM(sh.open - COALESCE(pl.m, 0)) ppt, SUM(sh.open - COALESCE(pl.m, 0) - COALESCE(ls.m, 0)) run
+           FROM sh LEFT JOIN pl ON pl.mn = sh.mn AND pl.d = sh.d AND pl.s = sh.s LEFT JOIN ls ON ls.mn = sh.mn AND ls.d = sh.d AND ls.s = sh.s GROUP BY sh.mn),
+    rp AS (SELECT b.masch_nr mn, date(b.bg_start, '-8 hours') d, b.good_qty + b.scrap_qty + b.rework_qty proc, b.good_qty good,
+            (SELECT c.ideal_ct_s FROM std_ct c WHERE c.item_no = g.item_no AND c.ver = g.ver AND c.op_seq = b.op_seq AND c.eff_from <= date(b.bg_start, '-8 hours') ORDER BY c.eff_from DESC LIMIT 1) ct
+           FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.masch_nr IN ('DGM-201','FRS-202','WSC-203','DPR-204')
+             AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'),
+    q AS (SELECT mn, SUM(proc * ct) ideal_s, SUM(proc) proc, SUM(good) good FROM rp GROUP BY mn),
+    o AS (SELECT tm.mn, tm.ppt, (tm.run / tm.ppt) * (q.ideal_s / (tm.run * 60.0)) * (q.good * 1.0 / q.proc) oee FROM tm JOIN q ON q.mn = tm.mn)
+    SELECT AVG(oee) FROM o
+- id: E06
+  uses:
+  - oee_planned_time_min
+  - oee_run_time_min
+  - oee_ideal_time_min
+  - oee_good_qty
+  - oee_processed_qty
+  - kpi_oee
+  question: 2026 年 11 月全廠 OEE 是多少？【回答小數】
+  gold: |-
+    WITH trial AS (SELECT DISTINCT m.XIAN_DM x, date(b.bg_start, '-8 hours') d, b.banbie s FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN MASCHINE m ON m.MASCH_NR = b.masch_nr WHERE g.gd_lx IN ('TR','EN') AND b.zf IS NULL),
+    sh AS (SELECT p.sc_rq d, p.banbie s, m.MASCH_NR mn, 720 - p.xiuxi_min open FROM pb p JOIN MASCHINE m ON m.XIAN_DM = p.xian_dm
+           WHERE p.kaiban = 'Y' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30' AND m.MASCH_NR IN ('DRH-102','FRS-202','SNT-302')
+             AND NOT EXISTS (SELECT 1 FROM trial t WHERE t.x = p.xian_dm AND t.d = p.sc_rq AND t.s = p.banbie)),
+    pl AS (SELECT s.MASCH_NR mn, date(s.BEGINN, '-8 hours') d, CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00' THEN 'B' ELSE 'Y' END s,
+           SUM((julianday(s.ENDE) - julianday(s.BEGINN)) * 1440) m FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD
+           WHERE r.KAT = 'G' AND r.TYP <> 'RUEST' GROUP BY 1, 2, 3),
+    ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND s.MASCH_NR IN ('DRH-102','FRS-202','SNT-302')),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g),
+    ls AS (SELECT mn, d, s, SUM(dur) m FROM ev WHERE dur >= 5 GROUP BY 1, 2, 3),
+    tm AS (SELECT sh.mn, SUM(sh.open - COALESCE(pl.m, 0)) ppt, SUM(sh.open - COALESCE(pl.m, 0) - COALESCE(ls.m, 0)) run
+           FROM sh LEFT JOIN pl ON pl.mn = sh.mn AND pl.d = sh.d AND pl.s = sh.s LEFT JOIN ls ON ls.mn = sh.mn AND ls.d = sh.d AND ls.s = sh.s GROUP BY sh.mn),
+    rp AS (SELECT b.masch_nr mn, date(b.bg_start, '-8 hours') d, b.good_qty + b.scrap_qty + b.rework_qty proc, b.good_qty good,
+            (SELECT c.ideal_ct_s FROM std_ct c WHERE c.item_no = g.item_no AND c.ver = g.ver AND c.op_seq = b.op_seq AND c.eff_from <= date(b.bg_start, '-8 hours') ORDER BY c.eff_from DESC LIMIT 1) ct
+           FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.masch_nr IN ('DRH-102','FRS-202','SNT-302')
+             AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'),
+    q AS (SELECT mn, SUM(proc * ct) ideal_s, SUM(proc) proc, SUM(good) good FROM rp GROUP BY mn),
+    o AS (SELECT tm.mn, tm.ppt, (tm.run / tm.ppt) * (q.ideal_s / (tm.run * 60.0)) * (q.good * 1.0 / q.proc) oee FROM tm JOIN q ON q.mn = tm.mn)
+    SELECT SUM(oee * ppt) / SUM(ppt) FROM o
+  naive: |-
+    WITH trial AS (SELECT DISTINCT m.XIAN_DM x, date(b.bg_start, '-8 hours') d, b.banbie s FROM bg b JOIN gd g ON g.gd_no = b.gd_no JOIN MASCHINE m ON m.MASCH_NR = b.masch_nr WHERE g.gd_lx IN ('TR','EN') AND b.zf IS NULL),
+    sh AS (SELECT p.sc_rq d, p.banbie s, m.MASCH_NR mn, 720 - p.xiuxi_min open FROM pb p JOIN MASCHINE m ON m.XIAN_DM = p.xian_dm
+           WHERE p.kaiban = 'Y' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30' AND m.MASCH_NR IN ('SAE-101','DRH-102','ENT-103','PRF-104','DGM-201','FRS-202','WSC-203','DPR-204','PRS-301','SNT-302','HRT-303','KAL-304')
+             AND NOT EXISTS (SELECT 1 FROM trial t WHERE t.x = p.xian_dm AND t.d = p.sc_rq AND t.s = p.banbie)),
+    pl AS (SELECT s.MASCH_NR mn, date(s.BEGINN, '-8 hours') d, CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00' THEN 'B' ELSE 'Y' END s,
+           SUM((julianday(s.ENDE) - julianday(s.BEGINN)) * 1440) m FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD
+           WHERE r.KAT = 'G' AND r.TYP <> 'RUEST' GROUP BY 1, 2, 3),
+    ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND s.MASCH_NR IN ('SAE-101','DRH-102','ENT-103','PRF-104','DGM-201','FRS-202','WSC-203','DPR-204','PRS-301','SNT-302','HRT-303','KAL-304')),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g),
+    ls AS (SELECT mn, d, s, SUM(dur) m FROM ev WHERE dur >= 5 GROUP BY 1, 2, 3),
+    tm AS (SELECT sh.mn, SUM(sh.open - COALESCE(pl.m, 0)) ppt, SUM(sh.open - COALESCE(pl.m, 0) - COALESCE(ls.m, 0)) run
+           FROM sh LEFT JOIN pl ON pl.mn = sh.mn AND pl.d = sh.d AND pl.s = sh.s LEFT JOIN ls ON ls.mn = sh.mn AND ls.d = sh.d AND ls.s = sh.s GROUP BY sh.mn),
+    rp AS (SELECT b.masch_nr mn, date(b.bg_start, '-8 hours') d, b.good_qty + b.scrap_qty + b.rework_qty proc, b.good_qty good,
+            (SELECT c.ideal_ct_s FROM std_ct c WHERE c.item_no = g.item_no AND c.ver = g.ver AND c.op_seq = b.op_seq AND c.eff_from <= date(b.bg_start, '-8 hours') ORDER BY c.eff_from DESC LIMIT 1) ct
+           FROM bg b JOIN gd g ON g.gd_no = b.gd_no WHERE b.zf IS NULL AND g.gd_lx = 'MP' AND b.masch_nr IN ('SAE-101','DRH-102','ENT-103','PRF-104','DGM-201','FRS-202','WSC-203','DPR-204','PRS-301','SNT-302','HRT-303','KAL-304')
+             AND date(b.bg_start, '-8 hours') BETWEEN '2026-11-01' AND '2026-11-30'),
+    q AS (SELECT mn, SUM(proc * ct) ideal_s, SUM(proc) proc, SUM(good) good FROM rp GROUP BY mn),
+    o AS (SELECT tm.mn, tm.ppt, (tm.run / tm.ppt) * (q.ideal_s / (tm.run * 60.0)) * (q.good * 1.0 / q.proc) oee FROM tm JOIN q ON q.mn = tm.mn)
+    SELECT AVG(oee) FROM o
+- id: E07
+  uses:
+  - equipment_run_time_min
+  - failure_count
+  - kpi_mtbf
+  question: 2026 年 11 月 FRS-202 的 MTBF（平均故障間隔）是多少分鐘？【回答一個數字】
+  gold: |-
+    WITH ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND s.MASCH_NR = 'FRS-202'),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g),
+    rt AS (SELECT SUM(sh.open - COALESCE(pl.m, 0) - COALESCE(ls.m, 0)) run FROM
+       (SELECT p.sc_rq d, p.banbie s, 720 - p.xiuxi_min open FROM pb p JOIN MASCHINE m ON m.XIAN_DM = p.xian_dm WHERE p.kaiban = 'Y' AND m.MASCH_NR = 'FRS-202' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30') sh
+       LEFT JOIN (SELECT date(s.BEGINN, '-8 hours') d, CASE WHEN time(s.BEGINN) >= '08:00:00' AND time(s.BEGINN) < '20:00:00' THEN 'B' ELSE 'Y' END s, SUM((julianday(s.ENDE) - julianday(s.BEGINN)) * 1440) m
+                  FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE r.KAT = 'G' AND r.TYP <> 'RUEST' AND s.MASCH_NR = 'FRS-202' GROUP BY 1, 2) pl ON pl.d = sh.d AND pl.s = sh.s
+       LEFT JOIN (SELECT d, s, SUM(dur) m FROM ev WHERE dur >= 5 GROUP BY 1, 2) ls ON ls.d = sh.d AND ls.s = sh.s),
+    fe0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.TYP = 'STOER') AND s.MASCH_NR = 'FRS-202'),
+    fe1 AS (SELECT fe0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM fe0),
+    fe2 AS (SELECT fe1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM fe1),
+    fe AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM fe2 GROUP BY mn, g)
+    SELECT rt.run * 1.0 / (SELECT COUNT(*) FROM fe WHERE dur >= 5 AND d BETWEEN '2026-11-01' AND '2026-11-30') FROM rt
+  naive: SELECT (SELECT SUM(720 - p.xiuxi_min) FROM pb p WHERE p.xian_dm = 'L2' AND p.kaiban = 'Y' AND p.sc_rq BETWEEN '2026-11-01' AND '2026-11-30') * 1.0 / COUNT(*) FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE r.TYP = 'STOER' AND s.MASCH_NR = 'FRS-202' AND date(s.BEGINN) BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E08
+  uses:
+  - failure_downtime_min
+  - failure_count
+  - kpi_mttr
+  question: 2026 年 11 月全廠設備的 MTTR（平均修復時間）是多少分鐘？【回答一個數字】
+  gold: |-
+    WITH ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.TYP = 'STOER') AND 1=1),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g)
+    SELECT SUM(dur) / COUNT(*) FROM ev WHERE dur >= 5 AND d BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT AVG((julianday(wc_sj) - julianday(bx_sj)) * 1440) FROM wx_gd WHERE wx_lx = 'CM' AND zt = 'WC' AND date(wc_sj) BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E09
+  uses:
+  - microstop
+  - microstop_count
+  question: 2026 年 11 月全廠發生幾次微停機？【回答一個數字】
+  gold: |-
+    WITH ev0 AS (SELECT s.MASCH_NR mn, s.BEGINN b, s.ENDE e FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE (r.KAT = 'U' OR r.TYP = 'RUEST') AND 1=1),
+    ev1 AS (SELECT ev0.*, MAX(e) OVER (PARTITION BY mn ORDER BY b, e ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) pe FROM ev0),
+    ev2 AS (SELECT ev1.*, SUM(CASE WHEN pe IS NULL OR b >= pe THEN 1 ELSE 0 END) OVER (PARTITION BY mn ORDER BY b, e) g FROM ev1),
+    ev AS (SELECT mn, MIN(b) b, MAX(e) e, (julianday(MAX(e)) - julianday(MIN(b))) * 1440 dur, date(MIN(b), '-8 hours') d,
+            CASE WHEN time(MIN(b)) >= '08:00:00' AND time(MIN(b)) < '20:00:00' THEN 'B' ELSE 'Y' END s FROM ev2 GROUP BY mn, g)
+    SELECT COUNT(*) FROM ev WHERE dur < 5 AND d BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT COUNT(*) FROM STILLSTAND WHERE GRUND_CD = 'K01' AND date(BEGINN) BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E10
+  source: qms
+  uses:
+  - fqc_lot_pass_count
+  - fqc_lot_count
+  - kpi_lot_pass_rate
+  question: 2026 年 11 月 FQC 批合格率是多少？【回答小數】
+  gold: |-
+    WITH f AS (SELECT * FROM jy_dan WHERE jy_lx = 'FQC' AND sy_bj IS NULL),
+    fin AS (SELECT f.* FROM f WHERE f.jy_lc = (SELECT MAX(x.jy_lc) FROM f x WHERE x.lot_no = f.lot_no)),
+    mo AS (SELECT lot_no, substr(jy_sj, 1, 7) m FROM f WHERE jy_lc = 1)
+    SELECT AVG(CASE WHEN fin.pd_jg = 'Y' OR EXISTS (SELECT 1 FROM tc_dan t WHERE t.lot_no = fin.lot_no AND t.zt = 'APPR') THEN 1.0 ELSE 0 END) FROM fin JOIN mo ON mo.lot_no = fin.lot_no WHERE mo.m = '2026-11'
+  naive: SELECT AVG(CASE WHEN pd_jg = 'Y' THEN 1.0 ELSE 0 END) FROM jy_dan WHERE jy_sj LIKE '2026-11%'
+- id: E11
+  source: qms
+  uses:
+  - fqc_defect_qty
+  - fqc_sample_qty
+  - kpi_defect_rate
+  question: 2026 年 11 月 FQC 不良率是多少？【回答小數】
+  gold: |-
+    WITH f AS (SELECT * FROM jy_dan WHERE jy_lx = 'FQC' AND sy_bj IS NULL),
+    fin AS (SELECT f.* FROM f WHERE f.jy_lc = (SELECT MAX(x.jy_lc) FROM f x WHERE x.lot_no = f.lot_no)),
+    mo AS (SELECT lot_no, substr(jy_sj, 1, 7) m FROM f WHERE jy_lc = 1)
+    SELECT SUM(fin.bl_qty) * 1.0 / SUM(fin.cy_qty) FROM fin JOIN mo ON mo.lot_no = fin.lot_no WHERE mo.m = '2026-11'
+  naive: SELECT SUM(bl_qty) * 1.0 / SUM(lot_qty) FROM jy_dan WHERE jy_sj LIKE '2026-11%'
+- id: E12
+  source: qms
+  uses:
+  - fqc_defect_qty
+  question: 2026 年 11 月 FQC 不良數最多的不良大類是哪一類？【回答不良大類名稱】
+  gold: |-
+    WITH f AS (SELECT * FROM jy_dan WHERE jy_lx = 'FQC' AND sy_bj IS NULL),
+    fin AS (SELECT f.* FROM f WHERE f.jy_lc = (SELECT MAX(x.jy_lc) FROM f x WHERE x.lot_no = f.lot_no)),
+    mo AS (SELECT lot_no, substr(jy_sj, 1, 7) m FROM f WHERE jy_lc = 1),
+    d AS (SELECT bl.bl_dm c, bl.bl_qty q FROM fin JOIN mo ON mo.lot_no = fin.lot_no JOIN jy_bl bl ON bl.jy_no = fin.jy_no WHERE mo.m = '2026-11'),
+    up(c, cur) AS (SELECT DISTINCT c, c FROM d UNION ALL SELECT up.c, k.sj_dm FROM up JOIN bl_dm k ON k.bl_dm = up.cur WHERE k.sj_dm IS NOT NULL)
+    SELECT k.bl_mc FROM d JOIN up ON up.c = d.c JOIN bl_dm k ON k.bl_dm = up.cur AND k.cj = 1 GROUP BY k.bl_mc ORDER BY SUM(d.q) DESC LIMIT 1
+  naive: SELECT k.bl_mc FROM jy_bl b JOIN bl_dm k ON k.bl_dm = b.bl_dm GROUP BY 1 ORDER BY SUM(b.bl_qty) DESC LIMIT 1
+- id: E13
+  source: qms
+  uses:
+  - responsible_return_qty
+  - normal_shipment_qty
+  - kpi_return_ppm
+  question: 2026 年 11 月客戶退貨率是多少 ppm？【回答一個數字】（分母：11 月一般出貨 226,595 件，取自 MES ch_dan ch_lx='N'）
+  gold: |-
+    WITH pack(item_no, qty_per_pack, eff_from) AS (VALUES ('P1101', 50, '2025-01-01'), ('P1101', 40, '2026-09-01'), ('P1102', 120, '2024-01-01'), ('P1109', 10, '2026-07-01'),
+       ('P2201', 24, '2025-01-01'), ('P2202', 30, '2025-01-01'), ('P3301', 200, '2025-01-01'), ('P3301', 250, '2026-10-15'), ('P3302', 150, '2025-01-01')),
+    r AS (SELECT k.*, '20' || substr(k.lot_no, 3, 2) || '-' || substr(k.lot_no, 5, 2) || '-' || substr(k.lot_no, 7, 2) pd FROM kh_th k WHERE k.zt = 'OK' AND k.zr_dw <> 'KH' AND k.th_rq BETWEEN '2026-11-01' AND '2026-11-30')
+    SELECT SUM(CASE WHEN r.th_dw = 'BOX' THEN r.th_qty * (SELECT p.qty_per_pack FROM pack p WHERE p.item_no = r.item_no AND p.eff_from <= r.pd ORDER BY p.eff_from DESC LIMIT 1) ELSE r.th_qty END) * 1e6 / 226595.0 FROM r
+  naive: SELECT SUM(th_qty) * 1e6 / 226595.0 FROM kh_th WHERE th_rq BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E14
+  source: qms
+  uses:
+  - return_qty
+  question: 2026 年 11 月客戶退貨（不含取消單、各種責任都算）一共多少件？【回答一個數字】
+  gold: |-
+    WITH pack(item_no, qty_per_pack, eff_from) AS (VALUES ('P1101', 50, '2025-01-01'), ('P1101', 40, '2026-09-01'), ('P1102', 120, '2024-01-01'), ('P1109', 10, '2026-07-01'),
+       ('P2201', 24, '2025-01-01'), ('P2202', 30, '2025-01-01'), ('P3301', 200, '2025-01-01'), ('P3301', 250, '2026-10-15'), ('P3302', 150, '2025-01-01')),
+    r AS (SELECT k.*, '20' || substr(k.lot_no, 3, 2) || '-' || substr(k.lot_no, 5, 2) || '-' || substr(k.lot_no, 7, 2) pd FROM kh_th k WHERE k.zt <> 'CANC' AND k.th_rq BETWEEN '2026-11-01' AND '2026-11-30')
+    SELECT SUM(CASE WHEN r.th_dw = 'BOX' THEN r.th_qty * (SELECT p.qty_per_pack FROM pack p WHERE p.item_no = r.item_no AND p.eff_from <= r.pd ORDER BY p.eff_from DESC LIMIT 1) ELSE r.th_qty END) FROM r
+  naive: SELECT SUM(th_qty) FROM kh_th WHERE th_rq BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E15
+  uses:
+  - pm_ontime_count
+  - pm_due_count
+  - kpi_pm_rate
+  question: 2026 年 10 月預防保養達成率是多少？【回答小數】
+  gold: |-
+    SELECT AVG(CASE WHEN w.zt = 'WC' AND date(w.wc_sj) <= date(p.due_rq, '+7 days') THEN 1.0 ELSE 0 END)
+    FROM pm_plan p LEFT JOIN wx_gd w ON w.wx_no = p.wx_no WHERE p.due_rq BETWEEN '2026-10-01' AND '2026-10-31'
+  naive: SELECT AVG(CASE WHEN wx_no IS NOT NULL THEN 1.0 ELSE 0 END) FROM pm_plan WHERE due_rq BETWEEN '2026-10-01' AND '2026-10-31'
+- id: E16
+  uses:
+  - maintenance_cost
+  question: 2026 年 9 月維修費用（零件＋人工）合計多少元？【回答一個數字】
+  gold: |-
+    SELECT SUM(w.bj_fy + w.gs_hr * CASE WHEN date(w.wc_sj) <= '2026-08-31' THEN 620 ELSE 700 END) FROM wx_gd w
+    WHERE w.zt <> 'QX' AND date(w.wc_sj) BETWEEN '2026-09-01' AND '2026-09-30'
+  naive: SELECT SUM(bj_fy + gs_hr * 620) FROM wx_gd WHERE wc_sj LIKE '2026-09%'

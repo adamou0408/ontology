@@ -1,6 +1,6 @@
 id: reason_text_zh
 name: 停機原因中文
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

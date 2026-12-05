@@ -1,6 +1,6 @@
 id: dt_minutes
 name: 停機分鐘（取整）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

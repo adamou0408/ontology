@@ -1,6 +1,6 @@
 id: dt_end
 name: 停機結束
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

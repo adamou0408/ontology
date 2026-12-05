@@ -1,6 +1,6 @@
 id: wo_version
 name: 工單產品版本
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

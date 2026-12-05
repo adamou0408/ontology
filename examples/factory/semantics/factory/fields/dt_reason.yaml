@@ -1,6 +1,6 @@
 id: dt_reason
 name: 停機原因碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

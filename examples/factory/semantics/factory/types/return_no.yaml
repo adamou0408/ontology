@@ -1,6 +1,6 @@
 id: return_no
 name: 退貨單號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

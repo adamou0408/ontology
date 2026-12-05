@@ -1,6 +1,6 @@
 id: prod_reports
 name: 報工單
-status: draft
+status: approved
 aliases:
 - 報工
 - 報工紀錄

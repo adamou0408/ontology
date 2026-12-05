@@ -1,6 +1,6 @@
 id: insp_orig
 name: 原檢驗單號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

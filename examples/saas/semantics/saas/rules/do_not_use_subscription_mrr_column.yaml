@@ -1,0 +1,13 @@
+id: do_not_use_subscription_mrr_column
+name: 不要用 subscriptions.mrr 欄位
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:09:20+00:00'
+statement: subscriptions.mrr 欄位已驗證不可信（季繳沒除以 3、忽略企業合約價、方案變更後沒更新、單位是最小貨幣單位），MRR 一律由
+  subscription_versions 計算。
+applies_to:
+- sub_mrr
+sql_any:
+- subscription_versions

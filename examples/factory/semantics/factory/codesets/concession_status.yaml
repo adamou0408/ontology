@@ -1,6 +1,6 @@
 id: concession_status
 name: 特採狀態
-status: draft
+status: approved
 description: QMS xt_dm dm_lb=tc_zt
 provenance:
 - source: profiling

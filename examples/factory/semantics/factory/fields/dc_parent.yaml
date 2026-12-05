@@ -1,6 +1,6 @@
 id: dc_parent
 name: 上階不良代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

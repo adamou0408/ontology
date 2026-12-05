@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:33+00:00'
 table: subscriptions
 column: cancel_reason
+meaning: 取消原因代碼，值的意思見代碼表 cancel_reason_code
 codeset: cancel_reason_code

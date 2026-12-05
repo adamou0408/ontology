@@ -1,6 +1,6 @@
 id: machine_line
 name: 機台所屬產線
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

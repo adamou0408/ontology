@@ -1,6 +1,6 @@
 id: insp_defect_qty
 name: 不良數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

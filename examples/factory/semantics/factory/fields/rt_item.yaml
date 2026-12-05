@@ -1,6 +1,6 @@
 id: rt_item
 name: 途程料號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

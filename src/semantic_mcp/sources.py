@@ -565,12 +565,14 @@ def time_bucket(col: exp.Expression, grain: str, fmt: str = "", base: str = "str
 
 def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
     """期間邊界或基準日（datetime.date）→ 綁定的參數值，用欄位原生格式（D-037：不對欄位套函式，索引仍可用）。
-    字串日期依 fmt 排版；日期型別在 PostgreSQL 綁 date、其他方言綁 ISO 字串。"""
+    字串日期依 fmt 排版，只排到日（或月）為止：格式後面的時分秒（例如 'YYYY-MM-DD hh:mm:ss'）不放進邊界，
+    字串比較時 '2026-11-30 23:59:59' < '2026-12-01'，所以半開區間 [起, 迄) 照樣正確（T-017）。
+    日期型別（含原生 timestamp）在 PostgreSQL 綁 date（與 timestamp 比較時視為當天 0 點）、其他方言綁 ISO 字串。"""
     if base == "date" or not fmt:
         return d if dialect == "postgresql" else d.isoformat()
-    _date_positions(fmt)
-    out = fmt.replace("YYYY", f"{d.year:04d}").replace("MM", f"{d.month:02d}")
-    return out.replace("DD", f"{d.day:02d}") if "DD" in fmt else out
+    y, m, dd = _date_positions(fmt)
+    out = fmt[:y] + f"{d.year:04d}" + fmt[y + 4:m] + f"{d.month:02d}"
+    return out + fmt[m + 2:dd] + f"{d.day:02d}" if dd >= 0 else out
 
 
 def null_safe_eq(a: exp.Expression, b: exp.Expression) -> exp.Expression:

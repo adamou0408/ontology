@@ -1,6 +1,6 @@
 id: rel_insp_wo_xdb
 name: QMS 檢驗單 → MES 工單（跨庫）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

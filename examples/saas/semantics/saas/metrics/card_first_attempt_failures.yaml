@@ -1,0 +1,52 @@
+id: card_first_attempt_failures
+name: 信用卡首次扣款失敗數
+status: draft
+aliases:
+- 信用卡扣款失敗率
+- card failure rate
+- 扣款失敗率
+- 付款失敗率
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:07:46+00:00'
+basis:
+- document: finance_handbook
+  section: §7
+source: billing
+definition: 首次付款嘗試是信用卡且失敗的發票數（以發票計，重試不重複計算），依首次嘗試台北日期歸屬。失敗率＝compute(metric=card_first_attempt_failures,
+  ratio_to=card_first_attempts)。
+not_:
+- 失敗的付款嘗試筆數（含重試）÷ 全部嘗試筆數
+- 最終未收回的發票數
+sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_id,\n\
+  \         (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded\n\
+  \  FROM accounts a WHERE a.parent_account_id IS NULL\n  UNION ALL\n  SELECT c.account_id,\
+  \ t.customer_id,\n         (t.excluded OR c.is_test OR c.account_type IN ('internal',\
+  \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
+  )\n, first_attempt AS (\n  SELECT DISTINCT ON (p.invoice_id) p.invoice_id, p.method,\
+  \ p.status, p.attempted_at, t.customer_id\n  FROM payments p\n  JOIN invoices i\
+  \ ON i.invoice_id = p.invoice_id AND i.status NOT IN ('void', 'draft')\n  JOIN tree\
+  \ t ON t.account_id = p.account_id AND NOT t.excluded\n  ORDER BY p.invoice_id,\
+  \ p.attempted_at, p.payment_id\n)\nSELECT (attempted_at AT TIME ZONE 'Asia/Taipei')::date\
+  \ AS attempt_date, customer_id, invoice_id, 1 AS value\nFROM first_attempt WHERE\
+  \ method = 'card' AND status NOT IN ('succeeded', 'refunded', 'disputed')"
+time_field: payment_attempted_at
+outputs:
+- column: attempt_date
+  type: taipei_date
+- column: customer_id
+  type: account_id
+  description: 客戶＝最上層母公司 account_id
+- column: invoice_id
+  description: 發票內部編號
+- column: value
+uses:
+- payments
+- invoices
+- accounts
+examples:
+- question: 10 月信用卡扣款失敗率？
+  correct: compute(metric=card_first_attempt_failures, period=2026-10, ratio_to=card_first_attempts)
+    ＝ 103/1,417 ≈ 7.27%
+  wrong: COUNT(*) FILTER (status='failed') / COUNT(*) FROM payments

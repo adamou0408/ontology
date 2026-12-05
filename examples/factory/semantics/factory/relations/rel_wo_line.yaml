@@ -1,6 +1,6 @@
 id: rel_wo_line
 name: 工單 → 產線
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

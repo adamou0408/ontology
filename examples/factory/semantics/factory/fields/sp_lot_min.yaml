@@ -1,6 +1,6 @@
 id: sp_lot_min
 name: 批量下限
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

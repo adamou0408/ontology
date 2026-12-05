@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:31+00:00'
 table: subscriptions
 column: subscription_id
+meaning: 訂閱編號，subscriptions 的主鍵
 semantic_type: subscription_id

@@ -1,6 +1,6 @@
 id: wo_finish_date
 name: 工單完工日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

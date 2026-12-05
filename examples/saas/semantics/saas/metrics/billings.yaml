@@ -1,0 +1,56 @@
+id: billings
+name: 開票金額
+status: draft
+aliases:
+- 開票金額
+- billings
+- 開票
+- 發票金額
+- invoiced amount
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:07:36+00:00'
+basis:
+- document: finance_handbook
+  section: §7
+source: billing
+definition: 發票含稅總額（total），依開立時點的台北日期歸屬；排除作廢（void）與草稿（draft）；以開立台北日即期匯率換算美元。billing_reason
+  不在輸出，需要時改用 query。
+not_:
+- 認列營收
+- 實收現金
+- 含作廢或草稿發票
+sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_id,\n\
+  \         (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded\n\
+  \  FROM accounts a WHERE a.parent_account_id IS NULL\n  UNION ALL\n  SELECT c.account_id,\
+  \ t.customer_id,\n         (t.excluded OR c.is_test OR c.account_type IN ('internal',\
+  \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
+  ),\ninv AS (\n  SELECT i.invoice_id, i.account_id, i.currency, i.status, i.total,\
+  \ i.due_at, i.issued_at, t.customer_id,\n         (i.issued_at AT TIME ZONE 'Asia/Taipei')::date\
+  \ AS issue_date, power(10, cu.exponent) * sfx.rate AS divisor\n  FROM invoices i\n\
+  \  JOIN tree t ON t.account_id = i.account_id AND NOT t.excluded\n  JOIN currencies\
+  \ cu ON cu.currency_code = i.currency\n  JOIN LATERAL (SELECT f.rate FROM fx_rates\
+  \ f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency\n             \
+  \  AND f.rate_date <= (i.issued_at AT TIME ZONE 'Asia/Taipei')::date ORDER BY f.rate_date\
+  \ DESC LIMIT 1) sfx ON true\n  WHERE i.status NOT IN ('void', 'draft')\n)\nSELECT\
+  \ issue_date, customer_id, invoice_id, total / divisor AS value FROM inv"
+time_field: invoice_issued_at
+outputs:
+- column: issue_date
+  type: taipei_date
+- column: customer_id
+  type: account_id
+  description: 客戶＝最上層母公司 account_id
+- column: invoice_id
+  description: 發票內部編號（未宣告型別，避免與客戶維度產生兩條路徑）
+- column: value
+uses:
+- invoices
+- currencies
+- fx_rates
+- accounts
+examples:
+- question: 10 月開票金額？
+  correct: compute(metric=billings, period=2026-10)
+  wrong: SUM(total) FROM invoices WHERE created_at 在 10 月（含 void/draft、UTC）

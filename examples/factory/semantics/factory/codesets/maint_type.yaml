@@ -1,6 +1,6 @@
 id: maint_type
 name: 維修類型
-status: draft
+status: approved
 description: MES xt_dm dm_lb=wx_lx
 provenance:
 - source: profiling

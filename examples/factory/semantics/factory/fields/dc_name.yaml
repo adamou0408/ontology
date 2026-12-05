@@ -1,6 +1,6 @@
 id: dc_name
 name: 不良名稱
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: customer_id
 name: 客戶代號
-status: draft
+status: approved
 aliases:
 - 客戶編號
 provenance:

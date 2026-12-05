@@ -1,6 +1,6 @@
 id: sch_prod_date
 name: 排班生產日
-status: draft
+status: approved
 aliases:
 - 生產日欄位
 provenance:

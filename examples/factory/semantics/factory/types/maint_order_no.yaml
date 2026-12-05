@@ -1,6 +1,6 @@
 id: maint_order_no
 name: 維修工單號
-status: draft
+status: approved
 aliases:
 - 維修單號
 provenance:

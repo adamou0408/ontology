@@ -1,6 +1,6 @@
 id: cust_no
 name: 客戶代號（主檔）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

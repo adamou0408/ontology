@@ -1,6 +1,6 @@
 id: rel_pm_mo
 name: 保養計畫 → 維修工單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

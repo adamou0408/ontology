@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:51+00:00'
 table: usage_events
 column: source
+meaning: 用量事件來源代碼，值的意思見代碼表 usage_source_code
 codeset: usage_source_code

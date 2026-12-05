@@ -1,6 +1,6 @@
 id: customer_returns
 name: 客訴退貨
-status: draft
+status: approved
 aliases:
 - 退貨單
 - 客退

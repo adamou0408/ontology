@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-05T19:00:46+00:00'
 table: disputes
 column: dispute_id
+meaning: 爭議編號，disputes 的主鍵

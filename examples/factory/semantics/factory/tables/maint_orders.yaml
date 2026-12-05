@@ -1,6 +1,6 @@
 id: maint_orders
 name: 維修工單
-status: draft
+status: approved
 aliases:
 - 維修單
 - wx_gd

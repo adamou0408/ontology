@@ -1,6 +1,6 @@
 id: insp_result
 name: 檢驗判定
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

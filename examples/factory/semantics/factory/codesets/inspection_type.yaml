@@ -1,6 +1,6 @@
 id: inspection_type
 name: 檢驗類型
-status: draft
+status: approved
 description: QMS xt_dm dm_lb=jy_lx
 provenance:
 - source: profiling

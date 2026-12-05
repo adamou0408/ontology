@@ -1,6 +1,6 @@
 id: machine_no
 name: 機台編號（主檔）
-status: draft
+status: approved
 aliases:
 - MASCH_NR
 provenance:

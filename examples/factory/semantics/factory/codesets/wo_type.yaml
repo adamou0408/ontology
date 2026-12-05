@@ -1,6 +1,6 @@
 id: wo_type
 name: 工單類型
-status: draft
+status: approved
 description: MES xt_dm dm_lb=gd_lx
 provenance:
 - source: profiling

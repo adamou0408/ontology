@@ -1,6 +1,6 @@
 id: inspection_defects
 name: 檢驗不良明細
-status: draft
+status: approved
 aliases:
 - 不良明細
 - jy_bl

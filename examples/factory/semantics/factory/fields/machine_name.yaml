@@ -1,6 +1,6 @@
 id: machine_name
 name: 機台名稱
-status: draft
+status: approved
 aliases:
 - Bezeichnung
 provenance:

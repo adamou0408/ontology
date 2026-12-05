@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-05T19:00:46+00:00'
 table: disputes
 column: payment_id
+meaning: 外鍵，指向 payment 這筆資料的編號
 semantic_type: payment_id

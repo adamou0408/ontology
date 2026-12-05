@@ -1,6 +1,6 @@
 id: pm_wo
 name: 保養執行工單
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

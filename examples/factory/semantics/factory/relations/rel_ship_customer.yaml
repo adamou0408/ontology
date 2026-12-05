@@ -1,6 +1,6 @@
 id: rel_ship_customer
 name: 出貨 → 客戶
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

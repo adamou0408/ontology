@@ -1,6 +1,6 @@
 id: bottleneck_flag
 name: 瓶頸機台旗標
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

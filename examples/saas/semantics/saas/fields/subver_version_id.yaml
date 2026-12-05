@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-05T19:00:34+00:00'
 table: subscription_versions
 column: version_id
+meaning: 訂閱版本編號，subscription_versions 的主鍵

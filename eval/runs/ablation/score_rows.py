@@ -6,7 +6,11 @@ import json, os, re, sys, yaml
 os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")  # dev mock DBs only
 from semantic_mcp import evaluation as ev
 
+_DATE = re.compile(r"^(\d{4})[-/](\d{2})(?:[-/](\d{2}))?$")
+
 def coerce(v):
+    if isinstance(v, str) and _DATE.match(v.strip()):   # 2026-06 / 2026-06-01 → 202606 / 20260601（格式差異不算錯）
+        return "".join(x for x in _DATE.match(v.strip()).groups() if x)
     if isinstance(v, str):
         s = re.sub(r"^(NT\$|US\$|\$|TWD|USD)\s*|\s*(元|%|TWD|USD)$", "", v.replace(",", "").strip())
         try:

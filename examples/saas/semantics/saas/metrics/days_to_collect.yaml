@@ -1,0 +1,54 @@
+id: days_to_collect
+name: 收款天數
+status: draft
+aliases:
+- 收款天數
+- 平均收款天數
+- days to collect
+- DSO
+- 回款天數
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T19:07:38+00:00'
+basis:
+- document: finance_handbook
+  section: §7
+source: billing
+definition: 每張已成功付款的發票一列：付款成功台北日期（payments.attempted_at）− 發票開立台北日期；依付款日歸屬，彙總取平均。
+not_:
+- 用 invoices.paid_at（可能比實際付款晚 0–6 天）
+- 用到期日起算
+- 會計上的 DSO（應收 ÷ 營收 × 天數）
+sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_id,\n\
+  \         (a.is_test OR a.account_type IN ('internal', 'sandbox')) AS excluded\n\
+  \  FROM accounts a WHERE a.parent_account_id IS NULL\n  UNION ALL\n  SELECT c.account_id,\
+  \ t.customer_id,\n         (t.excluded OR c.is_test OR c.account_type IN ('internal',\
+  \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
+  ),\npay AS (\n  SELECT p.payment_id, p.invoice_id, p.currency, p.amount, p.attempted_at,\
+  \ p.status, t.customer_id\n  FROM payments p JOIN tree t ON t.account_id = p.account_id\
+  \ AND NOT t.excluded\n  WHERE p.status IN ('succeeded', 'refunded', 'disputed')\n\
+  )\nSELECT (pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date AS paid_date, pay.customer_id,\
+  \ pay.invoice_id,\n       ((pay.attempted_at AT TIME ZONE 'Asia/Taipei')::date -\
+  \ (i.issued_at AT TIME ZONE 'Asia/Taipei')::date) AS value\nFROM pay JOIN invoices\
+  \ i ON i.invoice_id = pay.invoice_id\nWHERE pay.status IN ('succeeded', 'refunded',\
+  \ 'disputed') AND i.status NOT IN ('void', 'draft')"
+aggregate: avg
+time_field: payment_attempted_at
+outputs:
+- column: paid_date
+  type: taipei_date
+- column: customer_id
+  type: account_id
+  description: 客戶＝最上層母公司 account_id
+- column: invoice_id
+  description: 發票內部編號
+- column: value
+uses:
+- payments
+- invoices
+- accounts
+examples:
+- question: 11 月平均收款天數？
+  correct: compute(metric=days_to_collect, period=2026-11) ≈ 4.9 天
+  wrong: AVG(paid_at − issued_at)
