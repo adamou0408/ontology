@@ -1,0 +1,21 @@
+id: region
+名稱: 地區
+別名: [區域, 北區, 中區, 南區, 東區]
+定義: 公司把營運分成北、中、南、東四區。不同指標依不同的地區欄位分區。
+不是:
+  - 一律用客戶的 region_code
+代碼:
+  N: 北區
+  C: 中區
+  S: 南區
+  E: 東區
+口徑:
+  - 營收、訂單數等「交易」類指標：依成交門市所在地區 orders.store_id → store.region_code
+  - 客戶數、活躍客戶等「客戶」類指標：依客戶註冊地區 customer.region_code
+對應:
+  表: [region, store, customer]
+  sql: SELECT s.store_id, s.region_code, g.region_name FROM store s JOIN region g ON g.region_code = s.region_code
+例子:
+  正面: 「北區 11 月營收」→ store.region_code = 'N'；「南區活躍客戶」→ customer.region_code = 'S'
+  反面: 「北區營收」用 customer.region_code = 'N'
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

@@ -4,16 +4,24 @@
   "stage": "early",
   "mode": "full",
   "commands": {
-    "check_fast": "",
-    "check": "",
+    "check_fast": "python3 eval/evaluate.py check",
+    "check": "python3 eval/evaluate.py check",
     "test": "",
     "gen": ""
   },
   "paths": {
-    "source": [],
-    "protected": [],
-    "generated": [],
-    "specs": "",
+    "source": [
+      "mock/**",
+      "eval/**",
+      "concepts/**"
+    ],
+    "protected": [
+      "eval/questions.yaml"
+    ],
+    "generated": [
+      "mock/retail.db"
+    ],
+    "specs": "concepts",
     "features": "",
     "contracts": ""
   },

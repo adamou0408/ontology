@@ -1,0 +1,23 @@
+id: order_codes
+名稱: 訂單狀態與通路
+別名: [訂單狀態, 通路, 線上, 門市, 實體, 電商]
+定義: 訂單目前的處理狀態（status）與成交通路（channel）。
+不是:
+  - 用 status 判斷有沒有付款（已付款後還會變成已出貨、已完成；請用 paid_at）
+代碼:
+  status:
+    10: 待付款
+    20: 已付款
+    30: 已出貨
+    40: 已完成
+    90: 已取消（一定發生在付款前）
+  channel:
+    1: 門市
+    2: 線上
+對應:
+  表: [orders]
+  sql: SELECT order_id, status, channel FROM orders
+例子:
+  正面: 「線上訂單」→ channel = 2
+  反面: channel = 1（那是門市）
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

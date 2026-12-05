@@ -1,0 +1,21 @@
+id: customer_status
+名稱: 客戶狀態
+別名: [停用客戶, 凍結客戶, 正常客戶, 刪除客戶]
+定義: 客戶帳號是否還能交易（status），以及這筆資料是否已被刪除（is_del）。
+不是:
+  - status = 0 代表停用（系統沒有 0，停用是 9）
+  - 已刪除就是停用（刪除是資料層面的，業務統計直接排除）
+代碼:
+  status:
+    1: 正常
+    9: 停用
+  is_del:
+    0: 有效資料
+    1: 已刪除，所有客戶統計都要排除
+對應:
+  表: [customer]
+  sql: SELECT cust_id, status, is_del FROM customer
+例子:
+  正面: 「停用客戶有多少」→ status = 9 AND is_del = 0
+  反面: status = 0
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

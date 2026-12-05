@@ -1,0 +1,18 @@
+id: new_customer
+名稱: 新客戶
+別名: [新客, 首購客戶]
+定義: 第一筆已付款訂單落在該期間的外部客戶。
+不是:
+  - 帳號建立日 created_at 在該期間的客戶（註冊了不一定有買）
+口徑:
+  - 對每位客戶取 MIN(paid_at)（status <> 90），落在期間內即為該期間新客；排除 cust_type = 3
+  - 不排除之後被停用或刪除的客戶（以當時事實為準）
+對應:
+  表: [orders, customer]
+  sql: |
+    SELECT o.cust_id, MIN(o.paid_at) AS first_paid_at FROM orders o JOIN customer c ON c.cust_id = o.cust_id
+    WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3 GROUP BY o.cust_id
+例子:
+  正面: 「11 月新客戶」→ first_paid_at 在 11 月的客戶數
+  反面: customer.created_at 在 11 月
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

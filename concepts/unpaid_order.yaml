@@ -1,0 +1,18 @@
+id: unpaid_order
+名稱: 未付款訂單
+別名: [待付款訂單, 未結帳訂單]
+定義: 已經下單、還沒付款、也沒有取消的訂單。這是少數依下單日 created_at 歸屬期間的指標。
+不是:
+  - status = 0（系統沒有 0 這個狀態）
+  - 已取消的訂單（status = 90）
+口徑:
+  - paid_at IS NULL AND status <> 90，排除內部員工
+對應:
+  表: [orders, customer]
+  sql: |
+    SELECT o.order_id, o.created_at FROM orders o JOIN customer c ON c.cust_id = o.cust_id
+    WHERE o.paid_at IS NULL AND o.status <> 90 AND c.cust_type <> 3
+例子:
+  正面: 「11 月下單還沒付款的」→ created_at 在 11 月 + 上面條件
+  反面: WHERE status = 0
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

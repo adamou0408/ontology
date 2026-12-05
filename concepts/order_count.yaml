@@ -1,0 +1,19 @@
+id: order_count
+名稱: 訂單數
+別名: [訂單量, 單量, 成交筆數]
+定義: 期間內完成付款的訂單筆數，依付款日歸屬。
+不是:
+  - 期間內被建立（下單）的訂單筆數
+  - 包含未付款或已取消的訂單
+口徑:
+  - paid_at 落在期間內、status <> 90、排除內部員工（cust_type = 3）
+  - 有退款的訂單仍算一筆
+對應:
+  表: [orders, customer]
+  sql: |
+    SELECT o.order_id, o.paid_at FROM orders o JOIN customer c ON c.cust_id = o.cust_id
+    WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3
+例子:
+  正面: 「10 月線上訂單幾筆」→ channel = 2 且 paid_at 在 10 月
+  反面: COUNT(*) WHERE created_at 在 10 月
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

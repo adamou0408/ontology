@@ -1,0 +1,24 @@
+id: revenue
+名稱: 營收
+別名: [業績, 銷售額, 淨營收, revenue, 營業額]
+定義: 已付款訂單的實付金額，扣掉稅額與退款之後的淨額。依付款日歸屬期間。
+不是:
+  - orders.amount（那是折扣前、含稅的原價總額）
+  - paid_amount 直接加總（含稅、未扣退款）
+  - 依下單日 created_at 計算
+口徑:
+  - 每筆訂單淨額 = paid_amount - tax - 該訂單所有 refund.refund_amount（退款金額本身已是未稅）
+  - 退款一律扣在原訂單付款的期間，不看退款日
+  - 只算已付款且未取消的訂單：paid_at IS NOT NULL AND status <> 90
+  - 排除內部員工（customer.cust_type = 3）的訂單；這條適用所有業務指標
+對應:
+  表: [orders, refund, customer]
+  sql: |
+    SELECT o.order_id, o.paid_at, o.store_id, o.channel, o.cust_id,
+           o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0) AS net_revenue
+    FROM orders o JOIN customer c ON c.cust_id = o.cust_id
+    WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3
+例子:
+  正面: 「11 月營收」→ 上面那段 SQL 加 paid_at >= '2026-11-01' AND paid_at < '2026-12-01'，再把 net_revenue 加總
+  反面: SUM(amount) WHERE created_at 在 11 月 → 含稅、未扣折扣與退款、期間也錯
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

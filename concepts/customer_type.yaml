@@ -1,0 +1,19 @@
+id: customer_type
+名稱: 客戶類型
+別名: [個人客戶, 企業客戶, B2B, B2C, 公司戶, 員工]
+定義: 客戶是個人、企業，還是內部員工。存在 customer.cust_type。
+不是:
+  - 從客戶名稱猜（名稱有「公司」不一定是企業戶）
+代碼:
+  1: 個人客戶
+  2: 企業客戶
+  3: 內部員工（測試與員工購物，任何業務指標都要排除）
+口徑:
+  - 「客戶有幾家／幾位」一律排除已刪除的客戶（is_del = 1），停用的客戶仍算
+對應:
+  表: [customer]
+  sql: SELECT cust_id, cust_type FROM customer WHERE is_del = 0
+例子:
+  正面: 「企業客戶總共幾家」→ cust_type = 2 AND is_del = 0
+  反面: cust_type = 1（那是個人客戶）
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

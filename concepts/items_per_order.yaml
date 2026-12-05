@@ -1,0 +1,18 @@
+id: items_per_order
+名稱: 每單件數
+別名: [平均件數, 每筆訂單件數, UPT]
+定義: 期間內訂單買的商品總件數除以訂單數。
+不是:
+  - AVG(order_item.qty)（那是每一行明細的平均數量，不是每一筆訂單）
+口徑:
+  - 分子 SUM(order_item.qty)，分母 COUNT(DISTINCT order_id)，訂單範圍同 order_count
+對應:
+  表: [orders, order_item, customer]
+  sql: |
+    SELECT SUM(i.qty) * 1.0 / COUNT(DISTINCT o.order_id) AS items_per_order
+    FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN order_item i ON i.order_id = o.order_id
+    WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3
+例子:
+  正面: 「11 月平均每單幾件」→ 上面 SQL 加 paid_at 在 11 月
+  反面: AVG(qty)
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

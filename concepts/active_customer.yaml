@@ -1,0 +1,22 @@
+id: active_customer
+名稱: 活躍客戶
+別名: [活躍用戶, 有效客戶, 活客]
+定義: 最近 90 天內至少有一筆已付款訂單、帳號正常、未被刪除的外部客戶。
+不是:
+  - status = 1 的客戶（那只是帳號正常）
+  - 最近有下單但沒付款的客戶
+口徑:
+  - 最近 90 天 = paid_at >= date(今天, '-90 days') AND paid_at < 今天；今天為 2026-12-01 時是 '2026-09-02' 到 '2026-12-01'
+  - status = 1 AND is_del = 0 AND cust_type <> 3
+  - 依客戶的註冊地區分區（見 region）
+對應:
+  表: [customer, orders]
+  sql: |
+    SELECT c.cust_id FROM customer c
+    WHERE c.status = 1 AND c.is_del = 0 AND c.cust_type <> 3
+      AND EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.cust_id AND o.status <> 90
+                  AND o.paid_at >= date('2026-12-01', '-90 days') AND o.paid_at < '2026-12-01')
+例子:
+  正面: 「活躍的企業客戶」→ 上面條件再加 cust_type = 2
+  反面: COUNT(*) WHERE status = 1
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

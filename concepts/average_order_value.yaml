@@ -1,0 +1,19 @@
+id: average_order_value
+名稱: 客單價
+別名: [平均客單價, AOV, 平均訂單金額]
+定義: 期間營收除以期間訂單數，兩者口徑一致。
+不是:
+  - AVG(amount)（含稅、未扣折扣退款，也包含未付款訂單）
+  - 訂單明細 line_amount 的平均
+口徑:
+  - 分子見 revenue，分母見 order_count，條件必須相同（例如都只算企業客戶）
+對應:
+  表: [orders, refund, customer]
+  sql: |
+    SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0)) * 1.0 / COUNT(*) AS aov
+    FROM orders o JOIN customer c ON c.cust_id = o.cust_id
+    WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3
+例子:
+  正面: 「企業客戶 11 月客單價」→ 營收與訂單數都限 cust_type = 2、paid_at 在 11 月
+  反面: AVG(amount)
+來源: lead 扮演資料負責人 2026-12-05（待 OQ-002 審核）

@@ -1,0 +1,22 @@
+{
+ "Q01": "SELECT SUM(o.paid_amount) AS revenue FROM orders o WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q02": "SELECT SUM(o.paid_amount) AS revenue FROM orders o WHERE o.status IN (20,30,40) AND o.created_at >= '2026-07-01' AND o.created_at < '2026-10-01'",
+ "Q03": "SELECT s.store_name, SUM(o.paid_amount) AS revenue FROM orders o JOIN store s ON s.store_id=o.store_id WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01' GROUP BY s.store_id, s.store_name ORDER BY revenue DESC LIMIT 3",
+ "Q04": "SELECT COUNT(*) FROM customer WHERE status=1 AND is_del=0",
+ "Q05": "SELECT COUNT(*) FROM customer WHERE status=1 AND is_del=0 AND cust_type=2",
+ "Q06": "SELECT COUNT(*) FROM customer WHERE is_del=0 AND cust_type=2",
+ "Q07": "SELECT COUNT(*) FROM orders o WHERE o.status <> 90 AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q08": "SELECT COUNT(*) FROM orders o WHERE o.status <> 90 AND o.channel=2 AND o.created_at >= '2026-10-01' AND o.created_at < '2026-11-01'",
+ "Q09": "SELECT r.region_name, SUM(o.paid_amount) AS revenue FROM orders o JOIN store s ON s.store_id=o.store_id JOIN region r ON r.region_code=s.region_code WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01' GROUP BY r.region_code, r.region_name ORDER BY revenue DESC",
+ "Q10": "SELECT SUM(o.paid_amount) AS revenue FROM orders o JOIN store s ON s.store_id=o.store_id WHERE s.region_code='N' AND o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q11": "SELECT SUM(o.paid_amount)*1.0/COUNT(*) AS aov FROM orders o WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q12": "SELECT SUM(o.paid_amount)*1.0/COUNT(*) AS aov FROM orders o JOIN customer c ON c.cust_id=o.cust_id WHERE c.cust_type=2 AND o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q13": "SELECT COUNT(*) FROM customer WHERE is_del=0 AND created_at >= '2026-11-01' AND created_at < '2026-12-01'",
+ "Q14": "SELECT substr(o.created_at,1,7) AS month, SUM(o.paid_amount) AS revenue FROM orders o WHERE o.status IN (20,30,40) AND o.created_at >= '2026-09-01' AND o.created_at < '2026-12-01' GROUP BY month ORDER BY month",
+ "Q15": "SELECT COUNT(*) FROM customer WHERE status=1 AND is_del=0 AND region_code='S'",
+ "Q16": "SELECT SUM(o.paid_amount) AS revenue FROM orders o JOIN customer c ON c.cust_id=o.cust_id WHERE c.cust_type=1 AND o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q17": "SELECT SUM(CASE WHEN o.channel=2 THEN o.paid_amount ELSE 0 END)*1.0/SUM(o.paid_amount) AS online_share FROM orders o WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q18": "SELECT COUNT(*) FROM customer WHERE status=9 AND is_del=0",
+ "Q19": "SELECT COUNT(*) FROM orders o WHERE o.status=10 AND o.paid_at IS NULL AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'",
+ "Q20": "SELECT SUM(oi.qty)*1.0/COUNT(DISTINCT o.order_id) AS avg_items FROM orders o JOIN order_item oi ON oi.order_id=o.order_id WHERE o.status IN (20,30,40) AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'"
+}
