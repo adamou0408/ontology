@@ -19,6 +19,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
+from . import matching
+from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
 from .sources import RejectedSQL, columns, run, url_for
@@ -38,7 +40,8 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 
 FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
 MAX_QUERY_ROWS = 10_000   # query 的 limit 夾在 [0, 10000]
-MAX_OTHERS = 40   # context 末尾最多列幾個「沒直接提到」的指標與業務用語
+MAX_OTHERS = 30   # context 末尾最多列幾個「沒直接提到」的指標與業務用語（只列名稱與 id）
+TOP_SUMMARY = 3   # 簡報開頭「最可能用到」列幾個
 _PLAIN = (str, int, float, bool, type(None))
 
 
@@ -56,19 +59,6 @@ def jsonable(v: Any) -> Any:
     if isinstance(v, (bytes, bytearray, memoryview)):
         return base64.b64encode(bytes(v)).decode()
     return str(v)
-
-
-def _is_ascii_word(t: str) -> bool:
-    return bool(re.fullmatch(r"[a-z0-9_\-]+", t))
-
-
-def _spans(term: str, text: str) -> list[tuple[int, int]]:
-    """term 在 text 中出現的位置；英數字詞要整詞相符，中文詞用子字串（中文不斷詞，子字串就是斷詞）。"""
-    if _is_ascii_word(term):
-        pat = re.compile(rf"(?<![a-z0-9_]){re.escape(term)}(?![a-z0-9_])")
-    else:
-        pat = re.compile(re.escape(term))
-    return [m.span() for m in pat.finditer(text)]
 
 
 class Tools:
@@ -167,6 +157,33 @@ class Tools:
                 out.append(full)
         return out
 
+    def _index(self) -> matching.Index:
+        """模糊比對索引：已核可、看得到的物件；語意重新載入（store 換了）就重建。"""
+        if getattr(self, "_idx_store", None) is not self.store:
+            vis = set(self._visible())
+            self._idx = matching.Index({f: o for f, o in self.store.objects.items()
+                                        if o.status == "approved" and self.store.package_of(f) in vis})
+            self._idx_store = self.store
+        return self._idx
+
+    def _period_rules(self) -> list[str]:
+        """期間類規則：已核可、套用到「指標期間欄位」或其語意型別的規則（例如日期格式、期間用語）。"""
+        time_targets: set[str] = set()
+        for mfull, m in self.store.of_kind("metric").items():
+            tf = self._resolve(m.time_field, mfull) if m.time_field else None
+            if tf:
+                time_targets.add(tf)
+                st = self._resolve(getattr(self._obj(tf), "semantic_type", None), tf)
+                if st:
+                    time_targets.add(st)
+        out = []
+        for full, obj in self.store.of_kind("rule").items():
+            if obj.status != "approved" or self.store.package_of(full) not in self._visible():
+                continue
+            if {self._resolve(a, full) for a in obj.applies_to} & time_targets:
+                out.append(full)
+        return out
+
     # ------------------------------------------------------------ search
 
     def search(self, text: str, package: str | None = None) -> dict:
@@ -188,12 +205,17 @@ class Tools:
                         exact.append(full)
         cands = [{**self._candidate(k), "match": "exact"} for k in exact]
         cands += [{**self._candidate(k), "match": "partial"} for k in partial[:20]]
+        if not cands and t and pkg == self.package:   # 換了說法：用 n-gram 重疊找可能相關的（T-009）
+            for h in self._index().rank(text)[:matching.TOP_K]:
+                cands.append({**self._brief(h.id), "match": "fuzzy", "score": round(h.score, 3), "fragments": h.fragments})
         out: dict = {"query": text, "package": pkg, "candidates": cands}
         exact_objs = {k.split("=", 1)[0] for k in exact}
         if len(exact_objs) > 1:
             out["note"] = "這個詞有多個意思；請依問題選一個，並在回答中說明用的是哪一個。"
         if not cands:
             out["note"] = "找不到；可以換個說法，或用 describe_source 看實際的表與欄位。"
+        elif all(c["match"] == "fuzzy" for c in cands):
+            out["note"] = "沒有完全相符的詞；以下是用字面重疊找到的可能相關物件，請用 get(id) 確認定義再用。"
         return out
 
     # ------------------------------------------------------------ get
@@ -254,7 +276,8 @@ class Tools:
 
     def gaps(self) -> dict:
         gs = self.store.gaps()
-        return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs]}
+        return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs],
+                "unmatched_questions": matching.recent_unmatched(self.store.root, 20)}
 
     # ------------------------------------------------------------ query
 
@@ -496,27 +519,62 @@ class Tools:
                     rules.append(r)
         global_rules = self._global_rules()
 
-        # 沒直接提到的指標與業務用語也列一行（問句常換說法）；和比對到的東西有交集的排前面
+        # 期間：問句提到期間（或直接提到期間類規則）時，期間類規則全文單獨一節
+        prules = self._period_rules()
+        period = matching.mentions_period(question) or any(r in direct for r in prules)
+        period_rules = prules if period else []
+        global_rules = [r for r in global_rules if r not in period_rules]
+
+        # 模糊比對（T-009）：完整命中＞同義詞部分命中＞定義命中
+        exact: dict[str, list[str]] = {}
+        for t, owner in matches:
+            full = owner.split("=", 1)[0]
+            if full in direct:
+                exact.setdefault(full, []).append(t)
+        ranked = self._index().rank(question, exact)
+        detailed = set(objs) | tables | relations | set(rules) | set(global_rules) | set(period_rules)
+        possible = [h for h in ranked if h.via != "exact" and h.id not in detailed][:matching.TOP_K]
+        likely = [h for h in ranked if h.kind in ("metric", "concept")][:TOP_SUMMARY]
+
+        # 沒直接提到的指標與業務用語只列名稱與 id；和比對到的東西有交集的排前面
         anchor = set(direct) | tables
+        shown = {h.id for h in possible}
         others = []
         for kind in ("metric", "concept"):
             for full in self.store.of_kind(kind):
-                if full in objs or not self._approved(full) or self.store.package_of(full) not in self._visible():
+                if full in objs or full in shown or not self._approved(full) \
+                        or self.store.package_of(full) not in self._visible():
                     continue
                 others.append((-len(set(self.store.closure(full)) & anchor), full))
         others = [f for _, f in sorted(others)][:MAX_OTHERS]
 
+        # 回饋：沒有完整命中任何指標或業務用語時，記下問句（之後補同義詞用）
+        logged = False
+        if question.strip() and not any(self._obj(d).kind in ("metric", "concept") for d in direct):
+            logged = matching.log_unmatched(self.store.root, question, self.package, [h.id for h in ranked[:matching.TOP_K]])
+
         md = self._render(question, matches, direct, objs, code_hits, sorted(tables), sorted(relations),
-                          [r for r in rules if r not in global_rules], global_rules, drafts, others)
+                          [r for r in rules if r not in global_rules and r not in period_rules], global_rules, drafts, others,
+                          likely=likely, possible=possible, period_rules=period_rules)
         return {"question": question, "today": self.today, "markdown": md,
                 "matched": [{"term": t, "id": o} for t, o in matches],
-                "objects": sorted(set(objs) | tables | relations | set(rules) | set(global_rules)),
+                "objects": sorted(detailed),
+                "likely": [h.id for h in likely], "possible": [h.to_json() for h in possible],
+                "period_rules": period_rules, "unmatched_logged": logged,
                 "drafts_skipped": drafts, "other_candidates": others}
 
     def _render(self, question, matches, direct, objs, code_hits, tables, relations, rules, global_rules, drafts,
-                others) -> str:
+                others, likely=(), possible=(), period_rules=()) -> str:
         S = self.store
         L: list[str] = [f"# 語意簡報：{question}", ""]
+        if likely:
+            L += ["## 最可能用到的指標／業務用語", ""]
+            how = {"exact": "完整命中", "term": "名稱部分相符", "definition": "定義相符"}
+            for h in likely:
+                o = self._obj(h.id)
+                frag = f"「{'、'.join(h.fragments)}」" if h.fragments else ""
+                L.append(f"- {o.name}（{h.id}）：{how[h.via]}{frag}")
+            L.append("")
         L += ["## 全域規則", "", f"- 今天是 {self.today}。"]
         for src in sorted({x for x in objs if self._obj(x).kind == "source"} or
                           {s for s in S.of_kind("source") if self._approved(s) and S.package_of(s) in self._visible()}):
@@ -526,6 +584,13 @@ class Tools:
         for r in global_rules:
             L.append(f"- **{self._obj(r).name}**（{r}）：{self._obj(r).statement}")
         L.append("")
+        if period_rules:
+            L += ["## 期間（問題提到期間；依各指標的期間欄位歸屬）", ""]
+            for r in period_rules:
+                ro = self._obj(r)
+                L.append(f"- **{ro.name}**（{r}）：{ro.statement}" +
+                         (f" SQL 必須含其中一段：{' 或 '.join(f'`{x}`' for x in ro.sql_any)}" if ro.sql_any else ""))
+            L.append("")
         if matches:
             L += ["## 問題裡的用語", ""]
             L += [f"- 「{t}」→ {o}" for t, o in matches]
@@ -618,13 +683,18 @@ class Tools:
                 L.append("其他欄位沒有語意定義；需要時用 describe_source 查。")
                 L.append("")
 
+        if possible:
+            L += ["## 可能相關（問題沒有完整提到；字面相近，用 get(id) 確認定義再用）", ""]
+            how = {"term": "名稱部分相符", "definition": "定義相符"}
+            for h in possible:
+                o = self._obj(h.id)
+                frag = f"「{'、'.join(h.fragments)}」" if h.fragments else ""
+                L.append(f"- {o.name}（{h.id}，{o.kind}，分數 {h.score:.2f}，{how[h.via]}{frag}）：{self._summary(o)}")
+            L.append("")
+
         if others:
-            L += ["## 其他指標與業務用語（問題沒有直接提到；可能相關時用 get(id) 看完整定義與 SQL）", ""]
-            for full in others:
-                o = self._obj(full)
-                al = f"；同義詞 {'、'.join(o.aliases)}" if o.aliases else ""
-                L.append(f"- {o.name}（{full}{al}）：{self._summary(o)}" +
-                         (f" 不是：{'；'.join(o.not_)}" if o.not_ else ""))
+            L += ["## 其他指標與業務用語（只列名稱；完整定義與 SQL 用 get(id)）", ""]
+            L += [f"- {self._obj(full).name}（{full}）" for full in others]
             L.append("")
 
         if drafts:

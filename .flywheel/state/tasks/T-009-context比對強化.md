@@ -1,6 +1,6 @@
 # T-009：context 比對強化（日常說法、簡報長度）
 
-- 狀態：待開始（等 T-007 合併，同改 server.py）
+- 狀態：待驗收
 - 執行角色：implementer（獨立 agent）；驗收：holdout 第三批分數＋獨立 agent
 - 擁有者：lead
 - 追溯：holdout 15、20 題作答者回報（eval/runs/2026-12-05-holdout-15.md、holdout2-20.md）；H-004「越用越好用」
@@ -22,9 +22,31 @@ context 只認完整的名稱與同義詞；「出貨多少金額」「還沒收
 
 ## 完成條件
 
-- [ ] 上表；`fly check` 綠燈
-- [ ] 用 holdout2 的 20 個問句跑 context，記錄「最可能用到」前三名是否含題目 uses 的指標（寫進結果）
+- [x] 上表；`fly check` 綠燈（382 passed）
+- [x] 用 holdout2 的 20 個問句跑 context，記錄「最可能用到」前三名是否含題目 uses 的指標（寫進結果）
 
 ## 結果
 
-（執行者填）
+執行者：implementer（2026-12-05）。改動只在 context／search／gaps 與新模組，query／fanout 沒動。
+
+| 項目 | 做法 |
+| --- | --- |
+| 模糊比對 | 新模組 `src/semantic_mcp/matching.py`：中日韓文字 2-gram（單字段落取 1 字）、英文整詞（純數字不算）；gram 依出現的物件數給 IDF 權重。分數：完整命中 3；名稱／同義詞部分重疊 1＋0.99×覆蓋率（門檻 0.5）；詞的字依序出現、中間夾 ≤3 字（「收款」↔「收了多少款」）視同覆蓋 0.9；定義重疊 0.99×問句被覆蓋率（門檻 0.3、至少 2 個 gram）。只看已核可、看得到的物件（source 除外），代碼值名稱算代碼表的詞。索引依 store 快取，重新載入就重建 |
+| 排序 | 分數高者先；同分 metric／concept ＞ 其他 ＞ field。context 的「完整命中」沿用 match_terms（被更長詞蓋住的不算） |
+| 規則與期間 | 全域規則照舊全附。期間類規則＝套用到「指標期間欄位」或其語意型別的已核可規則；問句含期間詞（通用時間說法 regex：N 月／第三季／上半年／最近／每月／Q3／YYYY-MM…）或直接提到期間規則時，另起「## 期間」一節附全文（含 sql_any），不在全域規則重複 |
+| 簡報長度 | 開頭「最可能用到的指標／業務用語」最多 3 行（名稱、id、命中方式與片段）；「可能相關」最多 6 個（分數、命中片段、一句定義）；「其他指標與業務用語」只列名稱與 id，最多 30 個 |
+| 回饋紀錄 | 沒有完整命中任何指標／業務用語（且問句非空白）時，寫 `<語意根目錄>/.feedback/unmatched.jsonl`（at、package、question 前 2000 字、candidates 前 6 個）；寫入錯誤一律吞掉。`gaps()` 多回 `unmatched_questions`（最近 20 筆，新的在前）。Store 本來就略過「.」資料夾；governance 的指紋改成略過 `.feedback`（否則每次記錄都觸發重新載入）；忽略清單加 `.feedback/` |
+| search | 完全與子字串都找不到時，回 n-gram 候選（match="fuzzy"、score、fragments）並提示用 get 確認 |
+| 回傳欄位 | context 新增 `likely`、`possible`、`period_rules`、`unmatched_logged`；原有欄位不變 |
+| 測試 | `tests/test_context_match.py` 21 個（氣象站中性語意）：部分說法、夾字、定義命中、三層排序、同分 metric 先於 field、草稿不入索引、門檻（無關問句零候選）、期間規則、其他清單只列名稱且 ≤30、未命中紀錄與 gaps 20 筆、寫入失敗不影響、紀錄不觸發 governance 重新載入、search fallback |
+
+**holdout2 量測**（「最可能用到」前三名是否含題目 uses 裡全部的指標／概念；Tools.context 的 likely）：
+
+| 語意版本 | 只靠完整命中 | 前三名 |
+| --- | --- | --- |
+| 現在（holdout2 後已補同義詞） | 14/20 | 19/20（只漏 G18：「開過帳單、但一次都沒收過款」要 receipts＋ar_balance，前三名只有 receipts） |
+| 補同義詞之前（6400c92^，較能反映對新說法的效果；G09、G13 的指標當時不存在，算 18 題） | 5/18 | 10/18 |
+
+已知誤差：低資訊 gram 會帶出弱候選（例：「收了多少款」也把「賣了多少」的營收列在第二名）；門檻提到 0.6 會讓舊版降到 8/18，所以維持 0.5。
+
+給 lead 的 B 級決策（請編號記入 DECISIONS）：回饋檔不進版控（忽略清單加 `.feedback/`），它是執行期資料；要保留就從正式語意根目錄收集。

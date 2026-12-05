@@ -52,8 +52,12 @@
       "Bash(git reset --hard *)"
     ]
   },
-  "version": "0.5.1",
+  "version": "0.5.3",
   "profile": "core",
   "target": "claude",
-  "installed_at": "2026-12-05T09:35:59"
+  "installed_at": "2026-12-05T09:35:59",
+  "options": {
+    "no_hooks": false,
+    "no_perms": false
+  }
 }

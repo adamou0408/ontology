@@ -1,0 +1,253 @@
+"""context 的模糊比對（T-009）：問句換了說法時，仍找出「可能相關」的語意物件。
+
+做法（不依賴任何詞典，換行業只換語意內容）：
+- 把文字切成字元 n-gram：中日韓文字取 2-gram（單一字的段落取 1 字），英文取整詞（純數字不算）。
+- 每個 gram 依「在多少物件出現」給權重（IDF），常見字（多少、哪個…）自然權重低。
+- 一個物件的分數取三層中最高的一層：
+    完整命中（名稱或同義詞整個出現在問句）        3
+    名稱／同義詞部分重疊（依該詞被覆蓋的比例）  1 + 覆蓋率（< 2）
+    定義重疊（依問句被定義覆蓋的比例）          覆蓋率（< 1）
+  所以完整命中 ＞ 同義詞部分命中 ＞ 定義命中；同分時指標／業務用語排在欄位前面。
+
+另外提供：問句是否提到期間（期間詞）、未命中問句的回饋紀錄（<語意根目錄>/.feedback/unmatched.jsonl）。
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .meta import Semantic, norm_term
+
+FEEDBACK_DIR = ".feedback"            # 在語意根目錄下；Store 載入時略過「.」開頭的資料夾
+UNMATCHED_FILE = "unmatched.jsonl"
+TOP_K = 6                             # 「可能相關」最多幾個
+TERM_MIN = 0.5                        # 名稱／同義詞部分命中：該詞至少被問句覆蓋這個比例（依權重）
+GAPPED_COV = 0.9                      # 詞的字依序出現、中間夾了幾個字（收…款）視同覆蓋 0.9
+MAX_GAP = 3                           # 夾在中間的字最多幾個
+MAX_GAPPED_LEN = 2000                 # 只在問句前這麼多字裡找（防超長問句變慢）
+DEF_MIN = 0.3                         # 定義命中：問句至少被定義覆蓋這個比例（依權重）
+DEF_MIN_GRAMS = 2                     # 定義命中至少要重疊幾個 gram
+KIND_RANK = {"metric": 0, "concept": 0, "field": 2}   # 同分時的順序；其他種類為 1
+SKIP_KINDS = {"source"}
+TEXT_ATTRS = ("definition", "statement", "meaning", "grain", "use_when", "description")
+
+_CJK = re.compile(r"[぀-ヿ㐀-鿿豈-﫿가-힯]+")
+_WORD = re.compile(r"[a-z0-9_]+")
+
+# 期間詞：數字＋時間單位、季／半年／相對期間、英文期間縮寫與日期。只看時間的通用說法。
+_PERIOD = re.compile(
+    r"\d+\s*(年|月|日|號|季|週|周|天)"
+    r"|第[一二三四1-4]\s*季|[上下前後]半年|半年|全年|整年|今年|去年|明年|前年|年度|季度|月份|年初|年底|月初|月底|年中"
+    r"|[本這上下前]個?(月|季|週|周|年)|最近|近\s*[一二三四五六七八九十\d]+|過去|以來|迄今|至今|截至|截止|期間"
+    r"|每(月|季|年|週|周|天|日)|今天|昨天|明天|上旬|中旬|下旬"
+    r"|(?<![a-z0-9])(q[1-4]|h[12]|ytd|mtd|qtd|yoy|mom)(?![a-z0-9])"
+    r"|(?<!\d)(19|20)\d\d[-/.]?(0[1-9]|1[0-2])"
+    r"|(?<![a-z])(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?![a-z])"
+    r"|(?<![a-z])(year|quarter|month|week|daily|monthly|weekly|period)s?(?![a-z])")
+
+
+def is_ascii_word(t: str) -> bool:
+    return bool(re.fullmatch(r"[a-z0-9_\-]+", t))
+
+
+def spans(term: str, text: str) -> list[tuple[int, int]]:
+    """term 在 text 中出現的位置；英數字詞要整詞相符，中文詞用子字串（中文不斷詞，子字串就是斷詞）。"""
+    if is_ascii_word(term):
+        pat = re.compile(rf"(?<![a-z0-9_]){re.escape(term)}(?![a-z0-9_])")
+    else:
+        pat = re.compile(re.escape(term))
+    return [m.span() for m in pat.finditer(text)]
+
+
+def grams(text: str) -> list[tuple[str, int, int]]:
+    """字元 n-gram 與它在（正規化後）文字中的位置：[(gram, 起, 迄)]。"""
+    t = norm_term(text)
+    out: list[tuple[str, int, int]] = []
+    for m in _CJK.finditer(t):
+        s, run = m.start(), m.group()
+        if len(run) == 1:
+            out.append((run, s, s + 1))
+        out += [(run[i:i + 2], s + i, s + i + 2) for i in range(len(run) - 1)]
+    for m in _WORD.finditer(t):
+        if not m.group().isdigit():
+            out.append((m.group(), m.start(), m.end()))
+    return out
+
+
+def gram_set(text: str) -> set[str]:
+    return {g for g, _, _ in grams(text)}
+
+
+def mentions_period(question: str) -> bool:
+    return bool(_PERIOD.search(norm_term(question)))
+
+
+@dataclass
+class Entry:
+    full: str
+    kind: str
+    terms: list[str]                    # 正規化後的名稱、同義詞（代碼表另含代碼值名稱）
+    term_grams: list[set[str]]
+    text_grams: set[str]
+
+
+@dataclass
+class Hit:
+    id: str
+    kind: str
+    score: float
+    via: str                            # exact／term／definition
+    fragments: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict:
+        return {"id": self.id, "kind": self.kind, "score": round(self.score, 3), "via": self.via,
+                "fragments": self.fragments}
+
+
+def object_text(obj: Semantic) -> str:
+    """定義類文字：定義、陳述、意思、一列代表、使用時機、說明。"""
+    return " ".join(v for a in TEXT_ATTRS if isinstance(v := getattr(obj, a, ""), str) and v.strip())
+
+
+class Index:
+    """一組物件的 n-gram 索引；IDF 以這組物件計算。"""
+
+    def __init__(self, objects: dict[str, Semantic]):
+        self.entries: list[Entry] = []
+        for full, obj in objects.items():
+            if obj.kind in SKIP_KINDS:
+                continue
+            raw = [t for t in obj.terms if t.strip()]
+            for v in getattr(obj, "values", None) or []:        # 代碼表：代碼值名稱也算這個物件的詞
+                raw += [x for x in [getattr(v, "label", ""), *getattr(v, "aliases", [])] if x and x.strip()]
+            terms = list(dict.fromkeys(norm_term(t) for t in raw))
+            self.entries.append(Entry(full, obj.kind, terms, [gram_set(t) for t in terms], gram_set(object_text(obj))))
+        df: dict[str, int] = {}
+        for e in self.entries:
+            for g in set().union(e.text_grams, *e.term_grams):
+                df[g] = df.get(g, 0) + 1
+        n = max(len(self.entries), 1)
+        self._idf = {g: math.log(1 + n / c) for g, c in df.items()}
+        self._unseen = math.log(1 + n)
+
+    def idf(self, g: str) -> float:
+        return self._idf.get(g, self._unseen)
+
+    def _w(self, gs) -> float:
+        return sum(self.idf(g) for g in gs)
+
+    def rank(self, question: str, exact: dict[str, list[str]] | None = None, allow=None) -> list[Hit]:
+        """依分數排序的命中（只回傳過門檻的）。exact：呼叫端已判定的完整命中 {物件: [詞]}（context 用 match_terms 的結果，
+        被更長的詞蓋住的不算）；沒給時自己用名稱／同義詞子字串判定。allow：只看哪些物件（給全名回傳真假）。"""
+        q = norm_term(question)
+        qg = grams(question)
+        qset = {g for g, _, _ in qg}
+        qw = self._w(qset)
+        hits: list[Hit] = []
+        for e in self.entries:
+            if allow is not None and not allow(e.full):
+                continue
+            if exact is not None:
+                full_terms = list(exact.get(e.full, []))
+            else:
+                full_terms = [t for t in e.terms if len(t) >= 2 and spans(t, q)]
+            if full_terms:
+                hits.append(Hit(e.full, e.kind, 3.0, "exact", full_terms[:3]))
+                continue
+            best = None
+            for t, tg in zip(e.terms, e.term_grams):
+                common = tg & qset
+                if not common:
+                    continue
+                cov = self._w(common) / self._w(tg)
+                if cov >= TERM_MIN and (best is None or cov > best[0]):
+                    best = (cov, common)
+            if best:
+                hits.append(Hit(e.full, e.kind, 1 + 0.99 * best[0], "term", _fragments(q, qg, best[1])))
+                continue
+            gapped = [(t, m) for t in e.terms if (m := _gapped(t, q))]
+            if gapped:
+                hits.append(Hit(e.full, e.kind, 1 + 0.99 * GAPPED_COV, "term", [m for _, m in gapped[:3]]))
+                continue
+            common = e.text_grams & qset
+            if len(common) >= DEF_MIN_GRAMS and qw > 0:
+                cov = self._w(common) / qw
+                if cov >= DEF_MIN:
+                    hits.append(Hit(e.full, e.kind, 0.99 * cov, "definition", _fragments(q, qg, common)))
+        hits.sort(key=lambda h: (-round(h.score, 6), KIND_RANK.get(h.kind, 1), h.id))
+        return hits
+
+
+def _gapped(term: str, q: str) -> str | None:
+    """中文詞的字依序出現在問句、中間總共夾不超過 MAX_GAP 個字（「收款」↔「收了多少款」）：回傳那一段，否則 None。"""
+    if len(term) < 2 or not _CJK.fullmatch(term):
+        return None
+    pat = re.compile("".join(re.escape(c) + (f".{{0,{MAX_GAP}}}?" if i < len(term) - 1 else "")
+                             for i, c in enumerate(term)))
+    for m in pat.finditer(q[:MAX_GAPPED_LEN]):
+        if len(m.group()) - len(term) <= MAX_GAP and _CJK.fullmatch(m.group()):
+            return m.group()
+    return None
+
+
+def _fragments(q: str, qg: list[tuple[str, int, int]], common: set[str]) -> list[str]:
+    """命中的 gram 在問句裡連成的片段（由長到短，最多 5 段）。"""
+    marks = [False] * len(q)
+    for g, s, e in qg:
+        if g in common:
+            for i in range(s, e):
+                marks[i] = True
+    out, i = [], 0
+    while i < len(q):
+        if marks[i]:
+            j = i
+            while j < len(q) and marks[j]:
+                j += 1
+            out.append(q[i:j])
+            i = j
+        else:
+            i += 1
+    return sorted(dict.fromkeys(out), key=lambda s: (-len(s), q.find(s)))[:5]
+
+
+# ------------------------------------------------------------ 未命中回饋（H-004 學習迴圈）
+
+def feedback_path(root: Path | str) -> Path:
+    return Path(root) / FEEDBACK_DIR / UNMATCHED_FILE
+
+
+def log_unmatched(root: Path | str, question: str, package: str, candidates: list[str]) -> bool:
+    """把沒有完整命中的問句記下來，供之後補同義詞。任何錯誤都吞掉（不影響 context），回傳是否寫入成功。"""
+    try:
+        p = feedback_path(root)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        rec = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "package": package,
+               "question": question[:2000], "candidates": candidates}
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        return True
+    except Exception:  # noqa: BLE001  紀錄失敗不可讓 context 失敗
+        return False
+
+
+def recent_unmatched(root: Path | str, n: int = 20) -> list[dict]:
+    """最近 n 筆未命中問句（新的在前）；檔案不存在或壞行都略過。"""
+    try:
+        lines = feedback_path(root).read_text(encoding="utf-8").splitlines()
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for ln in reversed(lines):
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(rec, dict):
+            out.append(rec)
+        if len(out) >= n:
+            break
+    return out

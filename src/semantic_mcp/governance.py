@@ -43,6 +43,7 @@ except ImportError:                    # pragma: no cover
     fcntl = None
 
 from .check import check_sql
+from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import clean, columns as physical_columns, quote, run, sample_sql, url_for
 from .store import Problem, Store, norm_sql, pick_package
@@ -304,7 +305,7 @@ class Governance:
         return cls(root, None, os.environ.get("SEMANTIC_USER"),
                    os.environ.get("SEMANTIC_EVAL") or None, tools=tools)
 
-    _SKIP_DIRS = frozenset({HISTORY, DRAFTS, ".git"})
+    _SKIP_DIRS = frozenset({HISTORY, DRAFTS, ".git", FEEDBACK_DIR})   # FEEDBACK_DIR：context 的未命中紀錄（T-009）
 
     def _fingerprint(self) -> str:
         """語意目錄的指紋：每個檔案的路徑、修改時間（ns）、大小。

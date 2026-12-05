@@ -42,7 +42,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 4. **加速**：本輪的失敗各加一個案例到對應的 `cases.md`；修改 skill 後重跑案例。
 5. **自動化**：前四步穩定後才考慮。skill 的修改一律先給使用者看，核准後才套用。
 
-kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/skills/`，改完執行 `fly sync`。
+kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/skills/`，改完執行 `fly sync`。改過 kit 的專案，升級時 `bootstrap` 會停下並列出這些檔案，到時再決定搬到 local 或放棄。
 
 ## 產出
 
