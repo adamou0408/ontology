@@ -1,0 +1,45 @@
+id: net_receipts
+name: 實收金額
+status: draft
+aliases:
+- 實收
+- 門診收入
+- 營收
+- 總收入
+- 收入
+- 病人自付收入
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:35:09+00:00'
+basis:
+- document: clinic_sop
+  section: §3.2
+  quote: 「實收金額」為當月所有收費（掛號費、部分負擔、自費）扣除退費後的淨額，以收費日歸屬月份。
+source: his
+definition: 病人當場繳交的所有收費（掛號費、部分負擔、自費，OPFE 全部類別）扣除退費（負數金額）後的淨額，排除測試病歷。以『收費日』OPFE.FEDT
+  歸屬月份（退費常在看診隔天，跨月時歸到退費那個月）。院區、科別、醫師取自對應掛號 OPRG。不含健保給付。
+not_:
+- 依看診日 RGDT 歸屬
+- 未扣退費（只加正數）
+- 只算看診完成的掛號（報到未看診的掛號費也是實收）
+- 健保申報金額或核定金額（健保給付不在 HIS 實收）
+sql: 'SELECT f.FENO, f.FEDT, f.FETP, r.RGNO, r.RGDT, r.BRCD, r.DPCD, r.DRID, f.FEAM
+  AS value
+
+  FROM OPFE f
+
+  JOIN OPRG r ON r.RGNO = f.RGNO
+
+  JOIN PTMA p ON p.PTNO = r.PTNO
+
+  WHERE COALESCE(p.PTFG,'''') <> ''T'''
+time_field: fees_fedt
+uses:
+- fees
+- registrations
+- patients
+examples:
+- question: 11 月板橋院實收
+  correct: SUM(value) 加 f.FEDT LIKE '11511%' AND r.BRCD='02'
+  wrong: r.RGDT LIKE '11511%'，或 WHERE FEAM>0
