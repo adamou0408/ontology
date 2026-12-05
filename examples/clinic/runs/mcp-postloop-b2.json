@@ -1,0 +1,258 @@
+[
+ {
+  "id": "C21",
+  "path": "compute",
+  "answer": [
+   [
+    "信義院",
+    2409,
+    78
+   ],
+   [
+    "板橋院",
+    1214,
+    57
+   ],
+   [
+    "竹北院",
+    1020,
+    36
+   ]
+  ],
+  "note": "visit_count/first_visit_count by registrations_brcd"
+ },
+ {
+  "id": "C22",
+  "path": "compute",
+  "answer": [
+   [
+    "2026-07",
+    1026220
+   ],
+   [
+    "2026-08",
+    1091550
+   ],
+   [
+    "2026-09",
+    1193863
+   ]
+  ],
+  "note": "net_receipts by month (fee date); HIS months shown Western"
+ },
+ {
+  "id": "C23",
+  "path": "compute",
+  "answer": [
+   [
+    1756236
+   ]
+  ],
+  "note": "approved_amount 2026-09 (points x point value, 1756236.405)；民國11509"
+ },
+ {
+  "id": "C24",
+  "path": "compute",
+  "answer": [
+   [
+    "67.92%"
+   ]
+  ],
+  "note": "self_pay_revenue ratio_to net_receipts, dept 15, 2026-10 (163994/241464)"
+ },
+ {
+  "id": "C25",
+  "path": "compute",
+  "answer": [
+   [
+    "何宗霖",
+    1.7
+   ],
+   [
+    "劉冠廷",
+    3.8
+   ],
+   [
+    "吳家瑋",
+    2.5
+   ],
+   [
+    "周子軒",
+    1.2
+   ],
+   [
+    "廖文彬",
+    1.6
+   ],
+   [
+    "張雅婷",
+    2.0
+   ],
+   [
+    "徐嘉慧",
+    2.2
+   ],
+   [
+    "曾郁婷",
+    1.8
+   ],
+   [
+    "李承翰",
+    1.8
+   ],
+   [
+    "林怡君",
+    2.5
+   ],
+   [
+    "楊淑芬",
+    1.9
+   ],
+   [
+    "江婉婷",
+    2.0
+   ],
+   [
+    "洪詩涵",
+    1.3
+   ],
+   [
+    "王思穎",
+    3.2
+   ],
+   [
+    "葉欣怡",
+    1.5
+   ],
+   [
+    "蔡佩珊",
+    3.8
+   ],
+   [
+    "蘇冠宇",
+    2.7
+   ],
+   [
+    "許志明",
+    3.0
+   ],
+   [
+    "謝宗翰",
+    1.6
+   ],
+   [
+    "賴雅雯",
+    1.5
+   ],
+   [
+    "邱明哲",
+    3.1
+   ],
+   [
+    "郭俊傑",
+    2.1
+   ],
+   [
+    "鄭美玲",
+    3.4
+   ],
+   [
+    "陳柏宇",
+    2.4
+   ],
+   [
+    "黃建豪",
+    1.8
+   ]
+  ],
+  "note": "visit_count ratio_to clinic_session_count by doctor (人次/診)"
+ },
+ {
+  "id": "C26",
+  "path": "compute",
+  "answer": [
+   [
+    101150
+   ]
+  ],
+  "note": "refund_amount 2026-06..2026-11, abs of negative fees by fee date"
+ },
+ {
+  "id": "C27",
+  "path": "free_sql",
+  "answer": [
+   [
+    47.0
+   ]
+  ],
+  "note": "distinct non-test patients with completed visit in Oct, integer age at 2026-10-31, avg (47.0; unrounded-age avg 47.2)"
+ },
+ {
+  "id": "C28",
+  "path": "compute+step",
+  "answer": [
+   [
+    "信義院",
+    8640
+   ],
+   [
+    "板橋院",
+    3125
+   ],
+   [
+    "竹北院",
+    2765
+   ]
+  ],
+  "note": "cut_points by CLBR (NHI hosp code mapped to branch via BRNH)"
+ },
+ {
+  "id": "C29",
+  "path": "compute",
+  "answer": [
+   [
+    "01",
+    1469329
+   ],
+   [
+    "02",
+    1828697
+   ],
+   [
+    "04",
+    561434
+   ],
+   [
+    "05",
+    332912
+   ],
+   [
+    "06",
+    1280007
+   ],
+   [
+    "09",
+    1047883
+   ],
+   [
+    "10",
+    1318739
+   ],
+   [
+    "11",
+    706532
+   ]
+  ],
+  "note": "claim_points (申請點數) by CDDP NHI dept, CLFM 2026-06..10 (民國11506-11510)"
+ },
+ {
+  "id": "C30",
+  "path": "compute",
+  "answer": [
+   [
+    16
+   ]
+  ],
+  "note": "denial_case_count 2026-09 (RVTP=2 whole-case denials)"
+ }
+]

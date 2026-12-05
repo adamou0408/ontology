@@ -168,3 +168,15 @@
 2. truth.md 沒寫月份標示；民國年月呈現是照 analyst 回饋寫的呈現規則，數值不受影響。
 3. query 的 warnings 對 `CLST<>"X"`（雙引號）誤報漏了 exclude_withdrawn_batches 規則。
 4. approved_amount、approved_points、claim_points、patient_age 仍然沒有驗收題保護（核可時都是 untested）。
+
+## 8. 學習循環後重答 b2（中模型 sonnet；b2 已用於學習，不再算未見題）
+
+| | 學習前（強模型） | 學習後（中模型） |
+| --- | --- | --- |
+| 嚴格 | 8/10 | 7/10 |
+| 院區名稱寬鬆比對 | 8/10 | **9/10** |
+| 數值 | 9/10（C25 真錯） | **10/10** |
+
+- C25「一個診看幾個病人」改對：照定義用 visit_count ratio_to clinic_session_count 依醫師分組。
+- C22 仍是月份標籤格式（gold 民國 11507，作答西元 2026-07）；數值全對。date_formats 目前只要求健保費用月顯示民國，HIS 月份沒規定 → 下一輪學習項目。
+- C28 院區名稱用簡稱（寬鬆比對通過）。
