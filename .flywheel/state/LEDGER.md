@@ -28,3 +28,4 @@
 | 2026-12-05 | T-025（T24V-1～6 修正） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 874939a；tests/test_t025.py 21 項；worktree 內 fly check 1489 passed |
 | 2026-12-05 | T-025 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t025-verify.md；tests/test_t025_verify.py 46 passed＋10 xfail |
 | 2026-12-05 | T-026（T25V-1、T25V-2）＋lead 補整串卡號 | implementer＋lead | full | strong | 雲端 | S | 0 | 0 | 0 | 8c0f762＋合併補丁；fly check 1567 passed |
+| 2026-12-05 | T-026 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t026-verify.md；PASS WITH ISSUES（T26V-1～3 低） |
