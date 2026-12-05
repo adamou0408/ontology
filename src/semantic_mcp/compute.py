@@ -48,6 +48,8 @@ MAX_ROWS = 10_000
 OPS = {"=": exp.EQ, "!=": exp.NEQ, ">": exp.GT, ">=": exp.GTE, "<": exp.LT, "<=": exp.LTE, "in": None, "not_in": None}
 ADDITIVE = ("sum", "count", "count_distinct")
 MASK = "***"
+COUNT_PREFIX = "__rows_"                          # 最小分組人數用的明細列數欄（D-070；不回傳）
+GROUP_VALUE_COLUMNS = {"value", "numerator", "denominator", "compare_value", "diff", "growth"}
 MASKED_SENSITIVITY = {"confidential", "pii"}    # 與 server.MASKED_SENSITIVITY 相同（D-034）
 RESULT_COLUMNS = {"value", "rank", "numerator", "denominator", "compare_value", "diff", "growth"}
 PERIOD_FORMS = ("YYYY", "YYYYQn", "YYYYHn", "YYYYMM", "YYYY-MM", "YYYYMMDD", "YYYY-MM-DD",
@@ -598,6 +600,12 @@ class Computer:
                 out += [i for i in cols.values() if i not in out]
         return out
 
+    def _min_group(self, mi: MetricInfo | None) -> int | None:
+        """最小分組人數（D-070）：受細粒度限制的身分算讀到機密欄位的指標時，Source 的 min_group_rows；其他情況 None。"""
+        if not mi or not self.restricted or not self._reads_sensitive(mi):
+            return None
+        return int(getattr(self._obj(mi.source), "min_group_rows", 3) or 3)
+
     def _check_fine(self, mi: MetricInfo, dims: list[Dim]) -> None:
         if not self.restricted or not self._reads_sensitive(mi):
             return
@@ -713,12 +721,16 @@ class Computer:
                 out.append(OPS[op](this=e, expression=_param(n)))
         return out
 
-    def _series(self, mi, cte, dims, filters, period, tag, params, remap=None, snap=None) -> exp.Select:
+    def _series(self, mi, cte, dims, filters, period, tag, params, remap=None, snap=None,
+                count_as: str | None = None) -> exp.Select:
         """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。
-        snap：存量型＋period 的算法（"end"＝不依時間欄篩列；"last"＝只取期間內最後一個快照日；D-064）。"""
+        snap：存量型＋period 的算法（"end"＝不依時間欄篩列；"last"＝只取期間內最後一個快照日；D-064）。
+        count_as：另外輸出每組的明細列數（最小分組人數，D-070）。"""
         sel, aliases = self._base(mi, cte, dims + [d for d, _, _ in filters])
         exprs = [self._expr(mi, d, aliases, remap) for d in dims]
         sel = sel.select(*[e.as_(_id(d.id)) for e, d in zip(exprs, dims)], self._agg(mi).as_(_id("value")))
+        if count_as:
+            sel = sel.select(exp.Count(this=exp.Star()).as_(_id(count_as)))
         where = self._filters(mi, filters, aliases, params)
         if period and snap == "last":
             last = exp.select(exp.Max(this=_col(mi.time_col, "s"))).from_(_tbl(cte, "s", quoted=False)).where(
@@ -887,29 +899,42 @@ class Computer:
                                        "無法依順序一對一對齊；請給長度相同的兩段期間，或改用較粗的粒度、或不依時間分組")
                 remap[d.id] = dict(zip(bc, bu))
 
+        # 最小分組人數（D-070）：受限身分算讀到機密欄位的指標時，每組另外算明細列數，少於門檻的組值回 ***
+        k_min = {"a": self._min_group(mi), "b": self._min_group(mi2)}
+        counts: dict[str, int] = {}      # 列數欄名 → 門檻
+
         def one(p: Period | None, tag: str) -> str:
             rm = remap if tag == "cmp" else None
             name = "m1" if tag == "cur" else f"m1_{tag}"
+            ca = f"{COUNT_PREFIX}{tag}_a" if k_min["a"] else None
             ctes.append((f"{tag}_a", self._series(mi, metric_cte(mi, name), dims, flt, p, tag, params, rm,
-                                                  snap.get(mi.full))))
+                                                  snap.get(mi.full), ca)))
+            if ca:
+                counts[ca] = k_min["a"]
             if not mi2:
                 return f"{tag}_a"
             name2 = "m2" if tag == "cur" else f"m2_{tag}"
+            cb = f"{COUNT_PREFIX}{tag}_b" if k_min["b"] else None
             ctes.append((f"{tag}_b", self._series(mi2, metric_cte(mi2, name2), dims2, flt2, p, tag, params, rm,
-                                                  snap.get(mi2.full))))
+                                                  snap.get(mi2.full), cb)))
+            if cb:
+                counts[cb] = k_min["b"]
             ctes.append((tag, self._combine(f"{tag}_a", f"{tag}_b", ids, [
                 _col("value", "l").as_(_id("numerator")), _col("value", "r").as_(_id("denominator")),
-                _div(_coalesce0(_col("value", "l")), _col("value", "r")).as_(_id("value"))])))
+                _div(_coalesce0(_col("value", "l")), _col("value", "r")).as_(_id("value")),
+                *[_col(c, a).as_(_id(c)) for c, a in ((ca, "l"), (cb, "r")) if c]])))
             return tag
 
         res = one(cur, "cur")
         out_cols = ids + (["numerator", "denominator"] if mi2 else []) + ["value"]
         if cmp_p:
+            cur_counts = list(counts)
             prev = one(cmp_p, "cmp")
 
             def z(e):
                 return _coalesce0(e) if additive else e
             extra = [_col(x, "l").as_(_id(x)) for x in ("numerator", "denominator")] if mi2 else []
+            extra += [_col(c, "l" if c in cur_counts else "r").as_(_id(c)) for c in counts]
             c, p = _col("value", "l"), _col("value", "r")
             ctes.append(("res", self._combine(res, prev, ids, extra + [
                 z(c.copy()).as_(_id("value")), z(p.copy()).as_(_id("compare_value")),
@@ -917,6 +942,7 @@ class Computer:
                 _div(exp.Paren(this=exp.Sub(this=z(c.copy()), expression=z(p.copy()))), z(p.copy())).as_(_id("growth"))])))
             res = "res"
             out_cols += ["compare_value", "diff", "growth"]
+        out_cols += list(counts)
 
         applied = []
         if fill_zero and dims:
@@ -983,6 +1009,20 @@ class Computer:
                     "params": jsonable_params(params)}
         truncated = len(rows) > limit
         rows = [list(r) for r in rows[:limit]]
+        cols = list(cols)
+        small = 0
+        if counts:   # D-070：明細列數 1～門檻-1 的組，指標值（含分子、分母、比較值）回 ***；列數欄不回傳
+            cidx = {i: counts[c] for i, c in enumerate(cols) if c in counts}
+            vidx = [i for i, c in enumerate(cols) if c in GROUP_VALUE_COLUMNS]
+            keep = [i for i in range(len(cols)) if i not in cidx]
+            for r in rows:
+                if any(0 < (r[i] or 0) < k for i, k in cidx.items()):
+                    small += 1
+                    for i in vidx:
+                        if r[i] is not None:
+                            r[i] = MASK
+            rows = [[r[i] for i in keep] for r in rows]
+            cols = [cols[i] for i in keep]
         # 機密／個資維度遮罩（D-034）：只看維度欄，彙總後的指標值不遮（V-07）
         hidden = {d.id for d in dims if self._sensitive(mi, d)}
         if mi2:
@@ -1043,6 +1083,11 @@ class Computer:
         }
         if masked:
             out["masked"] = masked
+        if small:
+            k = min(counts.values())
+            out["warnings"] = [f"{small} 組的明細列數少於 {k}（Source 的 min_group_rows），指標值以 {MASK} 表示："
+                               "指標讀到機密欄位，組太小時彙總值可反推個別明細（D-070）；請改用較粗的維度或放寬篩選"]
+            out["small_groups_masked"] = small
         if cmp_p:
             out["compare_period"] = cmp_p.to_json()
         if remap:
