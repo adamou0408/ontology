@@ -1,0 +1,11 @@
+id: diagnoses_dxpm
+name: 主診斷註記
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:30:13+00:00'
+table: diagnoses
+column: DXPM
+meaning: 1 主診斷、0 次診斷；每筆看診完成的掛號恰有一個主診斷
+codeset: dx_main_flag
