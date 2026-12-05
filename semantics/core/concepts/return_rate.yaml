@@ -1,0 +1,27 @@
+id: return_rate
+name: 退貨率
+status: approved
+aliases:
+- 銷退率
+- 退貨比例
+- 退貨佔比
+provenance:
+- source: query_log
+  by: analyst
+  at: '2026-12-05T19:34:11+00:00'
+source: erp_pg
+definition: 銷退金額 ÷ 出貨金額（不扣銷退）× 100（%）；同期間、同分組各自加總後相除，兩者都只算已確認、排除關係企業。計算：compute(metric=returns_amount,
+  ratio_to=gross_shipments, …) 再乘 100。沒指定位數時取小數 2 位，題目指定位數就照指定。
+not_:
+- 銷退金額 ÷ 營收（營收已扣銷退，分母不對）
+- 退貨筆數 ÷ 出貨筆數（用金額，不用張數）
+- 含未確認、作廢單據或關係企業
+uses:
+- returns_amount
+- gross_shipments
+examples:
+- question: 每個月退貨率是多少（月份、退貨金額、銷售金額、退貨率%）
+  correct: 一次 compute(metric=returns_amount, ratio_to=gross_shipments, period=2026-06..2026-11,
+    group_by=[month], fill_zero=true)：回應的 numerator＝退貨金額、denominator＝銷售金額（出貨金額，不扣銷退）、value×100＝退貨率%，取
+    2 位（題目指定位數就照指定）
+  wrong: SUM(ti010) ÷ revenue（分母已扣銷退）或不排除關係企業

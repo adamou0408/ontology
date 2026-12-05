@@ -1,5 +1,6 @@
 id: revenue
 name: 營收
+status: approved
 aliases:
 - 業績
 - 銷貨收入
@@ -10,6 +11,13 @@ aliases:
 - 賣多少
 - 賣得最好
 - 賣得最多
+- 賣出去
+- 買最多
+provenance:
+- source: human
+  confidence: high
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
 source: erp_pg
 definition: 已確認的一般銷貨（230）未稅金額，減去已確認的銷退金額；銷貨依銷貨日期、銷退依銷退日期歸屬期間；排除關係企業。
 not_:
@@ -18,16 +26,19 @@ not_:
 - 依訂單日期歸屬
 - 包含樣品出貨（231）或未確認、作廢的單據
 - 算占比時只用銷貨不扣銷退（分子分母都用同口徑的營收，也就是已扣銷退的淨額）
-sql: |-
-  SELECT g.tg003 AS doc_date, g.tg004 AS customer_id, g.tg045 AS value
+sql: 'SELECT g.tg003 AS doc_date, g.tg004 AS customer_id, g.tg045 AS value
+
   FROM coptg g JOIN copma c ON c.ma001 = g.tg004
-  WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+
+  WHERE g.tg023 = ''Y'' AND g.tg001 = ''230'' AND c.ma017 <> ''3''
+
   UNION ALL
+
   SELECT r.ti003 AS doc_date, r.ti004 AS customer_id, -r.ti010 AS value
+
   FROM copti r JOIN copma c ON c.ma001 = r.ti004
-  WHERE r.ti019 = 'Y' AND c.ma017 <> '3'
-value_column: value
-aggregate: sum
+
+  WHERE r.ti019 = ''Y'' AND c.ma017 <> ''3'''
 time_field: shipment_date
 outputs:
 - column: doc_date
@@ -48,9 +59,3 @@ examples:
 - question: 11 月營收
   correct: 上面明細取 doc_date >= '20261101' AND doc_date < '20261201' 加總 value
   wrong: SUM(coptc.tc029) WHERE tc003 在 11 月
-status: approved
-provenance:
-- source: human
-  by: lead（代資料負責人，mock）
-  at: '2026-12-05'
-  confidence: high

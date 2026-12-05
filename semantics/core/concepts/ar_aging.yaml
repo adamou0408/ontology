@@ -1,19 +1,30 @@
 id: ar_aging
 name: 帳齡
+status: approved
 aliases:
 - 帳款超過一個月
 - 帳款多久了
 - 掛帳天數
 - 帳款天數
+- 拖欠時間
+- 拖欠多久
+- 拖欠天數
+- 拖欠
+provenance:
+- source: conversation
+  location: eval/runs/2026-12-05-holdout2-20.md（holdout 第二批作答 agent 回報）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
 source: erp_pg
-definition: 結帳單從結帳日期到基準日的天數（基準日是 SQL 裡的 :as_of，伺服器綁定成今天；問題指定日期時把 :as_of 換成 DATE 'YYYY-MM-DD'）；只看應收餘額 > 0 的已確認結帳單。「帳款超過一個月還沒收」＝帳齡 > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
+definition: 結帳單從結帳日期到基準日的天數（基準日是 SQL 裡的 :as_of，伺服器綁定成今天；問題指定日期時把 :as_of 換成 DATE 'YYYY-MM-DD'）；只看應收餘額
+  > 0 的已確認結帳單。「帳款超過一個月還沒收」＝帳齡 > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
 not_:
 - 逾期天數（那是從到期日起算）
 - 從銷貨日起算
-sql: |-
-  SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS balance,
-         :as_of - to_date(a.ta003, 'YYYYMMDD') AS aging_days
-  FROM acrta a WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0
+- 「拖款超過 90 天」「過了約定付款日」（那是逾期 overdue_ar，從到期日起算）
+sql: "SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029\
+  \ - a.ta031 AS balance,\n       :as_of - to_date(a.ta003, 'YYYYMMDD') AS aging_days\n\
+  FROM acrta a WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0"
 uses:
 - ar_balance
 - ar_date
@@ -23,10 +34,3 @@ examples:
 - question: 有哪些客戶帳款超過一個月還沒收
   correct: 上面 SQL 中 aging_days > 30 的 DISTINCT customer_id
   wrong: 用逾期天數 > 30（那是逾期超過一個月）
-status: approved
-provenance:
-- source: conversation
-  location: eval/runs/2026-12-05-holdout2-20.md（holdout 第二批作答 agent 回報）
-  by: lead（代資料負責人，mock）
-  at: '2026-12-05'
-  confidence: medium

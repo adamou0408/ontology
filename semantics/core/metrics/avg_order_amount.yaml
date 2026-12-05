@@ -1,19 +1,28 @@
 id: avg_order_amount
 name: 平均訂單金額
+status: approved
 aliases:
 - 平均每張訂單金額
 - 客單價
 - 平均單價（訂單）
+- 一張訂單多大
+- 平均一張訂單
+- 一張單多大
+provenance:
+- source: query_log
+  location: eval/runs/2026-12-05-v2-35.md（作答 agent 回報的缺口）
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
 source: erp_pg
 definition: 接單金額 ÷ 訂單張數（同口徑：已確認一般訂單 220、排除關係企業），依訂單日期歸屬期間。
 not_:
 - 訂單單身的平均單價（td011）
 - 含樣品單或作廢單
-sql: |-
-  SELECT o.tc003 AS doc_date, o.tc004 AS customer_id, o.tc029 AS value
+sql: 'SELECT o.tc003 AS doc_date, o.tc004 AS customer_id, o.tc029 AS value
+
   FROM coptc o JOIN copma c ON c.ma001 = o.tc004
-  WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3'
-value_column: value
+
+  WHERE o.tc027 = ''Y'' AND o.tc001 = ''220'' AND c.ma017 <> ''3'''
 aggregate: avg
 time_field: order_date
 uses:
@@ -25,10 +34,3 @@ examples:
 - question: 11 月平均每張訂單多少錢
   correct: 上面 SQL 依 doc_date 落在 11 月取 AVG(value)
   wrong: AVG(td011)（那是品項單價）
-status: approved
-provenance:
-- source: query_log
-  location: eval/runs/2026-12-05-v2-35.md（作答 agent 回報的缺口）
-  by: lead（代資料負責人，mock）
-  at: '2026-12-05'
-  confidence: medium
