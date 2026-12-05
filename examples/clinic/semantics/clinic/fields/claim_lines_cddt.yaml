@@ -1,6 +1,6 @@
 id: claim_lines_cddt
 name: 申報就醫日期
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

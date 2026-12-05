@@ -1,0 +1,60 @@
+id: output_qty
+name: 產出（完工入庫量）
+status: draft
+aliases:
+- 產出
+- 產量
+- 完工入庫
+- 入庫量
+- 完工數
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:55:49+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §1
+  quote: 生產日以 08:00 換日。夜班從開班當天 20:00 做到隔天 08:00，整班都算開班那一天的產量。
+- document: plant_kpi_manual
+  section: §2
+  quote: 產出只算途程上標示為入庫點的工序所報的良品數。
+- document: plant_kpi_manual
+  section: §2
+  quote: 試產工單（試產、工程樣品）不列入產出、良率、OEE 及品質統計；但材料耗用照算
+source: mes
+definition: 量產工單（gd_lx=MP）在途程入庫點工序（gylx.rk_flag=Y，目前是工序 40）報的良品數，排除作廢報工（zf=Y），依生產日（bg_start
+  減 8 小時）歸屬。單位：件。
+not_:
+- 各工序良品加總（中間工序良品是在製品）
+- 依報工日期 bg_rq 歸月
+- 含試產（TR）或工程樣品（EN）工單
+- 含作廢報工 zf=Y
+- 再加上返工站（99）的良品（已含在入庫點良品裡）
+sql: 'SELECT date(b.bg_start, ''-8 hours'') AS prod_date, b.masch_nr AS machine_id,
+  b.gd_no AS work_order_no, b.good_qty AS value
+
+  FROM bg b
+
+  JOIN gd g ON g.gd_no = b.gd_no
+
+  JOIN gylx r ON r.item_no = g.item_no AND r.ver = g.ver AND r.op_seq = b.op_seq
+
+  WHERE b.zf IS NULL AND g.gd_lx = ''MP'' AND r.rk_flag = ''Y'''
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: machine_id
+  type: machine_id
+- column: work_order_no
+  type: work_order_no
+- column: value
+uses:
+- prod_reports
+- work_orders
+- routings
+examples:
+- question: 11 月產量多少
+  correct: compute(output_qty, period=202611)：入庫點良品、量產、生產日歸月 → 225,426 件
+  wrong: SUM(good_qty) WHERE op_seq=40 AND bg_rq 在 11 月（225,072，含試產、作廢、用登打日）

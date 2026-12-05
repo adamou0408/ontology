@@ -1,6 +1,6 @@
 id: claim_lines_cddr
 name: 申報醫師
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

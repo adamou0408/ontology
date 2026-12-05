@@ -1,6 +1,6 @@
 id: claim_lines_cddp
 name: 申報健保科別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

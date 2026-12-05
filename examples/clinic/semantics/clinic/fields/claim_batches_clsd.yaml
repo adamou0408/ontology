@@ -1,6 +1,6 @@
 id: claim_batches_clsd
 name: 申報送件日
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

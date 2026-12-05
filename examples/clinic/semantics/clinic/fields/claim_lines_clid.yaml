@@ -1,6 +1,6 @@
 id: claim_lines_clid
 name: 案件所屬批次
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,0 +1,52 @@
+id: rework_sent_qty
+name: 送返工數
+status: draft
+aliases:
+- 返工數
+- 返工件數
+- 返修數
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:55:52+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §1
+  quote: 生產日以 08:00 換日。夜班從開班當天 20:00 做到隔天 08:00，整班都算開班那一天的產量。
+- document: plant_kpi_manual
+  section: §2
+  quote: 熱處理工序以重量（公斤）報工，跨工序比較或加總時要先換回件數。
+- document: plant_kpi_manual
+  section: §3
+  quote: 返工只算一次：返工件數以各工序判定送返工的數量為準。返工站報工上的返工數是返工站自己的處理量，不可再加一次。
+source: mes
+definition: 量產工單各工序（不含返工站 99）判定送返工的數量，熱處理公斤換件數，排除作廢，依生產日。返工只算一次：返工站自己的 rework_qty
+  是處理量，不加。單位：件。
+not_:
+- 所有工序 rework_qty 加總（含返工站，會算兩次）
+- 返工救回件數
+sql: "SELECT date(b.bg_start, '-8 hours') AS prod_date, b.masch_nr AS machine_id,\
+  \ b.gd_no AS work_order_no, b.op_seq,\n       CASE WHEN b.dw = 'KG' THEN ROUND(b.rework_qty\
+  \ * 1000.0 / p.unit_wt_g, 0) ELSE b.rework_qty END AS value\nFROM bg b\nJOIN gd\
+  \ g ON g.gd_no = b.gd_no\nJOIN product p ON p.item_no = g.item_no\nWHERE b.zf IS\
+  \ NULL AND g.gd_lx = 'MP' AND b.op_seq <> 99"
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: machine_id
+  type: machine_id
+- column: work_order_no
+  type: work_order_no
+- column: op_seq
+  description: 工序號
+- column: value
+uses:
+- prod_reports
+- work_orders
+- products
+examples:
+- question: 11 月送返工多少件
+  correct: compute(rework_sent_qty, period=202611) → 6,600 件
+  wrong: SUM(rework_qty) 全部工序（約兩倍）

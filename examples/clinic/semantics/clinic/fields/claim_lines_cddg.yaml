@@ -1,6 +1,6 @@
 id: claim_lines_cddg
 name: 藥費點數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
