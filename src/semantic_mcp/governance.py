@@ -71,8 +71,9 @@ def valid_name(x: Any) -> bool:
 
 
 def norm_user(user: str | None) -> str | None:
-    """身分正規化：NFKC、去頭尾空白、不分大小寫（Alice 與 alice 是同一人）。"""
-    u = unicodedata.normalize("NFKC", user or "").strip().casefold()
+    """身分正規化：NFKC、去掉零寬等格式字元（Cf）、去頭尾空白、不分大小寫（Alice 與 alice 是同一人；T12V-06）。"""
+    u = "".join(c for c in unicodedata.normalize("NFKC", user or "") if unicodedata.category(c) != "Cf")
+    u = u.strip().casefold()
     return u or None
 
 
@@ -905,9 +906,12 @@ class Governance:
                         "error": "已有新版本生效，這份草稿是建在舊版本上；請重新 update 後再核可"}
         kind = rec["kind"]
         if (why := self._eval_unavailable()):
-            # 起步（T-012）：還沒有任何驗收題時，結構類物件（Source、表、欄位、型別、代碼表、關聯、文件）可以先核可，
-            # 標 untested；指標、概念、規則、函式仍要有驗收題（fail closed）
-            if not (kind in STRUCTURAL_KINDS and self._no_questions()):
+            # 起步（T-012）：還沒有任何驗收題時，「新的」結構類物件（Source、表、欄位、型別、代碼表、關聯、文件）可以先核可，
+            # 標 untested；指標、概念、規則、函式仍要有驗收題（fail closed）。
+            # 已生效物件的修改（例如換掉 Source 的 dev_url）一律要跑驗收題：題目檔路徑打錯不能變成後門（T12V-05）
+            live = self.store.objects.get(full)
+            is_new = live is None or live.status not in EFFECTIVE
+            if not (kind in STRUCTURAL_KINDS and is_new and self._no_questions()):
                 return {"ok": False, "id": full, "error": why}
         rel = self._rel(full, kind)
         final = rec.get("final_status", "approved")

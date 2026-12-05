@@ -67,7 +67,7 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | `SEMANTIC_MAX_RESULT_BYTES` | 一次查詢最多從資料庫取回的位元組（伺服器端游標分次取）；超過就停止並回錯誤，提示改寫成彙總（T-015） | 預設 20971520（20 MB） |
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
-| `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期；跑 mock 驗收設 `2026-12-01` |
+| `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期（每次呼叫取當天，長駐 server 過午夜也會跟著換）；跑 mock 驗收設 `2026-12-01` |
 | `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時（PostgreSQL 用 statement_timeout；SQLite 用 progress_handler 中斷，T-015） | 預設 30000 |
 | `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
 | `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
@@ -132,7 +132,9 @@ python -m semantic_mcp token alice      # 印出 token（只顯示一次，交�
 ```
 
 `SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文）。檔案改了會自動重新載入（看修改時間，不用重啟）；
-新檔案格式有錯時沿用上一版並在 stderr 警告，改好存檔就生效：
+新檔案格式有錯時沿用上一版，在 stderr 警告並寫一筆稽核（`status: config_error`），改好存檔就生效。
+檔案被刪除、改名或讀不到（權限）時 **fail closed**：所有 token 都無效（401），檔案放回來就恢復。
+撤銷某人後，確認 stderr／稽核沒有「沿用上一版」，否則撤銷沒有生效：
 
 ```yaml
 users:
@@ -151,6 +153,7 @@ users:
     role: business
     read: [core]
     expires: 2027-06-30         # 過了這天 token 失效（401）；可寫到時間 2027-06-30T18:00:00+08:00
+                                # 只寫日期或時間沒帶時區時，依 server 的本地時區（容器多半是 UTC）解讀；要準確請帶 +08:00
   - name: report_bot            # 自動報表：只開它要的工具
     token_sha256: …
     tools: [context, compute]   # 有寫 tools 就只能用這些（優先於 role）
@@ -161,18 +164,20 @@ users:
 
 | 角色 | 可用工具 | 建議給誰 |
 | --- | --- | --- |
-| `business` | 讀語意（search、get、context、describe_source、list_functions…）、compute、有 `target` 的 fanout；**不含** query（自由 SQL）、profile、治理寫入工具 | 業務、主管等一般使用者（預設就給這個） |
+| `business` | 讀語意（search、get、context、describe_source、list_functions…）、compute、有 `target` 的 fanout；**不含** query（自由 SQL）、profile、evaluate（跑全部 gold SQL）、治理寫入工具 | 業務、主管等一般使用者（預設就給這個） |
 | `analyst` | 全部讀取工具，含 query、profile、evaluate、collect；不含寫入 | 資料分析師；能寫自由 SQL，所以機密欄位要在資料庫擋（第 1.1 節） |
 | `steward` | 全部工具；寫入仍看 `propose`／`approve` 的語意包清單 | 資料部門的語意維護者 |
 | （沒寫 role 也沒寫 tools） | 全部工具（相容 T-010b 的舊設定檔） | 不建議；請補上 role |
 
 - 為什麼業務不開 query：自由 SQL 存在時，應用層遮罩可以被繞過，模型也比較容易寫錯口徑；compute 表達不了的問題記到 gaps，由資料部門補指標。
-- 名稱不分大小寫、去頭尾空白；正規化後重複（例如 `alice` 與 `Alice `）會拒絕載入。
+- 名稱不分大小寫、去頭尾空白與零寬等看不見的格式字元；正規化後重複（例如 `alice` 與 `Alice `）會拒絕載入。
 
 - 身分（歷史紀錄的 by、核可人）來自 token 的 name，不是 `SEMANTIC_USER`。core 要兩人核可 → 需要兩個不同 token 的人各核可一次；同一 token 兩次無效。
 - **作者不可核可自己的提案**（不論 `approvals_required`）：上次生效以來寫過這份變更（propose／update／deprecate／delete／revert）的人都不能核可它。
 - 語意包的 `package.yaml` 可以列 `approvers: [alice, bob]`（只有名單上的人能核可）與 `require_eval: true`（沒有驗收題用到的指標不得核可）。
-- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具的 `id`／`doc_id` 指到別的語意包時，也要有那個語意包的讀取權限。
+- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具指向物件的參數（`id`、`doc_id`，compute／list_dimensions 的 `metric`、`ratio_to`，fanout 的 `fn`、`target`）指到別的語意包時，也要有那個語意包的讀取權限。
+  **主語意包的讀取權限不代表可讀它 imports 的語意包**（例如 server 掛 sales、sales imports core）：要直接用 core 的指標或函式，`read` 要列 core。
+  sales 自己的指標內部用到 core 的表、欄位、分組維度不受此限；search／context 的簡報仍會列出 imports 裡相關物件的摘要（回答 sales 問題需要）。
 - 換 token：產生新的、替換那一行的 `token_sha256`、存檔；舊 token 立即失效（不用重啟）。離職就刪掉那一筆，或寫 `expires`。
 - 之後換公司 SSO（OQ-037）：只要把 token 驗證換掉，權限表與稽核不變。
 
@@ -227,7 +232,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 ```
 
 - `status`：`ok`、`error`（工具回錯誤或 `ok: false`，`error` 欄有前 500 字）、`denied`（沒權限或沒身分）、`exception`（程式例外）、
-  `unauthenticated`（HTTP 401：沒帶、帶錯、已撤銷或過期的 token；`tool` 是 `(http)`，`args` 記來源 IP、方法、路徑，不記 token）。
+  `unauthenticated`（HTTP 401：沒帶、帶錯、已撤銷或過期的 token；`tool` 是 `(http)`，`args` 記來源 IP、方法、路徑，不記 token）、
+  `config_error`（授權設定檔有錯而沿用上一版，或檔案不見／讀不到而全部停權；`tool` 是 `(auth)`）。
 - `args` 裡的字串（SQL、提案內容）超過 2000 字截斷。
 - 只增不改；用 logrotate（`copytruncate`）輪替並納入備份。寫入失敗不擋查詢，但會把該筆印到 stderr。
 
