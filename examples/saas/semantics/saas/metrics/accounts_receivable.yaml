@@ -1,6 +1,6 @@
 id: accounts_receivable
 name: 應收帳款
-status: draft
+status: approved
 aliases:
 - 應收帳款
 - 應收

@@ -1,6 +1,6 @@
 id: days_to_collect
 name: 收款天數
-status: draft
+status: approved
 aliases:
 - 收款天數
 - 平均收款天數

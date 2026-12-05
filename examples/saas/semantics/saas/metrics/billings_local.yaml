@@ -1,6 +1,6 @@
 id: billings_local
 name: 開票金額（原幣）
-status: draft
+status: approved
 aliases:
 - 原幣開票
 - 各幣別開票金額

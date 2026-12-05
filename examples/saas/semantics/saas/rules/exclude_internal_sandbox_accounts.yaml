@@ -1,6 +1,6 @@
 id: exclude_internal_sandbox_accounts
 name: 排除內部與沙盒帳號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

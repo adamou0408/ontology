@@ -870,6 +870,8 @@ questions:
       JOIN LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency = i.currency
                      AND f.rate_date <= DATE '2026-11-30' ORDER BY f.rate_date DESC LIMIT 1) sfx ON true
       WHERE i.status = 'open' AND i.status NOT IN ('void', 'draft', 'uncollectible')
+        AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = i.invoice_id
+                        AND p.status IN ('succeeded', 'refunded', 'disputed') AND p.attempted_at < TIMESTAMPTZ '2026-12-01 00:00+08')
     )
     SELECT ROUND(SUM(CASE WHEN days_overdue <= 0 THEN value END)::numeric, 2) AS current_,
            ROUND(SUM(CASE WHEN days_overdue BETWEEN 1 AND 30 THEN value END)::numeric, 2) AS d1_30,

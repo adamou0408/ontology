@@ -1,6 +1,6 @@
 id: refunds_amount
 name: 退款金額
-status: draft
+status: approved
 aliases:
 - 退款
 - 退款金額
