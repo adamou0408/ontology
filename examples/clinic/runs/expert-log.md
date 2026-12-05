@@ -106,3 +106,65 @@
 **目前待核可：1 筆**，是 active_patient_count v5（expert 的 not_／例子修改，要另一個身分核可）。
 
 **給 lead／tool**：(1) snapshot 指標給 period 時，compute 應該拒絕，或至少發出警告（目前只會照期間篩選）。(2) 作者不能核可自己的變更，這條規則這輪才生效。第一輪我自己提、自己核可了 10 筆；之後專家的修改都要有第二個人核可。(3) `roc_date` 型別裡放的是西元日期，這個名不符實的問題同意 builder §3-1，建議由工具支援民國年格式。
+
+## 7. Learning loop round 1（2026-12-05）
+
+依據：analyst 上次 session 的回饋（context 對不到的說法、每診病人的口徑、月份標示）。SEMANTIC_TODAY=2026-12-05。
+
+### Builder（SEMANTIC_USER=builder，全部是草稿；先用 search 確認沒有搶走別的物件的說法）
+
+| 物件 | 動作 | 內容 |
+| --- | --- | --- |
+| approved_amount | update | 同義詞 核定下來多少錢／核定下來大概多少錢／核定多少錢；例子（呈現民國 11509） |
+| approved_points | update | 同義詞 核定下來多少點／核定多少點（和金額分開） |
+| patient_age | update | 同義詞 幾歲、歲數 |
+| claim_points | update | 同義詞 申報了多少點／申報多少點；例子 |
+| claim_amount | update | 同義詞 申報了多少錢／申報多少錢 |
+| clinic_session_count | update | 同義詞 幾個診／開幾診／一個診／每診；例子（每診病人那題標「待專家確認」） |
+| cut_points | update | 同義詞 核刪掉／核刪點／核刪最多；SQL 加 JOIN CLDT 取 CDDR、CDDP，輸出 CDDR 型別 doctor_id（值不變，總計 57,474）；例子 |
+| denial_case_count | propose（新） | 整件核刪件數：RVTP='2' 的案件數（CLID‖CDSQ 去重），有效批次、依 CLFM；同義詞 整筆被刪掉／整筆被刪／整件被刪／整筆核刪／整件核刪件數／整件核刪幾件／全刪件數（「整件核刪」被 review_type=2 佔用，驗證拒絕後拿掉） |
+| refund_amount | update | 同義詞 退掛退 |
+| main_dx_visit_count | update | 同義詞 高血壓、糖尿病；例子 filters ICCD='I10'（本態性高血壓）、E11.9 |
+| date_formats | update | 加「呈現月份」：compute 回西元 YYYYMM；健保申報（CLFM）答案以民國年月呈現（2026-07→11507），可括號附西元 |
+
+不需要另外處理：`退掛`（reg_status=R）仍然指掛號狀態；新同義詞都比現有詞長或不重疊。
+
+### Expert（SEMANTIC_USER=expert，依 truth.md）
+
+| 草稿 | 結論 | 依據 |
+| --- | --- | --- |
+| 上表 10 筆（clinic_session_count 以外） | 核可，驗收前後都沒退步，沒有 accept_change | truth §4：申報點數＝CDAP、核定金額＝（申請−淨核刪）×點值、核刪＝核減＋核刪−申復、整筆核刪件數＝RVTP='2' 件數、P7 疾病別用主診斷、退費＝負數列絕對值 |
+| cut_points 依醫師 | 核可；compute group_by CDDR、06–09 前三名 DR0124 6,259／DR0109 5,253／DR0212 4,679，與手寫 SQL 相同 | CLRV→CLDT 一對一（沒有對不到的審查列） |
+| denial_case_count | 核可；06–09 月 19／15／15／16 件，與 query 相同 | 每件只有一筆 RVTP='2' |
+| clinic_session_count | **專家修改**，不直接核可 builder 版 | 見下 |
+
+**每診病人的口徑（政策）**：truth §4「診次」：每位醫師平均每診人次＝人次 ÷ 該醫師 distinct (BRCD, RGDT, RGSN)。所以 analyst 上次的「人次 ÷ 診數」是對的，「病人」指人次，不是不重複病人。但原本的 session_key＝DRID‖RGDT‖RGSN 少了院區：資料裡有 113 個醫師時段同時在兩個院區有看診完成（例 DR0107 1150603 上午 01、03），原定義「依醫師分組時兩種單位相同」不成立。2026-10 全部醫師診數 1,495→1,517；DR0107 每診人次 239/69＝3.46→239/80＝2.99。
+
+**編輯：用了 1 次（累計 18／20）**：update clinic_session_count（在 builder 草稿上改）：session_key 改成 DRID‖BRCD‖RGDT‖RGSN；定義寫明「一個診看幾個病人＝人次 ÷ 該醫師診數，不是不重複病人」、compute 寫法（visit_count ratio_to clinic_session_count，group_by DRID）、月份呈現民國年月；not_ 加「每診不重複病人數」「DRID‖RGDT‖RGSN 當醫師的診」；例子換掉「待專家確認」。
+**steward 核可**（accept_change=true）：全期間 count_distinct 8,306→8,419（跨院同時段改算 2 診）；E15 依院區 701／426／390 不變。
+
+**驗收題（不算編輯）**：新增 E21 2026-09 整件核刪 16 件、E22 06–09 核刪點數前三名醫師、E23 2026-10 DR0107 每診人次 2.9875。`evaluate`：**23/23，gold_ok=true**。待核可：0。
+
+### context 前後（matched＝完整命中）
+
+| 說法 | 目標 | 前 | 後 |
+| --- | --- | --- | --- |
+| 最後核定下來大概多少錢 | approved_amount | 無命中 | approved_amount ✓ |
+| 平均幾歲 | patient_age | 只在 likely | patient_age ✓ |
+| 健保申報了多少點 | claim_points | 只命中 nhi（來源） | claim_points ✓ |
+| 開了幾個診 | clinic_session_count | 只命中 branch | clinic_session_count ✓ |
+| 一個診看幾個病人 | clinic_session_count | 只在 likely | clinic_session_count ✓（定義寫明人次 ÷ 診數） |
+| 核刪掉多少點 | cut_points | review_type=2（代碼） | cut_points ✓ |
+| 核刪最多點的醫師 | cut_points（依 CDDR） | review_type=2 | cut_points ✓，compute 可依 CDDR 分組 |
+| 整筆被刪掉 | denial_case_count | 無（likely cut_rate） | denial_case_count ✓ |
+| 退掛退 | refund_amount | reg_status=R | refund_amount ✓ |
+| 高血壓 | main_dx_visit_count | visit_count | main_dx_visit_count ✓（＋visit_count） |
+
+沒被搶走（抽查）：「整件核刪點數」→denial_points、「退掛幾筆」→reg_status=R、「核定點數」→approved_points、「核刪率」→cut_rate。
+
+### 給 lead／tool
+
+1. NHI 沒有醫師主檔，cut_points 依醫師只能回醫師代號 CDDR；要醫師姓名得另用 HIS DRMA 對（compute 不跨 Source）。
+2. truth.md 沒寫月份標示；民國年月呈現是照 analyst 回饋寫的呈現規則，數值不受影響。
+3. query 的 warnings 對 `CLST<>"X"`（雙引號）誤報漏了 exclude_withdrawn_batches 規則。
+4. approved_amount、approved_points、claim_points、patient_age 仍然沒有驗收題保護（核可時都是 untested）。
