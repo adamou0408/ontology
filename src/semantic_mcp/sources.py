@@ -196,3 +196,61 @@ def sample_sql(url: str, table: str, cols: list[str], n: int) -> str:
     if d == "oracle":
         return f"SELECT {body} FETCH FIRST {int(n)} ROWS ONLY"
     return f"SELECT {body} LIMIT {int(n)}"
+
+
+# ------------------------------------------------------------ 時間粒度與比較（T-011 compute 用；方言差異只在這裡）
+
+GRAINS = ("day", "month", "quarter", "year")
+
+
+def _date_positions(fmt: str) -> tuple[int, int, int]:
+    """字串日期格式裡 YYYY、MM、DD 的位置（0 起算）；不是「年、月、日依序且位置固定」的格式就丟 ValueError。"""
+    y, m, d = fmt.find("YYYY"), fmt.find("MM"), fmt.find("DD")
+    if y < 0 or m < 0 or not (y < m and (d < 0 or m < d)):
+        raise ValueError(f"日期格式 {fmt!r} 不能依字串比較期間（要年、月、日依序且位置固定，例如 YYYYMMDD、YYYY-MM-DD）")
+    return y, m, d
+
+
+def time_bucket_sql(dialect: str, expr: str, grain: str, fmt: str = "", base: str = "string") -> str:
+    """時間欄 → 粒度桶位的 SQL 運算式。桶位一律是字串：day=YYYYMMDD、month=YYYYMM、quarter=YYYYQn、year=YYYY。
+    fmt 是字串日期的格式（例如 YYYYMMDD）；base="date" 或沒有 fmt 代表資料庫的日期型別。"""
+    if grain not in GRAINS:
+        raise ValueError(f"不支援的時間粒度 {grain}；可用：{'、'.join(GRAINS)}")
+    if base == "date" or not fmt:
+        pat = {"postgresql": {"day": "YYYYMMDD", "month": "YYYYMM", "year": "YYYY"},
+               "sqlite": {"day": "%Y%m%d", "month": "%Y%m", "year": "%Y"}}.get(dialect)
+        if pat is None:
+            raise ValueError(f"方言 {dialect} 還不支援日期型別的時間粒度")
+
+        def fn(p: str) -> str:
+            return f"to_char({expr}, '{p}')" if dialect == "postgresql" else f"strftime('{p}', {expr})"
+        if grain == "quarter":
+            month = f"CAST({fn(pat['month'])} AS INTEGER) % 100"
+            return f"{fn(pat['year'])} || 'Q' || CAST(({month} + 2) / 3 AS TEXT)"
+        return fn(pat[grain])
+    y, m, d = _date_positions(fmt)
+    year = f"substr({expr}, {y + 1}, 4)"
+    month = f"substr({expr}, {m + 1}, 2)"
+    if grain == "year":
+        return year
+    if grain == "month":
+        return f"{year} || {month}"
+    if grain == "quarter":
+        return f"{year} || 'Q' || CAST((CAST({month} AS INTEGER) + 2) / 3 AS TEXT)"
+    if d < 0:
+        raise ValueError(f"日期格式 {fmt!r} 沒有日，不能用 day 粒度")
+    return f"{year} || {month} || substr({expr}, {d + 1}, 2)"
+
+
+def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
+    """期間邊界（datetime.date）→ 要綁定的參數值：字串日期依 fmt 排版；日期型別在 PostgreSQL 綁 date、其他方言綁 ISO 字串。"""
+    if base == "date" or not fmt:
+        return d if dialect == "postgresql" else d.isoformat()
+    _date_positions(fmt)
+    out = fmt.replace("YYYY", f"{d.year:04d}").replace("MM", f"{d.month:02d}")
+    return out.replace("DD", f"{d.day:02d}") if "DD" in fmt else out
+
+
+def null_safe_eq(dialect: str, a: str, b: str) -> str:
+    """兩邊都是 NULL 也算相等的比較（合併兩組彙總結果時用）。"""
+    return f"{a} IS {b}" if dialect == "sqlite" else f"{a} IS NOT DISTINCT FROM {b}"
