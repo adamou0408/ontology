@@ -41,6 +41,8 @@ class Package:
 def norm_sql(sql: str) -> str:
     """規則覆蓋檢查用：小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。"""
     s = " ".join(sql.lower().split())
+    s = re.sub(r"\s*(<>|!=|<=|>=|=|<|>)\s*", r" \1 ", s)          # tg023='Y' 與 tg023 = 'Y' 視為相同
+    s = s.replace("!=", "<>").replace('"', "")
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
 
 
