@@ -24,7 +24,7 @@
 | T-025 | 已合併、fly check 綠（1489）；驗收 PASS WITH ISSUES（T25V-1～4） | T-026 修 T25V-1／2 |
 | T-026 | 已合併、fly check 綠（1567）；驗收 PASS WITH ISSUES（T26V-1～3 低） | T-027 修 |
 | T-027 | 已合併、fly check 綠；獨立驗收 **PASS** | — |
-| T-028／T-029 | 已合併、fly check 綠；T-029 驗收 PASS WITH ISSUES（T29V-1 中） | T-030 修＋MySQL guard 加固 |
+| T-028～T-030 | 已合併、fly check 綠；T-030 驗收 PASS WITH ISSUES（T30V-1～5 低） | T-031 修＋MySQL 連線層防護 |
 | 學習循環 | ERP 兩輪、診所一輪完成 | 下一輪：診所 HIS 月份民國格式（C22） |
 
 ## 等使用者（早上確認）
