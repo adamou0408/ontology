@@ -3,7 +3,8 @@
 AI 不傳任何 SQL 片段。伺服器只用核可過的東西，以 sqlglot AST 組查詢（不拼字串）：
 - 指標的 `sql`（明細，每筆貢獻一列）當成 CTE `m1`，外層彙總；
 - 維度：鍵欄的語意型別 → 以該型別為主鍵（唯一鍵）的表 → 只沿多對一（n-1，或 1-n 的反向、1-1）關聯走；
-  同一個維度有多條路徑時要用 `via` 指定，不猜；
+  同一個維度有多條路徑時要用 `via` 指定，不猜；只走與指標同一個 Source 的表（T-017：不跨資料庫 JOIN），
+  別的 Source 的欄位要求時回錯誤，請分兩次 compute；
 - 期間：條件轉成時間欄的原生格式比較（不對欄位套函式），值一律參數綁定；
 - 基準日：指標 sql 裡的 `:as_of` 綁定成今天（SEMANTIC_TODAY）；
 - 比率：衍生指標＝分子指標 ÷ 分母指標（ratio_to），各自在分組粒度彙總後相除；不支援 aggregate: ratio；
@@ -235,6 +236,9 @@ class Computer:
             if obj.status == "approved" and self._visible(full):
                 yield full, obj
 
+    def _table_source(self, t: str) -> str | None:
+        return self._res(self._obj(t).source, t)
+
     def _is_type(self, full: str | None) -> bool:
         return bool(full) and self._obj(full).kind == "semantic_type"
 
@@ -331,7 +335,8 @@ class Computer:
         fields_by_table: dict[str, list[tuple[str, object]]] = {}
         for ffull, f in self._approved("field"):
             t = self._res(f.table, ffull)
-            if t:
+            # 只用與指標同一個 Source 的表：跨資料庫不能 JOIN（T-017）
+            if t and self._table_source(t) == mi.source:
                 fields_by_table.setdefault(t, []).append((ffull, f))
         rels = sorted(self._approved("relation"), key=lambda x: x[0])
 
@@ -372,7 +377,7 @@ class Computer:
                     if len(t2s) != 1:
                         continue
                     t2 = t2s.pop()
-                    if t2 in seen or t2 == t:
+                    if t2 in seen or t2 == t or self._table_source(t2) != mi.source:
                         continue
                     on = tuple((self._obj(a).column, self._obj(b).column) for a, b in zip(sf, df))
                     # 不只信宣告的 cardinality：目的端欄位要剛好是目的表的鍵，才保證每列最多接到一列（V-01）
@@ -398,6 +403,9 @@ class Computer:
             cands = next((ds for ds in dims.values() if ds[0].field and ds[0].field in want), None)
         if not cands:
             hint = "（存量型指標不能依時間分組）" if ref in GRAINS and mi.obj.additivity == "snapshot" else ""
+            if (other := self._foreign_source(mi, ref)):
+                hint = (f"：它在另一個 Source {other}，指標在 {mi.source}；compute 不跨資料庫 JOIN，"
+                        "請分兩次 compute（各自依共同的鍵分組）再對照")
             extra = {"problems": mi.problems} if mi.problems else {}
             raise ComputeError(f"維度 {ref} 從指標 {mi.full} 到不了{hint}", available_dimensions=self._dim_list(mi),
                                **extra)
@@ -408,6 +416,16 @@ class Computer:
             raise ComputeError(f"維度 {ref} 從指標 {mi.full} 有多條路徑，請用 via 指定經過的鍵欄或關聯",
                                paths=[{"path": d.path, "via": list(d.via)} for d in cands])
         return cands[0]
+
+    def _foreign_source(self, mi: MetricInfo, ref: str) -> str | None:
+        """維度名稱指到別的 Source 的欄位時回傳那個 Source 全名（給錯誤訊息用）。"""
+        want = {x for x in ([self._res(ref)] + self.store.find(ref, self.package)) if x}
+        for ffull, f in self._approved("field"):
+            if ffull in want or f.id == ref:
+                t = self._res(f.table, ffull)
+                if t and (src := self._table_source(t)) != mi.source:
+                    return src
+        return None
 
     def _dim_list(self, mi: MetricInfo) -> list[dict]:
         out = []

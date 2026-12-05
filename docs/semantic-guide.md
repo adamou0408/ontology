@@ -155,6 +155,8 @@ additivity: additive      # 餘額這類存量寫 snapshot：compute 不依時�
 ```
 
 - 時間欄不要先轉型或套函式；期間條件會用欄位原生格式比較（例如 `'YYYYMMDD'` 字串），索引才用得到。
+  含時分秒的字串（語意型別 `format: 'YYYY-MM-DD hh:mm:ss'`）可以直接用：邊界只排到日（`>= '2026-11-01' AND < '2026-12-01'`），
+  格式要以年、月、日依序開頭。資料庫原生的 timestamp 欄，語意型別寫 `base: date`、不寫 `format`（T-017）。
 - 基準日（「今天」）不要寫死日期，寫成參數 `:as_of`，compute 會綁成今天（`SEMANTIC_TODAY`）。
 - 不要再寫 `aggregate: ratio`：比率改成兩個指標，問的時候用 `compute(metric=分子, ratio_to=分母)`（各自在分組粒度彙總後相除）。
 - 能分組的維度＝鍵欄接到的表的核可欄位，再沿**多對一**關聯（`n-1`，或 `1-n` 的反向、`1-1`）走最多 3 段；
@@ -163,6 +165,9 @@ additivity: additive      # 餘額這類存量寫 snapshot：compute 不依時�
 - 關聯的目的端欄位必須剛好是目的表的 `keys`，compute 才會沿它走（不只信 `cardinality`）；宣告成 `n-1`
   但目的端不是鍵的關聯會被略過，原因列在 `list_dimensions` 的 `problems`。
 - compute 只用核可的指標＋核可的 Source；全名參照（含 `ratio_to`）也受 `imports` 可見範圍限制。
+- compute 只 JOIN 與指標**同一個 Source** 的表（T-017）：別的資料庫的欄位不會出現在 `list_dimensions`，
+  要求時回錯誤。跨系統的問題分兩次 compute（各自依共同的鍵分組，例如客戶代號）再對照；`ratio_to` 也要同一個 Source。
+  跨系統的關聯照實宣告 `n-1` 即可，compute 不會沿它走。
 - 機密／個資（`confidential`／`pii`）欄位：當維度時值遮罩成 `***`，不能當篩選條件；指標值即使源自機密欄位，
   彙總後照常提供（D-034）。
 - `compare` 搭配時間分組時，比較期的桶位依順序對齊本期（回應的 `compare_buckets` 列出對應）；兩期桶位數不同就拒絕。
@@ -258,6 +263,8 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
 - 每個實體欄位寫一段，例如 `confirmed_only` 列出五種單據各自的確認碼欄位。
 - 比對前會轉小寫、合併空白、統一運算子（`!=` 視同 `<>`），並去掉表別名（`c.ma017` → `ma017`）；
   所以 `sql_any` 寫不帶別名的 `ma017 <> '3'` 即可。只有草稿以外、已核可的規則會套用。
+- 草稿規則也會先檢查（T-017）：`fly check` 與 propose／update 的 `warnings` 會列出「草稿規則核可後會約束、
+  但 SQL 沒含它條件」的物件（含草稿指標），不必等核可；這只是提醒，核可後才變成錯誤。
 - 有例外的規則（例如 `exclude_affiliates`：問到關係企業本身時要算進去），例外寫在 `statement`；
   驗收題若正是問例外，把規則直接列在題目的 `uses` 裡，評分就不會要求 gold 含排除條件。
 
