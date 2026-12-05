@@ -1,0 +1,11 @@
+id: claim_lines_cdcp
+name: 部分負擔點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:19+00:00'
+table: claim_lines
+column: CDCP
+meaning: 病人已繳的部分負擔；免部分負擔身分為 0
+format: 點

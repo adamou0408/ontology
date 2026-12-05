@@ -1,0 +1,11 @@
+id: claim_lines_cddg
+name: 藥費點數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:10+00:00'
+table: claim_lines
+column: CDDG
+meaning: 藥費點數
+format: 點
