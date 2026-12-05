@@ -13,6 +13,8 @@
 
 ## 踩過的坑
 
+- mcp SDK 2.x 把 FastMCP 改名為 `mcp.server.mcpserver.MCPServer`，匯入 `mcp.server.fastmcp` 會直接失敗 → 用 MCPServer＋add_tool；client 用 `mcp.client.stdio.stdio_client`＋`ClientSession` → 來源：T-003 2026-12-05
+- venv 以 editable 指向主 repo 的 src，在 worktree 裡跑測試會測到主 repo 的程式 → worktree 內一律 `PYTHONPATH=$PWD/src` 再跑 fly check → 來源：T-003 2026-12-05
 - 有人連著 erp_mock 時重建 mock，DROP TABLE 會卡住、被中斷後留下空表 → dev-setup 只在空庫時建立；要重建先確認沒有連線（pg_stat_activity）→ 來源：T-002 2026-12-05
 - 使用者先說「我們用 PostgreSQL」，後來說第一個系統是鼎新 ERP；鼎新常見的資料庫不是 PostgreSQL → 同一個系統的資料庫種類要分開問清楚，不要沿用前一個答案 → 來源：T-001 第 2 輪
 - mock 客戶名稱含「員工」「股份有限公司」，AI 能從名稱猜出代碼，會低估代碼類錯誤 → 真實資料或下一版 mock 改用中性名稱 → 來源：baseline 2026-12-05

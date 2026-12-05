@@ -1,0 +1,680 @@
+"""P1 MCP server：唯讀工具（T-003；architecture 第 5 節）。
+
+工具邏輯都寫在 `Tools` 的一般方法裡（可直接單元測試）；`build_server` 只把它們包成 MCP 工具。
+設定只從環境變數讀：
+  SEMANTIC_ROOT     語意目錄（預設 semantics）
+  SEMANTIC_PACKAGE  agent 掛載的語意包（預設 core）
+  SEMANTIC_TODAY    「今天」（YYYY-MM-DD；預設系統日期）
+各 Source 的正式連線字串一樣從環境變數讀（Source.url_env），沒有時用 dev_url。
+"""
+from __future__ import annotations
+
+import base64
+import os
+import re
+from datetime import date, datetime, time
+from decimal import Decimal
+from typing import Any
+
+from .meta import Semantic, norm_term
+from .sources import RejectedSQL, run, url_for
+from .store import Store, norm_sql
+
+try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
+    from . import fanout as _fanout_mod
+except ImportError:  # pragma: no cover - 依 T-004 是否已合併
+    _fanout_mod = None
+
+INSTRUCTIONS = """這個 server 提供公司資料的語意層（指標口徑、業務用語、代碼、共通規則、表與欄位的意思），全部唯讀。
+回答資料問題的步驟：
+1. 先呼叫 context(問題)：拿到相關指標的定義、「不是什麼」、SQL 範本、必須套用的規則、欄位意思與代碼，以及今天日期等全域規則。
+2. 依簡報寫 SQL，用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
+3. 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
+不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
+
+MAX_OTHERS = 40   # context 末尾最多列幾個「沒直接提到」的指標與業務用語
+_PLAIN = (str, int, float, bool, type(None))
+
+
+def jsonable(v: Any) -> Any:
+    """資料庫值轉成 JSON 可序列化的值。"""
+    if isinstance(v, _PLAIN):
+        return v
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, (date, datetime, time)):
+        return v.isoformat()
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return base64.b64encode(bytes(v)).decode()
+    return str(v)
+
+
+def _is_ascii_word(t: str) -> bool:
+    return bool(re.fullmatch(r"[a-z0-9_\-]+", t))
+
+
+def _spans(term: str, text: str) -> list[tuple[int, int]]:
+    """term 在 text 中出現的位置；英數字詞要整詞相符，中文詞用子字串（中文不斷詞，子字串就是斷詞）。"""
+    if _is_ascii_word(term):
+        pat = re.compile(rf"(?<![a-z0-9_]){re.escape(term)}(?![a-z0-9_])")
+    else:
+        pat = re.compile(re.escape(term))
+    return [m.span() for m in pat.finditer(text)]
+
+
+class Tools:
+    """MCP 讀取工具的邏輯。每個方法回傳 JSON 可序列化的 dict。"""
+
+    def __init__(self, store: Store, package: str = "core", today: str | None = None):
+        self.store = store
+        self.package = package
+        self.today = today or date.today().isoformat()
+
+    # ------------------------------------------------------------ 共用
+
+    @classmethod
+    def from_env(cls) -> "Tools":
+        root = os.environ.get("SEMANTIC_ROOT", "semantics")
+        return cls(Store(root), os.environ.get("SEMANTIC_PACKAGE", "core"), os.environ.get("SEMANTIC_TODAY") or None)
+
+    def _visible(self) -> list[str]:
+        return self.store.visible(self.package)
+
+    def _resolve(self, ref: str | None, from_full: str | None = None) -> str | None:
+        if not ref:
+            return None
+        pkg = self.store.package_of(from_full) if from_full else self.package
+        return self.store.resolve(ref, pkg)
+
+    def _obj(self, full: str) -> Semantic:
+        return self.store.objects[full]
+
+    def _approved(self, full: str) -> bool:
+        return full in self.store.objects and self._obj(full).status == "approved"
+
+    def _summary(self, obj: Semantic) -> str:
+        """一句定義。"""
+        for attr in ("definition", "statement", "meaning", "grain", "use_when", "description"):
+            v = getattr(obj, attr, "")
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+        if obj.kind == "codeset":
+            return "、".join(f"{v.code}={v.label}" for v in obj.values)
+        return obj.name
+
+    def _brief(self, full: str) -> dict:
+        obj = self._obj(full)
+        out = {"id": full, "kind": obj.kind, "name": obj.name, "status": obj.status, "definition": self._summary(obj)}
+        if obj.status == "deprecated" and obj.replaced_by:
+            out["replaced_by"] = self._resolve(obj.replaced_by, full) or obj.replaced_by
+        return out
+
+    def _code_brief(self, key: str) -> dict:
+        """代碼值的候選：key 形如 core.region=N。"""
+        cs_full, code = key.split("=", 1)
+        cs = self._obj(cs_full)
+        val = next((v for v in cs.values if v.code == code), None)
+        label = val.label if val else code
+        fields = [self._physical(u) for u, _ in self.store.used_by.get(cs_full, []) if self._obj(u).kind == "field"]
+        where = "、".join(f"{f} = '{code}'" for f in fields if f)
+        return {"id": key, "kind": "code_value", "name": label, "status": cs.status, "codeset": cs_full, "code": code,
+                "definition": f"{cs.name}代碼 {code} = {label}" + (f"（{where}）" if where else "")}
+
+    def _candidate(self, key: str) -> dict:
+        return self._code_brief(key) if "=" in key else self._brief(key)
+
+    def _physical(self, field_full: str) -> str:
+        """欄位的實體名 table.column。"""
+        f = self._obj(field_full)
+        t = self._resolve(f.table, field_full)
+        tp = self._obj(t).physical if t else "?"
+        return f"{tp}.{f.column}"
+
+    def _codes(self, field_full: str) -> list[dict]:
+        f = self._obj(field_full)
+        cs = self._resolve(getattr(f, "codeset", None), field_full)
+        if not cs:
+            return []
+        return [{"code": v.code, "label": v.label, **({"aliases": v.aliases} if v.aliases else {})}
+                for v in self._obj(cs).values]
+
+    def default_source(self) -> str:
+        """沒指定 Source 時：可見範圍內只有一個就用它，否則用 erp_pg。"""
+        srcs = [f for f in self.store.of_kind("source") if self.store.package_of(f) in self._visible()]
+        return srcs[0] if len(srcs) == 1 else "erp_pg"
+
+    def _source_url(self, source: str | None) -> tuple[str | None, str]:
+        source = source or self.default_source()
+        full = self._resolve(source)
+        if not full or self._obj(full).kind != "source":
+            return None, f"沒有這個 Source：{source}"
+        return full, url_for(self._obj(full), self.store.root.parent)
+
+    def _global_rules(self) -> list[str]:
+        """全域規則：沒有 applies_to，或只套用在語意型別上（例如日期格式）的已核可規則。"""
+        out = []
+        for full, obj in self.store.of_kind("rule").items():
+            if obj.status != "approved" or self.store.package_of(full) not in self._visible():
+                continue
+            targets = [self._resolve(a, full) for a in obj.applies_to]
+            if not targets or all(t and self._obj(t).kind == "semantic_type" for t in targets):
+                out.append(full)
+        return out
+
+    # ------------------------------------------------------------ search
+
+    def search(self, text: str, package: str | None = None) -> dict:
+        """依名稱、同義詞、代碼值名稱找物件；找不到完全相符的再用子字串比對。"""
+        pkg = package or self.package
+        exact = self.store.find(text, pkg)
+        t = norm_term(text)
+        partial: list[str] = []
+        if t:
+            vis = self.store.visible(pkg)
+            for (p, _layer, term), owners in sorted(self.store.terms.items()):
+                if p in vis and term != t and (t in term or (len(term) >= 2 and term in t)):
+                    for o in sorted(owners):
+                        if o not in exact and o not in partial:
+                            partial.append(o)
+            for full, obj in self.store.objects.items():  # id 與實體表名也可以找
+                if self.store.package_of(full) in vis and full not in exact and full not in partial:
+                    if t in {obj.id.lower(), full.lower(), str(getattr(obj, "physical", "")).lower()}:
+                        exact.append(full)
+        cands = [{**self._candidate(k), "match": "exact"} for k in exact]
+        cands += [{**self._candidate(k), "match": "partial"} for k in partial[:20]]
+        out: dict = {"query": text, "package": pkg, "candidates": cands}
+        exact_objs = {k.split("=", 1)[0] for k in exact}
+        if len(exact_objs) > 1:
+            out["note"] = "這個詞有多個意思；請依問題選一個，並在回答中說明用的是哪一個。"
+        if not cands:
+            out["note"] = "找不到；可以換個說法，或用 describe_source 看實際的表與欄位。"
+        return out
+
+    # ------------------------------------------------------------ get
+
+    def get(self, id: str) -> dict:
+        """完整定義＋套用的規則＋關聯（參照誰、被誰參照）。"""
+        code = None
+        if "=" in id:
+            id, code = id.split("=", 1)
+        full = self._resolve(id) or (id if id in self.store.objects else None)
+        if not full:
+            return {"error": f"沒有這個語意物件：{id}", "candidates": self.search(id)["candidates"]}
+        obj = self._obj(full)
+        data = obj.model_dump(mode="json", exclude_none=True)
+        data = {"id": full, "kind": obj.kind, "status": obj.status, **{k: v for k, v in data.items() if k != "id"}}
+        if code is not None and obj.kind == "codeset":
+            data["value"] = next((v.model_dump(mode="json") for v in obj.values if v.code == code), None)
+        if obj.kind == "field":
+            data["physical"] = self._physical(full)
+        data["rules"] = [{"id": r, "name": self._obj(r).name, "statement": self._obj(r).statement,
+                          **({"condition_sql": self._obj(r).condition_sql} if self._obj(r).condition_sql else {}),
+                          **({"sql_any": self._obj(r).sql_any} if self._obj(r).sql_any else {})}
+                         for r in self.store.rules_for(full)]
+        data["related"] = {
+            "references": [{"field": p, "id": t, "kind": k, "name": self._obj(t).name}
+                           for p, t, k in self.store.refs.get(full, [])],
+            "used_by": [{"id": u, "field": p, "kind": self._obj(u).kind, "name": self._obj(u).name}
+                        for u, p in self.store.used_by.get(full, [])],
+        }
+        return data
+
+    # ------------------------------------------------------------ list_functions / gaps
+
+    def list_functions(self, input_type: str | None = None) -> dict:
+        want = None
+        if input_type:
+            want = self._resolve(input_type)
+            if not want:
+                return {"error": f"沒有這個語意型別：{input_type}", "functions": []}
+        out = []
+        for full, fn in self.store.of_kind("function").items():
+            if self.store.package_of(full) not in self._visible():
+                continue
+            params = [{"name": p.name, "type": self._resolve(p.type, full) or p.type, "description": p.description}
+                      for p in fn.params]
+            if want and not any(p["type"] == want for p in params):
+                continue
+            out.append({"id": full, "name": fn.name, "status": fn.status, "description": fn.description,
+                        "source": self._resolve(fn.source, full) or fn.source, "params": params,
+                        "outputs": [{"column": o.column, "type": self._resolve(o.type, full) if o.type else None,
+                                     "description": o.description} for o in fn.outputs]})
+        return {"functions": out, "fanout_available": _fanout_mod is not None}
+
+    def gaps(self) -> dict:
+        gs = self.store.gaps()
+        return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs]}
+
+    # ------------------------------------------------------------ query
+
+    def tables_in_sql(self, sql: str, source_full: str) -> list[str]:
+        """SQL 用到的語意表（依實體表名整詞比對）。"""
+        low = sql.lower()
+        out = []
+        for full, t in self.store.of_kind("table").items():
+            if self._resolve(t.source, full) == source_full and _spans(t.physical.lower(), low):
+                out.append(full)
+        return out
+
+    def rule_warnings(self, sql: str, source_full: str) -> list[str]:
+        """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
+        s = norm_sql(sql)
+        warned, out = set(), []
+        for t in self.tables_in_sql(sql, source_full):
+            for r in self.store.rules_for(t):
+                rule = self._obj(r)
+                if r in warned or not rule.sql_any:
+                    continue
+                if not any(norm_sql(f) in s for f in rule.sql_any):
+                    warned.add(r)
+                    out.append(f"可能漏了規則 {r}（{rule.name}）：{rule.statement}")
+        return out
+
+    def query(self, sql: str, limit: int = 1000, source: str | None = None) -> dict:
+        try:
+            src, url = self._source_url(source)
+        except RuntimeError as e:
+            return {"error": str(e)}
+        if src is None:
+            return {"error": url}
+        limit = max(0, int(limit))
+        try:
+            cols, rows = run(url, sql, limit=limit + 1)
+        except RejectedSQL as e:
+            return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
+        except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正
+            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}", "warnings": self.rule_warnings(sql, src)}
+        truncated = len(rows) > limit
+        rows = rows[:limit]
+        return {"columns": cols, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
+                "truncated": truncated, "warnings": self.rule_warnings(sql, src)}
+
+    # ------------------------------------------------------------ describe_source
+
+    def _physical_columns(self, url: str) -> dict[str, list[tuple[str, str]]]:
+        if url.startswith("sqlite"):
+            sql = ("SELECT m.name, p.name, p.type FROM sqlite_master m JOIN pragma_table_info(m.name) p "
+                   "WHERE m.type = 'table' ORDER BY m.name, p.cid")
+        else:
+            sql = ("SELECT table_name, column_name, data_type FROM information_schema.columns "
+                   "WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position")
+        out: dict[str, list[tuple[str, str]]] = {}
+        for t, c, typ in run(url, sql)[1]:
+            out.setdefault(str(t).lower(), []).append((str(c), str(typ)))
+        return out
+
+    def _field_info(self, ffull: str) -> dict:
+        f = self._obj(ffull)
+        d = {"field": ffull, "name": f.name, "meaning": f.meaning or "未定義", "status": f.status}
+        st = self._resolve(f.semantic_type, ffull) if f.semantic_type else None
+        if st:
+            d["semantic_type"] = st
+        if f.format:
+            d["format"] = f.format
+        if f.aliases:
+            d["aliases"] = f.aliases
+        codes = self._codes(ffull)
+        if codes:
+            d["codeset"] = self._resolve(f.codeset, ffull)
+            d["codes"] = codes
+        if f.sensitivity != "internal":
+            d["sensitivity"] = f.sensitivity
+        return d
+
+    def describe_source(self, source: str | None = None, table: str | None = None) -> dict:
+        source = source or self.default_source()
+        try:
+            src, url = self._source_url(source)
+        except RuntimeError as e:
+            src, url = self._resolve(source), None
+            db_error = str(e)
+        else:
+            db_error = None
+        if src is None:
+            return {"error": url}
+        sobj = self._obj(src)
+        physical: dict[str, list[tuple[str, str]]] = {}
+        if url:
+            try:
+                physical = self._physical_columns(url)
+            except Exception as e:  # noqa: BLE001
+                db_error = f"讀不到資料庫結構：{str(e).splitlines()[0]}"
+        tables = {full: t for full, t in self.store.of_kind("table").items() if self._resolve(t.source, full) == src}
+        fields_by_table: dict[str, list[str]] = {}
+        for ffull, f in self.store.of_kind("field").items():
+            t = self._resolve(f.table, ffull)
+            if t in tables:
+                fields_by_table.setdefault(t, []).append(ffull)
+        if table:
+            key = table.lower()
+            pick = [full for full, t in tables.items()
+                    if key in {full.lower(), t.id.lower(), t.physical.lower(), norm_term(t.name)}
+                    or key in {norm_term(a) for a in t.aliases}]
+            undefined = [] if pick else [p for p in physical if p == key]
+        else:
+            pick = list(tables)
+            defined_phys = {t.physical.lower() for t in tables.values()}
+            undefined = [p for p in physical if p not in defined_phys]
+        out_tables = []
+        for full in pick:
+            t = tables[full]
+            fields = {self._obj(f).column.lower(): f for f in fields_by_table.get(full, [])}
+            cols = []
+            seen = set()
+            for col, typ in physical.get(t.physical.lower(), []):
+                seen.add(col.lower())
+                f = fields.get(col.lower())
+                cols.append({"column": col, "data_type": typ, **(self._field_info(f) if f else {"meaning": "未定義"})})
+            for col, f in fields.items():  # 語意裡有、資料庫讀不到（或沒連上）的欄位也列出
+                if col not in seen:
+                    cols.append({"column": self._obj(f).column, "data_type": None, **self._field_info(f),
+                                 **({"note": "資料庫裡找不到這個欄位"} if physical else {})})
+            out_tables.append({"table": full, "name": t.name, "aliases": t.aliases, "physical": t.physical,
+                               "grain": t.grain or "未定義", "keys": t.keys, "status": t.status, "columns": cols})
+        out: dict = {"source": {"id": src, "name": sobj.name, "dialect": sobj.dialect, "refreshed": sobj.refreshed,
+                                "description": sobj.description},
+                     "tables": out_tables}
+        if undefined:
+            out["undefined_tables"] = [{"physical": p, "columns": [{"column": c, "data_type": d, "meaning": "未定義"}
+                                                                   for c, d in physical[p]]} if table else
+                                       {"physical": p, "column_count": len(physical[p]), "meaning": "未定義"}
+                                       for p in undefined]
+        if table and not pick and not undefined:
+            out["error"] = f"這個 Source 沒有表「{table}」"
+        if db_error:
+            out["db_error"] = db_error
+        return out
+
+    # ------------------------------------------------------------ context
+
+    def match_terms(self, question: str) -> list[tuple[str, str]]:
+        """問題裡出現的名稱、同義詞、代碼值、id、實體表名：[(詞, 擁有者)]。被更長的詞完全蓋住的詞不算。"""
+        q = norm_term(question)
+        vis = self._visible()
+        cands: dict[str, set[str]] = {}
+        for (p, _layer, t), owners in self.store.terms.items():
+            if p in vis and len(t) >= 2:
+                cands.setdefault(t, set()).update(owners)
+        for full, obj in self.store.objects.items():
+            if self.store.package_of(full) in vis:
+                for t in {obj.id.lower(), str(getattr(obj, "physical", "") or "").lower()} - {""}:
+                    cands.setdefault(t, set()).add(full)
+        spans = {t: _spans(t, q) for t in cands}
+        spans = {t: s for t, s in spans.items() if s}
+        out = []
+        for t, ss in spans.items():
+            covered = all(any(a <= s0 and e0 <= b and (b - a) > (e0 - s0)
+                              for t2, ss2 in spans.items() if t2 != t for a, b in ss2) for s0, e0 in ss)
+            if not covered:
+                out.extend((t, o) for o in sorted(cands[t]))
+        return sorted(out)
+
+    def _relation_tables(self, rfull: str) -> set[str]:
+        rel = self._obj(rfull)
+        out = set()
+        for f in [*rel.from_fields, *rel.to_fields]:
+            ff = self._resolve(f, rfull)
+            t = self._resolve(self._obj(ff).table, ff) if ff else None
+            if t:
+                out.add(t)
+        return out
+
+    def context(self, question: str) -> dict:
+        """回答這個問題需要的語意：markdown 簡報＋比對到的物件。"""
+        matches = self.match_terms(question)
+        direct: list[str] = []
+        code_hits: dict[str, list[str]] = {}       # 代碼表 → 問題提到的代碼
+        drafts: list[str] = []
+        for _t, owner in matches:
+            full = owner.split("=", 1)[0]
+            if not self._approved(full):
+                if full not in drafts:
+                    drafts.append(full)
+                continue
+            if "=" in owner:
+                code_hits.setdefault(full, [])
+                if owner.split("=", 1)[1] not in code_hits[full]:
+                    code_hits[full].append(owner.split("=", 1)[1])
+            if full not in direct:
+                direct.append(full)
+
+        # 展開：參照閉包（指標、概念用到的表、欄位、規則…）
+        objs: list[str] = []
+        for full in direct:
+            for x in self.store.closure(full):
+                if x not in objs and self._approved(x):
+                    objs.append(x)
+        kinds = lambda k: [x for x in objs if self._obj(x).kind == k]  # noqa: E731
+
+        tables = set(kinds("table"))
+        for f in kinds("field"):
+            t = self._resolve(self._obj(f).table, f)
+            if t:
+                tables.add(t)
+        for cs in kinds("codeset"):  # 代碼表 → 用到它的欄位所在的表
+            for u, _ in self.store.used_by.get(cs, []):
+                if self._obj(u).kind == "field" and self._approved(u):
+                    tables.add(self._resolve(self._obj(u).table, u))
+        tables.discard(None)
+        relations = set(kinds("relation"))
+        for r in relations:  # 直接提到的關聯：兩端的表都要附上
+            tables |= self._relation_tables(r)
+        for rfull in self.store.of_kind("relation"):
+            ends = self._relation_tables(rfull)
+            if self._approved(rfull) and ends and ends <= tables:  # 兩端的表都在簡報裡才附上 JOIN 路徑
+                relations.add(rfull)
+
+        rules: list[str] = []
+        for full in [*direct, *sorted(tables)]:
+            if self._obj(full).kind == "rule" and full not in rules:
+                rules.append(full)
+            for r in self.store.rules_for(full):
+                if r not in rules:
+                    rules.append(r)
+        global_rules = self._global_rules()
+
+        # 沒直接提到的指標與業務用語也列一行（問句常換說法）；和比對到的東西有交集的排前面
+        anchor = set(direct) | tables
+        others = []
+        for kind in ("metric", "concept"):
+            for full in self.store.of_kind(kind):
+                if full in objs or not self._approved(full) or self.store.package_of(full) not in self._visible():
+                    continue
+                others.append((-len(set(self.store.closure(full)) & anchor), full))
+        others = [f for _, f in sorted(others)][:MAX_OTHERS]
+
+        md = self._render(question, matches, direct, objs, code_hits, sorted(tables), sorted(relations),
+                          [r for r in rules if r not in global_rules], global_rules, drafts, others)
+        return {"question": question, "today": self.today, "markdown": md,
+                "matched": [{"term": t, "id": o} for t, o in matches],
+                "objects": sorted(set(objs) | tables | relations | set(rules) | set(global_rules)),
+                "drafts_skipped": drafts, "other_candidates": others}
+
+    def _render(self, question, matches, direct, objs, code_hits, tables, relations, rules, global_rules, drafts,
+                others) -> str:
+        S = self.store
+        L: list[str] = [f"# 語意簡報：{question}", ""]
+        L += ["## 全域規則", "", f"- 今天是 {self.today}。"]
+        for src in sorted({x for x in objs if self._obj(x).kind == "source"} or
+                          {s for s in S.of_kind("source") if self._approved(s) and S.package_of(s) in self._visible()}):
+            so = self._obj(src)
+            L.append(f"- 資料來源 {so.name}（{src}，{so.dialect}）：{so.description}" +
+                     (f" 資料新鮮度：{so.refreshed}" if so.refreshed else ""))
+        for r in global_rules:
+            L.append(f"- **{self._obj(r).name}**（{r}）：{self._obj(r).statement}")
+        L.append("")
+        if matches:
+            L += ["## 問題裡的用語", ""]
+            L += [f"- 「{t}」→ {o}" for t, o in matches]
+            L.append("")
+        else:
+            L += ["## 沒有比對到任何語意", "", "問題裡沒有已知的名稱或同義詞；請從最後一節的指標與業務用語挑，或用 search(詞) 換個說法找。", ""]
+
+        for kind, title in (("metric", "指標"), ("concept", "業務用語")):
+            items = [x for x in objs if self._obj(x).kind == kind]
+            for full in items:
+                o = self._obj(full)
+                L += [f"## {title}：{o.name}（{full}）", ""]
+                if o.aliases:
+                    L.append(f"- 同義詞：{'、'.join(o.aliases)}")
+                L.append(f"- 定義：{o.definition}")
+                for n in o.not_:
+                    L.append(f"- 不是：{n}")
+                if kind == "metric":
+                    tf = self._resolve(o.time_field, full) if o.time_field else None
+                    L.append(f"- 彙總：{o.aggregate}（值欄位 {o.value_column}）" +
+                             (f"；期間依 {self._obj(tf).name}（{self._physical(tf)}）歸屬" if tf else ""))
+                rs = S.rules_for(full)
+                if rs:
+                    L.append("- 套用的規則：")
+                    L += [f"  - {self._obj(r).name}（{r}）：{self._obj(r).statement}" for r in rs]
+                if o.sql:
+                    L += ["", "SQL 範本（每筆貢獻一列的明細，再依問題篩選與彙總）：" if kind == "metric"
+                          else "SQL 範本（回傳符合的對象）：", "", "```sql", o.sql.strip(), "```"]
+                for ex in o.examples:
+                    L.append(f"- 例：{ex.question} → 對：{ex.correct}" + (f"；錯：{ex.wrong}" if ex.wrong else ""))
+                L.append("")
+
+        fns = [x for x in objs if self._obj(x).kind == "function"]
+        if fns:
+            L += ["## 函式", ""]
+            for full in fns:
+                fn = self._obj(full)
+                ps = "、".join(f"{p.name}: {p.type}" for p in fn.params)
+                outs = "、".join(f"{o.column}" + (f": {o.type}" if o.type else "") for o in fn.outputs)
+                L += [f"- {fn.name}（{full}）參數 {ps} → {outs}", "", "```sql", fn.sql.strip(), "```", ""]
+
+        if rules:
+            L += ["## 套用的規則", ""]
+            for r in rules:
+                ro = self._obj(r)
+                L.append(f"- **{ro.name}**（{r}）：{ro.statement}" +
+                         (f" SQL 必須含其中一段：{' 或 '.join(f'`{x}`' for x in ro.sql_any)}" if ro.sql_any else ""))
+            L.append("")
+
+        if code_hits:
+            L += ["## 問題提到的代碼", ""]
+            for cs, codes in code_hits.items():
+                co = self._obj(cs)
+                fields = [u for u, _ in S.used_by.get(cs, []) if self._obj(u).kind == "field" and self._approved(u)]
+                for c in codes:
+                    v = next((v for v in co.values if v.code == c), None)
+                    where = "、".join(f"`{self._physical(f)} = '{c}'`" for f in fields)
+                    L.append(f"- {co.name}「{v.label if v else c}」→ 代碼 {c}" + (f"：{where}" if where else ""))
+            L.append("")
+
+        if relations:
+            L += ["## 關聯（JOIN 路徑）", ""]
+            for r in relations:
+                ro = self._obj(r)
+                fr = [self._resolve(f, r) for f in ro.from_fields]
+                to = [self._resolve(f, r) for f in ro.to_fields]
+                on = " AND ".join(f"{self._physical(a)} = {self._physical(b)}" for a, b in zip(fr, to) if a and b)
+                L.append(f"- {ro.name}（{r}，{ro.cardinality}）：{on}。{ro.use_when}")
+            L.append("")
+
+        if tables:
+            L += ["## 表與欄位", ""]
+            fields_by: dict[str, list[str]] = {}
+            for ffull, f in S.of_kind("field").items():
+                if self._approved(ffull):
+                    fields_by.setdefault(self._resolve(f.table, ffull), []).append(ffull)
+            for t in tables:
+                to = self._obj(t)
+                L += [f"### {to.physical}：{to.name}（{t}）", "",
+                      f"一列代表：{to.grain or '未定義'}" + (f"；鍵：{', '.join(to.keys)}" if to.keys else ""), ""]
+                fs = sorted(fields_by.get(t, []), key=lambda x: self._obj(x).column)
+                if fs:
+                    L += ["| 欄位 | 名稱 | 意思 | 型別／格式 | 代碼 |", "| --- | --- | --- | --- | --- |"]
+                    for ff in fs:
+                        f = self._obj(ff)
+                        typ = " ".join(x for x in [f.semantic_type or "", f.format] if x)
+                        codes = "、".join(f"{c['code']}={c['label']}" for c in self._codes(ff))
+                        L.append(f"| {f.column} | {f.name} | {f.meaning} | {typ} | {codes} |")
+                    L.append("")
+                L.append("其他欄位沒有語意定義；需要時用 describe_source 查。")
+                L.append("")
+
+        if others:
+            L += ["## 其他指標與業務用語（問題沒有直接提到；可能相關時用 get(id) 看完整定義與 SQL）", ""]
+            for full in others:
+                o = self._obj(full)
+                al = f"；同義詞 {'、'.join(o.aliases)}" if o.aliases else ""
+                L.append(f"- {o.name}（{full}{al}）：{self._summary(o)}" +
+                         (f" 不是：{'；'.join(o.not_)}" if o.not_ else ""))
+            L.append("")
+
+        if drafts:
+            L += ["## 未核可（不可當作定義使用）", ""]
+            L += [f"- {d}（{self._obj(d).status}）：{self._obj(d).name}" for d in drafts]
+            L.append("")
+        L += ["---", "寫好 SQL 後用 query(sql) 執行；回應的 warnings 會提醒可能漏掉的規則。"]
+        return "\n".join(L)
+
+    # ------------------------------------------------------------ fanout（T-004）
+
+    def fanout(self, fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
+               max_rows: int = 100_000) -> dict:
+        if _fanout_mod is None:
+            return {"error": "fanout 尚未提供（T-004）"}
+        full = self._resolve(fn)
+        if not full:
+            return {"error": f"沒有這個函式：{fn}"}
+        tgt = self._resolve(target) if target else None
+        res = _fanout_mod.fanout(self.store, full, inputs, target=tgt, max_depth=max_depth, max_rows=max_rows)
+        return res.to_json()
+
+
+def build_server(tools: Tools):
+    """把 Tools 包成 MCP server（mcp SDK 2.x 的 MCPServer，原 FastMCP）。"""
+    from mcp.server.mcpserver import MCPServer
+
+    server = MCPServer(name="semantic-mcp", instructions=INSTRUCTIONS)
+
+    def search(text: str, package: str | None = None) -> dict:
+        """依名稱、同義詞、代碼值名稱找語意物件；一個詞多個意思時回傳全部候選。"""
+        return tools.search(text, package)
+
+    def get(id: str) -> dict:
+        """取得一個語意物件的完整定義、套用的規則全文、參照與被參照。id 可用短名（revenue）或全名（core.revenue）。"""
+        return tools.get(id)
+
+    def context(question: str) -> dict:
+        """回答一個資料問題前先呼叫：回傳相關指標定義、不是什麼、SQL 範本、規則、欄位意思與代碼、今天日期（markdown）。"""
+        return tools.context(question)
+
+    def describe_source(source: str | None = None, table: str | None = None) -> dict:
+        """原生系統的表與欄位：實體名、業務意思、代碼、語意型別；沒有語意的欄位標「未定義」。"""
+        return tools.describe_source(source, table)
+
+    def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
+        """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。source 預設 erp_pg。"""
+        return tools.query(sql, limit, source)
+
+    def list_functions(input_type: str | None = None) -> dict:
+        """函式池清單：參數與輸出欄位的語意型別；input_type 可篩選吃某種語意型別的函式。"""
+        return tools.list_functions(input_type)
+
+    def gaps() -> dict:
+        """語意空格清單：草稿物件還缺哪些核可前必填的內容。"""
+        return tools.gaps()
+
+    for fn in (search, get, context, describe_source, query, list_functions, gaps):
+        server.add_tool(fn)
+
+    if _fanout_mod is not None:
+        def fanout(fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
+                   max_rows: int = 100_000) -> dict:
+            """從一個函式沿語意型別自動串接展開，回傳每個函式的結果表與每一步的筆數。"""
+            return tools.fanout(fn, inputs, target, max_depth, max_rows)
+        server.add_tool(fanout)
+    return server
+
+
+def main() -> int:
+    import sys
+    tools = Tools.from_env()
+    for p in tools.store.errors():
+        print(f"語意錯誤：{p}", file=sys.stderr)
+    build_server(tools).run("stdio")
+    return 0
