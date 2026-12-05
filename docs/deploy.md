@@ -67,6 +67,11 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
 | `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
 | `SEMANTIC_USER` | stdio 模式寫入語意時的身分 | HTTP 模式**不使用**（身分來自 token） |
+| `SEMANTIC_CATALOG_MAX` | context 的「指標與業務用語目錄」超過這麼多個時只列名稱（T-014） | 預設 150 |
+| `SEMANTIC_FEEDBACK_MAX_LINES` | 未命中問句紀錄 `<語意目錄>/.feedback/unmatched.jsonl` 超過這麼多行就輪替成 `unmatched.jsonl.1`（只留一份舊檔） | 預設 5000 |
+
+未命中問句紀錄（T-009／T-014）存的是使用者問句**原文**，可能含人名、客戶名等個資：`.feedback/` 權限只給 server 帳號與資料部門；
+保存期限依公司個資規範（建議不超過 90 天），由排程刪除 `unmatched.jsonl.1`；`gaps()` 只讀檔尾最近 20 筆。不進 git（D-035）。
 
 程式碼不綁行業、不綁系統（T-007）：換一套資料庫與語意包，只改語意內容與上面這些環境變數。
 沒指定 Source 時，語意包看得到的 Source 只有一個就用它；有多個時工具回錯誤並列出可選的。

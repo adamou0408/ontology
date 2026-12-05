@@ -238,22 +238,20 @@ def test_context_output_contract_unchanged(tools):
         assert k in c
 
 
-# ---------------------------------------------------------------- 找到但未修（strict xfail）
+# ---------------------------------------------------------------- T-009 找到、T-014 修好
 
-@pytest.mark.xfail(strict=True, reason="T9-V4 證據不跨詞累加：「借書」命中同義詞「借書量」、「次數」命中名稱「借閱次數」，"
-                                       "但各自覆蓋率 < 0.5（IDF 被定義文字稀釋），合起來仍零候選")
+# T9-V4（T-014 修好）：證據跨詞累加
 def test_evidence_across_terms_not_combined(tools):
     assert "lib.loan_count" in tools.context("上個月大家借書的次數")["likely"]
 
 
-@pytest.mark.xfail(strict=True, reason="T9-V1 期間詞的英文月份縮寫沒有詞界：marketing／decision／maybe 都算期間；「送過去」也算")
+# T9-V1（T-014 修好）：英文月份整詞、去掉「送過去」
 @pytest.mark.parametrize("q", ["marketing budget", "the decision maker", "maybe later", "書已經送過去了嗎"])
 def test_period_regex_false_positives(q):
     assert mentions_period(q) is False
 
 
-@pytest.mark.xfail(strict=True, reason="T9-V2 單一功能詞 gram（我們、了多少）就讓 3 字同義詞過 0.5 門檻，"
-                                       "「付了我們多少錢」「第一次跟我們買」被列成應收餘額、「收了多少錢」列成營收")
+# T9-V2（T-014 修好）：通用片段不單獨計分
 @pytest.mark.parametrize("q,wrong", [("有多少客戶是第一次跟我們買", "ar_balance"),
                                      ("這個月客戶付了我們多少錢", "ar_balance"),
                                      ("這週收了多少錢進來", "revenue")])

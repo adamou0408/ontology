@@ -1,12 +1,14 @@
 """T-009 context 比對強化：用中性的小語意（氣象站），測日常說法的部分命中、排序、門檻、期間規則、簡報長度、未命中紀錄。"""
 import json
+from pathlib import Path
 
 import pytest
 
 from semantic_mcp import Store
 from semantic_mcp.governance import Governance
 from semantic_mcp.matching import feedback_path
-from semantic_mcp.server import MAX_OTHERS, Tools
+from semantic_mcp import matching
+from semantic_mcp.server import Tools
 from test_store import write
 
 OK = {"status": "approved"}
@@ -148,14 +150,69 @@ def test_period_words_detected(tools, q):
 
 # ---------------------------------------------------------------- 簡報長度
 
-def test_other_section_lists_names_only(tmp_path):
+def _catalog(md: str) -> list[str]:
+    sec = md.split("## 指標與業務用語目錄")[1].split("\n## ")[0].split("---")[0]
+    return [ln for ln in sec.splitlines() if ln.startswith("- ")]
+
+
+def test_catalog_lists_every_metric_and_concept_one_line(tmp_path):
+    """T-014：目錄列出全部指標與業務用語，每個一行（名稱、id、最多 3 個同義詞、定義前 40 字），草稿不列。"""
     t = Tools(Store(station(tmp_path / "sem", extra_metrics=40)), "wx", today="2026-12-01")
     c = t.context("均溫")
-    assert len(c["other_candidates"]) == MAX_OTHERS == 30
-    others = c["markdown"].split("## 其他指標與業務用語")[1].split("---")[0]
-    assert "DEF0" not in others and "填充指標00（wx.m00）" in others
-    lines = [ln for ln in others.splitlines() if ln.startswith("- ")]
-    assert len(lines) == 30
+    lines = _catalog(c["markdown"])
+    assert len(lines) == len(c["catalog"]) == 43
+    assert "wx.draft_idea" not in c["catalog"] and "草稿用語" not in "\n".join(lines)
+    assert "- 填充指標07（wx.m07）：DEF07" in lines
+    assert "- 累積雨量（wx.rainfall）｜又稱 雨量、下了多少雨：有效讀數的雨量加總（毫米），依觀測日期歸屬" in lines
+    assert "wx.avg_temp" not in c["other_candidates"] and len(c["other_candidates"]) == 42
+
+
+def test_catalog_line_caps_aliases_and_definition(tmp_path):
+    root = station(tmp_path / "sem")
+    write(root, "wx/metrics/long.yaml", {"name": "長指標", "aliases": ["甲一", "乙二", "丙三", "丁四"], "source": "db",
+                                         "definition": "字" * 60, "sql": "SELECT day, 1 AS value FROM readings",
+                                         **EX, **OK})
+    c = Tools(Store(root), "wx", today="2026-12-01").context("均溫")
+    line = next(ln for ln in _catalog(c["markdown"]) if "wx.long" in ln)
+    assert line == "- 長指標（wx.long）｜又稱 甲一、乙二、丙三：" + "字" * 40 + "…"
+
+
+def test_catalog_matched_first(tmp_path):
+    t = Tools(Store(station(tmp_path / "sem", extra_metrics=5)), "wx", today="2026-12-01")
+    c = t.context("昨天下了多少的雨")                  # 部分命中累積雨量 → 排目錄第一
+    assert c["catalog"][0] == "wx.rainfall" and _catalog(c["markdown"])[0].startswith("- 累積雨量（wx.rainfall）")
+    c = t.context("熱浪日有幾天")                      # 完整命中業務用語 → 排第一
+    assert c["catalog"][0] == "wx.scorcher"
+
+
+def test_catalog_names_only_over_cap(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_CATALOG_MAX", "10")
+    t = Tools(Store(station(tmp_path / "sem", extra_metrics=12)), "wx", today="2026-12-01")
+    c = t.context("均溫")
+    lines = _catalog(c["markdown"])
+    assert len(lines) == 15 and "- 填充指標03（wx.m03）" in lines and "DEF" not in "\n".join(lines)
+    assert "search(詞)" in c["markdown"].split("## 指標與業務用語目錄")[1]
+
+
+def test_brief_says_matches_are_hints_and_compute_first(tools):
+    md = tools.context("均溫")["markdown"]
+    head = md.split("\n## ")[0]
+    assert "只是字面提示" in head and "get(id)" in head and "compute" in head and "list_dimensions" in head
+
+
+def test_instructions_say_pick_from_catalog_and_compute_first():
+    from semantic_mcp.server import INSTRUCTIONS
+    for w in ("目錄", "只是字面提示", "get(id)", "口徑", "compute", "list_dimensions", "query"):
+        assert w in INSTRUCTIONS, w
+
+
+def test_core_catalog_size():
+    """真正 core 的目錄大小（記錄在 T-014 結果；超過這個值要重新評估格式）。"""
+    from pathlib import Path
+    core = Tools(Store(Path(__file__).resolve().parent.parent / "semantics"), "core", today="2026-12-01")
+    objs = [(f, core._obj(f)) for kind in ("metric", "concept") for f in core.store.of_kind(kind) if core._approved(f)]
+    lines, names_only = matching.catalog_lines(objs)
+    assert not names_only and len("\n".join(lines)) < 4000
 
 
 # ---------------------------------------------------------------- 未命中紀錄
@@ -199,3 +256,63 @@ def test_search_falls_back_to_fuzzy(tools):
     r = tools.search("下了多少的雨")
     assert r["candidates"][0]["id"] == "wx.rainfall" and r["candidates"][0]["match"] == "fuzzy"
     assert "get(id)" in r["note"]
+
+
+# ---------------------------------------------------------------- T-014：紀錄輪替、檔尾讀取、通用片段
+
+def test_feedback_rotates_over_max_lines(root, tools, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_FEEDBACK_MAX_LINES", "10")
+    for i in range(25):
+        tools.context(f"完全無關的問題{i}")
+    p = feedback_path(root)
+    old = p.with_name(p.name + ".1")
+    cur = p.read_text(encoding="utf-8").splitlines()
+    assert len(cur) == 5 and len(old.read_text(encoding="utf-8").splitlines()) == 10
+    assert json.loads(cur[-1])["question"] == "完全無關的問題24"
+    assert tools.gaps()["unmatched_questions"][0]["question"] == "完全無關的問題24"
+
+
+def test_gaps_reads_only_tail(root, tools, monkeypatch):
+    p = feedback_path(root)
+    p.parent.mkdir(parents=True)
+    rec = json.dumps({"question": "舊" * 1500}, ensure_ascii=False)
+    p.write_text((rec + "\n") * 300, encoding="utf-8")       # 約 1.3 MB
+    tools.context("完全無關的最新問題")
+    monkeypatch.setattr(matching, "TAIL_BLOCK", 8 * 1024)
+    reads = []
+    real_open = Path.open
+
+    class Spy:
+        def __init__(self, f):
+            self.f = f
+
+        def read(self, n=-1):
+            reads.append(n)
+            return self.f.read(n)
+
+        def __getattr__(self, k):
+            return getattr(self.f, k)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.f.close()
+
+    def spy(self, mode="r", *a, **kw):
+        f = real_open(self, mode, *a, **kw)
+        return Spy(f) if self == p and "b" in mode else f
+    monkeypatch.setattr(Path, "open", spy)
+    qs = tools.gaps()["unmatched_questions"]
+    assert qs[0]["question"] == "完全無關的最新問題" and len(qs) == 20
+    assert 0 < sum(reads) < p.stat().st_size / 2
+
+
+def test_generic_grams_alone_do_not_hit(tmp_path):
+    root = station(tmp_path / "sem")
+    write(root, "wx/metrics/owed.yaml", {"name": "欠繳費用", "aliases": ["欠我們"], "source": "db",
+                                         "definition": "還沒繳的費用", "sql": "SELECT day, 1 AS value FROM readings",
+                                         **EX, **OK})
+    t = Tools(Store(root), "wx", today="2026-12-01")
+    assert "wx.owed" not in t.context("跟我們一起去看雨")["likely"]
+    assert "wx.owed" in t.context("誰欠我們錢")["likely"]
