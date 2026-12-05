@@ -1,6 +1,6 @@
 id: judgement
 name: 檢驗判定
-status: draft
+status: approved
 description: QMS xt_dm dm_lb=pd_jg
 provenance:
 - source: profiling

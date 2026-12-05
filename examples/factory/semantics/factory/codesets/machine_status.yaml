@@ -1,6 +1,6 @@
 id: machine_status
 name: 機台狀態
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

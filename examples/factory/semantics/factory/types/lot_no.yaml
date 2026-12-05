@@ -1,6 +1,6 @@
 id: lot_no
 name: 批號
-status: draft
+status: approved
 aliases:
 - 生產批號
 - 批次

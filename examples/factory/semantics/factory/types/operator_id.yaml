@@ -1,6 +1,6 @@
 id: operator_id
 name: 作業員編號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

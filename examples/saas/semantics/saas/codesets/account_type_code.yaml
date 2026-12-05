@@ -8,8 +8,6 @@ provenance:
 values:
 - code: customer
   label: 一般客戶
-  aliases:
-  - 客戶
 - code: partner
   label: 合作夥伴（經銷商）
   aliases:

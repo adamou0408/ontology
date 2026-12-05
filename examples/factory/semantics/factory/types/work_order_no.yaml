@@ -1,6 +1,6 @@
 id: work_order_no
 name: 工單號
-status: draft
+status: approved
 aliases:
 - 製令
 - 工單編號

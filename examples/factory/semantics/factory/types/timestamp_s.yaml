@@ -1,6 +1,6 @@
 id: timestamp_s
 name: 日期時間
-status: draft
+status: approved
 aliases:
 - 時間戳
 description: 到秒的日期時間字串 'YYYY-MM-DD hh:mm:ss'。format 只寫日期前綴 YYYY-MM-DD：compute 依前綴做期間比較與月分組（字串比較

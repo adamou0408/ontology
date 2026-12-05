@@ -1,6 +1,6 @@
 id: maint_status
 name: 維修工單狀態
-status: draft
+status: approved
 description: MES xt_dm dm_lb=wx_zt
 provenance:
 - source: profiling

@@ -1,6 +1,6 @@
 id: machine_id
 name: 機台編號
-status: draft
+status: approved
 aliases:
 - 機台
 - 設備編號
