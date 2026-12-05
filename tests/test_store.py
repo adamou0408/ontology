@@ -18,7 +18,7 @@ def base(root: Path):
     write(root, "core/sources/db.yaml", {"name": "資料庫", "type": "database"})
     write(root, "core/tables/orders.yaml", {"name": "訂單", "source": "db", "physical": "coptc", "grain": "一張訂單"})
     write(root, "core/fields/order_date.yaml", {"name": "訂單日期", "table": "orders", "column": "tc003", "meaning": "接單日"})
-    write(root, "core/rules/confirmed.yaml", {"name": "只算已確認", "statement": "確認碼 Y", "applies_to": ["orders"]})
+    write(root, "core/rules/confirmed.yaml", {"name": "只算已確認", "statement": "確認碼 Y", "applies_to": ["orders"], "status": "approved"})
     write(root, "core/metrics/intake.yaml", {"name": "接單金額", "aliases": ["接單"], "source": "db", "uses": ["orders"],
                                              "time_field": "order_date"})
 

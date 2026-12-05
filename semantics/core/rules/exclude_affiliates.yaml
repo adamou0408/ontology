@@ -2,7 +2,7 @@ id: exclude_affiliates
 name: 業務指標排除關係企業
 aliases:
 - 排除關企
-statement: 營收、接單、未出貨、客戶數等業務指標都排除關係企業（copma.ma017 = '3'）。應收與收款屬財務事實，不排除。
+statement: 營收、接單、未出貨、銷退、客戶數（活躍、新客、停止往來）等業務指標都排除關係企業（copma.ma017 = '3'）。應收與收款屬財務事實，不排除。
 applies_to:
 - customer_type
 - revenue
@@ -10,6 +10,8 @@ applies_to:
 - unshipped_amount
 - active_customer
 - new_customer
+- returns_amount
+- inactive_customer
 condition_sql: copma.ma017 <> '3'
 status: approved
 provenance:
@@ -17,3 +19,5 @@ provenance:
   by: lead（代資料負責人，mock）
   at: '2026-12-05'
   confidence: high
+sql_any:
+- ma017 <> '3'

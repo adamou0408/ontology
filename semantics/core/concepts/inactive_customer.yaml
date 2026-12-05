@@ -1,0 +1,25 @@
+id: inactive_customer
+name: 停止往來客戶
+aliases:
+- 停用客戶
+- 不往來客戶
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock；比照 OQ-007 使用者答案：內部對象不算客戶統計）
+  at: '2026-12-05'
+  confidence: high
+source: erp_pg
+definition: 往來狀態為 N（停止往來）的客戶，排除關係企業。
+not_:
+- ma019 = '0'（沒有這個代碼）
+- 最近沒有交易的客戶（那是不活躍，不是停止往來）
+sql: SELECT c.ma001 AS customer_id FROM copma c WHERE c.ma019 = 'N' AND c.ma017 <> '3'
+uses:
+- customers
+- active_flag
+- exclude_affiliates
+examples:
+- question: 停止往來的客戶有幾家
+  correct: COUNT(*) FROM 上面的 SQL
+  wrong: COUNT(*) WHERE ma019 = 'N'（含關係企業）

@@ -51,8 +51,12 @@ def gap(label: str, *, min: int = 1, default: Any = None):
     return Field(default=default, json_schema_extra={"gap": label, "gap_min": min})
 
 
-def executable(source_field: str = "source", **kw):
-    return Field(json_schema_extra={"executable": source_field}, **kw)
+def executable(source_field: str = "source", *, required_for_approval: bool = False, **kw):
+    """宣告一個 SQL 欄位：檢查時要真的執行；required_for_approval=True 時，核可前必須有 SQL。"""
+    extra = {"executable": source_field}
+    if required_for_approval:
+        extra.update({"gap": "SQL", "gap_min": 1})
+    return Field(json_schema_extra=extra, **kw)
 
 
 # ---------------------------------------------------------------- 共用的內嵌型別
@@ -127,6 +131,18 @@ def by_folder() -> dict[str, type[Semantic]]:
     return {c.folder: c for c in REGISTRY.values()}
 
 
+# ---------------------------------------------------------------- 名稱正規化
+
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"), None)
+
+
+def norm_term(t: str) -> str:
+    """同義詞比對用：全形半形統一（NFKC）、去零寬字元、空白合併、不分大小寫。"""
+    import unicodedata
+    t = unicodedata.normalize("NFKC", t).translate(_ZERO_WIDTH)
+    return " ".join(t.split()).casefold()
+
+
 # ---------------------------------------------------------------- 由宣告推得的走訪工具
 
 
@@ -169,6 +185,16 @@ def iter_refs(obj: BaseModel, path: str = "") -> Iterator[tuple[str, RefTo, str]
                 yield from iter_refs(item, sub)
 
 
+def _blank(v) -> bool:
+    if v is None:
+        return True
+    if isinstance(v, str):
+        return v.strip() == ""
+    if isinstance(v, BaseModel):
+        return all(_blank(getattr(v, n)) for n in type(v).model_fields)
+    return False
+
+
 def iter_gaps(obj: BaseModel, path: str = "") -> Iterator[tuple[str, str]]:
     """列出還沒填的「核可前必填」欄位：(欄位路徑, 說明)。"""
     for name, info in type(obj).model_fields.items():
@@ -176,7 +202,10 @@ def iter_gaps(obj: BaseModel, path: str = "") -> Iterator[tuple[str, str]]:
         value = getattr(obj, name)
         here = f"{path}{name}"
         if isinstance(extra, dict) and "gap" in extra:
-            empty = value is None or value == "" or (isinstance(value, list) and len(value) < extra.get("gap_min", 1))
+            if isinstance(value, list):
+                empty = len([v for v in value if not _blank(v)]) < extra.get("gap_min", 1)
+            else:
+                empty = _blank(value)
             if empty:
                 yield here, str(extra["gap"])
         items = value if isinstance(value, list) else [value]

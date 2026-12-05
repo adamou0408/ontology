@@ -17,3 +17,9 @@ provenance:
   by: lead（代資料負責人，mock）
   at: '2026-12-05'
   confidence: high
+sql_any:
+- tg023 = 'Y'
+- tc027 = 'Y'
+- ti019 = 'Y'
+- ta020 = 'Y'
+- tk020 = 'Y'

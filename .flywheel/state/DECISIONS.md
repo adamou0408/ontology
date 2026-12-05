@@ -22,3 +22,6 @@
 | D-015 | 2026-12-05 | B | 所有治理動作都做成 MCP 工具：待核可提示附在每次回應、approve 先跑驗收題、身分取自連線登入、core 兩人核可、history／revert、寫入動作用 elicitation 或確認碼 | 使用者要求唯一入口是 MCP；防護照 OQ-024 提議 | lead | 是 | — | architecture 3.11 |
 | D-016 | 2026-12-05 | A | 語意層也要理解其他系統（CRM、MES…）的 API，第二階段接；MCP 集中部署在公司伺服器，公司帳號登入、依部門給權限；成本與個資依角色遮罩、欄位標記敏感等級 | 使用者回答 OQ-026–028 | 使用者 | 是 | — | architecture 3.11、H-002 |
 | D-017 | 2026-12-05 | A | 確認 docs/requirements.md 為第一版範圍（8 週）；MCP 回傳 dashboard 可直接接的資料、不產生 dashboard；dashboard 查詢可當語意來源；第 3 週前提供資料庫結構匯出 | 使用者確認 | 使用者 | 是 | — | requirements.md |
+| D-018 | 2026-12-05 | B | 唯讀分三層：sqlglot 只放行單一段 SELECT／WITH／UNION；PostgreSQL 以 default_transaction_read_only 連線、SQLite 以 mode=ro 開檔；每次執行後 rollback | 獨立驗收用 PRAGMA、COMMIT、多段語句繞過了單層防護 | lead | 是 | — | T-002、tests/test_hardening.py |
+| D-019 | 2026-12-05 | B | 共通規則加 sql_any：規則套用到的指標與概念，SQL 必須含其中一段條件，否則 check 紅燈；規則展開會遞迴走參照，但不穿過規則本身、不走 replaced_by | Q07、Q21 答錯的原因是規則文字與 applies_to 不一致，需要機械檢查而不是靠細心 | lead | 是 | — | H-002 R3 |
+| D-020 | 2026-12-05 | B | 名稱分三層（business／schema／type），同義詞只在同層同包內不可撞名；比對前做 NFKC、去零寬、合併空白、不分大小寫 | 欄位名與指標別名本來就會重疊（例如「接單」），跨層撞名是誤報 | lead | 是 | — | D-010 |

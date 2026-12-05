@@ -89,7 +89,7 @@ class Metric(Semantic):
     source: Ref["source"]
     definition: str = gap("定義（口徑）", default="")
     not_: list[str] = gap("不是什麼")
-    sql: str = executable(default="")
+    sql: str = executable(default="", required_for_approval=True)
     value_column: str = "value"
     aggregate: Literal["sum", "count", "count_distinct", "avg", "ratio"] = "sum"
     time_field: Ref["field"] | None = None
@@ -103,6 +103,7 @@ class Rule(Semantic):
     statement: str
     applies_to: list[Ref["*"]] = gap("套用到哪些物件")
     condition_sql: str = ""                 # 機器可套用的條件（P1 query 會用）
+    sql_any: list[str] = []                 # 受這條規則約束的 SQL 必須至少含其中一段（fly check 會驗證）
 
 
 class Param(BaseModel):

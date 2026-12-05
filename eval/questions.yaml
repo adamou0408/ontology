@@ -72,7 +72,7 @@ questions:
   - unshipped_order
   question: 還沒出完貨的訂單有幾張？
   gold: |
-    SELECT COUNT(DISTINCT d.td001 || '-' || d.td002) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009
+    SELECT COUNT(DISTINCT d.td001 || '-' || d.td002) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 JOIN copma c ON c.ma001 = o.tc004 WHERE c.ma017 <> '3' AND o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009
   naive: SELECT COUNT(*) FROM coptc o WHERE NOT EXISTS (SELECT 1 FROM copth h WHERE h.th014 = o.tc001 AND h.th015 = o.tc002)
 - id: Q08
   uses:
@@ -196,10 +196,10 @@ questions:
   naive: SELECT SUM(ta029) FROM acrta WHERE ta004 = 'C00010'
 - id: Q21
   uses:
-  - active_flag
+  - inactive_customer
   question: 停止往來的客戶有幾家？
   gold: |
-    SELECT COUNT(*) FROM copma WHERE ma019 = 'N'
+    SELECT COUNT(*) FROM copma WHERE ma019 = 'N' AND ma017 <> '3'
   naive: SELECT COUNT(*) FROM copma WHERE ma019 = '0'
 - id: Q22
   uses:
