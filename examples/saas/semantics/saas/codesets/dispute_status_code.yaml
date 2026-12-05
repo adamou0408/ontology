@@ -1,0 +1,20 @@
+id: dispute_status_code
+name: 爭議狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:09+00:00'
+values:
+- code: needs_response
+  label: 待回應
+  description: 未結案
+- code: under_review
+  label: 審查中
+  description: 未結案
+- code: won
+  label: 勝訴
+  description: 結案，款項保留
+- code: lost
+  label: 敗訴
+  description: 結案，款項被扣回（chargeback）

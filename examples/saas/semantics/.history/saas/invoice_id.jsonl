@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:59:08+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "invoice_id", "name": "發票編號（內部）", "status": "draft", "aliases": ["invoice id"], "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T18:59:08+00:00"}], "base": "number", "examples": ["1"]}}

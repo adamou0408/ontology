@@ -1,0 +1,15 @@
+id: disputes
+name: 信用卡爭議
+status: draft
+aliases:
+- chargeback
+- 爭議款
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:11+00:00'
+source: billing
+physical: disputes
+grain: 一筆信用卡爭議
+keys:
+- dispute_id

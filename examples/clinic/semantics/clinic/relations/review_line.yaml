@@ -1,6 +1,6 @@
 id: review_line
 name: 審查結果 → 申報案件
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

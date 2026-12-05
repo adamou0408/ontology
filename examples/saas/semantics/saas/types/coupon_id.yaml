@@ -1,0 +1,12 @@
+id: coupon_id
+name: 優惠券編號
+status: draft
+aliases:
+- coupon id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+base: number
+examples:
+- '1'

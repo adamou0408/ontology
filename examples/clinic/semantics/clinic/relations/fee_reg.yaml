@@ -1,6 +1,6 @@
 id: fee_reg
 name: 收費 → 掛號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

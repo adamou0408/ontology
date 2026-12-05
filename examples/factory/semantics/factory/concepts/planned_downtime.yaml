@@ -16,7 +16,8 @@ source: mes
 definition: 停機原因 G01 計畫保養、G02 無排程待機、G03 教育訓練。從計畫生產時間扣除，不算停機損失。換模換線 R01 在 MDE 雖歸 geplant（KAT=G），本廠算停機損失，不屬於計畫停機。
 not_:
 - KAT='G' 的所有原因（會把換模換線也扣掉）
-sql: SELECT s.STST_NR AS stop_no FROM STILLSTAND s WHERE s.GRUND_CD IN ('G01','G02','G03')
+sql: SELECT s.STST_NR AS stop_no, s.MASCH_NR AS machine_id, date(s.BEGINN, '-8 hours')
+  AS prod_date FROM STILLSTAND s WHERE s.GRUND_CD IN ('G01','G02','G03')
 uses:
 - downtimes
 - stop_reasons

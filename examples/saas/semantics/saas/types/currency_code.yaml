@@ -1,0 +1,14 @@
+id: currency_code
+name: 幣別代碼
+status: draft
+aliases:
+- currency
+- 幣別
+description: ISO 4217 三碼
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+examples:
+- USD
+- TWD

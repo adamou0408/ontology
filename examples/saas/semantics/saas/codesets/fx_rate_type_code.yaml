@@ -1,0 +1,18 @@
+id: fx_rate_type_code
+name: 匯率類型
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+values:
+- code: spot
+  label: 即期匯率
+  aliases:
+  - 每日匯率
+  description: 只有營業日（週一至週五）有值
+- code: budget
+  label: 預算匯率
+  aliases:
+  - 固定匯率
+  description: 每年 1 月 1 日一筆，MRR／ARR 用

@@ -1,6 +1,6 @@
 id: branch_by_visit_site
 name: 院區以實際看診院區為準
-status: draft
+status: approved
 aliases:
 - 看診院區歸屬
 provenance:

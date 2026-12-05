@@ -1,6 +1,6 @@
 id: doctor_home_branch
 name: 醫師 → 目前主院區
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

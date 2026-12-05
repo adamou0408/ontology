@@ -1,0 +1,17 @@
+id: account_status_code
+name: 帳號狀態（計費系統標記）
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+values:
+- code: active
+  label: 使用中
+- code: churned
+  label: 已流失
+  description: 計費系統標記，不作為流失指標依據
+- code: prospect
+  label: 潛在客戶
+- code: trial
+  label: 試用中

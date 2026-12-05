@@ -1,0 +1,15 @@
+id: payments
+name: 付款嘗試
+status: draft
+aliases:
+- 付款紀錄
+- 扣款紀錄
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:11+00:00'
+source: billing
+physical: payments
+grain: 一次付款嘗試（含失敗）
+keys:
+- payment_id

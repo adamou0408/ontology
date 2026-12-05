@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:59:08+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "subscription_id", "name": "訂閱編號", "status": "draft", "aliases": ["subscription id"], "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-05T18:59:08+00:00"}], "base": "number", "examples": ["1"]}}

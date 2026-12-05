@@ -1,0 +1,15 @@
+id: usage_source_code
+name: 用量事件來源
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:09+00:00'
+values:
+- code: sdk
+  label: SDK 即時回報
+- code: batch_import
+  label: 批次匯入
+- code: replay
+  label: 重送（replay）
+  description: 2026-10-20 台北日的重送事件，幾乎全部與既有事件 idempotency_key 重複

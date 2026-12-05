@@ -1,0 +1,12 @@
+id: subscription_id
+name: 訂閱編號
+status: draft
+aliases:
+- subscription id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+base: number
+examples:
+- '1'

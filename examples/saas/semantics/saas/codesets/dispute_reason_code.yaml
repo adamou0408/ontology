@@ -1,0 +1,16 @@
+id: dispute_reason_code
+name: 爭議原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:09+00:00'
+values:
+- code: duplicate
+  label: 重複扣款
+- code: fraudulent
+  label: 盜刷
+- code: product_not_received
+  label: 未收到服務
+- code: subscription_canceled
+  label: 已取消訂閱

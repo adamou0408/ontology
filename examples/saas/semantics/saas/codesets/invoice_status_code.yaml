@@ -1,0 +1,27 @@
+id: invoice_status_code
+name: 發票狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:09+00:00'
+values:
+- code: draft
+  label: 草稿
+  description: 不列入任何財務數字
+- code: open
+  label: 未收（應收）
+  aliases:
+  - 未付
+- code: paid
+  label: 已付款
+- code: uncollectible
+  label: 已轉呆帳
+  aliases:
+  - 呆帳
+  description: 不再列為應收
+- code: void
+  label: 作廢
+  aliases:
+  - 作廢
+  description: 不列入任何財務數字

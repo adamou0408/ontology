@@ -1,6 +1,6 @@
 id: reg_dept
 name: 掛號 → 科別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

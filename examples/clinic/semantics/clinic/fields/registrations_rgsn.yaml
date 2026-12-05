@@ -1,6 +1,6 @@
 id: registrations_rgsn
 name: 診別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

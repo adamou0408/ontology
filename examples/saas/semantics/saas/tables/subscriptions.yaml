@@ -1,0 +1,14 @@
+id: subscriptions
+name: 訂閱
+status: draft
+aliases:
+- 訂閱主檔
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+source: billing
+physical: subscriptions
+grain: 一張訂閱（目前狀態）
+keys:
+- subscription_id

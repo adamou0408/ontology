@@ -12,7 +12,12 @@ basis:
 statement: 停機（合併後）時長小於等於短暫停機門檻者為微停機，不算停機損失、不算故障。門檻讀 xt_param.KURZSTOPP_MIN 依日期生效值（2025
   年以前 3 分、2026-01-01 起 5 分）；手冊寫的 3 分鐘已過時。用實際秒數判斷，不用 DAUER_MIN、不依代碼 K01。
 applies_to:
-- downtimes
 - microstop
+- downtime_loss_min
+- oee_run_time_min
+- oee_planned_time_min
+- equipment_run_time_min
+- failure_count
+- failure_downtime_min
 sql_any:
 - KURZSTOPP_MIN

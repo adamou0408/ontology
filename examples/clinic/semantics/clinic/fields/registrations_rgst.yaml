@@ -1,6 +1,6 @@
 id: registrations_rgst
 name: 掛號狀態
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

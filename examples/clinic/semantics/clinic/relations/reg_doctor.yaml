@@ -1,6 +1,6 @@
 id: reg_doctor
 name: 掛號 → 醫師
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

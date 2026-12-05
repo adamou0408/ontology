@@ -1,6 +1,6 @@
 id: dx_reg
 name: 診斷 → 掛號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

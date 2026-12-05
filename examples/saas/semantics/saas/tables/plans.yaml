@@ -1,0 +1,15 @@
+id: plans
+name: 方案
+status: draft
+aliases:
+- 方案主檔
+- 價目方案
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+source: billing
+physical: plans
+grain: 一個可販售方案
+keys:
+- plan_id

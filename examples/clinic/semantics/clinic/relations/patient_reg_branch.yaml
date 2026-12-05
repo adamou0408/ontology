@@ -1,6 +1,6 @@
 id: patient_reg_branch
 name: 病人 → 建檔院區
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

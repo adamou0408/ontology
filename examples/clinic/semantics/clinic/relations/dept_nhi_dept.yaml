@@ -1,6 +1,6 @@
 id: dept_nhi_dept
 name: 院內科別 ↔ 健保科別
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,6 +1,6 @@
 id: visit_claim
 name: HIS 掛號 ↔ 健保申報案件
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

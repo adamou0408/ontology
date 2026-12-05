@@ -1,6 +1,6 @@
 id: registrations_rgno
 name: 掛號序號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

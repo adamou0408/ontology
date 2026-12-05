@@ -1,6 +1,6 @@
 id: reg_branch
 name: 掛號 → 看診院區
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

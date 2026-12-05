@@ -1,0 +1,17 @@
+id: fx_rates
+name: 匯率
+status: draft
+aliases:
+- 匯率表
+- FX
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+source: billing
+physical: fx_rates
+grain: 一個幣別 × 日期 × 匯率類型；rate＝1 美元可兌換多少該幣別
+keys:
+- rate_date
+- quote_currency
+- rate_type

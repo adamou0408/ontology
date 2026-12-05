@@ -1,6 +1,6 @@
 id: line_batch
 name: 申報案件 → 批次
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

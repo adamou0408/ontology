@@ -1,0 +1,14 @@
+id: plan_prices
+name: 方案價格
+status: draft
+aliases:
+- 價目表
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+source: billing
+physical: plan_prices
+grain: 方案 × 幣別 × 價格版本（unit_amount 為最小貨幣單位、每計費週期每席次）
+keys:
+- price_id

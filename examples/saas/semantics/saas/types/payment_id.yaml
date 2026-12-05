@@ -1,0 +1,12 @@
+id: payment_id
+name: 付款嘗試編號
+status: draft
+aliases:
+- payment id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+base: number
+examples:
+- '1'

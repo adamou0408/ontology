@@ -1,6 +1,6 @@
 id: completed_visits_only
 name: 只算看診完成
-status: draft
+status: approved
 aliases:
 - 只算完診
 provenance:

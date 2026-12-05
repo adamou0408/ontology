@@ -18,8 +18,9 @@ definition: 停機型態 TYP=STOER（S01 MDE 自動偵測、S02 主軸／機構�
 not_:
 - 缺料 M01、品質異常 Q01、換模 R01
 - 維修工單 CM
-sql: SELECT s.STST_NR AS stop_no, s.MASCH_NR AS machine_id FROM STILLSTAND s JOIN
-  STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE r.TYP = 'STOER'
+sql: SELECT s.STST_NR AS stop_no, s.MASCH_NR AS machine_id, date(s.BEGINN, '-8 hours')
+  AS prod_date FROM STILLSTAND s JOIN STGRUND r ON r.GRUND_CD = s.GRUND_CD WHERE r.TYP
+  = 'STOER'
 uses:
 - downtimes
 - stop_reasons

@@ -1,6 +1,6 @@
 id: rx_reg
 name: 處方 → 掛號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

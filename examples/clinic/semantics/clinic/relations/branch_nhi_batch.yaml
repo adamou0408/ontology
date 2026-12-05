@@ -1,6 +1,6 @@
 id: branch_nhi_batch
 name: 院區 ↔ 申報批次（醫事機構代碼）
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

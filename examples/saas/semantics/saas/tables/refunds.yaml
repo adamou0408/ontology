@@ -1,0 +1,14 @@
+id: refunds
+name: 退款
+status: draft
+aliases:
+- 退款紀錄
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:11+00:00'
+source: billing
+physical: refunds
+grain: 一次退款嘗試
+keys:
+- refund_id

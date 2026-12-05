@@ -1,6 +1,6 @@
 id: batch_point_value
 name: 申報批次 → 點值
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

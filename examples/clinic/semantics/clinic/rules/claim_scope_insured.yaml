@@ -1,6 +1,6 @@
 id: claim_scope_insured
 name: 只有健保身分要申報
-status: draft
+status: approved
 aliases:
 - 申報範圍
 provenance:

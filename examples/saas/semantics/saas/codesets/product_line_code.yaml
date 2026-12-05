@@ -1,0 +1,32 @@
+id: product_line_code
+name: 產品線
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+values:
+- code: core
+  label: 核心方案
+  aliases:
+  - 主方案
+  - 訂閱方案
+  description: 經常性，計入 MRR
+- code: addon
+  label: 加購方案
+  aliases:
+  - 加購
+  - add-on
+  description: 經常性，計入 MRR
+- code: metered
+  label: 用量超額
+  aliases:
+  - 超額用量
+  - overage
+  description: 不是 MRR；營收認列在用量發生月份
+- code: service
+  label: 一次性服務
+  aliases:
+  - 導入顧問包
+  - onboarding
+  description: 不是 MRR；於發票開立日認列

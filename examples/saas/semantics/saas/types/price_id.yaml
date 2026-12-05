@@ -1,0 +1,12 @@
+id: price_id
+name: 價格版本編號
+status: draft
+aliases:
+- price id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:08+00:00'
+base: number
+examples:
+- '1'

@@ -1,0 +1,14 @@
+id: invoice_lines
+name: 發票明細
+status: draft
+aliases:
+- 發票行
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:10+00:00'
+source: billing
+physical: invoice_lines
+grain: 一行發票明細
+keys:
+- line_id

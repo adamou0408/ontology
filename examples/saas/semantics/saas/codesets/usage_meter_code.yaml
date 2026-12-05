@@ -1,0 +1,15 @@
+id: usage_meter_code
+name: 用量計量項目
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:59:09+00:00'
+values:
+- code: api_calls
+  label: API 呼叫
+  aliases:
+  - API calls
+  description: 每筆事件是一批呼叫，加總 quantity
+- code: webhook_deliveries
+  label: Webhook 傳送

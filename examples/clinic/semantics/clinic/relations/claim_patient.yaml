@@ -1,6 +1,6 @@
 id: claim_patient
 name: 申報案件 ↔ 病人
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder
