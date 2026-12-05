@@ -95,8 +95,6 @@ def test_non_card_numbers_untouched(text):
     assert redact_pii(text) == text
 
 
-@pytest.mark.xfail(strict=True, reason="T26V-1：T-025 會遮、T-026 不遮：1／7／8／9 開頭（UATP、Troy 9792 等）"
-                                       "過 Luhn 的整串號碼前面接了另一群數字")
 @pytest.mark.parametrize("text", ["20261201 9792030000000000", "訂單 2026 9792030000000000",
                                   "20261201 123456789012347"])
 def test_card_other_issuer_prefixed_still_masked(text):
@@ -145,7 +143,6 @@ def test_long_digit_runs_linear_time():
         assert time.perf_counter() - t0 < 5, len(s)
 
 
-@pytest.mark.xfail(strict=True, reason="T26V-3：Email 樣式在沒有 @ 的長英數串上是平方時間（既有，非 T-026 退步）")
 def test_long_alnum_without_at_is_fast():
     s = "9" * 60000
     t0 = time.perf_counter()
@@ -230,8 +227,6 @@ def test_periodic_recheck_via_register_guards(tmp_path, monkeypatch):
         ensure_privileges(url)
 
 
-@pytest.mark.xfail(strict=True, reason="T26V-2：compute 角色檢查沒套用 T25V-2，指標用 h.* 讀整張表時，"
-                                       "已刪除的停用機密欄位讓啟動失敗")
 def test_compute_check_star_metric_with_dropped_deprecated(tmp_path, monkeypatch):
     tools = _prod(tmp_path, monkeypatch)                    # 有 compute_url_env
     _add_old(tools)

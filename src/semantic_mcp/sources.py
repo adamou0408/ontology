@@ -768,12 +768,21 @@ def sensitive_problems(url: str, fields: list[tuple[str, str, str]]) -> list[str
 
 
 def unreadable_columns(url: str, fields: list[tuple[str, str, str]]) -> list[str] | None:
-    """compute 角色的檢查（D-065）：fields 裡讀不到或找不到的「表.欄（全名）」；SQLite 回 None。"""
+    """compute 角色的檢查（D-065）：fields 裡讀不到或找不到的「表.欄（全名）」；SQLite 回 None。
+    停用（deprecated）欄位在資料庫裡找不到時只警告、不列入（與 sensitive_problems 一致，T26V-2：指標用 `別名.*`
+    時停用欄位也算「用到」，欄位已刪就沒有要讀的東西）。"""
     readable = readable_columns(url, [(t, c) for t, c, _ in fields])
     if readable is None:
         return None
     got = {(t.lower(), c.lower()) for t, c in readable}
-    return [f"{t}.{c}（{ff}）" for t, c, ff in fields if (t.lower(), c.lower()) not in got]
+    unknown = {(t.lower(), c.lower()) for t, c in getattr(readable, "unresolved", [])}
+    gone = [f for f in fields if getattr(f, "deprecated", False) and (f[0].lower(), f[1].lower()) in unknown]
+    if gone:
+        print("警告：停用的機密／個資欄位 " + "、".join(f"{t}.{c}（{ff}）" for t, c, ff in gone)
+              + " 在資料庫裡找不到（可能已刪除），compute 角色檢查不擋；若欄位仍在請修正語意的 table／column",
+              file=sys.stderr)
+    return [f"{t}.{c}（{ff}）" for t, c, ff in fields
+            if (t.lower(), c.lower()) not in got and (t, c, ff) not in gone]
 
 
 class _PrivGuard:

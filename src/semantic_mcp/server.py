@@ -866,6 +866,8 @@ approve 會先跑驗收題，退步就拒絕；要幾個不同身分核可由語
 _SEP = r"[-\s‐-―]"        # 分隔符：連字號、空白，以及 NFKC 不會轉換的 U+2010～U+2015（‐ ‑ ‒ – — ―）
 _CARD = re.compile(rf"(?<!\d)\d(?:{_SEP}?\d){{12,}}(?!\d)")   # 整段數字（含分隔符），長度在 _card 裡判斷
 _DATE_RANGE = re.compile(rf"\d{{8}}(?:{_SEP}|~)\d{{8}}")
+# Email（T26V-3）：local part 最多 64 字元、量詞不回溯，長英數串上是線性時間；local part 超過 64 字元時遮掉 @ 前 64 字元
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}+@[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)+")
 
 
 def _luhn(num: str) -> bool:
@@ -888,7 +890,8 @@ def _is_card(raw: str) -> bool:
 
 def _card(m: re.Match) -> str:
     """整段是卡號就整段遮。不是時（卡號前後接了 CVV、年份等，T25V-1），在分隔符切出的數字群裡找連續幾群
-    組成、過卡號檢查的子段，遮掉涵蓋所有命中子段的範圍。子段要像卡號的分群（4-4-4-4、4-6-5、4-4-4-4-3）：
+    組成、過卡號檢查的子段，遮掉涵蓋所有命中子段的範圍。單一數字群本身 13～19 位且過檢查就算（不限開頭，T26V-1）。
+    多群組成的子段要像卡號的分群（4-4-4-4、4-6-5、4-4-4-4-3）：
     第一群 4 位且 2～6 開頭、每一群至少 3 位，避免「1 2 3 … 13」「100 200 300 …」這類數字串湊中 Luhn。
     沒有分隔符的長串不切（長編號容易湊中 Luhn）。"""
     raw = m.group(0)
@@ -898,9 +901,9 @@ def _card(m: re.Match) -> str:
     hits = []
     for i in range(len(groups)):
         a0, b0 = groups[i]
-        if 13 <= b0 - a0 <= 19 and raw[a0] in "23456" and _is_card(raw[a0:b0]):
-            hits.append((a0, b0))                        # 不分群寫的整串卡號後面接 CVV 等（「4111111111111111 123」）
-            continue
+        if 13 <= b0 - a0 <= 19 and _is_card(raw[a0:b0]):
+            hits.append((a0, b0))                        # 不分群寫的整串卡號前後接 CVV 等（「4111111111111111 123」）；
+            continue                                     # 不限 2～6 開頭，與 T-025 對整串的判斷相同（T26V-1）
         if b0 - a0 != 4 or raw[a0] not in "23456":       # 子段第一群 4 位、發卡機構碼 2～6 開頭
             continue
         n = 0
@@ -922,7 +925,7 @@ def _card(m: re.Match) -> str:
 _PII_PATTERNS = (
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)"), "［身分證］"),
     (re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Da-d]\d{8}(?!\d)"), "［身分證］"),   # 舊式居留證（第二碼 A～D）
-    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"), "［Email］"),   # 只認 ASCII，不吞中文
+    (_EMAIL, "［Email］"),                                                # 只認 ASCII，不吞中文；沒有 @ 不跑（T26V-3）
     (re.compile(rf"(?<!\d)(?:\+?886{_SEP}?|0)9\d{{2}}{_SEP}?\d{{3}}{_SEP}?\d{{3}}(?!\d)"), "［電話］"),
     (re.compile(rf"(?<!\d)(?:\(0\d{{1,2}}\)|0\d{{1,2}}){_SEP}?\d{{3,4}}{_SEP}?\d{{4}}(?!\d)"), "［電話］"),
     (_CARD, _card),                                                       # 13～19 位（AmEx 15 位等）；子段見 _card
@@ -937,6 +940,8 @@ def redact_pii(text: Any) -> Any:
     norm = unicodedata.normalize("NFKC", text)
     out = norm
     for pat, tag in _PII_PATTERNS:
+        if pat is _EMAIL and "@" not in out:
+            continue
         out = pat.sub(tag, out)
     return text if out == norm else out
 
