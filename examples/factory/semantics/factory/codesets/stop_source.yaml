@@ -1,0 +1,12 @@
+id: stop_source
+name: 停機紀錄來源
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:19+00:00'
+values:
+- code: MDE
+  label: MDE 自動記錄
+- code: MAN
+  label: 人工登錄

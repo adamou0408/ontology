@@ -1,0 +1,11 @@
+id: dt_no
+name: 停機紀錄號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:31+00:00'
+table: downtimes
+column: STST_NR
+meaning: 停機紀錄主鍵（Stillstandsnummer）
+semantic_type: stop_no

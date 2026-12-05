@@ -153,7 +153,6 @@ def test_concurrent_http_writers_get_unique_versions(http_server):
     ("impact", {"id": "sales.secret_deal"}),
     ("read_document", {"id": "sales.secret", "section": "§1"}),
 ])
-@pytest.mark.xfail(strict=True, reason="V-01：讀取工具用全名 id 可讀沒有權限的語意包（只檢查 package 參數；Tools.get 的全名後備不看可見範圍）")
 def test_read_by_full_id_respects_package_permission(http_server, tool, args):
     add_sales_secrets(http_server["root"])
     out = call(http_server["url"], "reader", tool, args)
@@ -179,7 +178,6 @@ def test_read_tools_with_package_or_scoped_lookup_do_not_leak(http_server, tool,
 
 @pytest.mark.parametrize("tool,args", [("pending", {}), ("gaps", {}), ("read_document", {"id": "nosuch"}),
                                        ("collect", {"doc_id": "nosuch"})])
-@pytest.mark.xfail(strict=True, reason="V-02：pending／gaps 列出所有語意包；read_document／collect 的錯誤訊息列出所有文件")
 def test_listings_do_not_expose_other_packages(http_server, tool, args):
     add_sales_secrets(http_server["root"])
     out = call(http_server["url"], "reader", tool, args)
@@ -197,7 +195,9 @@ def test_audit_has_every_call_and_no_secrets(http_server):
     for who, tool, args in calls:
         call(url, who, tool, args)
     post_initialize(url, "wrong-token")
-    lines = audit_lines(log)
+    every = audit_lines(log)
+    assert [r["status"] for r in every if r["tool"] == "(http)"] == ["unauthenticated"]     # 401 另記一行（V-05）
+    lines = [r for r in every if r["tool"] != "(http)"]
     assert [(r["user"], r["tool"]) for r in lines] == [(w, t) for w, t, _ in calls]
     assert [r["status"] for r in lines] == ["ok", "denied", "denied", "error", "ok", "error"]
     text = log.read_text(encoding="utf-8")
@@ -205,7 +205,6 @@ def test_audit_has_every_call_and_no_secrets(http_server):
         assert tok not in text and hash_token(tok) not in text
 
 
-@pytest.mark.xfail(strict=True, reason="V-04：驗證沒過的 propose／update／approve 回 {ok: false, errors: [...]}（沒有 error 鍵），稽核記成 ok")
 def test_audit_status_for_rejected_validation(http_server):
     url, log = http_server["url"], http_server["audit"]
     out = call(url, "carol", "propose", {"kind": "concept", "id": "bad", "data": {**NEW_CONCEPT, "uses": ["nosuch"]}})
@@ -213,7 +212,6 @@ def test_audit_status_for_rejected_validation(http_server):
     assert audit_lines(log)[-1]["status"] != "ok"
 
 
-@pytest.mark.xfail(strict=True, reason="V-05：401（沒帶或錯的 token）不寫稽核也不寫 log（uvicorn log_level=warning），無法偵測外洩或撤銷 token 的使用")
 def test_failed_auth_is_recorded(http_server):
     post_initialize(http_server["url"], "stolen-or-revoked-token")
     log = http_server["audit"]
@@ -222,8 +220,6 @@ def test_failed_auth_is_recorded(http_server):
 
 # ---------------------------------------------------------------- 權限檢查與實際寫入的語意包要一致
 
-@pytest.mark.xfail(strict=True, reason="V-03：ToolHook 用 refresh 前的 Store 決定 id 所在的語意包；別的行程新增同名物件後，"
-                                       "短 id 被檢查成 A 包、實際寫到 B 包")
 def test_permission_check_uses_fresh_store(tmp_path, monkeypatch):
     from semantic_mcp.deploy import prepare
     from semantic_mcp.server import build_server
@@ -250,8 +246,6 @@ def test_permission_check_uses_fresh_store(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- 授權設定檔與啟動檢查
 
-@pytest.mark.xfail(strict=True, reason="V-06：名稱只在儲存時 strip、比對重複時沒 strip（也沒 casefold，但治理身分會 casefold）；"
-                                       "'alice' 與 'alice ' 兩筆都載入，by_name 被後者覆蓋 → 前者的 token 拿到後者的權限")
 def test_auth_names_must_be_unique_after_normalization(tmp_path):
     p = tmp_path / "a.yaml"
     p.write_text(yaml.safe_dump({"users": [
@@ -303,7 +297,7 @@ def test_git_commit_author_is_token_identity_and_leaves_other_staged_files(tmp_p
     ev = tmp_path / "eval" / "questions.yaml"
     a, b = Governance(root, "core", "alice", ev), Governance(root, "core", "bob", ev)
     b.identity = lambda: "Bob"                      # HTTP 模式：身分來自 token
-    assert a.propose("concept", "vip", NEW_CONCEPT)["ok"]
+    assert Governance(root, "core", "carol", ev).propose("concept", "vip", NEW_CONCEPT)["ok"]   # 作者不可自核（T-012）
     assert a.approve("vip")["approvals"] == "1/2"
     assert b.approve("vip")["effective"]
     log = git("log", "-1", "--format=%an|%s").stdout.strip()
@@ -314,8 +308,6 @@ def test_git_commit_author_is_token_identity_and_leaves_other_staged_files(tmp_p
 
 # ---------------------------------------------------------------- 文件
 
-@pytest.mark.xfail(strict=True, reason="V-07：docs/deploy.md 的環境變數表沒有 SEMANTIC_GIT_COMMIT（R-18 備份開關）、"
-                                       "SEMANTIC_MAX_PAYLOAD_BYTES（R-22）、SEMANTIC_EVAL")
 def test_deploy_doc_lists_all_env_vars():
     doc = (ROOT / "docs/deploy.md").read_text(encoding="utf-8")
     for v in ("SEMANTIC_GIT_COMMIT", "SEMANTIC_MAX_PAYLOAD_BYTES", "SEMANTIC_EVAL"):

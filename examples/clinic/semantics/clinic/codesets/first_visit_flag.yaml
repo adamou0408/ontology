@@ -1,6 +1,6 @@
 id: first_visit_flag
 name: 初診註記
-status: draft
+status: approved
 aliases:
 - 初複診別
 description: OPRG.RGFV，掛號時系統依 SOP §2.3 自動判定（病人在該科從未有看診完成紀錄，含舊系統）。

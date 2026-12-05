@@ -1,0 +1,11 @@
+id: con_lot
+name: 特採批號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:43+00:00'
+table: concessions
+column: lot_no
+meaning: 批號
+semantic_type: lot_no

@@ -1,6 +1,6 @@
 id: branches_brad
 name: 院區地址
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

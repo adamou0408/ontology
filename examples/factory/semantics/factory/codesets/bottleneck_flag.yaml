@@ -1,0 +1,16 @@
+id: bottleneck_flag
+name: 瓶頸機台旗標
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:38+00:00'
+values:
+- code: J
+  label: 是瓶頸
+  aliases:
+  - ja
+- code: N
+  label: 非瓶頸
+  aliases:
+  - nein

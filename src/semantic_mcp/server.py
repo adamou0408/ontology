@@ -23,7 +23,7 @@ from . import matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
-from .sources import RejectedSQL, UnsafeRole, columns, parse_dialect, run, safe_error, url_for
+from .sources import RejectedSQL, UnsafeRole, as_of_value, columns, dialect_of, parse_dialect, run, safe_error, url_for
 from .store import Store, norm_sql, pick_package, pick_source
 
 try:  # T-004 做的串接展開；還沒有時不註冊 fanout 工具
@@ -373,7 +373,7 @@ class Tools:
         code = None
         if "=" in id:
             id, code = id.split("=", 1)
-        full = self._resolve(id) or (id if id in self.store.objects else None)
+        full = self._resolve(id)          # 只在可見範圍解析（V-01：全名也不後備到看不到的語意包）
         if not full:
             return {"error": f"沒有這個語意物件：{id}", "candidates": self.search(id)["candidates"]}
         obj = self._obj(full)
@@ -423,7 +423,8 @@ class Tools:
         return {"functions": out, "fanout_available": _fanout_mod is not None}
 
     def gaps(self) -> dict:
-        gs = self.store.gaps()
+        vis = set(self._visible())        # 只列看得到的語意包（V-02）
+        gs = [g for g in self.store.gaps() if self.store.package_of(g.where) in vis]
         return {"count": len(gs), "gaps": [{"where": g.where, "message": g.message} for g in gs],
                 "unmatched_questions": matching.recent_unmatched(self.store.root, 20)}
 
@@ -475,7 +476,8 @@ class Tools:
         except (TypeError, ValueError):
             return {"error": f"limit 要是整數：{limit!r}"}
         try:
-            cols, rows = run(url, sql, limit=limit + 1)
+            binds = {"as_of": as_of_value(dialect_of(url), self.today)} if ":as_of" in sql else None   # 基準日（T-012）
+            cols, rows = run(url, sql, binds, limit=limit + 1)
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正（去掉值與主機，R-14）

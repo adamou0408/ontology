@@ -1,0 +1,10 @@
+id: pack_qty
+name: 包裝每箱件數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:03+00:00'
+table: item_packs
+column: qty_per_pack
+meaning: 每箱件數

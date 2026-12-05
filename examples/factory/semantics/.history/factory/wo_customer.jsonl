@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:41+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "wo_customer", "name": "工單客戶", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:41+00:00"}], "table": "work_orders", "column": "kh_dm", "meaning": "工單對應客戶", "semantic_type": "customer_id"}}

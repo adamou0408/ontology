@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:03+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "prod_active", "name": "料號啟用", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:02+00:00"}], "table": "products", "column": "active", "meaning": "Y 啟用", "codeset": "yes_no"}}

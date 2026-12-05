@@ -1,0 +1,13 @@
+id: lot_no
+name: 批號
+status: draft
+aliases:
+- 生產批號
+- 批次
+description: LT+YYMMDD+流水；YYMMDD 是最終站（入庫點）報工登打日＝包裝日
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- LT260601001

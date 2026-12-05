@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:14+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "mo_status", "name": "維修工單狀態", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:14+00:00"}], "table": "maint_orders", "column": "zt", "meaning": "WC 完工、QX 取消", "codeset": "maint_status"}}

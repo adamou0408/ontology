@@ -1,0 +1,15 @@
+id: finance_handbook
+name: 財務指標手冊
+status: draft
+aliases:
+- Metric Handbook
+- 指標手冊
+- FP&A 手冊
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-05T18:49:14+00:00'
+path: docs/finance_handbook.md
+version: v2.3（2026-03-20）
+owner: FP&A／RevOps
+sha256: 2e7d3e4014c5ffbef3c066fdf4078c7e14d65a86ddc190f5d5abc95a89aaec8e

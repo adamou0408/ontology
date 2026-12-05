@@ -1,0 +1,12 @@
+id: rel_rep_wo
+name: 報工 → 工單
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:47+00:00'
+from_fields:
+- rep_wo
+to_fields:
+- wo_no
+use_when: 報工要看工單類型（量產／試產）、料號、版本、客戶

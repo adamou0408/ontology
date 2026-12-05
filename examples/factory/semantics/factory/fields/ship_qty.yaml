@@ -1,0 +1,10 @@
+id: ship_qty
+name: 出貨數量
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:40+00:00'
+table: shipments
+column: ch_qty
+meaning: 出貨件數

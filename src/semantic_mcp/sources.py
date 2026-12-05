@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
@@ -243,13 +244,38 @@ def _app_name() -> str:
     return ("semantic_mcp:" + re.sub(r"[^\w.@-]", "_", user))[:63]
 
 
+AS_OF = "as_of"
+
+
+def as_of_date(today: str | date | None = None) -> date:
+    """基準日（T-012、D-037）：給的值 > SEMANTIC_TODAY > 系統日期。格式不對丟 ValueError。"""
+    v = today if today is not None else (os.environ.get("SEMANTIC_TODAY") or None)
+    if v is None:
+        return date.today()
+    if isinstance(v, date):
+        return v
+    try:
+        return date.fromisoformat(str(v).strip())
+    except ValueError as e:
+        raise ValueError(f"基準日要是 YYYY-MM-DD：{v!r}（SEMANTIC_TODAY）") from e
+
+
+def as_of_value(dialect: str, today: str | date | None = None):
+    """:as_of 綁定的值：PostgreSQL 綁 date（date - date 得天數），其他方言綁 ISO 字串。"""
+    d = as_of_date(today)
+    return d if dialect == "postgresql" else d.isoformat()
+
+
 def run(url: str, sql: str, params: dict | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
-    """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。"""
+    """唯讀執行一段 SELECT。params 的值若是 list，會展開成 IN (...)。limit=0 代表只驗證、不取資料。
+    SQL 用到 :as_of 而 params 沒給時，自動綁基準日（SEMANTIC_TODAY 或今天；T-012）。"""
     eng = engine(url)
     body = guard(sql, eng.dialect.name)
     params = dict(params or {})
     escaped = _escape_literal_colons(body)
     names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
+    if AS_OF in names and AS_OF not in params:
+        params[AS_OF] = as_of_value(eng.dialect.name)
     if limit is not None and limit >= 0 and eng.dialect.name == "postgresql":
         # LIMIT 下推（R-07）：psycopg 預設把整個結果抓到用戶端才 fetchmany；包成子查詢讓資料庫只送 limit 列。
         # 換行包住原 SQL：原 SQL 結尾若是 -- 註解也不會吃掉右括號

@@ -1,6 +1,6 @@
 id: branch_code
 name: 院區代碼
-status: draft
+status: approved
 description: HIS 內部院區代碼（01 信義、02 板橋、03 竹北）。
 provenance:
 - source: profiling

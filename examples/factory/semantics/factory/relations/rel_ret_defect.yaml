@@ -1,0 +1,12 @@
+id: rel_ret_defect
+name: 退貨 → 不良代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:58+00:00'
+from_fields:
+- ret_defect
+to_fields:
+- dc_code
+use_when: 退貨的不良原因

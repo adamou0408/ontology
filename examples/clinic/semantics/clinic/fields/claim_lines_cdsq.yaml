@@ -1,6 +1,6 @@
 id: claim_lines_cdsq
 name: 案件序號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

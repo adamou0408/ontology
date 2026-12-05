@@ -1,0 +1,16 @@
+id: shipments
+name: 出貨單
+status: draft
+aliases:
+- 出貨
+- ch_dan
+description: 拼音 chu huo dan。ch_qty 以件計；ch_lx=S 樣品出貨不算退貨率分母。一個批號可分多次出貨。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:11+00:00'
+source: mes
+physical: ch_dan
+grain: 一筆出貨（一個批號出給一個客戶）
+keys:
+- ch_no

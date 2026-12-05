@@ -1,0 +1,16 @@
+id: pm_plans
+name: 保養計畫
+status: draft
+aliases:
+- 預防保養計畫
+- PM 計畫
+description: wx_no 指到執行的維修工單；空的表示沒有開單。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:12+00:00'
+source: mes
+physical: pm_plan
+grain: 一筆預防保養計畫（一台機台、一個到期日）
+keys:
+- plan_id

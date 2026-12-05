@@ -1,0 +1,12 @@
+id: pack_eff_from
+name: 包裝規格生效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:47+00:00'
+table: item_packs
+column: eff_from
+meaning: 此規格從哪天起生效（無失效日，以下一筆生效日為界）
+semantic_type: cal_date
+format: YYYY-MM-DD

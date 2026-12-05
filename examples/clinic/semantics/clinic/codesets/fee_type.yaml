@@ -1,6 +1,6 @@
 id: fee_type
 name: 收費類別
-status: draft
+status: approved
 aliases:
 - 收費項目
 description: OPFE.FETP。退費（退掛）記在類別 1，金額為負數。

@@ -5,7 +5,7 @@ aliases:
 - 回收率
 - 收回比例
 source: erp_pg
-definition: 指定期間結帳的已確認結帳單，已沖金額 ÷ 應收金額（含稅）。期間依結帳日期；結帳日是月底，月底才結帳的那一期到資料截止時可能還沒收（比例為 0 是正常的）。
+definition: 指定期間結帳的已確認結帳單，已沖金額 ÷ 應收金額（含稅）。期間依結帳日期；結帳日是月底，月底才結帳的那一期到資料截止時可能還沒收（比例為 0 是正常的）。這是衍生比率（D-037）：用 compute(metric=ar_settled_amount, ratio_to=ar_billed_amount) 計算（分子、分母各自在分組粒度加總後相除）；下面的 SQL 只給自由 SQL 參考。
 not_:
 - 收款金額 ÷ 營收
 - 依收款日期歸屬
@@ -16,6 +16,8 @@ value_column: numerator
 aggregate: ratio
 time_field: ar_date
 uses:
+- ar_settled_amount
+- ar_billed_amount
 - ar_balance
 - ar_settled
 - confirmed_only

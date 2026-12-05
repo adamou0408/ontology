@@ -1,0 +1,12 @@
+id: rel_mo_stop
+name: 維修工單 → 停機紀錄
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:53+00:00'
+from_fields:
+- mo_stop
+to_fields:
+- dt_no
+use_when: 維修工單對應的停機紀錄（MTTR 用停機紀錄，不用維修工時）

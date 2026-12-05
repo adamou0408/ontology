@@ -1,0 +1,11 @@
+id: ret_customer
+name: 退貨客戶
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:38+00:00'
+table: customer_returns
+column: kh_dm
+meaning: 客戶
+semantic_type: customer_id

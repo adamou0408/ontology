@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:05+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "line_note", "name": "產線說明", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:04+00:00"}], "table": "lines", "column": "bz", "meaning": "產品別說明"}}

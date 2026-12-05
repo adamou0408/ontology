@@ -1,0 +1,10 @@
+id: sp_sample
+name: 規定抽樣數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:24+00:00'
+table: sampling_plan
+column: cy_qty
+meaning: 該批量應抽樣數

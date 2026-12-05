@@ -1,6 +1,6 @@
 id: nhi_hosp
 name: 醫事機構代碼對照
-status: draft
+status: approved
 aliases:
 - 健保院區代碼
 description: 健保申報系統用醫事機構代碼（CLHD.CLBR）區分院區；對照 BRMA.BRNH（院區名稱見 codeset branch）。

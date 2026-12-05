@@ -1,6 +1,6 @@
 id: claim_lines
 name: 健保申報案件
-status: draft
+status: approved
 aliases:
 - 申報明細
 - 申報案件檔

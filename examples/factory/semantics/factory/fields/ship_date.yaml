@@ -1,0 +1,12 @@
+id: ship_date
+name: 出貨日期
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:40+00:00'
+table: shipments
+column: ch_rq
+meaning: 出貨日（日曆日）
+semantic_type: cal_date
+format: YYYY-MM-DD

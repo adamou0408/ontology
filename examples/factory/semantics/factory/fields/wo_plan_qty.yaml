@@ -1,0 +1,10 @@
+id: wo_plan_qty
+name: 工單計畫數量
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:41+00:00'
+table: work_orders
+column: plan_qty
+meaning: 計畫生產件數

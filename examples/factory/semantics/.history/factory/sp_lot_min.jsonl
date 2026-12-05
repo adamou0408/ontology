@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:22+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "sp_lot_min", "name": "批量下限", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:22+00:00"}], "table": "sampling_plan", "column": "lot_min", "meaning": "批量區間下限"}}

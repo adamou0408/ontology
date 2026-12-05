@@ -1,6 +1,6 @@
 id: nhi_dept
 name: 健保科別
-status: draft
+status: approved
 aliases:
 - 健保科別代碼
 description: 健保署科別代碼（DPMA.DPNH、CLDT.CDDP）。和院內科別代碼（11–18）不同，要經 DPMA 對照。

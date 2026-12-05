@@ -1,0 +1,12 @@
+id: rel_wo_line
+name: 工單 → 產線
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:50+00:00'
+from_fields:
+- wo_line
+to_fields:
+- line_code
+use_when: 工單排在哪條線

@@ -1,0 +1,11 @@
+id: insp_wo
+name: 檢驗工單
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:31+00:00'
+table: inspections
+column: gd_no
+meaning: 批號所屬工單（對到 MES 工單）
+semantic_type: work_order_no

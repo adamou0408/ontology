@@ -1,6 +1,6 @@
 id: diagnoses
 name: 門診診斷檔
-status: draft
+status: approved
 aliases:
 - 診斷檔
 description: 只有看診完成的掛號才有診斷；主診斷用 DXPM='1' 判斷。

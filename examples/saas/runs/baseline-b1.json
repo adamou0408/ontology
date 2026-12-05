@@ -1,0 +1,301 @@
+{
+ "S01": {
+  "path": "free_sql",
+  "rows": [
+   [
+    10353376.3
+   ]
+  ],
+  "note": "MRR snapshot at 2026-10-31 end (Asia/Taipei): active+past_due subscription_versions, qty*price(override)*(1-discount)*(1-forever coupon) normalized to monthly; excl metered/one-time, test/internal/sandbox; FX spot at month-end"
+ },
+ "S02": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "APAC",
+    53410507.15
+   ],
+   [
+    "EMEA",
+    36568281.61
+   ],
+   [
+    "NA",
+    41577673.94
+   ]
+  ],
+  "note": "ARR=12*MRR at 2026-11-30 end, by account's own region, spot FX 11/30"
+ },
+ "S03": {
+  "path": "free_sql",
+  "rows": [
+   [
+    89
+   ]
+  ],
+  "note": "accounts (customer/partner non-test) whose last paid subscription ended (ended_at) in Q3 2026 Taipei and with no MRR at 9/30 end (paused not counted); accounts.churned_at gives 72 (lags/noisy)"
+ },
+ "S04": {
+  "path": "free_sql",
+  "rows": [
+   [
+    0.029389
+   ]
+  ],
+  "note": "Q3 sum of monthly account-level contraction+churn MRR / MRR at 2026-06-30 end; constant FX (9/30 spot) — ratio (e.g. 0.05=5%)"
+ },
+ "S05": {
+  "path": "free_sql",
+  "rows": [
+   [
+    0.982107
+   ]
+  ],
+  "note": "cohort=accounts with MRR>0 at 2025-11-30 end; their MRR at 2026-11-30 end / starting MRR; constant FX 11/30/2026 spot; ratio"
+ },
+ "S06": {
+  "path": "free_sql",
+  "rows": [
+   [
+    1750
+   ]
+  ],
+  "note": "accounts (customer/partner non-test) with MRR>0 at 2026-09-30 end"
+ },
+ "S07": {
+  "path": "free_sql",
+  "rows": [
+   [
+    0.685039
+   ]
+  ],
+  "note": "trial subscriptions with trial_start in 2026-01..06 (Taipei) on accounts with no prior paid sub; converted = has trial_converted version (any time to date); ratio; n=127"
+ },
+ "S08": {
+  "path": "free_sql",
+  "rows": [
+   [
+    29179798.48
+   ]
+  ],
+  "note": "invoice lines (excl tax) of paid/open/uncollectible invoices recognized ratably by day over line service period in Q3 2026, minus issued credit notes (net of tax) in Q3; one-time recognized on its date; USD at invoice-date spot; excl test/internal/sandbox"
+ },
+ "S09": {
+  "path": "free_sql",
+  "rows": [
+   [
+    55178211.95
+   ]
+  ],
+  "note": "invoiced (issued by 11/30, non-void/draft, excl tax) line amounts for service days after 2026-11-30, ratable by day; USD at invoice-date spot"
+ },
+ "S10": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "EUR",
+    777546.15
+   ],
+   [
+    "JPY",
+    441788908.0
+   ],
+   [
+    "TWD",
+    81565301.11
+   ],
+   [
+    "USD",
+    6965219.67
+   ]
+  ],
+  "note": "sum invoices.total (incl tax) issued in Oct 2026 Taipei, status paid/open/uncollectible (excl void/draft), excl test/internal/sandbox; original currency major units"
+ },
+ "S11": {
+  "path": "free_sql",
+  "rows": [
+   [
+    29454607.94
+   ]
+  ],
+  "note": "collected payments (status succeeded/refunded/disputed, attempted in Q3 Taipei) minus succeeded refunds created in Q3 minus lost disputes closed in Q3; USD at transaction-date spot; excl test/internal/sandbox"
+ },
+ "S12": {
+  "path": "free_sql",
+  "rows": [
+   [
+    2880751145.0
+   ]
+  ],
+  "note": "sum quantity of api_calls usage_events, deduped by idempotency_key (drops retries/replays), occurred_at in Oct 2026 Taipei, excl test/internal/sandbox"
+ },
+ "S13": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "Hoshi Networks K.K. 93",
+    128500233.0
+   ],
+   [
+    "Nimbus Energy Inc.",
+    128447550.0
+   ],
+   [
+    "Granite Works Co.",
+    27683271.0
+   ],
+   [
+    "台灣精密企業社 44",
+    22656362.0
+   ],
+   [
+    "Kestrel Industries",
+    20747582.0
+   ]
+  ],
+  "note": "same base as S12, top 5 accounts (own account level) by API calls"
+ },
+ "S14": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "2026-07",
+    69
+   ],
+   [
+    "2026-08",
+    66
+   ],
+   [
+    "2026-09",
+    45
+   ],
+   [
+    "2026-10",
+    59
+   ],
+   [
+    "2026-11",
+    63
+   ]
+  ],
+  "note": "accounts whose first-ever paid (active/past_due) subscription version starts in the month (Taipei); trials excluded until converted"
+ },
+ "S15": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "new",
+    605154.46
+   ],
+   [
+    "expansion",
+    110545.56
+   ],
+   [
+    "contraction",
+    -14033.87
+   ],
+   [
+    "churn",
+    -108411.82
+   ],
+   [
+    "reactivation",
+    821.95
+   ]
+  ],
+  "note": "account-level MRR Oct-end vs Nov-end at constant FX (11/30 spot); new=0->>0 never paid before; reactivation=0->>0 paid before; contraction/churn negative"
+ },
+ "S16": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "Aurora Learning Group",
+    1086503.7
+   ],
+   [
+    "Nimbus Energy Inc.",
+    1074233.19
+   ],
+   [
+    "Umbra Studio Ltd.",
+    995280.0
+   ],
+   [
+    "Peak Analytics Inc.",
+    976625.02
+   ],
+   [
+    "Ripple Robotics Co.",
+    970644.0
+   ],
+   [
+    "Nova Energy LLC",
+    943028.0
+   ],
+   [
+    "Polar Bio LLC",
+    936720.0
+   ],
+   [
+    "Sable Media Ltd. Group",
+    917314.24
+   ],
+   [
+    "Hoshi Networks K.K. 93",
+    880994.14
+   ],
+   [
+    "Mirai Analytics K.K.",
+    880417.84
+   ]
+  ],
+  "note": "top 10 accounts (own account level, not rolled up to parent) by ARR=12*MRR at 2026-11-30 end"
+ },
+ "S17": {
+  "path": "free_sql",
+  "rows": [
+   [
+    323713.53
+   ]
+  ],
+  "note": "usage (API overage) invoice lines for Oct 2026 service period (billed early Nov), non-void, USD at invoice-date spot"
+ },
+ "S18": {
+  "path": "free_sql",
+  "rows": [
+   [
+    4.268077
+   ]
+  ],
+  "note": "avg (paid_at - issued_at) in days, invoices issued Q3 2026 Taipei with status paid (all collection methods), excl test/internal/sandbox"
+ },
+ "S19": {
+  "path": "free_sql",
+  "rows": [
+   [
+    0.119325
+   ]
+  ],
+  "note": "card payment attempts in Q3 2026 Taipei: failed attempts / all attempts (attempt-level, incl retries); ratio"
+ },
+ "S20": {
+  "path": "free_sql",
+  "rows": [
+   [
+    "Enterprise",
+    22893.39
+   ],
+   [
+    "Mid-Market",
+    3021.02
+   ],
+   [
+    "SMB",
+    338.71
+   ]
+  ],
+  "note": "MRR at 2026-10-31 end / # paying accounts, segment inherited from top-level parent account"
+ }
+}

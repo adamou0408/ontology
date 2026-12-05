@@ -1,0 +1,18 @@
+id: machines
+name: 機台主檔
+status: draft
+aliases:
+- Maschine
+- 機台
+- 設備主檔
+description: 德文欄名。返工站 NA-1/2/3 是 OP_SEQ 99 的工作站，不是設備，OEE 與設備指標不算；STATUS=S 的 DRH-102A、PRS-301T
+  已停用，無資料。每條線一台瓶頸機 ENGPASS=J。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:10+00:00'
+source: mes
+physical: MASCHINE
+grain: 一台機台（含返工站與停用機台）
+keys:
+- MASCH_NR

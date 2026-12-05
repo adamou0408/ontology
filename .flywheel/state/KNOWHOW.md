@@ -43,3 +43,5 @@
 - 寫在語意根目錄下的執行期檔案（例如 `.feedback/`）會改到 governance 的指紋、讓每次呼叫都重新載入 → 新增這類資料夾時同步排除在 `_fingerprint` 之外 → 來源：T-009 執行者 2026-12-05
 - mcp SDK 2.3 的 HTTP 驗證：`MCPServer(token_verifier=…, auth=AuthSettings(issuer_url=…, resource_server_url=None))` 就會掛 Bearer 驗證（沒 token 回 401、session 綁定開啟它的 token）；工具裡用 `mcp.server.auth.middleware.auth_context.get_access_token()` 取身分，SDK 會把 contextvar 帶到同步工具的 worker 執行緒（已以真 HTTP 測試驗證）→ 身分掛勾在 `Governance.identity`，權限與稽核在 `auth.ToolHook`（server.build_server 的 hook）→ 來源：T-010b 執行者 2026-12-05
 - 稽核紀錄不要寫在語意目錄裡：Governance 以整個語意目錄的檔案指紋判斷要不要重新載入，寫在裡面會讓每次呼叫都重載 → 預設放 `<語意目錄上一層>/.audit/` → 來源：T-010b 執行者 2026-12-05
+- 「今天」相關的指標 SQL 用 `:as_of`：`sources.run` 會自動綁（PostgreSQL 綁 Python date，`:as_of - to_date(...)` 得整數天；SQLite 綁 ISO 字串）；跑 mock 驗收要設 SEMANTIC_TODAY=2026-12-01 → 來源：T-012 執行者 2026-12-05
+- 「作者不可核可自己的提案」之後，測試裡寫的人與核可的人要分開（寫用 carol、核可用 alice／bob） → 來源：T-012 執行者 2026-12-05

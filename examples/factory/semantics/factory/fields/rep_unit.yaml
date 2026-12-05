@@ -1,0 +1,11 @@
+id: rep_unit
+name: 報工單位
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:37+00:00'
+table: prod_reports
+column: dw
+meaning: PCS 件、KG 公斤（拼音 dan wei）；KG 換件數＝數量×1000÷product.unit_wt_g
+codeset: report_unit

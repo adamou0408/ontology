@@ -1,0 +1,10 @@
+id: mcode_cat
+name: MES 代碼類別
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:15+00:00'
+table: mes_codes
+column: dm_lb
+meaning: 代碼類別（欄位名）

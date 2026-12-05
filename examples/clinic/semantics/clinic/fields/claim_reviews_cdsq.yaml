@@ -1,6 +1,6 @@
 id: claim_reviews_cdsq
 name: 審查所屬案件序號
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

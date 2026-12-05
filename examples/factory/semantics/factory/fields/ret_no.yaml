@@ -1,0 +1,11 @@
+id: ret_no
+name: 退貨單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:38+00:00'
+table: customer_returns
+column: th_no
+meaning: 主鍵
+semantic_type: return_no

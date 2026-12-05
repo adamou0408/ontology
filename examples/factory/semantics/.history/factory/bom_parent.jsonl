@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:38+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "bom_parent", "name": "BOM 成品料號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:38+00:00"}], "table": "bom", "column": "parent_item", "meaning": "成品料號", "semantic_type": "item_no"}}

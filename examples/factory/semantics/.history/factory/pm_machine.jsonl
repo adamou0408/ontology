@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:57+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "pm_machine", "name": "保養機台", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:57+00:00"}], "table": "pm_plans", "column": "masch_nr", "meaning": "要保養的機台", "semantic_type": "machine_id"}}

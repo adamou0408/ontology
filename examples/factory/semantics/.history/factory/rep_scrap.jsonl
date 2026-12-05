@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:37+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "rep_scrap", "name": "報工報廢數", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:37+00:00"}], "table": "prod_reports", "column": "scrap_qty", "meaning": "報廢數；單位見 dw"}}

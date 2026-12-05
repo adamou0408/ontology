@@ -1,0 +1,12 @@
+id: ct_eff_from
+name: 標準週期生效日
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:06+00:00'
+table: std_cycle_times
+column: eff_from
+meaning: 從此日起有效，直到同版本同工序的下一個生效日
+semantic_type: cal_date
+format: YYYY-MM-DD

@@ -1,0 +1,11 @@
+id: iv_ver
+name: 版本代號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:48+00:00'
+table: item_versions
+column: ver
+meaning: 產品版本
+semantic_type: item_version

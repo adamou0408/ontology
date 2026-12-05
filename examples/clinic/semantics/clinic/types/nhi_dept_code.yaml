@@ -1,6 +1,6 @@
 id: nhi_dept_code
 name: 健保科別代碼
-status: draft
+status: approved
 description: 健保署科別代碼，見 DPMA.DPNH 對照。
 provenance:
 - source: profiling

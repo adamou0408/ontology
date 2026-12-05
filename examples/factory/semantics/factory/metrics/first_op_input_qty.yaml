@@ -1,0 +1,49 @@
+id: first_op_input_qty
+name: 首站投入數
+status: draft
+aliases:
+- 投入數
+- 投入量
+- 首站投入
+provenance:
+- source: document
+  by: builder
+  at: '2026-12-05T18:55:49+00:00'
+basis:
+- document: plant_kpi_manual
+  section: §1
+  quote: 生產日以 08:00 換日。夜班從開班當天 20:00 做到隔天 08:00，整班都算開班那一天的產量。
+- document: plant_kpi_manual
+  section: §3
+  quote: 首站投入數 = 首站（工序 10）的良品 + 報廢 + 返工。
+- document: plant_kpi_manual
+  section: §2
+  quote: 試產工單（試產、工程樣品）不列入產出、良率、OEE 及品質統計；但材料耗用照算
+source: mes
+definition: 量產工單在首站（工序 10）的良品＋報廢＋返工數，排除作廢報工，依生產日歸屬。是良率、一次良率、報廢率的分母。單位：件。
+not_:
+- 工單計畫數量 plan_qty
+- 首站良品數（漏了報廢與返工）
+- 各工序投入加總
+sql: "SELECT date(b.bg_start, '-8 hours') AS prod_date, b.masch_nr AS machine_id,\
+  \ b.gd_no AS work_order_no,\n       b.good_qty + b.scrap_qty + b.rework_qty AS value\n\
+  FROM bg b\nJOIN gd g ON g.gd_no = b.gd_no\nWHERE b.zf IS NULL AND g.gd_lx = 'MP'\
+  \ AND b.op_seq = 10"
+time_field: sch_prod_date
+outputs:
+- column: prod_date
+  type: production_date
+  description: 生產日（08:00 換日）
+- column: machine_id
+  type: machine_id
+- column: work_order_no
+  type: work_order_no
+- column: value
+uses:
+- prod_reports
+- work_orders
+examples:
+- question: 11 月最終良率
+  correct: compute(output_qty, period=202611, ratio_to=first_op_input_qty) → 225,426
+    ÷ 232,859 ≈ 96.81%
+  wrong: 產出 ÷ 計畫數量，或 良品 ÷ (良品+報廢) 逐站平均

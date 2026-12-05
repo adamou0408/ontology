@@ -1,7 +1,7 @@
 id: sex
 name: 性別
-status: draft
-description: PTMA.PTSX（推測 1 男 2 女，依國內慣例，待確認）。
+status: approved
+description: PTMA.PTSX（資料負責人確認：1 男、2 女）。
 provenance:
 - source: profiling
   by: builder

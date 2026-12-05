@@ -1,6 +1,6 @@
 id: branches
 name: 院區主檔
-status: draft
+status: approved
 aliases:
 - 院區表
 description: 三個院區與其健保醫事機構代碼。

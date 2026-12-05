@@ -1,6 +1,6 @@
 id: branches_brnh
 name: 院區醫事機構代碼
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

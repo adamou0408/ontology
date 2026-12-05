@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:49:39+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ship_customer", "name": "出貨客戶", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:49:39+00:00"}], "table": "shipments", "column": "kh_dm", "meaning": "出貨給哪位客戶", "semantic_type": "customer_id"}}

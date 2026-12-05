@@ -1,0 +1,15 @@
+id: routings
+name: 途程
+status: draft
+aliases:
+- 工藝路線
+- 途程表
+- gylx
+description: 拼音 gong yi lu xian。rk_flag=Y 是入庫點（產出只算這站良品）；工序 99 返工站。bg_dw=KG 表示該工序以公斤報工。
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:48:11+00:00'
+source: mes
+physical: gylx
+grain: 一個產品版本的一個工序

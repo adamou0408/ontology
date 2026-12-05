@@ -1,0 +1,11 @@
+id: pm_wo
+name: 保養執行工單
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:58+00:00'
+table: pm_plans
+column: wx_no
+meaning: 執行這次保養的維修工單；空＝未開單
+semantic_type: maint_order_no

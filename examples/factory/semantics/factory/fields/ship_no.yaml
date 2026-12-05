@@ -1,0 +1,11 @@
+id: ship_no
+name: 出貨單號（主檔）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:39+00:00'
+table: shipments
+column: ch_no
+meaning: 出貨主鍵
+semantic_type: shipment_no

@@ -1,0 +1,11 @@
+id: mo_type
+name: 維修類型
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:09+00:00'
+table: maint_orders
+column: wx_lx
+meaning: CM 故障維修、PM 預防保養
+codeset: maint_type

@@ -1,6 +1,6 @@
 id: claim_lines_cdto
 name: 合計點數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:40+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ret_unit", "name": "退貨單位", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:40+00:00"}], "table": "customer_returns", "column": "th_dw", "meaning": "PCS 件、BOX 箱", "codeset": "return_unit"}}

@@ -58,6 +58,9 @@ LOCK_FILE = ".lock"
 MAX_PAYLOAD_ENV = "SEMANTIC_MAX_PAYLOAD_BYTES"
 DEFAULT_MAX_PAYLOAD = 65_536
 GIT_COMMIT_ENV = "SEMANTIC_GIT_COMMIT"
+STRUCTURAL_KINDS = frozenset({"source", "table", "field", "semantic_type", "codeset", "relation", "document"})
+EMPTY_EVAL = "驗收題是空的，不能核可"
+RATIO_DENOMINATOR = "denominator"   # aggregate: ratio 的分母欄（慣例；D-037 之後改衍生比率）
 UNTESTED = "沒有任何驗收題用到 {id}（含參照閉包），這次核可沒有回歸保護；建議先補一題驗收題"
 log = logging.getLogger("semantic_mcp.governance")
 
@@ -100,6 +103,10 @@ def _writer(arg: str):
             if not valid_name(pkg) or not (self.root / pkg).is_dir():   # 不存在的語意包：不在磁碟上留下鎖檔
                 pkg = self.package
             with self._locked(pkg):
+                if self.authorize is not None:   # HTTP：鎖內、refresh 後用解析出的語意包再檢查一次權限（V-03）
+                    now = (args.get("package") or self.package) if arg == "package" else self._pkg_of(args.get(arg))
+                    if (d := self.authorize(method.__name__, now)):
+                        return d
                 return method(self, *a, **kw)
         return wrapper
     return deco
@@ -289,6 +296,7 @@ class Governance:
         self.package = pick_package(self.store, package or (tools.package if tools is not None else None))
         self._fp = self._fingerprint()
 
+    authorize = None  # 寫入權限掛勾（auth.ToolHook.authorize_write）：(工具, 語意包) → 拒絕的 dict 或 None
     identity = None   # 身分掛勾（T-010b）：有設時每次呼叫取「目前連線」的身分（HTTP 模式來自 token），不用 SEMANTIC_USER
 
     @property
@@ -457,6 +465,22 @@ class Governance:
                     out.append(who)
         return out
 
+    def _authors(self, full: str) -> list[str]:
+        """待核可變更的作者：上次生效以來寫過內容（propose／update／deprecate／delete／revert）的身分。"""
+        out: list[str] = []
+        for e in self._history(full):
+            act = e.get("action")
+            if act == "approve":
+                if e.get("effective"):
+                    out = []
+                continue
+            if act == "baseline":
+                continue
+            who = norm_user(e.get("by"))
+            if who and who not in out:
+                out.append(who)
+        return out
+
     def _denied(self) -> dict | None:
         return {"error": NO_USER, "denied": True} if not self.user else None
 
@@ -510,6 +534,8 @@ class Governance:
         if data.get("status", "draft") != "draft":
             note.append(f"status 一律存成 draft（你給的是 {data['status']}）；要生效請 approve")
         data.update(id=id, status="draft")
+        if kind == "document":
+            self._fill_doc_hash(package, data)
         data["provenance"] = [*(data.get("provenance") or []), {"source": source, "by": self.user, "at": _now()}]
         cand, errors = self._try({rel: data}, {full})
         if errors:
@@ -582,7 +608,22 @@ class Governance:
                 base.pop(k, None)
             else:
                 base[k] = v
+        if live.kind == "document" and "sha256" not in patch and ("path" in patch or not base.get("sha256")):
+            base.pop("sha256", None)          # 換了檔案或沒有雜湊：依檔案重算（T-012）
+            self._fill_doc_hash(self._split(full)[0], base)
         return self._change(full, "update", {**base, "kind": live.kind})
+
+    def _fill_doc_hash(self, package: str, data: dict) -> None:
+        """文件沒給 sha256 時依 path 指到的檔案（語意包的 docs/ 裡）算出來；檔案不在就留空，交給驗證回報。"""
+        from .documents import sha256
+        from .store import ASSET_FOLDER
+        rel = data.get("path")
+        if data.get("sha256") or not isinstance(rel, str) or not rel or not valid_name(package):
+            return
+        pdir = (self.root / package).resolve()
+        p = (pdir / rel).resolve()
+        if p.is_relative_to(pdir / ASSET_FOLDER) and p.is_file():
+            data["sha256"] = sha256(p)
 
     @_writer("id")
     def deprecate(self, id: str, replaced_by: str) -> dict:
@@ -642,7 +683,7 @@ class Governance:
 
     def _effective_uses(self, store: Store, q: dict) -> tuple[list[str], list[str]]:
         objs, reasons = [], []
-        pkg = self._eval_package(store)
+        pkg = q.get("package") if q.get("package") in store.packages else self._eval_package(store)
         for u in q.get("uses") or []:
             full = store.resolve(u, pkg)
             if not full:
@@ -674,14 +715,9 @@ class Governance:
         questions = self._questions()
         if not questions:
             return {}
-        from .evaluation import load, rows, target
+        from .evaluation import load, question_url, rows
         data = load(self.eval_file)
         gold_cache = {} if gold_cache is None else gold_cache
-        try:
-            _, src = target(store, data, self.package)
-            url, url_error = url_for(store.objects[src], store.root.parent), None
-        except (RuntimeError, ValueError) as e:
-            url, url_error = None, str(e)
         file_to_full = {self._where(store, f): f for f in store.files}
         bad = {file_to_full.get(p.where, p.where) for p in [*store.errors(), *(sql_problems or [])]}
         out: dict[str, dict] = {}
@@ -702,6 +738,10 @@ class Governance:
                         for r in sorted(applied - satisfied)]
             if baseline and qid in baseline:
                 reasons += [f"不再套用規則 {r}（標準答案需要它）" for r in sorted(set(baseline[qid]["rules"]) - applied)]
+            try:                       # 每題在自己的 Source 上跑（T-012：題目可覆蓋 source／package）
+                url, url_error = question_url(store, data, q, self.package), None
+            except (RuntimeError, ValueError) as e:
+                url, url_error = None, str(e)
             if url_error:
                 reasons.append(url_error)
             else:
@@ -749,17 +789,32 @@ class Governance:
         except Exception as e:  # noqa: BLE001
             return f"驗收題檔讀不了：{str(e).splitlines()[0]}"
         if not data.get("questions"):
-            return "驗收題是空的，不能核可"
-        from .evaluation import target
-        try:
-            _, src = target(self.store, data, self.package)
-        except ValueError as e:
-            return f"驗收題的 Source 無法決定，不能核可：{e}"
-        try:
-            run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
-        except Exception as e:  # noqa: BLE001
-            return f"驗收題的資料庫連不上，不能核可：{safe_error(e)}"
+            return EMPTY_EVAL
+        from .evaluation import question_target
+        srcs: list[str] = []
+        for q in data["questions"]:
+            try:
+                _, src = question_target(self.store, data, q, self.package)
+            except ValueError as e:
+                return f"驗收題 {q.get('id', '?')} 的 Source 無法決定，不能核可：{e}"
+            if src not in srcs:
+                srcs.append(src)
+        for src in srcs:
+            try:
+                run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
+            except Exception as e:  # noqa: BLE001
+                return f"驗收題的資料庫（{src}）連不上，不能核可：{safe_error(e)}"
         return None
+
+    def _no_questions(self) -> bool:
+        """沒有題目檔，或題目檔讀得了但沒有題目（空白目錄起步時）。"""
+        if not self.eval_file.exists():
+            return True
+        from .evaluation import load
+        try:
+            return not (load(self.eval_file) or {}).get("questions")
+        except Exception:  # noqa: BLE001
+            return False
 
     @staticmethod
     def _sql_value(store: Store, full: str):
@@ -776,7 +831,13 @@ class Governance:
             if obj.kind == "metric":
                 cols, _ = run(url, f"SELECT * FROM (\n{body}\n) q WHERE 1 = 0", limit=0)
                 col = next((c for c in cols if c.lower() == obj.value_column.lower()), None)
-                if col is not None:
+                if obj.aggregate == "ratio":   # T-012：比率比較「分子和 ÷ 分母和」，不是 SUM(分子)
+                    den = next((c for c in cols if c.lower() == RATIO_DENOMINATOR), None)
+                    if col is None or den is None:
+                        return f"比率指標的 sql 要輸出 {obj.value_column}（分子）與 {RATIO_DENOMINATOR}（分母）欄"
+                    n, d = quote(url, col), quote(url, den)
+                    expr = f"SUM({n}) * 1.0 / NULLIF(SUM({d}), 0)"
+                elif col is not None:
                     c = quote(url, col)
                     expr = {"count": f"COUNT({c})", "count_distinct": f"COUNT(DISTINCT {c})",
                             "avg": f"AVG({c})"}.get(obj.aggregate, f"SUM({c})")
@@ -801,7 +862,8 @@ class Governance:
         a, b = self._sql_value(self.store, full), self._sql_value(cand, full)
         if a == b or (isinstance(a, (int, float)) and isinstance(b, (int, float)) and same(a, b)):
             return None
-        how = {"metric": f"{old.aggregate}({old.value_column})", "concept": "列數"}[old.kind]
+        how = {"metric": (f"SUM({old.value_column}) ÷ SUM({RATIO_DENOMINATOR})" if old.aggregate == "ratio"
+                          else f"{old.aggregate}({old.value_column})"), "concept": "列數"}[old.kind]
         return {"measure": how, "before": a, "after": b, "questions": self._questions_touching(self.store, full)}
 
     def _on_disk(self, full: str, kind: str | None) -> tuple:
@@ -829,14 +891,21 @@ class Governance:
         prior = self._approvals(full, version)
         if self.user in prior:
             return {"ok": False, "id": full, "error": f"{self.user} 已核可過這一版（第 {version} 版）；同一人核可兩次無效，需要另一個身分"}
+        pkg_meta = self.store.packages.get(self._split(full)[0])
+        if pkg_meta is not None and pkg_meta.approvers is not None and self.user not in pkg_meta.approvers:
+            return {"ok": False, "id": full, "denied": True,
+                    "error": f"{self.user} 不在語意包 {self._split(full)[0]} 的核可人名單（package.yaml 的 approvers）"}
         if not rec.get("live") and "base_hash" in rec:   # compare-and-swap：草稿要建在目前生效的版本上
             live = self.store.objects.get(full)
             if rec["base_hash"] != (_hash(dump(live)) if live else None):
                 return {"ok": False, "id": full, "stale": True,
                         "error": "已有新版本生效，這份草稿是建在舊版本上；請重新 update 後再核可"}
-        if (why := self._eval_unavailable()):
-            return {"ok": False, "id": full, "error": why}
         kind = rec["kind"]
+        if (why := self._eval_unavailable()):
+            # 起步（T-012）：還沒有任何驗收題時，結構類物件（Source、表、欄位、型別、代碼表、關聯、文件）可以先核可，
+            # 標 untested；指標、概念、規則、函式仍要有驗收題（fail closed）
+            if not (kind in STRUCTURAL_KINDS and self._no_questions()):
+                return {"ok": False, "id": full, "error": why}
         rel = self._rel(full, kind)
         final = rec.get("final_status", "approved")
         content = None if rec.get("content") is None or final == "deleted" else {**rec["content"], "status": final}
@@ -862,6 +931,10 @@ class Governance:
                       "affected": self._questions_touching(cand if content is not None else self.store, full)}
         untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}
         evaluation.update(untested)
+        if (untested and content is not None and kind == "metric" and pkg_meta is not None and pkg_meta.require_eval):
+            return {"ok": False, "id": full, "untested": True, "evaluation": evaluation,
+                    "error": f"語意包 {self._split(full)[0]} 設了 require_eval: true，沒有驗收題用到 {full} 的指標不得核可；"
+                             "請先在驗收題檔補一題用到它的題目"}
         if broken:
             return {"ok": False, "id": full, "error": f"驗收題退步（{evaluation['before']} → {evaluation['after']}），拒絕核可",
                     "broken": broken, "evaluation": evaluation}
@@ -874,6 +947,10 @@ class Governance:
         if self._on_disk(full, kind) != seen:   # 驗收期間草稿或現行版本被改了（例如沒走鎖的手動編輯）：不寫
             return {"ok": False, "id": full, "stale": True,
                     "error": "驗收期間這份待核可的變更（或現行版本）被改過了，拒絕核可；請重新 pending 確認內容後再核可"}
+        if self.user in self._authors(full):     # T-012：作者不可核可自己的提案，不論 approvals_required
+            return {"ok": False, "id": full, "denied": True, "evaluation": evaluation,
+                    "error": f"{self.user} 寫過這份待核可的變更（驗收已跑完，結果見 evaluation），"
+                             "作者不可核可自己的提案；請另一個身分核可"}
         approvals = [*prior, self.user]
         required = self.store.packages[self._split(full)[0]].approvals_required
         if len(approvals) < required:
@@ -907,7 +984,8 @@ class Governance:
         for full, obj in self.store.objects.items():
             if obj.status == "draft" and full not in out:
                 out.append(full)
-        return out
+        vis = set(self.store.visible(self.package))      # 只列看得到的語意包（V-02）
+        return [f for f in out if f.partition(".")[0] in vis]
 
     def pending_count(self) -> int:
         try:
@@ -1051,7 +1129,7 @@ class Governance:
     # ------------------------------------------------------------ 文件（T-005 建議介面）
 
     def _doc(self, id: str) -> str | None:
-        full = self.store.resolve(id, self.package) or (id if id in self.store.objects else None)
+        full = self.store.resolve(id, self.package)     # 只在可見範圍解析（V-01：不後備到所有語意包）
         return full if full and self.store.objects[full].kind == "document" else None
 
     @_fresh
@@ -1084,7 +1162,8 @@ class Governance:
         from .documents import find_section
         full = self._doc(id)
         if not full:
-            docs = "、".join(self.store.of_kind("document")) or "（無）"
+            vis = self.store.visible(self.package)
+            docs = "、".join(d for d in self.store.of_kind("document") if self.store.package_of(d) in vis) or "（無）"
             return {"error": f"沒有這份文件：{id}；有的：{docs}"}
         try:
             secs = self.store.sections(full)

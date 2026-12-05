@@ -1,0 +1,10 @@
+id: insp_defect_qty
+name: 不良數
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:34+00:00'
+table: inspections
+column: bl_qty
+meaning: 本次檢驗不良數（＝jy_bl 合計）

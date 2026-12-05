@@ -1,9 +1,9 @@
 id: reg_way
 name: 掛號方式
-status: draft
+status: approved
 aliases:
 - 掛號管道
-description: OPRG.RGWY。1＝現場由資料推得（現場掛號幾乎沒有「預約」狀態）；2、3 哪個是網路、哪個是電話是推測，待確認。
+description: OPRG.RGWY 掛號方式（資料負責人確認：1 現場、2 網路預約、3 電話預約）。爽約率、預約到診率的『預約掛號』＝RGWY IN ('2','3')。
 provenance:
 - source: profiling
   by: builder
@@ -17,14 +17,13 @@ values:
   aliases:
   - 現場
   - 臨櫃
+  description: 現場掛號不會爽約
 - code: '2'
   label: 網路預約
   aliases:
   - 網路掛號
   - 線上預約
-  description: 推測，待確認
 - code: '3'
   label: 電話預約
   aliases:
   - 電話掛號
-  description: 推測，待確認

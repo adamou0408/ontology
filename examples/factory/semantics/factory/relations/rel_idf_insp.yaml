@@ -1,0 +1,12 @@
+id: rel_idf_insp
+name: 不良明細 → 檢驗單
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:56+00:00'
+from_fields:
+- idf_insp
+to_fields:
+- insp_no
+use_when: 不良明細屬於哪張檢驗單（看 FQC/IPQC、批號、是否最後一次）

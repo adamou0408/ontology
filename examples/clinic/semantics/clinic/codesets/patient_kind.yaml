@@ -1,6 +1,6 @@
 id: patient_kind
 name: 病人身分別
-status: draft
+status: approved
 aliases:
 - 身分別
 - 保險身分

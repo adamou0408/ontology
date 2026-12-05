@@ -1,0 +1,14 @@
+id: return_unit
+name: 退貨單位
+status: draft
+description: QMS xt_dm dm_lb=th_dw
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:38+00:00'
+values:
+- code: PCS
+  label: 退貨以件計
+- code: BOX
+  label: 退貨以箱計
+  description: 換件數依該批包裝當時的每箱入數

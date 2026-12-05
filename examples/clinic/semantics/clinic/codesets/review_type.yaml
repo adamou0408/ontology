@@ -1,6 +1,6 @@
 id: review_type
 name: 審查結果類別
-status: draft
+status: approved
 aliases:
 - 核刪類別
 description: CLRV.RVTP。

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:33+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "insp_lot_qty", "name": "批量", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:33+00:00"}], "table": "inspections", "column": "lot_qty", "meaning": "該批數量（件）；不是不良率分母"}}

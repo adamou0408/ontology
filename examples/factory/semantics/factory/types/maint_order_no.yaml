@@ -1,0 +1,11 @@
+id: maint_order_no
+name: 維修工單號
+status: draft
+aliases:
+- 維修單號
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- WX00001

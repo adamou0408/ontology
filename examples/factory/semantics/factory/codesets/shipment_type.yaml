@@ -1,0 +1,16 @@
+id: shipment_type
+name: 出貨類型
+status: draft
+description: MES xt_dm dm_lb=ch_lx
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:47:19+00:00'
+values:
+- code: N
+  label: 一般出貨
+- code: S
+  label: 樣品
+  aliases:
+  - 樣品出貨
+  description: 不算退貨率分母

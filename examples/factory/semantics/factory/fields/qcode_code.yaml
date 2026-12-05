@@ -1,0 +1,10 @@
+id: qcode_code
+name: QMS 代碼
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:50:49+00:00'
+table: qms_codes
+column: dm
+meaning: 代碼值

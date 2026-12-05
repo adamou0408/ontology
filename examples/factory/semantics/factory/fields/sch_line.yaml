@@ -1,0 +1,11 @@
+id: sch_line
+name: 排班產線
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:53+00:00'
+table: shift_schedule
+column: xian_dm
+meaning: 產線
+semantic_type: line_id

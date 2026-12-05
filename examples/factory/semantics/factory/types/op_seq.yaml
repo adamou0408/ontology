@@ -1,0 +1,14 @@
+id: op_seq
+name: 工序號
+status: draft
+aliases:
+- 工序
+- 站別
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+base: number
+examples:
+- '10'
+- '99'

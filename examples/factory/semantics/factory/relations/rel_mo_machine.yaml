@@ -1,0 +1,12 @@
+id: rel_mo_machine
+name: 維修工單 → 機台
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:53+00:00'
+from_fields:
+- mo_machine
+to_fields:
+- machine_no
+use_when: 維修工單屬於哪台機台

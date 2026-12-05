@@ -1,6 +1,6 @@
 id: reg_status
 name: 掛號狀態
-status: draft
+status: approved
 aliases:
 - 掛號單狀態
 description: OPRG.RGST。注意：SOP §2.2 寫取消的系統代碼是 X，但資料裡取消是 C（沒有任何 X）。

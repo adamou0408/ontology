@@ -1,0 +1,13 @@
+id: rel_con_lot_xdb
+name: QMS 特採批 → MES 入庫報工批號（跨庫）
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:52:03+00:00'
+from_fields:
+- con_lot
+to_fields:
+- rep_lot
+cardinality: n-n
+use_when: 特採批號追溯到生產；分兩次查

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,6 +38,8 @@ class Package:
     imports: list[str] = field(default_factory=list)
     description: str = ""
     approvals_required: int = 1
+    approvers: list[str] | None = None      # 可核可的身分（正規化後）；None＝不限（T-012）
+    require_eval: bool = False              # true：沒有驗收題覆蓋的物件不得核可（T-012）
 
 
 def norm_sql(sql: str) -> str:
@@ -98,8 +101,15 @@ class Store:
             if not isinstance(imports, list) or not all(isinstance(i, str) for i in imports):
                 self.problems.append(Problem(f"{pdir.name}/package.yaml", "imports 必須是語意包名稱的清單"))
                 imports = []
+            approvers = meta.get("approvers")
+            if approvers is not None and (not isinstance(approvers, list) or not all(isinstance(a, str) for a in approvers)):
+                self.problems.append(Problem(f"{pdir.name}/package.yaml", "approvers 必須是身分名稱的清單"))
+                approvers = []                  # 寫壞了就沒人能核可（fail closed）
+            if approvers is not None:
+                approvers = [unicodedata.normalize("NFKC", a).strip().casefold() for a in approvers if a.strip()]
             self.packages[pdir.name] = Package(pdir.name, imports, meta.get("description", ""),
-                                               int(meta.get("approvals_required", 1)))
+                                               int(meta.get("approvals_required", 1)), approvers,
+                                               meta.get("require_eval") is True)
             seen: set[str] = set()
             for sub in sorted(p for p in pdir.iterdir() if p.is_dir() and not p.name.startswith(".")):
                 if sub.name == ASSET_FOLDER:

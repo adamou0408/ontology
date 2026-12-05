@@ -70,7 +70,7 @@ def build_http_app(tools, gov, audit, table, host: str = "127.0.0.1"):
     """streamable-HTTP 的 Starlette app（路徑 /mcp）；沒帶或帶錯 token 回 401。"""
     from mcp.server.auth.settings import AuthSettings
 
-    from .auth import TableTokenVerifier, ToolHook, current_user_name
+    from .auth import AuthFailureLog, TableTokenVerifier, ToolHook, current_user_name
     from .server import build_server
 
     gov.identity = current_user_name          # 寫入與核可的身分改從 token 來
@@ -78,7 +78,7 @@ def build_http_app(tools, gov, audit, table, host: str = "127.0.0.1"):
     # issuer_url 只是 SDK 的必填欄位；這裡不提供 OAuth 授權端點，token 由 `semantic_mcp token` 發
     auth = AuthSettings(issuer_url="http://localhost", resource_server_url=None)
     server = build_server(tools, gov, hook=hook, token_verifier=TableTokenVerifier(table), auth=auth)
-    return server.streamable_http_app(host=host)
+    return AuthFailureLog(server.streamable_http_app(host=host), audit)   # 401 也寫稽核紀錄（V-05）
 
 
 def build_stdio_server(tools, gov, audit):

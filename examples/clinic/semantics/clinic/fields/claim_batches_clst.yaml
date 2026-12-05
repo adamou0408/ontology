@@ -1,6 +1,6 @@
 id: claim_batches_clst
 name: 申報批次狀態
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

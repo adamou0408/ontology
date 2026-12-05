@@ -1,6 +1,6 @@
 id: doctors
 name: 醫師主檔
-status: draft
+status: approved
 aliases:
 - 醫師表
 description: 醫師的科別與『目前』主院區；醫師會跨院支援、也會調院，院區統計不要用這張表的 BRCD。

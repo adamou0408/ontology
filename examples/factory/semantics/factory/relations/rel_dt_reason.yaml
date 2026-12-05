@@ -1,0 +1,12 @@
+id: rel_dt_reason
+name: 停機紀錄 → 停機原因
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:47+00:00'
+from_fields:
+- dt_reason
+to_fields:
+- reason_code
+use_when: 停機紀錄要看原因類別（KAT）與型態（TYP）

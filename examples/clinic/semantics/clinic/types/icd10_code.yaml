@@ -1,6 +1,6 @@
 id: icd10_code
 name: ICD-10 診斷碼
-status: draft
+status: approved
 aliases:
 - 診斷碼
 - ICD10

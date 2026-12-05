@@ -1,0 +1,12 @@
+id: rel_ship_item
+name: 出貨 → 料件
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:51:51+00:00'
+from_fields:
+- ship_item
+to_fields:
+- prod_item
+use_when: 出貨的成品

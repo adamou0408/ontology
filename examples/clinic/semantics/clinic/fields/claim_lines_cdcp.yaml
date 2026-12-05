@@ -1,6 +1,6 @@
 id: claim_lines_cdcp
 name: 部分負擔點數
-status: draft
+status: approved
 provenance:
 - source: profiling
   by: builder

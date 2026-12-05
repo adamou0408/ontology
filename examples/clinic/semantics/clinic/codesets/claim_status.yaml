@@ -1,6 +1,6 @@
 id: claim_status
 name: 申報批次狀態
-status: draft
+status: approved
 aliases:
 - 批次狀態
 description: CLHD.CLST（由資料推得：X 批次與後一批內容完全相同且無審查紀錄）。

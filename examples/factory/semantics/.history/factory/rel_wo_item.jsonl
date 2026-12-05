@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:51:49+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "rel_wo_item", "name": "工單 → 料件", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:51:49+00:00"}], "from_fields": ["wo_item"], "to_fields": ["prod_item"], "use_when": "工單生產哪個料號（品名、單重）"}}

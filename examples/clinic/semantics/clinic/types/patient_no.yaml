@@ -1,6 +1,6 @@
 id: patient_no
 name: 病歷號
-status: draft
+status: approved
 aliases:
 - 病人編號
 - 病歷號碼

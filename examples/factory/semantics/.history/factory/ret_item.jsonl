@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:39+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ret_item", "name": "退貨料號", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:39+00:00"}], "table": "customer_returns", "column": "item_no", "meaning": "料號", "semantic_type": "item_no"}}

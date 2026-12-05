@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:50:47+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "con_approver", "name": "特採核准人", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:50:47+00:00"}], "table": "concessions", "column": "pzr", "meaning": "品保經理或廠長"}}

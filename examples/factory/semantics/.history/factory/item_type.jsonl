@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-05T18:47:20+00:00", "by": "builder", "action": "propose", "kind": "codeset", "target": "live", "content": {"id": "item_type", "name": "料件類型", "status": "draft", "provenance": [{"source": "profiling", "by": "builder", "at": "2026-12-05T18:47:20+00:00"}], "values": [{"code": "FG", "label": "成品"}, {"code": "RM", "label": "原物料"}]}}

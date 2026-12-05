@@ -1,0 +1,12 @@
+id: line_id
+name: 產線代號
+status: draft
+aliases:
+- 產線
+- 線別
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:46:54+00:00'
+examples:
+- L1

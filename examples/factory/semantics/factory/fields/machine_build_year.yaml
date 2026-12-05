@@ -1,0 +1,12 @@
+id: machine_build_year
+name: 機台出廠年
+status: draft
+aliases:
+- Baujahr
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:29+00:00'
+table: machines
+column: BAUJAHR
+meaning: 出廠年份（德文 Baujahr）

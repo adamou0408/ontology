@@ -48,9 +48,14 @@ def test_metric_value_is_aggregated_in_sql(root, monkeypatch):
 
 def test_metric_aggregates_match_python_semantics(root):
     s = Store(root)
-    for agg, want in [("count", 2), ("count_distinct", 2), ("avg", 65.0), ("ratio", 130)]:
+    for agg, want in [("count", 2), ("count_distinct", 2), ("avg", 65.0)]:
         s.objects["core.intake"].aggregate = agg
         assert gv.Governance._sql_value(s, "core.intake") == pytest.approx(want)
+    # T-012：比率比較「分子和 ÷ 分母和」（不是 SUM(分子)）；沒有分母欄回錯誤字串
+    s.objects["core.intake"].aggregate = "ratio"
+    assert "denominator" in gv.Governance._sql_value(s, "core.intake")
+    s.objects["core.intake"].sql = "SELECT d, amt AS value, amt * 4 AS denominator FROM orders WHERE ok = 'Y'"
+    assert gv.Governance._sql_value(s, "core.intake") == pytest.approx(0.25)
 
 
 def test_result_change_still_detected(root):
@@ -91,7 +96,7 @@ def test_approve_gold_check_fetches_one_row(root, monkeypatch):
     spy(monkeypatch, evaluation, calls)
     g = gov(root)
     g.update("intake", {"description": "補說明"})
-    assert g.approve("intake")["ok"]
+    assert gov(root, "bob").approve("intake")["ok"]
     gold = [(sql, lim) for sql, lim in calls if "orders" in sql]
     assert gold and all(lim == 1 for _, lim in gold)
 
@@ -223,7 +228,7 @@ def test_git_commit_after_effective_approve(root, tmp_path, monkeypatch):
     monkeypatch.setenv("SEMANTIC_GIT_COMMIT", "1")
     write(root, "sales/metrics/margin.yaml", SALES_MARGIN)
     alice, bob = gov(root, "alice"), gov(root, "bob")
-    alice.update("intake", {"definition": "新口徑"})
+    gov(root, "carol").update("intake", {"definition": "新口徑"})
     alice.approve("intake")
     assert _log(tmp_path) == ""                                 # 1/2 還沒生效：不提交
     assert bob.approve("intake")["effective"]
@@ -273,7 +278,7 @@ def test_approve_flags_untested_object(root):
 def test_approve_covered_object_is_not_flagged(root):
     g = gov(root)
     g.update("intake", {"description": "補說明"})
-    r = g.approve("intake")
+    r = gov(root, "bob").approve("intake")
     assert r["ok"] and "untested" not in r and r["evaluation"]["affected"]
 
 

@@ -1,0 +1,12 @@
+id: rep_start
+name: 報工開始時間
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:49:36+00:00'
+table: prod_reports
+column: bg_start
+meaning: 該段作業開始時間；生產日＝date(bg_start,'-8 hours')
+semantic_type: timestamp_s
+format: YYYY-MM-DD hh:mm:ss
