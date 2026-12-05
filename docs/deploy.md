@@ -25,6 +25,11 @@ T-015 起也拒絕 `pg_read_all_data`／`pg_write_all_data`（會繞過 1.1 節�
 監控請用另一個帳號，不要授予 server 用的角色。
 只有開發環境（mock 帳號是 superuser）可以設 `SEMANTIC_ALLOW_SUPERUSER=1` 放行。
 
+MySQL／MariaDB（T-030）：MCP 在語法層拒絕可執行註解 `/*! … */`、`/*M! … */`（含優化器提示的寫法）、
+`INTO OUTFILE`／`DUMPFILE`／`INTO @變數`，以及 `SLEEP`、`BENCHMARK`、`LOAD_FILE`、`GET_LOCK` 等函式。
+帳號仍要最小權限：只給 `SELECT`，不要給 `FILE`、`PROCESS`、`SUPER`，並設 `max_execution_time`。
+Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名，會正規化成 `postgresql`、`mssql`、`mysql`。
+
 ### 1.1 機密與個資欄位：在資料庫擋（R-03、R-19）
 
 語意層會把 `sensitivity: confidential`／`pii` 欄位在 query、fanout、profile 的結果裡遮罩成 `***`（D-034），

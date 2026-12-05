@@ -365,9 +365,9 @@ class Tools:
                 continue
             ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
             names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and t.name.lower() not in ctes}
-        out = {full for full, t in mine.items() if t.physical.lower() in names}
+        phys = {full: self.store._physical_name(full) for full in mine}   # 去掉 schema、引號、[..]（T-030 T29V-1）
+        out = {full for full, p in phys.items() if p in names}
         if fallback:
-            phys = {full: self.store._physical_name(full) for full in mine}
             hit = self.store._sql_tables(sql, dialect, set(phys.values()))
             out |= {full for full, p in phys.items() if p in hit}
         return [full for full in mine if full in out]

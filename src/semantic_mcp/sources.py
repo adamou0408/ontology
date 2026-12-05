@@ -60,6 +60,10 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
                        "pg_stat_get_",
                        # pg_stat_statements(true)：同名檢視的函式版本（T-019 VD-1）
                        "pg_stat_statements")
+# MySQL／MariaDB 會佔住連線、讀伺服器檔案、拿鎖或執行系統指令的函式（T-030；名稱完全相同才擋，全部小寫比對）
+_DENY_FUNCS = {"sleep", "benchmark", "load_file", "get_lock", "release_lock", "release_all_locks", "is_free_lock",
+               "is_used_lock", "master_pos_wait", "source_pos_wait", "wait_for_executed_gtid_set",
+               "wait_until_sql_thread_after_gtids", "sys_exec", "sys_eval", "sys_get", "sys_set"}
 # 這些系統表／檢視看得到別人的 SQL、密碼雜湊、伺服器設定檔（R-19）
 _DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping", "pg_user_mappings",
                 "pg_hba_file_rules", "pg_ident_file_mappings", "pg_file_settings", "pg_stat_statements",
@@ -92,8 +96,19 @@ def clean(sql: str) -> str:
 
 def guard(sql: str, dialect: str | None = None) -> str:
     """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。"""
+    from .store import canonical_dialect, mysql_exec_comment
     body = clean(sql)
+    if canonical_dialect(dialect) in ("mysql", None) and mysql_exec_comment(body):
+        # MySQL 會執行 /*! … */、/*M! … */ 的內容，sqlglot 卻當註解略過：內容不經檢查，一律拒絕（T-030）
+        raise RejectedSQL("含 MySQL 可執行註解 /*! … */ 或 /*M! … */（裡面的 SQL 會被執行但不經唯讀檢查），拒絕執行")
     probe = _PARAM.sub("NULL", body)  # :param 先換掉，讓解析器看得懂
+    try:
+        toks = sqlglot.tokenize(probe, read=parse_dialect(dialect))
+    except Exception:  # noqa: BLE001  斷詞失敗時下面的解析也會失敗並拒絕
+        toks = []
+    for a, b in zip(toks, toks[1:]):
+        if a.text.upper() == "INTO" and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
+            raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
     try:
         stmts = [s for s in sqlglot.parse(probe, read=parse_dialect(dialect)) if s is not None]
     except sqlglot.errors.ParseError as e:
@@ -108,7 +123,7 @@ def guard(sql: str, dialect: str | None = None) -> str:
             raise RejectedSQL(f"查詢裡含有不允許的 {type(node).__name__}")
         if isinstance(node, exp.Func):
             fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
-            if fname.startswith(_DENY_FUNC_PREFIXES):
+            if fname.startswith(_DENY_FUNC_PREFIXES) or fname in _DENY_FUNCS:
                 raise RejectedSQL(f"查詢裡含有不允許的函式 {fname}（會讀伺服器檔案、執行字串裡的 SQL、佔住連線或連到別處）")
             for arg in node.iter_expressions():
                 if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name) \

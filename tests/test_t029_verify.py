@@ -177,7 +177,6 @@ def test_skeleton_linear_100k(sql):
 
 # ====================================================================== 新發現
 
-@pytest.mark.xfail(strict=True, reason="T29V-1：tables_in_sql 用 t.physical 原字串比 sqlglot 的表名，含 schema 或引號的 physical 永遠比不到")
 @pytest.mark.parametrize("dialect,physical,sql", [
     ("postgresql", "erp.ch_dan", "SELECT ch_qty FROM erp.ch_dan"),
     ("postgresql", '"erp"."ch_dan"', 'SELECT ch_qty FROM "erp"."ch_dan"'),
@@ -205,7 +204,6 @@ def _sqlite_rows(sql: str):
     return c.execute(sql).fetchall()
 
 
-@pytest.mark.xfail(strict=True, reason="T29V-2：_scan 不認 [..] 與反引號識別字，裡面的 -- 讓後面的表被當成註解")
 @pytest.mark.parametrize("src,sql", [
     ({"dialect": "sqlite", "dev_url": "sqlite://"}, "SELECT ch_qty AS value FROM [a--] JOIN ch_dan c ON 1=1"),
     ({"dialect": "mssql", "dev_url": "sqlite://"}, "SELECT ch_qty AS value FROM [a--] JOIN ch_dan c ON 1=1"),
@@ -217,7 +215,6 @@ def test_bracket_backtick_ident_hides_table_object_path(tmp_path, src, sql):
     assert _bound(tmp_path, src, sql)
 
 
-@pytest.mark.xfail(strict=True, reason="T29V-2：[..]／反引號識別字（別名）裡的文字被當成條件，規則看起來有寫")
 @pytest.mark.parametrize("src,sql", [
     ({"dialect": "sqlite", "dev_url": "sqlite://"}, "SELECT ch_qty FROM ch_dan AS [ch_lx = 'N']"),
     ({"dialect": "sqlite", "dev_url": "sqlite://"}, "SELECT ch_qty FROM ch_dan AS `ch_lx = 'N'`"),

@@ -47,14 +47,40 @@ _IDENT_CHAR = re.compile("[A-Za-z0-9_$\u0080-\U0010FFFF]")
 _SIMPLE_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 _DOLLAR_TAG = re.compile("\\$([A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_\u0080-\U0010FFFF]*)?\\$")
 _QMARK = "\x01"          # 雙引號識別字的暫時標記（norm_sql 用）
+_IMARK = "\x02"          # 反引號、[..] 識別字的暫時標記（norm_sql 用；SQLite 不會把它們當字串，T-030 T29V-2）
 
 
-def _scan(sql: str, mode: str = "std", mark_idents: bool = False) -> str:
+def _ident_token(inner: str, mark: str) -> str:
+    """引號識別字的正規化寫法：簡單名稱留名稱（前後加標記），其他（含空白、運算子、引號）換成固定的雜湊名稱，
+    讓識別字的內容不會被當成 SQL 條件（T-021 T20V-2；T-030 T29V-2）。"""
+    if _SIMPLE_IDENT.fullmatch(inner):
+        return mark + inner + mark
+    import hashlib
+    return " qid_" + hashlib.sha1(inner.encode("utf-8")).hexdigest()[:10] + " "
+
+
+def _close(sql: str, i: int, end: str) -> int:
+    """從 sql[i]（開頭的引號）找對應的結尾位置；end 連寫兩次是跳脫。找不到回 len(sql)。"""
+    j, n = i + 1, len(sql)
+    while j < n:
+        if sql[j] == end:
+            if j + 1 < n and sql[j + 1] == end:
+                j += 2
+                continue
+            return j
+        j += 1
+    return n
+
+
+def _scan(sql: str, mode: str = "std", mark_idents: bool = False, brackets: list | None = None) -> str:
     """依方言掃描 SQL：去掉註解（換成一個空白），字串常數與引號識別字原樣保留（T-020；T-021 T20V-1）。
     mode：std＝標準 SQL（'' 跳脫、註解不巢狀；SQLite 也是）；pg＝PostgreSQL（另有巢狀 /* */、E'…' 反斜線跳脫、
     $tag$…$tag$ 字串）。PostgreSQL 的 E 字串與 $ 字串改寫成標準的 '…'（內容相同）。
     mark_idents：雙引號識別字改成 _QMARK 標記（簡單名稱）或固定的雜湊名稱（含空白、運算子、引號的名稱），
-    讓識別字的內容不會被當成 SQL 條件（T-021 T20V-2）。"""
+    讓識別字的內容不會被當成 SQL 條件（T-021 T20V-2）。
+    反引號識別字（MySQL、SQLite）兩種 mode 都認；[..] 識別字（SQL Server、SQLite）只有 std 認（PostgreSQL 的 [ 是陣列下標）。
+    識別字裡的 --、/*、引號不算註解或字串；mark_idents 時改成 _IMARK 標記或雜湊名稱（T-030 T29V-2）。
+    mark_idents＝False 時識別字原樣保留。brackets 給了清單時，把每個 [..] 識別字的內容加進去。"""
     out: list[str] = []
     i, n = 0, len(sql)
 
@@ -98,11 +124,18 @@ def _scan(sql: str, mode: str = "std", mark_idents: bool = False) -> str:
             tok = sql[i:j + 1]
             if c == '"' and mark_idents:
                 inner = tok[1:-1].replace('""', '"') if tok.endswith('"') and len(tok) > 1 else tok[1:]
-                if _SIMPLE_IDENT.fullmatch(inner):
-                    tok = _QMARK + inner + _QMARK
-                else:
-                    import hashlib
-                    tok = " qid_" + hashlib.sha1(inner.encode("utf-8")).hexdigest()[:10] + " "
+                tok = _ident_token(inner, _QMARK)
+            out.append(tok)
+            i = j + 1
+        elif c == "`" or (c == "[" and mode != "pg"):
+            end = "`" if c == "`" else "]"
+            j = _close(sql, i, end)
+            tok = sql[i:j + 1]
+            if brackets is not None and c == "[":
+                brackets.append(tok[1:-1] if j < n else tok[1:])
+            if mark_idents:
+                inner = tok[1:j - i].replace(end * 2, end) if j < n else tok[1:]
+                tok = _ident_token(inner, _IMARK)
             out.append(tok)
             i = j + 1
         elif sql.startswith("--", i):
@@ -150,12 +183,14 @@ def _norm_one(sql: str, mode: str) -> str:
         s = re.sub(rf"({_CMP}) {q}([^{q}]*){q}", r"\1 '\2'", s)
         s = re.sub(rf"\bin \(([^()]*)\)",
                    lambda m: "in (" + re.sub(rf"{q}([^{q}]*){q}", r"'\1'", m.group(1)) + ")", s)
-    s = s.replace(_QMARK, "")
+    s = s.replace(_QMARK, "").replace(_IMARK, "")
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
 
 
 # MySQL 的 /*! … */ 與 MariaDB 的 /*M! … */ 都會執行（T-029 T28V-2）
 _EXEC_COMMENT = re.compile(r"/\*M?!")
+# 方言不明時 [..] 裡出現這些就算歧義（T-030 T29V-2）
+_BRACKET_RISKY = ("'", '"', "`", "--", "/*", "*/", "$")
 
 
 def _skeleton(sql: str, backslash: bool) -> str:
@@ -192,9 +227,10 @@ def _skeleton(sql: str, backslash: bool) -> str:
     return "".join(out)
 
 
-def _mysql_markers(sql: str, backslash: bool) -> bool:
+def _mysql_markers(sql: str, backslash: bool, dashes: bool = True) -> bool:
     """字串常數、引號識別字、一般註解之外，有沒有 /*!（或 MariaDB 的 /*M!）或後面不接空白的 --（MySQL 與標準解讀不同的寫法，T25V-3）。
-    backslash＝True 時字串裡的反斜線當跳脫（MySQL 的解讀）；呼叫端兩種都試，任一種找到就算。"""
+    backslash＝True 時字串裡的反斜線當跳脫（MySQL 的解讀）；呼叫端兩種都試，任一種找到就算。
+    dashes＝False（T-030，guard 用）：只找 /*! 與 /*M!，照 MySQL 的讀法——--x 不是註解、# 到行尾是註解。"""
     i, n = 0, len(sql)
     while i < n:
         c = sql[i]
@@ -216,14 +252,26 @@ def _mysql_markers(sql: str, backslash: bool) -> bool:
         elif sql.startswith("/*", i):
             j = sql.find("*/", i + 2)
             i = n if j < 0 else j + 2
+        elif c == "#" and not dashes:
+            j = sql.find("\n", i)
+            i = n if j < 0 else j + 1
         elif sql.startswith("--", i):
             if i + 2 >= n or not sql[i + 2].isspace():
-                return True
+                if dashes:
+                    return True
+                i += 2                        # MySQL：--x 是兩個減號，不是註解，後面照樣要看
+                continue
             j = sql.find("\n", i)
             i = n if j < 0 else j + 1
         else:
             i += 1
     return False
+
+
+def mysql_exec_comment(sql: str) -> bool:
+    """字串常數、引號識別字、一般註解之外有沒有 MySQL 的 /*! … */ 或 MariaDB 的 /*M! … */（會執行的註解）。
+    反斜線跳脫與否兩種解讀都試，任一種找到就算（T-030：guard 一律拒絕）。"""
+    return bool(_EXEC_COMMENT.search(sql)) and (_mysql_markers(sql, True, False) or _mysql_markers(sql, False, False))
 
 
 def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
@@ -232,23 +280,35 @@ def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
     出現就算歧義（T-022 T21V-6；T-025 T24V-2）。其他方言（含不知道）：標準規則與 PostgreSQL 規則解讀不同就算歧義。"""
     if dialect == "postgresql":
         return False
-    if dialect == "mysql" and (any(x in sql for x in ("#", "\\")) or _EXEC_COMMENT.search(sql)
+    if dialect == "mysql" and (any(x in sql for x in ("#", "\\")) or mysql_exec_comment(sql)
                                or re.search(r"--(?!\s)", sql)):
         return True
     if not dialect and ("/*" in sql or "--" in sql) and (_mysql_markers(sql, False) or _mysql_markers(sql, True)):
         return True                  # 方言不明（T-028 T25V-3）：可能是 MySQL，/*! */ 會執行、--1 是兩個減號
     if not dialect and "\\" in sql and _skeleton(sql, False) != _skeleton(sql, True):
         return True                  # 方言不明（T-029 T28V-3）：反斜線讓 MySQL 與標準的字串邊界不同
-    return _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True)
+    if "[" in sql and not dialect:
+        # 方言不明（T-030 T29V-2）：[..] 在 SQL Server／SQLite 是識別字，在 PostgreSQL 是陣列下標；
+        # 裡面有引號或註解符號時，兩種讀法的字串與註解邊界可能不同 → 判斷不了
+        inner: list[str] = []
+        _scan(sql, "std", brackets=inner)
+        if any(any(x in b for x in _BRACKET_RISKY) for b in inner):
+            return True
+    # 識別字原樣保留來比（標記只在 std 認 [..] 時才會不同，不能因此算歧義）
+    return _scan(sql, "std") != _scan(sql, "pg")
+
 
 
 _MYSQL_SCHEMES = ("mysql", "mariadb")
+# 別名（sqlglot 等工具的寫法）→ Source.dialect 的標準名稱（T-030）
+_DIALECT_ALIASES = {"postgres": "postgresql", "tsql": "mssql"}
 
 
 def canonical_dialect(d: str | None) -> str | None:
-    """方言名稱正規化（T-029）：去掉前後空白、轉小寫，mariadb 當 mysql。空的回 None。"""
-    d = (d or "").strip().lower()
-    return None if not d else "mysql" if d in _MYSQL_SCHEMES else d
+    """方言名稱正規化（T-029）：去掉前後空白、轉小寫，mariadb 當 mysql。空的回 None。
+    T-030：postgres → postgresql、tsql → mssql，去掉 +驅動 後綴。"""
+    d = (d or "").strip().lower().split("+", 1)[0].strip()     # mysql+pymysql 這類驅動寫法只看方言（T-030）
+    return None if not d else "mysql" if d in _MYSQL_SCHEMES else _DIALECT_ALIASES.get(d, d)
 
 
 def source_dialect(src) -> str | None:
