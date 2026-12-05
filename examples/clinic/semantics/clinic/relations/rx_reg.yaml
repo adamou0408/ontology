@@ -1,0 +1,12 @@
+id: rx_reg
+name: 處方 → 掛號
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:29+00:00'
+from_fields:
+- prescriptions_rgno
+to_fields:
+- registrations_rgno
+use_when: 處方屬於哪次看診

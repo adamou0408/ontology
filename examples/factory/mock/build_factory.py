@@ -644,7 +644,7 @@ def quality_and_shipping(w: World):
         bl = bin_draw(n_s, min(0.5, base))
         ok = bl <= ac
         j1 = nid("FQ", t1)
-        sy = "Y" if trial and (g["lx"] == "TR" or R.random() < 0.9) else None
+        sy = "Y" if trial else None
         jy.append((j1, "FQC", lot["lot"], g["gd_no"], g["item"], ts(t1), lot["qty"], n_s, bl,
                    "Y" if ok else "N", 1, None, sy, f"QC{R.randint(1, 9):02d}"))
         defects(j1, lot["line"], bl)
@@ -711,7 +711,7 @@ def quality_and_shipping(w: World):
     # 退貨
     for lot, sd, q, cno in shipped_lots:
         g = lot["gd"]
-        p = 0.045 if g["lx"] == "MP" else 0.0
+        p = 0.07 if g["lx"] == "MP" else 0.0
         if lot["line"] == "L2":
             p *= 1.4
         if R.random() >= p:

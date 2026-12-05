@@ -1,0 +1,12 @@
+id: claim_patient
+name: 申報案件 ↔ 病人
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:50+00:00'
+from_fields:
+- claim_lines_cdpt
+to_fields:
+- patients_ptno
+use_when: 跨系統取病人資料

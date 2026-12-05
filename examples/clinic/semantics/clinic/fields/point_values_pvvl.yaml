@@ -1,0 +1,11 @@
+id: point_values_pvvl
+name: 點值
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:31:57+00:00'
+table: point_values
+column: PVVL
+meaning: 該費用年月 1 點＝多少元（約 0.93–0.96）；申報金額、核定金額都要乘上
+format: 元／點

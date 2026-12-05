@@ -1,0 +1,12 @@
+id: line_batch
+name: 申報案件 → 批次
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:55+00:00'
+from_fields:
+- claim_lines_clid
+to_fields:
+- claim_batches_clid
+use_when: 取費用年月、院區、批次狀態（排除撤回批次一定要走這條）

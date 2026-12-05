@@ -1,0 +1,12 @@
+id: reg_patient
+name: 掛號 → 病人
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:15+00:00'
+from_fields:
+- registrations_ptno
+to_fields:
+- patients_ptno
+use_when: 查掛號屬於哪位病人、取身分別與測試病歷註記（排除測試病歷一定要走這條）

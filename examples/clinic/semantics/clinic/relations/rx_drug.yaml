@@ -1,0 +1,12 @@
+id: rx_drug
+name: 處方 → 藥品
+status: draft
+provenance:
+- source: profiling
+  by: builder
+  at: '2026-12-05T18:32:31+00:00'
+from_fields:
+- prescriptions_dgcd
+to_fields:
+- drugs_dgcd
+use_when: 取藥品名稱與單價
