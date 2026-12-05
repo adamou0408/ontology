@@ -708,12 +708,12 @@ class Tools:
 
     def compute(self, metric: str, period=None, group_by: list[str] | None = None, filters: dict | None = None,
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
-                fill_zero: bool = False, limit: int = 1000) -> dict:
-        return Computer(self.store, self.package).compute(metric, period, group_by, filters, order, top, ratio_to,
-                                                          compare, fill_zero, limit)
+                fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
+        return Computer(self.store, self.package, self.today).compute(
+            metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
 
     def list_dimensions(self, metric: str) -> dict:
-        return Computer(self.store, self.package).list_dimensions(metric)
+        return Computer(self.store, self.package, self.today).list_dimensions(metric)
 
     # ------------------------------------------------------------ fanout（T-004）
 
@@ -795,14 +795,15 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     def compute(metric: str, period: str | dict | None = None, group_by: list[str] | None = None,
                 filters: dict | None = None, order: str | None = None, top: int | None = None,
                 ratio_to: str | None = None, compare: str | dict | None = None, fill_zero: bool = False,
-                limit: int = 1000) -> dict:
+                limit: int = 1000, via: list[str] | None = None) -> dict:
         """受控計算（指標問題優先用這個，不必寫 SQL）：伺服器用核可的指標 SQL、關聯、欄位組查詢並執行，回傳結果與實際 SQL。
         metric：指標 id。period：YYYY、YYYYQn、YYYYHn、YYYYMM、YYYYMMDD、"起..迄" 或 {"from","to"}（兩端都含）；不給＝全部期間。
         group_by：維度 id 清單（欄位 id、指標輸出欄，或 month／quarter／year／day）；可用維度見 list_dimensions(metric)。
         filters：{維度: 值} 或 {維度: [值…]}（IN）或 {維度: {"op": "=|!=|in|not_in|>|>=|<|<=", "value": 值}}；代碼欄位可用代碼名稱。
         top：前 N 名（RANK，同值並列；值為 0 的不列入）；order：desc／asc（依值）。ratio_to：另一指標，同維度同期間相除。
-        compare：另一期間，回 compare_value、diff、growth（小數）。fill_zero：範圍內每個組合都列出，沒資料的值為 0。"""
-        return tools.compute(metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit)
+        compare：另一期間，回 compare_value、diff、growth（小數）。fill_zero：範圍內每個組合都列出，沒資料的值為 0。
+        via：維度有多條路徑時，指定要經過的鍵欄、關聯或表 id（只沿多對一關聯）。"""
+        return tools.compute(metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
 
     def list_dimensions(metric: str) -> dict:
         """一個指標可用的分組／篩選維度（欄位 id、指標輸出欄、時間粒度）與每個維度怎麼接到的路徑。"""

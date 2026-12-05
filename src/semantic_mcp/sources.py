@@ -199,6 +199,7 @@ def sample_sql(url: str, table: str, cols: list[str], n: int) -> str:
 
 
 # ------------------------------------------------------------ 時間粒度與比較（T-011 compute 用；方言差異只在這裡）
+# 回傳 sqlglot 運算式（D-037：compute 用 AST 組 SQL），產生 SQL 時再依方言輸出（例如 TimeToStr → to_char／strftime）。
 
 GRAINS = ("day", "month", "quarter", "year")
 
@@ -211,39 +212,46 @@ def _date_positions(fmt: str) -> tuple[int, int, int]:
     return y, m, d
 
 
-def time_bucket_sql(dialect: str, expr: str, grain: str, fmt: str = "", base: str = "string") -> str:
-    """時間欄 → 粒度桶位的 SQL 運算式。桶位一律是字串：day=YYYYMMDD、month=YYYYMM、quarter=YYYYQn、year=YYYY。
-    fmt 是字串日期的格式（例如 YYYYMMDD）；base="date" 或沒有 fmt 代表資料庫的日期型別。"""
+def _num(n: int) -> exp.Expression:
+    return exp.Literal.number(n)
+
+
+def _quarter(year: exp.Expression, month: exp.Expression) -> exp.Expression:
+    q = exp.Div(this=exp.Paren(this=exp.Add(this=exp.cast(month, "int"), expression=_num(2))), expression=_num(3),
+                typed=True)
+    return exp.DPipe(this=exp.DPipe(this=year, expression=exp.Literal.string("Q")), expression=exp.cast(q, "text"))
+
+
+def time_bucket(col: exp.Expression, grain: str, fmt: str = "", base: str = "string") -> exp.Expression:
+    """時間欄 → 粒度桶位運算式。桶位一律是字串：day=YYYYMMDD、month=YYYYMM、quarter=YYYYQn、year=YYYY。
+    fmt 是字串日期的格式（例如 YYYYMMDD，用 substr 取位置）；base="date" 或沒有 fmt 代表資料庫的日期型別。"""
     if grain not in GRAINS:
         raise ValueError(f"不支援的時間粒度 {grain}；可用：{'、'.join(GRAINS)}")
     if base == "date" or not fmt:
-        pat = {"postgresql": {"day": "YYYYMMDD", "month": "YYYYMM", "year": "YYYY"},
-               "sqlite": {"day": "%Y%m%d", "month": "%Y%m", "year": "%Y"}}.get(dialect)
-        if pat is None:
-            raise ValueError(f"方言 {dialect} 還不支援日期型別的時間粒度")
-
-        def fn(p: str) -> str:
-            return f"to_char({expr}, '{p}')" if dialect == "postgresql" else f"strftime('{p}', {expr})"
+        def f(p: str) -> exp.Expression:
+            return exp.TimeToStr(this=col.copy(), format=exp.Literal.string(p))
         if grain == "quarter":
-            month = f"CAST({fn(pat['month'])} AS INTEGER) % 100"
-            return f"{fn(pat['year'])} || 'Q' || CAST(({month} + 2) / 3 AS TEXT)"
-        return fn(pat[grain])
+            return _quarter(f("%Y"), f("%m"))
+        return f({"day": "%Y%m%d", "month": "%Y%m", "year": "%Y"}[grain])
     y, m, d = _date_positions(fmt)
-    year = f"substr({expr}, {y + 1}, 4)"
-    month = f"substr({expr}, {m + 1}, 2)"
+
+    def sub(start: int, n: int) -> exp.Expression:
+        return exp.Substring(this=col.copy(), start=_num(start + 1), length=_num(n))
     if grain == "year":
-        return year
-    if grain == "month":
-        return f"{year} || {month}"
+        return sub(y, 4)
     if grain == "quarter":
-        return f"{year} || 'Q' || CAST((CAST({month} AS INTEGER) + 2) / 3 AS TEXT)"
+        return _quarter(sub(y, 4), sub(m, 2))
+    month = exp.DPipe(this=sub(y, 4), expression=sub(m, 2))
+    if grain == "month":
+        return month
     if d < 0:
         raise ValueError(f"日期格式 {fmt!r} 沒有日，不能用 day 粒度")
-    return f"{year} || {month} || substr({expr}, {d + 1}, 2)"
+    return exp.DPipe(this=month, expression=sub(d, 2))
 
 
 def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
-    """期間邊界（datetime.date）→ 要綁定的參數值：字串日期依 fmt 排版；日期型別在 PostgreSQL 綁 date、其他方言綁 ISO 字串。"""
+    """期間邊界或基準日（datetime.date）→ 綁定的參數值，用欄位原生格式（D-037：不對欄位套函式，索引仍可用）。
+    字串日期依 fmt 排版；日期型別在 PostgreSQL 綁 date、其他方言綁 ISO 字串。"""
     if base == "date" or not fmt:
         return d if dialect == "postgresql" else d.isoformat()
     _date_positions(fmt)
@@ -251,6 +259,6 @@ def time_bound(dialect: str, d, fmt: str = "", base: str = "string"):
     return out.replace("DD", f"{d.day:02d}") if "DD" in fmt else out
 
 
-def null_safe_eq(dialect: str, a: str, b: str) -> str:
-    """兩邊都是 NULL 也算相等的比較（合併兩組彙總結果時用）。"""
-    return f"{a} IS {b}" if dialect == "sqlite" else f"{a} IS NOT DISTINCT FROM {b}"
+def null_safe_eq(a: exp.Expression, b: exp.Expression) -> exp.Expression:
+    """兩邊都是 NULL 也算相等（PostgreSQL：IS NOT DISTINCT FROM；SQLite：IS）。"""
+    return exp.NullSafeEQ(this=a, expression=b)

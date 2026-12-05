@@ -83,6 +83,37 @@ def lib(tmp_path):
                                           "sql": "SELECT member AS member_id, fee AS value FROM loans WHERE ok = 'Y'",
                                           "uses": ["loans"], **meta("無時間指標")})
     write(r, "lib/metrics/draft_metric.yaml", {"name": "草稿指標", "source": "db", "sql": "SELECT 1 AS value"})
+    # D-037：宣告 outputs（欄名不必照慣例）、兩個同型別鍵欄（路徑有歧義）、存量型、:as_of、aggregate: ratio、n-n 關聯
+    decl = "SELECT l.out_on AS d, l.member AS who, {extra}l.fee AS amount FROM loans l WHERE l.ok = 'Y'"
+    outs = [{"column": "d", "type": "ymd"}, {"column": "who", "type": "member_id"}, {"column": "amount"}]
+    write(r, "lib/metrics/fees_declared.yaml", {"name": "借閱費（宣告）", "source": "db", "sql": decl.format(extra=""),
+                                                "value_column": "amount", "outputs": outs, "time_field": "loan_date",
+                                                "uses": ["loans"], **meta("借閱費宣告")})
+    write(r, "lib/metrics/pair_fees.yaml", {"name": "雙鍵借閱費", "source": "db",
+                                            "sql": decl.format(extra="l.member AS payer, "), "value_column": "amount",
+                                            "outputs": outs + [{"column": "payer", "type": "member_id"}],
+                                            "time_field": "loan_date", "uses": ["loans"], **meta("雙鍵借閱費")})
+    write(r, "lib/metrics/fees_snapshot.yaml", {"name": "借閱費存量", "source": "db", "additivity": "snapshot",
+                                                "sql": base.format(v="l.fee AS value"), "time_field": "loan_date",
+                                                "uses": ["loans"], **meta("借閱費存量")})
+    write(r, "lib/metrics/due_fees.yaml", {"name": "基準日前借閱費", "source": "db", "time_field": "loan_date",
+                                           "sql": base.format(v="l.fee AS value") + " AND l.out_on < :as_of",
+                                           "uses": ["loans"], **meta("基準日前借閱費")})
+    write(r, "lib/metrics/fee_ratio.yaml", {"name": "舊式比率", "source": "db", "aggregate": "ratio",
+                                            "value_column": "numerator", "time_field": "loan_date",
+                                            "sql": base.format(v="l.fee AS numerator, 1 AS denominator"),
+                                            "uses": ["loans"], **meta("舊式比率")})
+    write(r, "lib/tables/cards.yaml", {"name": "借書證", "source": "db", "physical": "cards", "grain": "一張證",
+                                       "keys": ["card"], **OK})
+    write(r, "lib/fields/card_holder.yaml", {"name": "持證人", "table": "cards", "column": "holder", "meaning": "m",
+                                             **OK})
+    write(r, "lib/fields/card_color.yaml", {"name": "證顏色", "table": "cards", "column": "color", "meaning": "c", **OK})
+    write(r, "lib/relations/member_cards.yaml", {"name": "會員 ↔ 借書證", "from_fields": ["member_no"],
+                                                 "to_fields": ["card_holder"], "cardinality": "n-n", "use_when": "x",
+                                                 **OK})
+    write(r, "lib/relations/member_cards_1n.yaml", {"name": "會員 → 多張借書證", "from_fields": ["member_no"],
+                                                    "to_fields": ["card_holder"], "cardinality": "1-n",
+                                                    "use_when": "x", **OK})
     store = Store(r)
     assert store.errors() == [], "\n".join(map(str, store.errors()))
     return Tools(store, "lib", today="2026-12-01"), f"sqlite:///{db}"
@@ -194,6 +225,44 @@ def test_period_parser():
     assert parse_period(None) is None
 
 
+def test_declared_outputs_and_conventions(lib):
+    t, url = lib
+    r = t.compute("fees_declared", period="2026Q4", group_by=["branch_title", "month"])
+    assert rows(r) == rows(t.compute("fees", period="2026Q4", group_by=["branch_title", "month"]))
+    assert "conventions" not in r and "conventions" in t.compute("fees")
+    d = t.list_dimensions("fees_declared")
+    assert d["outputs_declared"] is True and d["time_column"] == "d" and d["key_columns"] == {"who": "lib.member_id"}
+
+
+def test_only_many_to_one_and_ambiguous_paths_need_via(lib):
+    t, url = lib
+    ids = {x["id"] for x in t.list_dimensions("fees")["dimensions"]}
+    assert "card_color" not in ids                       # n-n 與 1-n（往多的那邊）都不走
+    e = t.compute("pair_fees", group_by=["branch_title"])
+    assert "多條路徑" in e["error"] and len(e["paths"]) == 2
+    r = t.compute("pair_fees", group_by=["branch_title"], via=["payer"])
+    assert rows(r) == rows(t.compute("fees", group_by=["branch_title"]))
+    assert "多條路徑" in t.compute("pair_fees", filters={"member_kind": "S"})["error"]
+
+
+def test_snapshot_ratio_aggregate_and_as_of(lib):
+    t, url = lib
+    assert "存量型" in t.compute("fees_snapshot", period="202611", compare="202610")["error"]
+    assert "存量型" in t.compute("fees_snapshot", group_by=["month"])["error"]
+    assert rows(t.compute("fees_snapshot", period="202611"))                # 單一期間仍可
+    assert "ratio_to" in t.compute("fee_ratio")["error"]
+    r = t.compute("due_fees")
+    assert r["params"]["as_of"] == "2026-12-01" and any("as_of" in a for a in r["applied"])
+    assert rows(r) == gold(url, "SELECT SUM(fee) FROM loans WHERE ok='Y' AND out_on < '2026-12-01'")
+
+
+def test_sql_is_built_from_ast_not_ai_text(lib):
+    t, _ = lib
+    r = t.compute("fees", period="202610", group_by=["branch_title"], filters={"member_kind": ["S"]}, top=2)
+    assert ":f0" in r["sql"] and ":cur_from" in r["sql"] and "'2026-10-01'" not in r["sql"]
+    assert '"m"."doc_date" >= :cur_from' in r["sql"] or 'm."doc_date" >= :cur_from' in r["sql"]   # 欄位不套函式
+
+
 def test_query_marks_free_sql_and_tools_registered(lib):
     t, _ = lib
     r = t.query("SELECT 1 AS x")
@@ -249,7 +318,6 @@ CASES = {   # holdout2 題號 → compute 參數、取哪些欄對照 gold
     "G10": (dict(metric="order_intake", period="202608", group_by=["customer_name"], top=1), ["customer_name"]),
     "G11": (dict(metric="returns_amount", group_by=["month"], top=1), ["month"]),
     "G12": (dict(metric="revenue", period="202610", group_by=["salesperson_name"]), ["salesperson_name", "value"]),
-    "G13": (dict(metric="ar_collection_rate", period="202611", filters={"customer_region": "S"}), ["value"]),
     "G15": (dict(metric="ar_balance", group_by=["customer_id"], top=1), ["customer_id"]),
     "G17": (dict(metric="returns_amount", period="2026-06..2026-11", group_by=["month"],
                  filters={"customer_region": "東區"}, fill_zero=True), ["month", "value"]),
@@ -273,6 +341,11 @@ def test_core_holdout2_matches_gold(core, qid):
         got.append([d[c] for c in pick])
     want = [list(x) for x in run(url, qs[qid]["gold"])[1]]
     assert _norm(got) == _norm(want), (r["sql"], got, want)
+
+
+def test_core_ratio_metric_refused(core):
+    comp, _, _ = core
+    assert "ratio_to" in comp.compute("ar_collection_rate", period="202611")["error"]
 
 
 def test_core_metric_without_time_column_reports_error(core):
