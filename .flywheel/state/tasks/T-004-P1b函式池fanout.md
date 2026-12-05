@@ -1,6 +1,6 @@
 # T-004：P1b 函式池 fan-out
 
-- 狀態：待驗收
+- 狀態：完成（獨立驗收 PASS WITH ISSUES → 8 項修正後全綠）
 - 執行角色：implementer（獨立 agent）；驗收由另一個 agent
 - 擁有者：lead
 - 追溯：docs/architecture.md 3.7；H-003 R1–R7；D-008、D-009、D-013
