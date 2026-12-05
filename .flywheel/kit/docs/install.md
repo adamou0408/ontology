@@ -98,7 +98,7 @@ flowchart LR
 
 ## 升級
 
-從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
+從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。kit 內有檔案和原版不同時，`bootstrap` 會停下並列出它們：先把要保留的修改搬到 `.flywheel/local/skills/`，並把原名加進 `project.json` 的 `disabled`（否則 kit 版與 local 版會同時出現），再重新升級；確定不要這些修改才加 `--force`。
 
 ## 卸載
 
