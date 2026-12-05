@@ -45,7 +45,7 @@ except ImportError:                    # pragma: no cover
 from .check import check_sql
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
-from .sources import clean, columns as physical_columns, quote, run, sample_sql, url_for
+from .sources import clean, columns as physical_columns, quote, run, safe_error, sample_sql, url_for
 from .store import Problem, Store, norm_sql, pick_package
 
 HISTORY = ".history"
@@ -710,7 +710,7 @@ class Governance:
                     try:   # 這裡只需要知道 gold「有沒有結果」：只取第一列（R-08，不把整個結果拉回來）
                         gold_cache[key] = rows(url, q["gold"], cap=1, strict=False)
                     except Exception as e:  # noqa: BLE001
-                        gold_cache[key] = f"gold SQL 錯誤：{str(e).splitlines()[0]}"
+                        gold_cache[key] = f"gold SQL 錯誤：{safe_error(e)}"
                 res = gold_cache[key]
                 if isinstance(res, str):
                     reasons.append(res)
@@ -729,7 +729,7 @@ class Governance:
         try:
             problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache)
         except Exception as e:  # noqa: BLE001
-            return {"error": f"驗收題無法執行：{str(e).splitlines()[0]}"}
+            return {"error": f"驗收題無法執行：{safe_error(e)}"}
         sc = self.score(self.store, gold_cache=cache)
         ok = sum(1 for r in sc.values() if r["ok"])
         return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
@@ -758,7 +758,7 @@ class Governance:
         try:
             run(url_for(self.store.objects[src], self.store.root.parent), "SELECT 1")
         except Exception as e:  # noqa: BLE001
-            return f"驗收題的資料庫連不上，不能核可：{str(e).splitlines()[0]}"
+            return f"驗收題的資料庫連不上，不能核可：{safe_error(e)}"
         return None
 
     @staticmethod
@@ -782,7 +782,7 @@ class Governance:
                             "avg": f"AVG({c})"}.get(obj.aggregate, f"SUM({c})")
             _, rs = run(url, f"SELECT {expr} FROM (\n{body}\n) q", limit=1)
         except Exception as e:  # noqa: BLE001
-            return f"SQL 錯誤：{str(e).splitlines()[0]}"
+            return f"SQL 錯誤：{safe_error(e)}"
         v = rs[0][0] if rs else None
         if v is None:
             return None if obj.kind == "metric" and obj.aggregate == "avg" else 0
@@ -986,7 +986,7 @@ class Governance:
         try:
             physical = physical_columns(url)
         except Exception as e:  # noqa: BLE001
-            return {"error": f"讀不到資料庫結構：{str(e).splitlines()[0]}"}
+            return {"error": f"讀不到資料庫結構：{safe_error(e)}"}
         cols_all = physical.get(physical_name.lower())
         if cols_all is None:
             return {"error": f"資料庫裡沒有表「{table}」"}
@@ -999,11 +999,13 @@ class Governance:
         else:
             pick = [c for c, _ in cols_all]
         sample = max(1, min(int(sample), 100_000))
-        sql = sample_sql(url, physical_name.lower(), pick, sample)
+        physical_name = physical.real.get(physical_name.lower(), physical_name)   # 加引號要用實際大小寫
+        sql = sample_sql(url, physical_name, pick, sample)
         try:
             _, rs = run(url, sql)
         except Exception as e:  # noqa: BLE001
-            return {"error": f"SQL 錯誤：{str(e).splitlines()[0]}"}
+            return {"error": f"SQL 錯誤：{safe_error(e)}"}
+        sensitive = tools.sensitive_columns(src)   # 機密／個資欄位不回傳值（R-03，D-034）
         fields = {}
         if sem_table is None:
             sem_table = next((f for f, t in self.store.of_kind("table").items()
@@ -1038,6 +1040,9 @@ class Governance:
                    "min": _value(lo), "max": _value(hi), "samples": samples}
             if c.lower() in fields:
                 col["field"], col["meaning"] = fields[c.lower()]
+            if c.lower() in sensitive:
+                col.update({"top": [], "min": None, "max": None, "samples": [], "masked": True,
+                            "note": "機密／個資欄位：不回傳實際值，只給筆數統計"})
             out_cols.append(col)
         return {"source": src, "table": physical_name, "semantic_table": sem_table, "sampled_rows": n,
                 "sample_limit": sample, "sampled": n >= sample, "columns": out_cols,

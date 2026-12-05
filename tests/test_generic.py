@@ -80,9 +80,12 @@ def test_blank_root_builds_and_answers(blank, monkeypatch):
     assert "Source" in tools.query("SELECT 1")["error"]
     assert "Source" in g.profile(None, "loans")["error"]
 
-    # 1. 建 Source → 立刻能 profile、describe_source
+    # 1. 建 Source → 草稿 Source 不能連（T-010 R-04）→ 核可後才能 profile、describe_source
     ok(g.propose("source", "library", {"name": "借閱系統", "type": "database", "dialect": "sqlite",
                                        "dev_url": "sqlite:///library.db", "description": "日期是 YYYY-MM-DD 字串"}))
+    assert "還沒核可" in g.profile(None, "loans")["error"]
+    assert "還沒核可" in tools.query("SELECT 1")["error"]
+    ok(g.approve("library"))
     prof = g.profile(None, "loans")
     assert prof["sampled_rows"] == 4, prof
     lost = next(c for c in prof["columns"] if c["column"] == "lost")
@@ -117,8 +120,8 @@ def test_blank_root_builds_and_answers(blank, monkeypatch):
     assert bad["ok"] is False                                         # SQL 在 SQLite 上真的執行驗證
 
     # 3. 核可（approvals_required 預設 1；先跑驗收題）
-    assert g.pending()["count"] == 10
-    for oid in ("library", "loans", "books", "loan_back", "loan_lost", "member_no", "isbn", "member_books",
+    assert g.pending()["count"] == 9
+    for oid in ("loans", "books", "loan_back", "loan_lost", "member_no", "isbn", "member_books",
                 "book_titles", "active_loans"):
         ok(g.approve(oid))
     assert g.pending()["count"] == 0
@@ -156,7 +159,9 @@ def test_eval_file_package_and_source_fields(blank, tmp_path):
     (blank.parent / "eval" / "questions.yaml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     assert g._eval_unavailable() is None
     assert "多個 Source" in Tools(store, PKG).query("SELECT 1")["error"]
-    assert Tools(store, PKG).query("SELECT 1", source="one")["rows"] == [[1]]
+    assert "還沒核可" in Tools(store, PKG).query("SELECT 1", source="one")["error"]   # 草稿 Source 不能連（R-04）
+    ok(g.approve("one"))
+    assert Tools(Store(blank), PKG).query("SELECT 1", source="one")["rows"] == [[1]]
 
 
 def test_package_choice_never_guesses(tmp_path, monkeypatch):
@@ -178,7 +183,8 @@ def test_stdio_server_starts_on_blank_root(blank):
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     env = {"SEMANTIC_ROOT": str(blank), "SEMANTIC_USER": "x",
-           "PYTHONPATH": os.pathsep.join([str(SRC.parent), os.environ.get("PYTHONPATH", "")])}
+           "PYTHONPATH": os.pathsep.join([str(SRC.parent), os.environ.get("PYTHONPATH", "")]),
+           "SEMANTIC_ALLOW_DEV_URL": "1", "SEMANTIC_ALLOW_SUPERUSER": "1"}
     params = StdioServerParameters(command=sys.executable, args=["-m", "semantic_mcp", "serve"], env=env,
                                    cwd=str(blank.parent))
 

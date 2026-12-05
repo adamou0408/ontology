@@ -6,14 +6,23 @@
 3. 交易層：每次執行後 rollback
 
 另外擋下「讀得到伺服器檔案、拖住連線、連到別的資料庫」的函式（pg_read_file、pg_sleep、dblink、lo_import…），
-PostgreSQL 連線加上 statement_timeout（預設 30 秒，環境變數 SEMANTIC_STATEMENT_TIMEOUT_MS）。
-正式環境的帳號仍應是只有 SELECT 權限的一般角色，不可用 superuser（T-003 驗收發現開發用帳號是 superuser）。
+以及「把字串當 SQL 再執行一次」的函式（ts_stat、ts_rewrite、query_to_xml…；字串裡的 SQL 不經過語法層檢查，T-010 R-06）。
+結構規則：任何函式的字串參數只要看起來是一段查詢（SELECT／WITH／VALUES／TABLE 開頭）就拒絕，名單沒列到的也擋得住。
+系統檢視 pg_stat_activity、pg_shadow、pg_authid 等（看得到別人的查詢與密碼雜湊）也拒絕（R-19）。
+
+PostgreSQL 連線：statement_timeout（預設 30 秒，SEMANTIC_STATEMENT_TIMEOUT_MS）、connect_timeout（預設 5 秒，
+SEMANTIC_CONNECT_TIMEOUT_S）、pool_pre_ping（R-13）。第一次連線時檢查角色：superuser 或屬於
+pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒絕連線（UnsafeRole），
+除非 SEMANTIC_ALLOW_SUPERUSER=1（只給開發環境；R-06）。
+取 limit 列時把 LIMIT 下推到資料庫（PostgreSQL 包成子查詢），不在用戶端緩衝整個結果（R-07）。
+回給用戶端的資料庫錯誤要經 safe_error：去掉引號裡的值、主機與埠；完整錯誤只寫進伺服器日誌（R-14）。
 
 方言差異只放在這個檔案（T-007）：連線方式（engine）、讀實體結構（columns）、識別字引號（quote）。
 其他模組不得自己判斷是哪一種資料庫。
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 from functools import lru_cache
@@ -26,6 +35,8 @@ from sqlalchemy.engine import Engine
 
 from .entities import Source
 
+log = logging.getLogger("semantic_mcp")
+
 _PARAM = re.compile(r"(?<!:):([A-Za-z_][A-Za-z0-9_]*)")
 _READ_ROOTS = (exp.Select, exp.Union, exp.Intersect, exp.Except, exp.Subquery)
 _FORBIDDEN = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter, exp.Command,
@@ -35,7 +46,17 @@ _DENY_FUNC_PREFIXES = ("pg_read", "pg_ls_", "pg_stat_file", "pg_sleep", "pg_file
                        "set_config", "pg_terminate", "pg_cancel", "pg_reload", "pg_rotate", "pg_switch", "pg_create",
                        "pg_drop", "pg_advisory", "pg_promote", "pg_backup", "pg_start", "pg_stop", "pg_import",
                        "pg_notify", "pg_try_advisory", "query_to_xml", "table_to_xml", "cursor_to_xml", "database_to_xml",
-                       "schema_to_xml", "load_extension", "readfile", "writefile", "fts3_tokenizer", "edit", "copy")
+                       "schema_to_xml", "load_extension", "readfile", "writefile", "fts3_tokenizer", "edit", "copy",
+                       # 把字串當 SQL 執行（R-06）：字串裡的查詢不會經過這裡的檢查
+                       "ts_stat", "ts_rewrite", "query_to_", "cursor_to_", "table_to_", "database_to_", "schema_to_",
+                       "xmlexists", "pg_exec", "pg_logical", "pg_replication",
+                       "pg_current_logfile", "pg_hba", "pg_ident", "pg_config", "pg_show_all_file", "pg_read_binary")
+# 這些系統表／檢視看得到別人的 SQL、密碼雜湊、伺服器設定檔（R-19）
+_DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping", "pg_user_mappings",
+                "pg_hba_file_rules", "pg_ident_file_mappings", "pg_file_settings", "pg_stat_statements",
+                "pg_stat_ssl", "pg_stat_gssapi", "pg_largeobject", "pg_largeobject_metadata"}
+# 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
+_SQL_TEXT = re.compile(r"^\s*\(*\s*(select|with|values|table|explain|declare|execute)\b", re.I)
 _DIALECT = {"postgresql": "postgres", "sqlite": "sqlite", "mssql": "tsql", "mysql": "mysql", "oracle": "oracle"}
 
 
@@ -72,7 +93,12 @@ def guard(sql: str, dialect: str | None = None) -> str:
         if isinstance(node, exp.Func):
             fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
             if fname.startswith(_DENY_FUNC_PREFIXES):
-                raise RejectedSQL(f"查詢裡含有不允許的函式 {fname}（會讀伺服器檔案、佔住連線或連到別處）")
+                raise RejectedSQL(f"查詢裡含有不允許的函式 {fname}（會讀伺服器檔案、執行字串裡的 SQL、佔住連線或連到別處）")
+            for arg in node.iter_expressions():
+                if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name):
+                    raise RejectedSQL(f"函式 {fname} 的字串參數是一段 SQL；字串裡的查詢不經過唯讀檢查，拒絕執行")
+        if isinstance(node, exp.Table) and node.name.lower() in _DENY_TABLES:
+            raise RejectedSQL(f"不允許查系統檢視 {node.name.lower()}（看得到別人的查詢、帳號或伺服器設定）")
     return body
 
 
@@ -104,12 +130,29 @@ def _timeout_ms() -> int:
         return 30000
 
 
+def _connect_timeout_s() -> int:
+    try:
+        return max(1, int(os.environ.get("SEMANTIC_CONNECT_TIMEOUT_S", "5")))
+    except ValueError:
+        return 5
+
+
+def _pool_size() -> int:
+    """每個 server 行程的連線池大小（SEMANTIC_POOL_SIZE，預設 2；每人一個行程時 50 人就是 50×(2+3) 條連線上限）。"""
+    try:
+        return max(1, int(os.environ.get("SEMANTIC_POOL_SIZE", "2")))
+    except ValueError:
+        return 2
+
+
 def url_for(src: Source, base: Path) -> str:
     if src.url_env and os.environ.get(src.url_env):
         return os.environ[src.url_env]
-    if os.environ.get("SEMANTIC_ALLOW_DEV_URL", "1") == "0":
-        # 正式環境：連線字串只能來自伺服器端的環境變數，不能用語意檔裡寫的 dev_url（任何人都能提案修改語意檔）
-        raise RuntimeError(f"Source {src.id} 沒有連線：正式環境必須設定環境變數 {src.url_env or '(Source 未指定 url_env)'}")
+    if os.environ.get("SEMANTIC_ALLOW_DEV_URL", "0") != "1":
+        # 預設（正式環境）：連線字串只能來自伺服器端的環境變數，不能用語意檔裡寫的 dev_url（任何人都能提案修改語意檔）。
+        # 開發與測試要明確設 SEMANTIC_ALLOW_DEV_URL=1（T-010 R-04：預設關閉）
+        raise RuntimeError(f"Source {src.id} 沒有連線：請設定環境變數 {src.url_env or '(Source 未指定 url_env)'}"
+                           "（語意檔裡的 dev_url 只在 SEMANTIC_ALLOW_DEV_URL=1 的開發環境使用）")
     url = src.dev_url
     if url.startswith("sqlite:///") and not url.startswith("sqlite:////"):
         url = "sqlite:///" + str((base / url[len("sqlite:///"):]).resolve())
@@ -118,15 +161,86 @@ def url_for(src: Source, base: Path) -> str:
     return url
 
 
+class UnsafeRole(RuntimeError):
+    """資料庫帳號權限太大（superuser 或能讀寫伺服器檔案、執行伺服器程式），拒絕連線。"""
+
+
+_DANGEROUS_ROLES = ("pg_read_server_files", "pg_write_server_files", "pg_execute_server_program")
+_ROLE_SQL = text(
+    "SELECT r.rolsuper, ARRAY(SELECT b.rolname::text FROM pg_roles b WHERE b.rolname IN "
+    "('pg_read_server_files', 'pg_write_server_files', 'pg_execute_server_program') "
+    "AND pg_has_role(current_user, b.oid, 'MEMBER') ORDER BY 1) FROM pg_roles r WHERE r.rolname = current_user")
+
+
+def _check_role(eng: Engine) -> None:
+    """PostgreSQL 帳號不可是 superuser，也不可屬於能讀寫伺服器檔案的內建角色（R-06）。
+    SEMANTIC_ALLOW_SUPERUSER=1 時只記警告（開發環境的 mock 帳號是 superuser）。"""
+    with eng.connect() as con:
+        row = con.execute(_ROLE_SQL).first()
+        con.rollback()
+    sup, roles = (bool(row[0]), list(row[1] or [])) if row else (False, [])
+    if not sup and not roles:
+        return
+    what = "superuser" if sup else "、".join(roles)
+    if os.environ.get("SEMANTIC_ALLOW_SUPERUSER", "0") == "1":
+        log.warning("資料庫帳號是 %s；SEMANTIC_ALLOW_SUPERUSER=1，只允許在開發環境", what)
+        return
+    raise UnsafeRole(f"資料庫帳號權限太大（{what}），拒絕連線：正式環境請用只有 SELECT 權限的角色（見 docs/deploy.md）；"
+                     "開發環境可設 SEMANTIC_ALLOW_SUPERUSER=1")
+
+
 @lru_cache(maxsize=None)
 def engine(url: str) -> Engine:
+    """連線（同一個連線字串只建一次）。PostgreSQL 第一次建立時檢查帳號權限，不合格丟 UnsafeRole（不快取，下次再檢查）。"""
     if url.startswith("sqlite:///"):
         path = url[len("sqlite:///"):]
         return create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
     if url.startswith("postgresql"):
-        return create_engine(url, connect_args={
+        eng = create_engine(url, pool_pre_ping=True, pool_size=_pool_size(), max_overflow=3, connect_args={
+            "connect_timeout": _connect_timeout_s(),
             "options": f"-c default_transaction_read_only=on -c statement_timeout={_timeout_ms()}"})
-    return create_engine(url)
+        try:
+            _check_role(eng)
+        except BaseException:
+            eng.dispose()
+            raise
+        return eng
+    return create_engine(url, pool_pre_ping=True)
+
+
+_QUOTED = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'')
+
+
+def safe_error(e: BaseException) -> str:
+    """回給用戶端的資料庫錯誤（R-14）：只留第一行；資料類錯誤（SQLSTATE 22／23）去掉引號裡的值；
+    連線錯誤只說「連不上」，不帶主機與埠。完整錯誤寫進伺服器日誌。"""
+    log.warning("資料庫錯誤：%s", e, exc_info=False)
+    if isinstance(e, (RejectedSQL, UnsafeRole)):
+        return str(e)
+    orig = getattr(e, "orig", None) or e
+    state = str(getattr(orig, "sqlstate", "") or "")
+    msg = str(orig).strip().splitlines()[0] if str(orig).strip() else type(orig).__name__
+    low = msg.lower()
+    if state.startswith("08") or any(k in low for k in ("connection to server", "could not connect", "connection refused",
+                                                          "timeout expired", "could not translate host",
+                                                          "server closed the connection", "connection failed")):
+        return "資料庫連不上（詳細原因記在伺服器日誌）"
+    if state.startswith(("22", "23")):   # 資料類錯誤會把值放在引號裡（例如 CAST 失敗），可拿來偷看資料
+        msg = _QUOTED.sub('"…"', msg)
+    msg = re.sub(r"\b(?:host|hostaddr|port)\s*[=:]\s*\S+", "", msg)
+    return msg
+
+
+def _app_name() -> str:
+    """PostgreSQL application_name：semantic_mcp:<目前身分>（HTTP 模式來自 token，stdio 來自 SEMANTIC_USER）。"""
+    user = None
+    try:
+        from .auth import current_user_name
+        user = current_user_name()
+    except Exception:  # noqa: BLE001  沒有 auth 模組或不在請求裡
+        user = None
+    user = user or os.environ.get("SEMANTIC_USER") or "anonymous"
+    return ("semantic_mcp:" + re.sub(r"[^\w.@-]", "_", user))[:63]
 
 
 def run(url: str, sql: str, params: dict | None = None, limit: int | None = None) -> tuple[list[str], list[tuple]]:
@@ -135,13 +249,21 @@ def run(url: str, sql: str, params: dict | None = None, limit: int | None = None
     body = guard(sql, eng.dialect.name)
     params = dict(params or {})
     escaped = _escape_literal_colons(body)
-    stmt = text(escaped)
     names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
+    if limit is not None and limit >= 0 and eng.dialect.name == "postgresql":
+        # LIMIT 下推（R-07）：psycopg 預設把整個結果抓到用戶端才 fetchmany；包成子查詢讓資料庫只送 limit 列。
+        # 換行包住原 SQL：原 SQL 結尾若是 -- 註解也不會吃掉右括號
+        escaped = f"SELECT * FROM (\n{escaped}\n) AS _q LIMIT {int(limit)}"
+    stmt = text(escaped)
     binds = [bindparam(n, expanding=True) for n in names if isinstance(params.get(n), (list, tuple, set))]
     if binds:
         stmt = stmt.bindparams(*binds)
         params = {k: list(v) if isinstance(v, (set, tuple)) else v for k, v in params.items()}
     with eng.connect() as con:
+        if eng.dialect.name == "postgresql":   # 誰在查：DBA 在 pg_stat_activity 看得到（交易內有效，rollback 後還原）
+            con.execute(text("SELECT set_config('application_name', :n, true)"), {"n": _app_name()})
+        if eng.dialect.name not in ("postgresql", "sqlite"):
+            con = con.execution_options(stream_results=True)   # 其他方言用伺服器端游標，不整批緩衝
         res = con.execute(stmt, params)
         cols = list(res.keys())
         if limit is None:
@@ -167,19 +289,39 @@ def dialect_of(url: str) -> str:
     return engine(url).dialect.name
 
 
-def columns(url: str) -> dict[str, list[tuple[str, str]]]:
-    """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}。
+class Tables(dict):
+    """{小寫表名: [(欄位名, 型別)]}；real 是 {小寫表名: 資料庫裡的實際表名}（大小寫、空白照原樣，加引號時要用它）。"""
+
+    def __init__(self):
+        super().__init__()
+        self.real: dict[str, str] = {}
+
+    def add(self, table: str, col: str, typ: str) -> None:
+        self.real.setdefault(table.lower(), table)
+        self.setdefault(table.lower(), []).append((col, typ))
+
+
+def columns(url: str) -> Tables:
+    """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}，.real 查實際表名。
     PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""
-    out: dict[str, list[tuple[str, str]]] = {}
+    out = Tables()
     sql = _COLUMNS_SQL.get(dialect_of(url))
     if sql:
         for t, c, typ in run(url, sql)[1]:
-            out.setdefault(str(t).lower(), []).append((str(c), str(typ)))
+            out.add(str(t), str(c), str(typ))
         return out
     insp = inspect(engine(url))
     for t in [*insp.get_table_names(), *insp.get_view_names()]:
-        out[t.lower()] = [(c["name"], str(c["type"])) for c in insp.get_columns(t)]
+        for c in insp.get_columns(t):
+            out.add(t, c["name"], str(c["type"]))
+        out.real.setdefault(t.lower(), t)
+        out.setdefault(t.lower(), [])
     return out
+
+
+def zero_rows_sql(sql: str) -> str:
+    """只驗證能不能執行、不取資料的寫法（各方言都接受 WHERE 1 = 0；換行包住，結尾的 -- 註解不會吃掉右括號）。"""
+    return f"SELECT * FROM (\n{clean(sql)}\n) q WHERE 1 = 0"
 
 
 def quote(url: str, name: str) -> str:

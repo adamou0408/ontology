@@ -4,9 +4,9 @@
   "stage": "early",
   "mode": "full",
   "commands": {
-    "check_fast": ".venv/bin/python -m semantic_mcp check",
-    "check": ".venv/bin/python -m semantic_mcp check && .venv/bin/python -m pytest -q",
-    "test": ".venv/bin/python -m pytest -q",
+    "check_fast": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check",
+    "check": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m semantic_mcp check && SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m pytest -q",
+    "test": "SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1 .venv/bin/python -m pytest -q",
     "gen": ""
   },
   "paths": {

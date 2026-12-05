@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from .sources import clean, columns, dialect_of, run, url_for
+from .sources import clean, columns, dialect_of, quote, run, url_for
 from .store import Problem, Store, pick_package, pick_source
 
 
@@ -196,9 +196,10 @@ def score(store: Store, eval_file: Path, answers_file: Path, package: str | None
 def schema_ddl(url: str) -> str:
     """實體結構的 DDL 摘要（讀結構的方言差異在 sources.columns）。"""
     out = []
-    for t, cols in sorted(columns(url).items()):
-        out.append(f"CREATE TABLE {t} (")
-        out += [f"  {c} {typ}," for c, typ in cols]
+    tables = columns(url)
+    for t, cols in sorted(tables.items()):
+        out.append(f"CREATE TABLE {quote(url, tables.real.get(t, t))} (")   # 識別字一律加引號（含空白、大小寫）
+        out += [f"  {quote(url, c)} {typ}," for c, typ in cols]
         out.append(");\n")
     return "\n".join(out).rstrip()
 
