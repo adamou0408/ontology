@@ -1,6 +1,6 @@
 id: finance_spot_fx
 name: 財務數字用即期匯率
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

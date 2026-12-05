@@ -1,6 +1,6 @@
 id: issued_credit_notes_only
 name: 只算已開立的折讓單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder
