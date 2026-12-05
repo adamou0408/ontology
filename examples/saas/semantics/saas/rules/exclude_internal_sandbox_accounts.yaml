@@ -9,8 +9,10 @@ basis:
 - document: finance_handbook
   section: §2
   quote: 公司內部使用的帳號（account_type = 'internal'）一律排除，包括它們產生的用量
-statement: account_type='internal'（公司內部，含其用量）一律排除（手冊 §2）。account_type='sandbox'（沙盒／UAT）手冊沒有提到，資料中有
-  38 個且有付款發票；建置者比照排除，待領域專家確認。partner 是付費客戶，要計入。例外：問題本身就是問內部或沙盒帳號時不排除。
+statement: account_type='internal'（公司內部，含其用量，例如 Load Testing 帳號）與 account_type='sandbox'（沙盒／UAT
+  租戶）一律排除，所有指標都適用：MRR／ARR、客戶數、流失留存、試用、營收、遞延、開票、應收、收款、用量。領域專家確認（2026-12）：手冊 §2 只寫『測試帳號以
+  is_test 標記』已過時——2026-06 CRM 遷移後，沙盒／UAT 租戶改用 account_type='sandbox' 標記、is_test=false（名稱多為
+  sbx-…、Sandbox – …、… (UAT)），它們的訂閱、發票、付款與用量看起來像真的，但不是客戶也不是營收；即使發票已付款也不計入財務數字。排除要連同子孫帳號（從最上層母公司傳下去）。partner（經銷商）是付費客戶，要計入。例外：問題本身就是問內部或沙盒帳號時不排除。
 applies_to:
 - accounts
 - account_type

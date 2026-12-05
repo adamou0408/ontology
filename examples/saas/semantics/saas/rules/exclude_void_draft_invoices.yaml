@@ -1,6 +1,6 @@
 id: exclude_void_draft_invoices
 name: 作廢與草稿發票不計
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: dedupe_usage_events
 name: 用量事件依 idempotency_key 去重
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

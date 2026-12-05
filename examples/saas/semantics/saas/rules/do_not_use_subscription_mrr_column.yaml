@@ -1,6 +1,6 @@
 id: do_not_use_subscription_mrr_column
 name: 不要用 subscriptions.mrr 欄位
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

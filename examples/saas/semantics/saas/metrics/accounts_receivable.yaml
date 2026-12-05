@@ -17,7 +17,7 @@ basis:
   section: §7
 source: billing
 definition: 月底快照：在結帳時點已開立、尚未成功付款的發票（排除作廢、草稿、已轉呆帳 uncollectible）的含稅金額，扣除結帳前已開立的折讓單（含稅），以結帳日即期匯率（月底沒有就用之前最近一天）換算美元。aging_bucket
-  依到期日 due_at：not_due、1-30、31-60、61-90、90+（逾期天數）。存量型：每列是某個台北月底快照（snapshot_date＝該月最後一天）的一筆貢獻；period
+  依到期日 due_at 的台北日期計算逾期天數＝結帳日（台北月底）− 到期日：≤0 為 current（未逾期，含到期日當天），1-30、31-60、61-90、90+。存量型：每列是某個台北月底快照（snapshot_date＝該月最後一天）的一筆貢獻；period
   一次只給一個月（例如 2026-10 ＝ 10 月底），給季或年會把多個月底加總而失真。2024-12-31 列是 2025-01-01 系統上線時的期初帳。
 not_:
 - invoices.amount_remaining 直接加總（沒扣折讓單、含呆帳）
@@ -30,27 +30,27 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
   \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
-  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
-  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
-  \ month') AS m\n)\n, inv AS (\n  SELECT i.invoice_id, i.currency, i.total, i.due_at,\
-  \ i.issued_at, t.customer_id, cu.exponent\n  FROM invoices i\n  JOIN tree t ON t.account_id\
-  \ = i.account_id AND NOT t.excluded\n  JOIN currencies cu ON cu.currency_code =\
-  \ i.currency\n  WHERE i.status NOT IN ('void', 'draft', 'uncollectible')\n)\nSELECT\
-  \ sn.snapshot_date, inv.customer_id, inv.invoice_id,\n       CASE WHEN inv.due_at\
-  \ >= sn.snap_at THEN 'not_due'\n            WHEN sn.snapshot_date - (inv.due_at\
-  \ AT TIME ZONE 'Asia/Taipei')::date <= 30 THEN '1-30'\n            WHEN sn.snapshot_date\
-  \ - (inv.due_at AT TIME ZONE 'Asia/Taipei')::date <= 60 THEN '31-60'\n         \
-  \   WHEN sn.snapshot_date - (inv.due_at AT TIME ZONE 'Asia/Taipei')::date <= 90\
-  \ THEN '61-90'\n            ELSE '90+' END AS aging_bucket,\n       (inv.total -\
-  \ COALESCE((SELECT SUM(cn.amount) FROM credit_notes cn WHERE cn.invoice_id = inv.invoice_id\n\
-  \                                AND cn.status = 'issued' AND cn.issued_at < sn.snap_at),\
-  \ 0))\n         / power(10, inv.exponent) / sfx.rate AS value\nFROM snaps sn\nJOIN\
-  \ inv ON inv.issued_at < sn.snap_at\nJOIN LATERAL (SELECT f.rate FROM fx_rates f\
-  \ WHERE f.rate_type = 'spot' AND f.quote_currency = inv.currency\n             \
-  \  AND f.rate_date <= sn.snapshot_date ORDER BY f.rate_date DESC LIMIT 1) sfx ON\
-  \ true\nWHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id = inv.invoice_id\n\
-  \                    AND p.status IN ('succeeded', 'refunded', 'disputed') AND p.attempted_at\
-  \ < sn.snap_at)"
+  \  FROM generate_series(DATE '2024-12-01', date_trunc('month', CAST(:as_of AS date))::date,\
+  \ INTERVAL '1 month') AS m\n  WHERE (m + INTERVAL '1 month' - INTERVAL '1 day')::date\
+  \ <= CAST(:as_of AS date)\n)\n, inv AS (\n  SELECT i.invoice_id, i.currency, i.total,\
+  \ i.due_at, i.issued_at, t.customer_id, cu.exponent\n  FROM invoices i\n  JOIN tree\
+  \ t ON t.account_id = i.account_id AND NOT t.excluded\n  JOIN currencies cu ON cu.currency_code\
+  \ = i.currency\n  WHERE i.status NOT IN ('void', 'draft', 'uncollectible')\n)\n\
+  SELECT sn.snapshot_date, inv.customer_id, inv.invoice_id,\n       CASE WHEN sn.snapshot_date\
+  \ - (inv.due_at AT TIME ZONE 'Asia/Taipei')::date <= 0 THEN 'current'\n        \
+  \    WHEN sn.snapshot_date - (inv.due_at AT TIME ZONE 'Asia/Taipei')::date <= 30\
+  \ THEN '1-30'\n            WHEN sn.snapshot_date - (inv.due_at AT TIME ZONE 'Asia/Taipei')::date\
+  \ <= 60 THEN '31-60'\n            WHEN sn.snapshot_date - (inv.due_at AT TIME ZONE\
+  \ 'Asia/Taipei')::date <= 90 THEN '61-90'\n            ELSE '90+' END AS aging_bucket,\n\
+  \       (inv.total - COALESCE((SELECT SUM(cn.amount) FROM credit_notes cn WHERE\
+  \ cn.invoice_id = inv.invoice_id\n                                AND cn.status\
+  \ = 'issued' AND cn.issued_at < sn.snap_at), 0))\n         / power(10, inv.exponent)\
+  \ / sfx.rate AS value\nFROM snaps sn\nJOIN inv ON inv.issued_at < sn.snap_at\nJOIN\
+  \ LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency\
+  \ = inv.currency\n               AND f.rate_date <= sn.snapshot_date ORDER BY f.rate_date\
+  \ DESC LIMIT 1) sfx ON true\nWHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.invoice_id\
+  \ = inv.invoice_id\n                    AND p.status IN ('succeeded', 'refunded',\
+  \ 'disputed') AND p.attempted_at < sn.snap_at)"
 time_field: invoice_issued_at
 outputs:
 - column: snapshot_date
@@ -61,7 +61,8 @@ outputs:
 - column: invoice_id
   description: 發票內部編號
 - column: aging_bucket
-  description: not_due／1-30／31-60／61-90／90+
+  description: current（未逾期：到期日的台北日期 ≥ 結帳日，到期日當天仍是 current）／1-30／31-60／61-90／90+（結帳日
+    − 到期台北日期的天數）
 - column: value
 additivity: snapshot
 uses:

@@ -24,6 +24,9 @@ definition: 台北時間月底快照時有效的訂閱版本（subscription_vers
   12、季繳除以 3，換成一般金額後以快照年度 1/1 的預算匯率（budget）換算美元。只算核心（core）與加購（addon）；版本狀態 active、past_due
   計入，trialing、paused 為 0。排除測試帳號（含其子孫）、內部與沙盒帳號。存量型：每列是某個台北月底快照（snapshot_date＝該月最後一天）的一筆貢獻；period
   一次只給一個月（例如 2026-10 ＝ 10 月底），給季或年會把多個月底加總而失真。2024-12-31 列是 2025-01-01 系統上線時的期初帳。
+  依繳費週期分組用輸出欄 billing_term（monthly／quarterly／annual）：plans.billing_interval 只有 month／year，季繳方案是
+  month＋interval_count=3（手冊只寫年繳 ÷12，季繳 ÷3 是資料上的事實）。2026 年 10 月底：annual 8,074,110.26、monthly
+  1,336,503.13、quarterly 339,476.50 美元。快照時點以 :as_of（基準日）為上限。
 not_:
 - 當月發票金額或營收（含年繳一次收、proration、用量、一次性服務、稅）
 - subscriptions.mrr 欄位（已驗證不可信：季繳沒除以 3、忽略企業合約價、變更後沒更新）
@@ -36,10 +39,12 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
   \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
-  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
-  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
-  \ month') AS m\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id, s.subscription_id,\
-  \ v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n         COALESCE(v.unit_amount_override,\
+  \  FROM generate_series(DATE '2024-12-01', date_trunc('month', CAST(:as_of AS date))::date,\
+  \ INTERVAL '1 month') AS m\n  WHERE (m + INTERVAL '1 month' - INTERVAL '1 day')::date\
+  \ <= CAST(:as_of AS date)\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id,\
+  \ s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n\
+  \         CASE WHEN p.billing_interval = 'year' THEN 'annual' WHEN p.interval_count\
+  \ = 3 THEN 'quarterly' ELSE 'monthly' END AS billing_term,\n         COALESCE(v.unit_amount_override,\
   \ pp.unit_amount) * v.quantity\n           * (1 - v.discount_pct / 100.0)\n    \
   \       * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE\
   \ 0 END)\n           / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count\
@@ -52,10 +57,10 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ IN ('core', 'addon')\n  JOIN plan_prices pp ON pp.price_id = v.price_id\n  JOIN\
   \ currencies cu ON cu.currency_code = s.currency\n  LEFT JOIN coupons cp ON cp.coupon_id\
   \ = s.coupon_id\n)\nSELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id,\
-  \ v.currency,\n       v.mrr_local / bfx.rate AS value\nFROM ver v JOIN fx_rates\
-  \ bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'\n   AND bfx.rate_date\
-  \ = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int, 2025), 1, 1)\nWHERE\
-  \ v.state IN ('active', 'past_due')"
+  \ v.currency, v.billing_term,\n       v.mrr_local / bfx.rate AS value\nFROM ver\
+  \ v JOIN fx_rates bfx ON bfx.quote_currency = v.currency AND bfx.rate_type = 'budget'\n\
+  \   AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR FROM v.snapshot_date)::int,\
+  \ 2025), 1, 1)\nWHERE v.state IN ('active', 'past_due')"
 time_field: subver_valid_from
 outputs:
 - column: snapshot_date
@@ -67,6 +72,9 @@ outputs:
   type: plan_id
 - column: currency
   description: 訂閱幣別
+- column: billing_term
+  description: monthly／quarterly／annual（季繳＝billing_interval month 且 interval_count
+    3；不要用 billing_interval 分組，會把季繳併進月繳）
 - column: value
 additivity: snapshot
 uses:
