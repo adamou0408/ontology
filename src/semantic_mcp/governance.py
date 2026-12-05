@@ -45,7 +45,8 @@ except ImportError:                    # pragma: no cover
 from .check import check_sql
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
-from .sources import clean, columns as physical_columns, quote, run, safe_error, sample_sql, url_for
+from .sources import (clean, columns as physical_columns, may_execute, quote, run, safe_error, sample_sql,
+                      url_for)
 from .store import Problem, Store, norm_sql, pick_package
 
 HISTORY = ".history"
@@ -824,6 +825,8 @@ class Governance:
         src = store.resolve(obj.source, store.package_of(full)) if getattr(obj, "source", None) else None
         if not src or not obj.sql:
             return "沒有 SQL 或 Source"
+        if not may_execute(store.objects[src]):
+            return f"Source {src} 還沒核可，不執行（T-015 I-11）"
         try:
             url = url_for(store.objects[src], store.root.parent)
             body = clean(obj.sql)

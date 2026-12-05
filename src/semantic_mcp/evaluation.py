@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from .sources import clean, columns, dialect_of, quote, run, url_for
+from .sources import clean, columns, dialect_of, may_execute, quote, run, url_for
 from .store import Problem, Store, pick_package, pick_source
 
 
@@ -47,6 +47,8 @@ def question_url(store: Store, data: dict, q: dict, package: str | None = None) 
 
 def _url(store: Store, data: dict, package: str | None = None) -> str:
     _, src = target(store, data, package)
+    if not may_execute(store.objects[src]):
+        raise ValueError(f"驗收題的 Source {src} 還沒核可，不連線執行（T-015 I-11）")
     return url_for(store.objects[src], store.root.parent)
 
 

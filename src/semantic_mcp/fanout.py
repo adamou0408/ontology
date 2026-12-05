@@ -11,6 +11,8 @@
 - 只連 status=approved 的 Source（R-04）
 - 只執行 status=approved 的函式；其他狀態出現在 plan 但不執行
 - 每個函式依自己的 Source 連線（可跨資料庫），經 sources.run 唯讀執行
+- 只展開 package 看得到的語意包（store.visible(package)）裡的函式；看不到的語意包的函式不出現在展開圖（T-015 I-5）
+- 輸入值總數上限 SEMANTIC_FANOUT_MAX_INPUTS（預設 200000），超過直接拒絕；時限從進入 fanout 就開始算（含前處理，T-015 I-10）
 """
 from __future__ import annotations
 
@@ -96,12 +98,19 @@ def _jsonable(v):
 # ---------------------------------------------------------------- 展開圖
 
 
-def _fn(store, ref: str) -> str:
-    """函式 id 或全名 → 全名。"""
-    if ref in store.objects:
+def _scope(store, package: str | None) -> set[str] | None:
+    """看得到的語意包；package 沒給代表全部（函式庫直接呼叫、測試用）。"""
+    return set(store.visible(package)) if package else None
+
+
+def _fn(store, ref: str, package: str | None = None) -> str:
+    """函式 id 或全名 → 全名（package 有給時只找看得到的語意包）。"""
+    scope = _scope(store, package)
+    if ref in store.objects and (scope is None or store.package_of(ref) in scope):
         full = ref
     else:
-        hits = [f"{p}.{ref}" for p in store.packages if f"{p}.{ref}" in store.objects]
+        hits = [f"{p}.{ref}" for p in store.packages
+                if f"{p}.{ref}" in store.objects and (scope is None or p in scope)]
         if len(hits) > 1:
             raise ValueError(f"「{ref}」在多個語意包都有：{'、'.join(hits)}，請用全名")
         if not hits:
@@ -116,9 +125,11 @@ def _type(store, fn_full: str, ref: str | None) -> str | None:
     return store.resolve(ref, store.package_of(fn_full)) if ref else None
 
 
-def _all_edges(store) -> dict[str, list[tuple]]:
-    """所有函式之間依語意型別可接上的邊：src → [(src, column, type, dst, param)]。不含接回自己。"""
-    fns = store.of_kind("function")
+def _all_edges(store, package: str | None = None) -> dict[str, list[tuple]]:
+    """函式之間依語意型別可接上的邊：src → [(src, column, type, dst, param)]。不含接回自己。
+    package 有給時只含看得到的語意包裡的函式（T-015 I-5：不能經由串接執行別的語意包的函式、連它的 Source）。"""
+    scope = _scope(store, package)
+    fns = {k: v for k, v in store.of_kind("function").items() if scope is None or store.package_of(k) in scope}
     takes: dict[str, list[tuple[str, str]]] = {}
     for full, f in fns.items():
         for p in f.params:
@@ -135,10 +146,10 @@ def _all_edges(store) -> dict[str, list[tuple]]:
     return out
 
 
-def _plan(store, fn_id: str, target: str | None, max_depth: int):
+def _plan(store, fn_id: str, target: str | None, max_depth: int, package: str | None = None):
     """回傳 (起點, 執行順序, 各函式層數, 保留的邊, 說明)。"""
-    root = _fn(store, fn_id)
-    adj = _all_edges(store)
+    root = _fn(store, fn_id, package)
+    adj = _all_edges(store, package)
     depth = {root: 0}
     q = deque([root])
     beyond: set[str] = set()
@@ -155,7 +166,7 @@ def _plan(store, fn_id: str, target: str | None, max_depth: int):
     notes = []
     beyond -= set(depth)
     nodes = set(depth)
-    t = _fn(store, target) if target else None
+    t = _fn(store, target, package) if target else None
     if t and t not in nodes:
         raise ValueError(f"從 {root} 在 {max_depth} 層內接不到 {t}")
     if beyond and not t:
@@ -247,9 +258,9 @@ def _scc(nodes: set[str], succ: dict[str, list[str]]) -> dict[str, int]:
     return comp
 
 
-def plan(store, fn_id: str, target: str | None = None, max_depth: int = 5) -> list[Edge]:
+def plan(store, fn_id: str, target: str | None = None, max_depth: int = 5, package: str | None = None) -> list[Edge]:
     """展開圖，不查資料。依執行順序列出每一條串接；executable=False 的下游不會執行。"""
-    return _plan(store, fn_id, target, max_depth)[3]
+    return _plan(store, fn_id, target, max_depth, package)[3]
 
 
 # ---------------------------------------------------------------- 執行
@@ -287,6 +298,7 @@ MAX_BATCHES = 200        # 多參數函式最多分幾批查詢（批數是各�
 MAX_DEPTH = 5            # 串接最多幾層（規格：≤5，R-09）
 MAX_ROWS = 200_000       # MCP 工具每個函式最多幾列的預設上限（SEMANTIC_FANOUT_MAX_ROWS；規模測試後定 200k）
 DEADLINE_S = 45          # MCP 工具整次展開的時限預設（SEMANTIC_FANOUT_DEADLINE_S）
+MAX_INPUTS = 200_000     # 起點輸入值的總個數上限（SEMANTIC_FANOUT_MAX_INPUTS，T-015 I-10）
 
 
 def _env_num(name: str, default: float) -> float:
@@ -303,6 +315,10 @@ def max_rows_cap() -> int:
 
 def deadline_s() -> float:
     return _env_num("SEMANTIC_FANOUT_DEADLINE_S", DEADLINE_S)
+
+
+def max_inputs() -> int:
+    return int(_env_num("SEMANTIC_FANOUT_MAX_INPUTS", MAX_INPUTS))
 
 
 def _batch_unsafe(sql: str, dialect: str) -> str:
@@ -350,13 +366,21 @@ def _chunks(values: list, size: int) -> list[list]:
 
 def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None,
            max_depth: int = 5, max_rows: int = 100_000, batch: int = 5_000,
-           deadline_s: float | None = None) -> FanoutResult:
+           deadline_s: float | None = None, package: str | None = None) -> FanoutResult:
     """從 fn_id 開始、以 inputs 為參數，沿語意型別展開並執行所有下游函式。
-    deadline_s：整次展開的時限（秒）；超過就停在目前這一批，已拿到的結果照常回傳（status=timeout），
-    之後的函式標 skipped，notes 提示縮小輸入範圍。"""
+    deadline_s：整次展開的時限（秒，從進入這個函式開始算，含前處理）；超過就停在目前這一批，已拿到的結果照常回傳
+    （status=timeout），之後的函式標 skipped，notes 提示縮小輸入範圍。
+    package：只展開這個語意包看得到的函式（MCP 工具一定要給）。"""
+    t_start = time.perf_counter()
     if batch < 1:
         raise ValueError("batch 至少要 1")
-    root, order, depth, edges, notes = _plan(store, fn_id, target, max_depth)
+    if not isinstance(inputs, dict):
+        raise ValueError("inputs 要是 {參數名: [值, …]}")
+    cap = max_inputs()
+    n_in = sum(len(v) if isinstance(v, (list, tuple, set)) else 1 for v in inputs.values())
+    if n_in > cap:
+        raise ValueError(f"輸入值共 {n_in} 個，超過上限 {cap}（SEMANTIC_FANOUT_MAX_INPUTS）；請縮小輸入範圍")
+    root, order, depth, edges, notes = _plan(store, fn_id, target, max_depth, package)
     rf = store.objects[root]
     names = {p.name for p in rf.params}
     unknown = set(inputs) - names
@@ -367,12 +391,13 @@ def fanout(store, fn_id: str, inputs: dict[str, list], target: str | None = None
         raise ValueError(f"{root} 缺少參數 {'、'.join(missing)}")
 
     res = FanoutResult(edges=edges, notes=notes)
-    t_start = time.perf_counter()
     timed_out = False
     produced: dict[str, tuple[list[str], list[tuple]]] = {}   # 有執行且可往下傳的函式 → (欄位, 列)
     status: dict[str, str] = {}
     base = store.root.parent
     for fn in order:
+        if deadline_s and not timed_out and time.perf_counter() - t_start > deadline_s:
+            timed_out = True      # 前處理（組參數、去重）也算在時限裡
         f = store.objects[fn]
         step = {"fn": fn, "depth": depth[fn], "status": "", "inputs": {}, "rows": None, "source": None,
                 "queried_at": None, "seconds": None, "batches": 0, "truncated": False, "stopped": False, "reason": ""}

@@ -14,11 +14,14 @@ GRANT CONNECT ON DATABASE erp TO semantic_mcp;
 GRANT USAGE ON SCHEMA public TO semantic_mcp;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO semantic_mcp;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO semantic_mcp;
--- 不要授予 pg_read_server_files、pg_execute_server_program 等內建角色
+-- 不要授予 pg_read_server_files、pg_execute_server_program、pg_read_all_data、pg_monitor 等內建角色
 ```
 
 server 第一次連線（啟動時與每個 Source 第一次查詢前）會檢查帳號：是 superuser，或屬於
 `pg_read_server_files`／`pg_write_server_files`／`pg_execute_server_program`，就拒絕連線、拒絕啟動（T-010c R-06）。
+T-015 起也拒絕 `pg_read_all_data`／`pg_write_all_data`（會繞過 1.1 節的欄位 REVOKE）以及
+`pg_monitor`／`pg_read_all_settings`／`pg_read_all_stats`（看得到伺服器路徑設定與別人的 SQL）。
+監控請用另一個帳號，不要授予 server 用的角色。
 只有開發環境（mock 帳號是 superuser）可以設 `SEMANTIC_ALLOW_SUPERUSER=1` 放行。
 
 ### 1.1 機密與個資欄位：在資料庫擋（R-03、R-19）
@@ -59,11 +62,13 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 | `SEMANTIC_MAX_QUERY_ROWS` | query 的 limit 上限 | 預設 2000 |
 | `SEMANTIC_MAX_RESPONSE_BYTES` | query 結果超過這個大小只回前 50 列＋總列數，提示改寫成彙總 | 預設 200000 |
 | `SEMANTIC_FANOUT_MAX_ROWS` | fanout 每個函式最多幾列（max_rows 參數會被夾在這以內） | 預設 200000 |
-| `SEMANTIC_FANOUT_DEADLINE_S` | fanout 整次展開的時限；超過回部分結果並提示縮小範圍 | 預設 45 |
+| `SEMANTIC_FANOUT_DEADLINE_S` | fanout 整次展開的時限（含前處理）；超過回部分結果並提示縮小範圍 | 預設 45 |
+| `SEMANTIC_FANOUT_MAX_INPUTS` | fanout 起點輸入值的總個數上限；超過直接回錯誤（T-015） | 預設 200000 |
+| `SEMANTIC_MAX_RESULT_BYTES` | 一次查詢最多從資料庫取回的位元組（伺服器端游標分次取）；超過就停止並回錯誤，提示改寫成彙總（T-015） | 預設 20971520（20 MB） |
 | `SEMANTIC_ROOT` | 語意檔根目錄 | repo 裡的 `semantics` |
 | `SEMANTIC_PACKAGE` | 這個 server 以哪個語意包為主 | 只有一個語意包時可不設；有多個時必填，沒設會啟動失敗並列出可選的（各部門可各開一個） |
 | `SEMANTIC_TODAY` | 固定「今天」（只給驗收與 mock 用）；也是 SQL 裡 `:as_of` 綁定的基準日（T-012） | 不設，用系統日期；跑 mock 驗收設 `2026-12-01` |
-| `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時 | 預設 30000 |
+| `SEMANTIC_STATEMENT_TIMEOUT_MS` | 每段查詢逾時（PostgreSQL 用 statement_timeout；SQLite 用 progress_handler 中斷，T-015） | 預設 30000 |
 | `SEMANTIC_AUTH_FILE` | HTTP 模式的使用者、token 雜湊與每包權限（第 3 節） | **HTTP 必填**；沒設拒絕啟動 |
 | `SEMANTIC_AUDIT_LOG` | 稽核紀錄檔（JSON lines，第 4 節） | 預設 `<語意目錄上一層>/.audit/audit.jsonl`；放到有備份的位置 |
 | `SEMANTIC_USER` | stdio 模式寫入語意時的身分 | HTTP 模式**不使用**（身分來自 token） |
