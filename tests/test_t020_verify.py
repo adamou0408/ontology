@@ -79,7 +79,6 @@ PG_TRICKS = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="T20V-1 PG 巢狀註解／E'' 跳脫／$$ 字串讓註解裡的條件通過 sql_any 檢查")
 @pytest.mark.parametrize("trick", sorted(PG_TRICKS))
 def test_pg_comment_tricks_do_not_satisfy_rule(root, trick):
     sql = PG_TRICKS[trick]
@@ -99,10 +98,9 @@ def test_pg_really_ignores_the_condition_in_those_tricks(trick):
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"PostgreSQL 連不上：{e}")
     assert rs == [(1,)]                          # 資料庫：條件在註解裡，沒套用
-    assert "1 = 0" in norm_sql(probe)            # 規則檢查：看成有寫條件
+    assert "1 = 0" not in norm_sql(probe)        # 規則檢查：T-021 起也看成沒寫條件（T20V-1 修正）
 
 
-@pytest.mark.xfail(strict=True, reason="T20V-2 norm_sql 去掉雙引號：別名 \"ok = 'Y'\" 讓規則檢查通過（T-020 前就有）")
 def test_quoted_identifier_does_not_satisfy_rule(root):
     sql = "SELECT DISTINCT cust AS \"ok = 'Y'\" FROM orders"
     assert covered_errors(root, sql)
@@ -190,11 +188,11 @@ def test_source_change_reruns_every_question_on_it(root4):
 
 
 def test_rule_only_rerun_is_reported_as_untested(root4):
-    """規則核可時題目有重跑（rerun 非空），但 evaluation 仍標 untested（affected 只看 uses 閉包）。"""
+    """規則核可時題目有重跑（rerun 非空）；affected 也要算到受規則約束的題目，不再標 untested（T20V-4，T-021 修正）。"""
     gov(root4).update("confirmed", {"description": "補說明"})
     r = approve_both(root4, "confirmed")
     assert r["ok"] and set(r["evaluation"]["rerun"]) == {"T01", "T03"}
-    assert r.get("untested") is True       # 記為 T20V-4（low）：rerun 有題目卻說沒有驗收題用到
+    assert r.get("untested") is None and set(r["evaluation"]["affected"]) == {"T01", "T03"}   # T20V-4 修正（T-021）
 
 
 # ================================================================ 3. pending 顯示作者
@@ -297,8 +295,6 @@ def test_roc_slash_format_month_buckets(tmp_path):
     assert g["rows"] == [["202610", 30.0], ["202611", 100.0]]
 
 
-@pytest.mark.xfail(strict=True, reason="T20V-3 民國年格式＋開放期間（'2026-11..' 或 '..2026-11'）：哨兵日期 9999-12-31／0001-01-01 "
-                                       "無法寫成民國三位年，compute 直接報錯")
 @pytest.mark.parametrize("period", ["2026-11..", "..2026-11"])
 def test_roc_open_ended_period(tmp_path, period):
     t = _roc_tools(tmp_path, "YYYMMDD")

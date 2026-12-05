@@ -51,7 +51,8 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
 - 上線前把所有成本、價格、個資欄位在語意裡標上 `sensitivity`（目前只標了少數）。
 - **啟動時檢查（T-019）**：正式模式（`SEMANTIC_ALLOW_DEV_URL` 不是 1）啟動時，對每個已核可 Source，用
   `has_column_privilege` 檢查連線角色對語意裡標成 `confidential`／`pii` 的欄位有沒有 SELECT 權（表層級 GRANT 也算）。
-  讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
+  讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。表名不分大小寫、可帶 schema（`public.coptd`）；
+  資料庫裡找不到語意寫的表或欄（大小寫、schema 對不上）時**無法確認**，同樣拒絕啟動（T-021）。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
   會在 stderr 警告。SQLite 沒有欄位權限，只警告（SQLite 只給開發用）；資料庫暫時連不上也只警告。
 
 ## 2. 環境變數
@@ -139,6 +140,7 @@ python -m semantic_mcp token alice      # 印出 token（只顯示一次，交�
 `SEMANTIC_AUTH_FILE`（YAML；只存 sha256，不存 token 明文）。檔案改了會自動重新載入（看修改時間，不用重啟）；
 新檔案格式有錯時沿用上一版，在 stderr 警告並寫一筆稽核（`status: config_error`），改好存檔就生效。
 檔案被刪除、改名或讀不到（權限）時 **fail closed**：所有 token 都無效（401），檔案放回來就恢復。
+改成 `users: []`（想一次撤銷所有人）也是全部停用，並寫稽核 `config_error`（T-021）。
 撤銷某人後，確認 stderr／稽核沒有「沿用上一版」，否則撤銷沒有生效：
 
 ```yaml
@@ -180,7 +182,7 @@ users:
 - 身分（歷史紀錄的 by、核可人）來自 token 的 name，不是 `SEMANTIC_USER`。core 要兩人核可 → 需要兩個不同 token 的人各核可一次；同一 token 兩次無效。
 - **作者不可核可自己的提案**（不論 `approvals_required`）：上次生效以來寫過這份變更（propose／update／deprecate／delete／revert）的人都不能核可它。
 - 語意包的 `package.yaml` 可以列 `approvers: [alice, bob]`（只有名單上的人能核可）與 `require_eval: true`（沒有驗收題用到的指標不得核可）。
-- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具指向物件的參數（`id`、`doc_id`，compute／list_dimensions 的 `metric`、`ratio_to`，fanout 的 `fn`、`target`）指到別的語意包時，也要有那個語意包的讀取權限。
+- propose 檢查 `package` 參數的語意包；update／deprecate／delete／approve／revert 檢查物件所在的語意包（在語意包的鎖內、重新載入後再檢查一次）；讀取工具指向物件的參數（`id`、`doc_id`，compute／list_dimensions 的 `metric`、`ratio_to`，fanout 的 `fn`、`target`，list_functions 的 `input_type`，describe_source／profile 的 `table`、`source`）指到別的語意包時，也要有那個語意包的讀取權限（`table` 的前綴不是語意包時當成實體表名，例如 `public.coptd`）。describe_source 列表時不列出讀不到的語意包定義的表。
   **主語意包的讀取權限不代表可讀它 imports 的語意包**（例如 server 掛 sales、sales imports core）：要直接用 core 的指標或函式，`read` 要列 core。
   sales 自己的指標內部用到 core 的表、欄位、分組維度不受此限；search／context 的簡報仍會列出 imports 裡相關物件的摘要（回答 sales 問題需要）。
 - 換 token：產生新的、替換那一行的 `token_sha256`、存檔；舊 token 立即失效（不用重啟）。離職就刪掉那一筆，或寫 `expires`。

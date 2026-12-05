@@ -94,13 +94,11 @@ def test_calendar_months_not_over_masked(sql, cols):
     assert masked_columns(sql, "postgresql", S, cols) == []
 
 
-@pytest.mark.xfail(strict=True, reason="V3-05：視窗的 ORDER BY／PARTITION BY 用到機密欄位時不遮（RANK 洩漏排序；D-034 列了視窗函式）")
 def test_window_order_by_sensitive_is_masked():
     assert masked_columns("SELECT td001, RANK() OVER (ORDER BY td011) AS r FROM coptd", "postgresql", S,
                           ["td001", "r"]) == [1]
 
 
-@pytest.mark.xfail(strict=True, reason="V3-06：COUNT(*) OVER (…) 在沒有機密欄位的表上也被遮（過度遮罩）")
 def test_count_star_window_on_plain_table_not_masked():
     sql = "SELECT substr(tc003, 1, 6) AS m, COUNT(*) OVER (PARTITION BY substr(tc003, 1, 6)) AS n FROM coptc"
     assert masked_columns(sql, "postgresql", S, ["m", "n"]) == []
@@ -108,7 +106,6 @@ def test_count_star_window_on_plain_table_not_masked():
 
 # ====================================================================== T-019 safe_error：錯誤訊息不帶資料數字
 
-@pytest.mark.xfail(strict=True, reason="V3-01：XX000（內部錯誤）訊息的數字沒去掉；pg_describe_object(td011::int,0,0) 帶出機密值")
 @pytest.mark.parametrize("msg", ["unrecognized object class: 1771000", "could not open relation with OID 17710"])
 def test_internal_errors_carry_no_data_numbers(msg):
     out = safe_error(_wrapped(_PgErr(msg, "XX000"), "SELECT pg_describe_object((td011*100)::int, 0, 0) FROM coptd"))
@@ -117,7 +114,6 @@ def test_internal_errors_carry_no_data_numbers(msg):
 
 
 @needs_pg
-@pytest.mark.xfail(strict=True, reason="V3-01：真實 PG 上用 pg_describe_object 從 WHERE 子句讀出機密單價")
 def test_internal_error_leak_end_to_end():
     logging.disable(logging.WARNING)
     try:
@@ -155,7 +151,6 @@ def test_startup_check_real_pg_lowercase(tmp_path, monkeypatch):
 
 
 @needs_pg
-@pytest.mark.xfail(strict=True, reason="V3-03：表名大小寫不同（或帶 schema）時 to_regclass(quote_ident(…)) 找不到 → 當成讀不到 → 放行（fail open）")
 @pytest.mark.parametrize("physical", ["COPTD", "public.coptd"])
 def test_startup_check_fails_closed_when_table_not_resolved(tmp_path, monkeypatch, physical):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "0")
@@ -225,8 +220,6 @@ def test_named_object_args_into_unreadable_import_are_denied(sales_hook, tool, a
     assert sales_hook.check(tool, args, "sam")["denied"]
 
 
-@pytest.mark.xfail(strict=True, reason="V3-04：describe_source／profile 的 table、source 參數不檢查讀取權；"
-                                       "get(core.orders) 被擋但 describe_source(table=core.orders) 回全部欄位語意")
 @pytest.mark.parametrize("tool,args", [
     ("describe_source", {"table": "core.orders"}),
     ("profile", {"source": "core.db", "table": "core.orders"}),
@@ -281,7 +274,6 @@ def test_string_timestamp_compare_period(two):
     assert rows(r) == [[1110.0, 1.0, 1109.0, 1109.0]]
 
 
-@pytest.mark.xfail(strict=True, reason="V3-07：格式前面有時分秒（'hh:mm:ss YYYY-MM-DD'）時，邊界把格式字串當字面值")
 def test_time_bound_rejects_time_prefix_format():
     with pytest.raises(ValueError):
         time_bound("sqlite", date(2026, 11, 1), "hh:mm:ss YYYY-MM-DD")
@@ -326,8 +318,6 @@ def test_snapshot_without_period_uses_today(snap):
     assert rows(Computer(snap, "c", today="2026-12-01").compute("active")) == [[5]]   # P1 P2 P3 P4 P6（6～11 月）
 
 
-@pytest.mark.xfail(strict=True, reason="V3-02：snapshot 指標給 period 時，仍用今天當 :as_of 再依時間欄篩列，"
-                                       "得到「窗內且在該期有紀錄」的數（2），不是期末的存量（3），也沒有警告")
 def test_snapshot_with_period_refuses_or_evaluates_at_period_end(snap):
     r = Computer(snap, "c", today="2026-12-01").compute("active", period="202610")
     at_end = rows(Computer(snap, "c", today="2026-10-31").compute("active"))   # 期末那天的存量：P1 P2 P6
@@ -387,7 +377,6 @@ def saas(monkeypatch):
     return Tools(store, "saas", today="2026-12-01")
 
 
-@pytest.mark.xfail(strict=True, reason="V3-02：snapshot 指標給多個月的 period 會把每月月底的存量加總（mrr 2026Q3 ≈ 三個月 MRR 之和）")
 @pytest.mark.parametrize("metric", ["mrr", "paying_customers"])
 def test_saas_snapshot_quarter_is_not_summed(saas, metric):
     q = saas.compute(metric=metric, period="2026Q3")

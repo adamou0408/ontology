@@ -361,14 +361,15 @@ class Tools:
 
     def rule_warnings(self, sql: str, source_full: str) -> list[str]:
         """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
-        s = norm_sql(sql)
+        d = (getattr(self.store.objects.get(source_full), "dialect", None) or None) if source_full else None
+        s = norm_sql(sql, d)
         warned, out = set(), []
         for t in self.tables_in_sql(sql, source_full):
             for r in self.store.rules_for(t):
                 rule = self._obj(r)
                 if r in warned or not rule.sql_any:
                     continue
-                if not any(norm_sql(f) in s for f in rule.sql_any):
+                if not any(norm_sql(f, d) in s for f in rule.sql_any):
                     warned.add(r)
                     out.append(f"可能漏了規則 {r}（{rule.name}）：{rule.statement}")
         return out

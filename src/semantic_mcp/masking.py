@@ -46,7 +46,11 @@ def _leaks(node, names: set[str], rels: set[str] = frozenset(), safe: bool = Tru
     """運算式是否讓敏感欄位的值原樣（或可還原地）出現在結果裡。rels：受污染關係名稱（整列參照）；
     fnrels：受污染表函式的別名；bare：同一層 FROM 有沒欄位清單的受污染表函式（沒有指明來源的欄位一律算）。"""
     if isinstance(node, exp.Window):
-        return _leaks(node.this, names, rels, False, fnrels, bare) if node.this is not None else False
+        # 視窗的 PARTITION BY／ORDER BY 用到敏感欄位也算（RANK() OVER (ORDER BY 單價) 洩漏排序，T-021 V3-05）；
+        # 視窗裡的 COUNT(*) 不是整列參照（T-021 V3-06）
+        parts = [] if _is_count_star(node.this) else [node.this]
+        parts += list(node.args.get("partition_by") or []) + [node.args.get("order")]
+        return any(_leaks(p, names, rels, False, fnrels, bare) for p in parts if p is not None)
     if safe and isinstance(node, _SAFE_AGGS):
         return False
     if isinstance(node, exp.Column):
@@ -65,6 +69,10 @@ def _leaks(node, names: set[str], rels: set[str] = frozenset(), safe: bool = Tru
             and node.expression.name.lower() in names:
         return True
     return any(_leaks(c, names, rels, safe, fnrels, bare) for c in node.iter_expressions())
+
+
+def _is_count_star(node) -> bool:
+    return isinstance(node, exp.Count) and isinstance(node.this, exp.Star)
 
 
 def _branches(node) -> list:

@@ -489,28 +489,67 @@ _COLUMNS_SQL = {
 
 
 # 連線角色對哪些欄位有 SELECT 權（表層級或欄位層級都算；T-019）。表或欄位不存在的不列（不報錯）
+# 表名不分大小寫比對（加引號的部分照原樣），可帶 schema；沒帶 schema 時只找 search_path 看得到的表（T-021 V3-03）。
+# 每個輸入回一列：n＝符合的欄位數（0＝表或欄找不到）、r＝其中讀得到的數
 _COLUMN_PRIV_SQL = {
     "postgresql": text(
-        "SELECT x.t, x.c FROM unnest(CAST(:ts AS text[]), CAST(:cs AS text[])) AS x(t, c) "
-        "JOIN pg_class k ON k.oid = to_regclass(quote_ident(x.t)) "
-        "JOIN pg_attribute a ON a.attrelid = k.oid AND lower(a.attname) = lower(x.c) AND a.attnum > 0 "
+        "SELECT x.i, count(a.attnum) AS n, "
+        "count(a.attnum) FILTER (WHERE has_column_privilege(k.oid, a.attnum, 'SELECT')) AS r "
+        "FROM unnest(CAST(:ss AS text[]), CAST(:ts AS text[]), CAST(:cs AS text[]), CAST(:qs AS bool[]), "
+        "CAST(:qt AS bool[])) WITH ORDINALITY AS x(s, t, c, qs, qt, i) "
+        "LEFT JOIN pg_namespace ns ON x.s <> '' AND (ns.nspname = x.s OR NOT x.qs AND lower(ns.nspname) = lower(x.s)) "
+        "LEFT JOIN pg_class k ON k.relkind IN ('r', 'v', 'm', 'p', 'f') "
+        "AND (k.relname = x.t OR NOT x.qt AND lower(k.relname) = lower(x.t)) "
+        "AND (CASE WHEN x.s = '' THEN pg_table_is_visible(k.oid) ELSE k.relnamespace = ns.oid END) "
+        "LEFT JOIN pg_attribute a ON a.attrelid = k.oid AND lower(a.attname) = lower(x.c) AND a.attnum > 0 "
         "AND NOT a.attisdropped "
-        "WHERE has_column_privilege(k.oid, a.attnum, 'SELECT') ORDER BY 1, 2"),
+        "GROUP BY x.i ORDER BY x.i"),
 }
 
 
+def _split_name(name: str) -> tuple[str, bool, str, bool]:
+    """'schema.table'、'"Sch"."Tbl"'、'TBL' → (schema, schema 有引號, 表, 表有引號)。"""
+    parts = re.findall(r'"((?:[^"]|"")*)"|([^."]+)', name.strip())
+    items = [(q.replace('""', '"'), True) if q else (u.strip(), False) for q, u in parts]
+    if not items:
+        return "", False, name, False
+    (t, qt) = items[-1]
+    (s, qs) = items[-2] if len(items) >= 2 else ("", False)
+    return s, qs, t, qt
+
+
+class Readable(list):
+    """readable_columns 的結果：讀得到的 [(表, 欄)]；unresolved＝資料庫裡找不到（無法確認權限）的 [(表, 欄)]。"""
+
+    def __init__(self, items=(), unresolved=()):
+        super().__init__(items)
+        self.unresolved = list(unresolved)
+
+
 def readable_columns(url: str, cols: list[tuple[str, str]]) -> list[tuple[str, str]] | None:
-    """cols＝[(實體表, 實體欄)] 裡，目前連線角色讀得到（有 SELECT 權）的那些。
+    """cols＝[(實體表, 實體欄)] 裡，目前連線角色讀得到（有 SELECT 權）的那些（回傳 Readable；.unresolved 是表或欄
+    找不到、無法確認的那些，呼叫端要當成失敗，T-021 V3-03）。表名不分大小寫、可帶 schema。
     資料庫沒有欄位權限（SQLite）或不支援這項檢查的方言回傳 None。連不上照常丟例外。"""
     if not cols:
-        return []
+        return Readable()
     sql = _COLUMN_PRIV_SQL.get(dialect_of(url))
     if sql is None:
         return None
+    names = [_split_name(t) for t, _ in cols]
     with engine(url).connect() as con:
-        rows = con.execute(sql, {"ts": [t for t, _ in cols], "cs": [c for _, c in cols]}).fetchall()
+        rows = con.execute(sql, {"ss": [n[0] for n in names], "qs": [n[1] for n in names],
+                                 "ts": [n[2] for n in names], "qt": [n[3] for n in names],
+                                 "cs": [c for _, c in cols]}).fetchall()
         con.rollback()
-    return [(str(t), str(c)) for t, c in rows]
+    got = {int(i): (int(n), int(r)) for i, n, r in rows}
+    ok, unknown = [], []
+    for i, (t, c) in enumerate(cols, start=1):
+        n, r = got.get(i, (0, 0))
+        if n == 0:
+            unknown.append((t, c))
+        elif r > 0:
+            ok.append((t, c))
+    return Readable(ok, unknown)
 
 
 def dialect_of(url: str) -> str:
@@ -581,12 +620,15 @@ ROC_OFFSET = 1911   # 民國年＝西元年－1911
 def _date_layout(fmt: str) -> tuple[int, int, int, int]:
     """字串日期格式 → (年位置, 年位數, 月位置, 日位置)（0 起算，沒有日為 -1）。
     YYYY 是西元年；YYY 是民國三位年（補零，例如 1151201＝2026-12-01，T-020）。
-    不是「年、月、日依序且位置固定」的格式就丟 ValueError。"""
+    不是「年、月、日依序且位置固定」的格式就丟 ValueError；年之前或年月日之間有其他格式字（例如時分秒在前）也丟。"""
     y, ylen = fmt.find("YYYY"), 4
     if y < 0:
         y, ylen = fmt.find("YYY"), 3
     m, d = fmt.find("MM"), fmt.find("DD")
-    if y < 0 or m < 0 or not (y < m and (d < 0 or m < d)):
+    ordered = y >= 0 and m >= 0 and y < m and (d < 0 or m < d)
+    # 年之前、年月日之間只能是固定的分隔文字：'hh:mm:ss YYYY-MM-DD' 的時分秒在前面，邊界字串會把格式字當字面值（T-021 V3-07）
+    fixed = [fmt[:y], fmt[y + ylen:m], fmt[m + 2:d] if d >= 0 else ""] if ordered else []
+    if not ordered or any(re.search(r"[A-Za-z]", x) for x in fixed):
         raise ValueError(f"日期格式 {fmt!r} 不能依字串比較期間（要年、月、日依序且位置固定，"
                          "例如 YYYYMMDD、YYYY-MM-DD；民國年用 YYYMMDD、YYY/MM/DD）")
     return y, ylen, m, d

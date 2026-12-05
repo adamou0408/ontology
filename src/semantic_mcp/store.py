@@ -42,14 +42,50 @@ class Package:
     require_eval: bool = False              # true：沒有驗收題覆蓋的物件不得核可（T-012）
 
 
-def strip_sql_comments(sql: str) -> str:
-    """去掉 SQL 註解（-- 到行尾、/* … */），字串常數與引號識別字裡的不動（T-020：註解不能讓規則檢查通過）。
-    註解換成一個空白，避免前後兩段黏成一個詞。"""
+_IDENT_CHAR = re.compile(r"[A-Za-z0-9_$]")
+_SIMPLE_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+_DOLLAR_TAG = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
+_QMARK = "\x01"          # 雙引號識別字的暫時標記（norm_sql 用）
+
+
+def _scan(sql: str, mode: str = "std", mark_idents: bool = False) -> str:
+    """依方言掃描 SQL：去掉註解（換成一個空白），字串常數與引號識別字原樣保留（T-020；T-021 T20V-1）。
+    mode：std＝標準 SQL（'' 跳脫、註解不巢狀；SQLite 也是）；pg＝PostgreSQL（另有巢狀 /* */、E'…' 反斜線跳脫、
+    $tag$…$tag$ 字串）。PostgreSQL 的 E 字串與 $ 字串改寫成標準的 '…'（內容相同）。
+    mark_idents：雙引號識別字改成 _QMARK 標記（簡單名稱）或固定的雜湊名稱（含空白、運算子、引號的名稱），
+    讓識別字的內容不會被當成 SQL 條件（T-021 T20V-2）。"""
     out: list[str] = []
     i, n = 0, len(sql)
+
+    def std_string(inner: str) -> str:
+        return "'" + inner.replace("'", "''") + "'"
     while i < n:
         c = sql[i]
-        if c in ("'", '"'):
+        prev_ident = i > 0 and bool(_IDENT_CHAR.match(sql[i - 1]))
+        if mode == "pg" and c in "eE" and sql.startswith("'", i + 1) and not prev_ident:
+            j, buf = i + 2, []
+            while j < n:
+                if sql[j] == "\\" and j + 1 < n:
+                    buf.append(sql[j + 1])
+                    j += 2
+                    continue
+                if sql[j] == "'":
+                    if j + 1 < n and sql[j + 1] == "'":
+                        buf.append("'")
+                        j += 2
+                        continue
+                    break
+                buf.append(sql[j])
+                j += 1
+            out.append(std_string("".join(buf)))
+            i = j + 1
+        elif mode == "pg" and c == "$" and not prev_ident and (m := _DOLLAR_TAG.match(sql, i)):
+            tag = m.group(0)
+            j = sql.find(tag, m.end())
+            body = sql[m.end():] if j < 0 else sql[m.end():j]
+            out.append(std_string(body))
+            i = n if j < 0 else j + len(tag)
+        elif c in ("'", '"'):
             j = i + 1
             while j < n:
                 if sql[j] == c:
@@ -58,28 +94,77 @@ def strip_sql_comments(sql: str) -> str:
                         continue
                     break
                 j += 1
-            out.append(sql[i:j + 1])
+            tok = sql[i:j + 1]
+            if c == '"' and mark_idents:
+                inner = tok[1:-1].replace('""', '"') if tok.endswith('"') and len(tok) > 1 else tok[1:]
+                if _SIMPLE_IDENT.fullmatch(inner):
+                    tok = _QMARK + inner + _QMARK
+                else:
+                    import hashlib
+                    tok = " qid_" + hashlib.sha1(inner.encode("utf-8")).hexdigest()[:10] + " "
+            out.append(tok)
             i = j + 1
         elif sql.startswith("--", i):
             j = sql.find("\n", i)
             out.append(" ")
             i = n if j < 0 else j
         elif sql.startswith("/*", i):
-            j = sql.find("*/", i + 2)
+            if mode == "pg":                  # PostgreSQL 的區塊註解可以巢狀
+                depth, j = 1, i + 2
+                while j < n and depth:
+                    if sql.startswith("/*", j):
+                        depth, j = depth + 1, j + 2
+                    elif sql.startswith("*/", j):
+                        depth, j = depth - 1, j + 2
+                    else:
+                        j += 1
+                i = j
+            else:
+                j = sql.find("*/", i + 2)
+                i = n if j < 0 else j + 2
             out.append(" ")
-            i = n if j < 0 else j + 2
         else:
             out.append(c)
             i += 1
     return "".join(out)
 
 
-def norm_sql(sql: str) -> str:
-    """規則覆蓋檢查用：去掉註解、小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。"""
-    s = " ".join(strip_sql_comments(sql).lower().split())
+def strip_sql_comments(sql: str, dialect: str | None = None) -> str:
+    """去掉 SQL 註解（-- 到行尾、/* … */），字串常數與引號識別字裡的不動（T-020：註解不能讓規則檢查通過）。
+    註解換成一個空白，避免前後兩段黏成一個詞。dialect＝postgresql 時另外處理巢狀註解、E'' 與 $tag$ 字串。"""
+    return _scan(sql, "pg" if dialect == "postgresql" else "std")
+
+
+_CMP = r"(?:<>|<=|>=|=|<|>)"
+
+
+def _norm_one(sql: str, mode: str) -> str:
+    s = _scan(sql, "pg" if mode == "pg" else "std", mark_idents=True)
+    s = " ".join(s.lower().split())
     s = re.sub(r"\s*(<>|!=|<=|>=|=|<|>)\s*", r" \1 ", s)          # tg023='Y' 與 tg023 = 'Y' 視為相同
-    s = s.replace("!=", "<>").replace('"', "")
+    s = s.replace("!=", "<>")
+    if mode == "sqlite":
+        # SQLite 把找不到欄位的 "X" 當字串：比較運算子後面、IN (…) 清單裡的 "X" 與 'X' 等價（T-021）
+        q = re.escape(_QMARK)
+        s = re.sub(rf"({_CMP}) {q}([^{q}]*){q}", r"\1 '\2'", s)
+        s = re.sub(rf"\bin \(([^()]*)\)",
+                   lambda m: "in (" + re.sub(rf"{q}([^{q}]*){q}", r"'\1'", m.group(1)) + ")", s)
+    s = s.replace(_QMARK, "")
     return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
+
+
+def norm_sql(sql: str, dialect: str | None = None) -> str:
+    """規則覆蓋檢查用：去掉註解、小寫、空白合併、去掉表別名前綴（g.tg023 → tg023）。
+    依 Source 方言掃描（T-021 T20V-1）：postgresql 用 PostgreSQL 的規則（巢狀註解、E''、$tag$）；其他方言（含不知道）
+    用標準規則，但如果 PostgreSQL 規則的解讀不同（出現 E''、$$、巢狀 /* 等寫法），無法確定哪段是註解，就回傳一個
+    不含任何條件的標記，當成「條件缺少」（fail closed）。sqlite 另外把比較運算子後、IN 清單裡的 "X" 當成 'X'。
+    雙引號識別字不會被當成條件（T20V-2）。"""
+    if dialect == "postgresql":
+        return _norm_one(sql, "pg")
+    if _scan(sql, "std", mark_idents=True) != _scan(sql, "pg", mark_idents=True):
+        import hashlib
+        return "\x00ambiguous:" + hashlib.sha1(sql.encode("utf-8")).hexdigest() + "\x00"
+    return _norm_one(sql, "sqlite" if dialect == "sqlite" else "std")
 
 
 class Store:
@@ -327,14 +412,20 @@ class Store:
         for full, obj in self.objects.items():
             if not obj.accepts_rules:
                 continue
-            sqls = [norm_sql(sql) for _, sql, _ in iter_executables(obj)]
-            if not sqls:
+            execs = [(sql, self.dialect_of(full, sf)) for _, sql, sf in iter_executables(obj)]
+            if not execs:
                 continue
             for rfull in self.rules_for(full):
-                frags = [norm_sql(f) for f in self.objects[rfull].sql_any]
-                if frags and not any(f in s for s in sqls for f in frags):
+                frags = self.objects[rfull].sql_any
+                if frags and not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in frags):
                     self.problems.append(Problem(self._where(full),
                                                  f"受規則 {rfull} 約束，但 SQL 裡沒有它要求的條件（{' 或 '.join(self.objects[rfull].sql_any)}）"))
+
+    def dialect_of(self, full: str, src_field: str = "source") -> str | None:
+        """物件的 SQL 跑在哪種資料庫（它的 Source 的 dialect）；不知道回傳 None（規則比對用，T-021）。"""
+        ref = getattr(self.objects.get(full), src_field, None)
+        src = self.resolve(ref, self.package_of(full)) if ref else None
+        return (getattr(self.objects.get(src), "dialect", None) or None) if src else None
 
     def asset_path(self, full: str, rel: str) -> Path | None:
         """語意包內 docs/ 資料夾裡的檔案；路徑跑出 docs/ 之外回傳 None。"""
