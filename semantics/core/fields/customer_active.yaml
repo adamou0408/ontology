@@ -1,0 +1,12 @@
+id: customer_active
+name: 客戶往來狀態
+table: customers
+column: ma019
+meaning: Y 往來中、N 停止往來
+codeset: active_flag
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

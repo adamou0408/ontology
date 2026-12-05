@@ -4,24 +4,24 @@
   "stage": "early",
   "mode": "full",
   "commands": {
-    "check_fast": "python3 eval/evaluate.py check",
-    "check": "python3 eval/evaluate.py check",
-    "test": "",
+    "check_fast": ".venv/bin/python -m semantic_mcp check",
+    "check": ".venv/bin/python -m semantic_mcp check && .venv/bin/python -m pytest -q",
+    "test": ".venv/bin/python -m pytest -q",
     "gen": ""
   },
   "paths": {
     "source": [
-      "mock/**",
+      "src/**",
+      "semantics/**",
       "eval/**",
-      "concepts/**"
+      "mock/**",
+      "tests/**"
     ],
     "protected": [
       "eval/questions.yaml"
     ],
-    "generated": [
-      "mock/retail.db"
-    ],
-    "specs": "concepts",
+    "generated": [],
+    "specs": "docs",
     "features": "",
     "contracts": ""
   },

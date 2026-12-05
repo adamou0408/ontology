@@ -1,0 +1,12 @@
+id: order_amount
+name: 訂單金額
+table: order_headers
+column: tc029
+meaning: 訂單未稅金額（樣品訂單為 0）
+sensitivity: internal
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

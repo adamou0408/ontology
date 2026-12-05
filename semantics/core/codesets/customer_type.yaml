@@ -1,0 +1,26 @@
+id: customer_type
+name: 客戶類型
+aliases: []
+values:
+- code: '1'
+  label: 一般客戶
+  aliases:
+  - 一般
+  - 直客
+- code: '2'
+  label: 經銷商
+  aliases:
+  - 經銷
+  - 代理商
+- code: '3'
+  label: 關係企業
+  aliases:
+  - 關係企業客戶
+  - 集團內
+  - 關企
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

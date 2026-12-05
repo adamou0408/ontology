@@ -1,0 +1,16 @@
+id: ar_shipment_link
+name: 應收 → 出貨
+from_fields:
+- ar_line_shipment_doc
+- ar_line_shipment_no
+to_fields:
+- shipment_doc_type_code
+- shipment_no
+cardinality: 1-1
+use_when: 查某次出貨開了哪張結帳單（每月月底結帳）
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

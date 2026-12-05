@@ -1,0 +1,16 @@
+id: returns
+name: 銷退單
+aliases:
+- 退貨單
+source: erp_pg
+physical: copti
+grain: 一張銷退單
+keys:
+- ti001
+- ti002
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

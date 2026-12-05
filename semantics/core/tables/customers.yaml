@@ -1,0 +1,15 @@
+id: customers
+name: 客戶基本資料
+aliases:
+- 客戶主檔
+source: erp_pg
+physical: copma
+grain: 一位客戶
+keys:
+- ma001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

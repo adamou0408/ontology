@@ -1,0 +1,21 @@
+id: active_flag
+name: 往來狀態
+aliases:
+- 有效碼
+values:
+- code: Y
+  label: 往來中
+  aliases:
+  - 有效
+  - 仍往來
+- code: N
+  label: 停止往來
+  aliases:
+  - 停用
+  - 無效
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

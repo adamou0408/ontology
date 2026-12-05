@@ -19,8 +19,7 @@
 
 | 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
 | --- | --- | --- | --- | --- |
-| T-001 需求訪談 | lead | claude/eloquent-faraday-o5nh8z | 待確認 | 使用者確認 docs/requirements.md |
-| P0 基礎（第 1 週） | lead | claude/eloquent-faraday-o5nh8z | 暫停 | 等 requirements.md 確認 |
+| T-002 P0 基礎（第 1 週） | lead | claude/eloquent-faraday-o5nh8z | 進行中 | 見任務單 |
 
 ## 下一步（依序）
 
@@ -31,8 +30,7 @@
 
 ## 等使用者
 
-- 確認 docs/requirements.md
-- OQ-031 dashboard、OQ-032 真實資料怎麼接近
+- 無（第 3 週前：資料庫結構匯出，OQ-032）
 
 ## 注意
 

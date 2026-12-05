@@ -1,0 +1,11 @@
+id: receipt_line_ar_no
+name: 沖銷結帳單號
+table: receipt_lines
+column: tl006
+meaning: 收款沖的結帳單單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

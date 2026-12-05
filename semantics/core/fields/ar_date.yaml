@@ -1,0 +1,13 @@
+id: ar_date
+name: 結帳日期
+table: ar_headers
+column: ta003
+meaning: 每月月底結帳；逾期天數從這天加收款天數起算
+semantic_type: date_ymd
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

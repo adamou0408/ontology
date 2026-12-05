@@ -1,0 +1,34 @@
+id: order_intake
+name: 接單金額
+aliases:
+- 接單
+- 訂單金額
+- 下單金額
+source: erp_pg
+definition: 已確認的一般訂單（220）未稅金額，依訂單日期歸屬；排除關係企業。
+not_:
+- 營收（出貨才算營收）
+- 包含樣品訂單、未確認或作廢訂單
+sql: |-
+  SELECT o.tc003 AS doc_date, o.tc004 AS customer_id, o.tc001 || '-' || o.tc002 AS order_key, o.tc029 AS value
+  FROM coptc o JOIN copma c ON c.ma001 = o.tc004
+  WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3'
+value_column: value
+aggregate: sum
+time_field: order_date
+uses:
+- order_headers
+- customers
+- exclude_affiliates
+- confirmed_only
+- exclude_samples
+examples:
+- question: 11 月接單幾張、多少錢
+  correct: 明細取 doc_date 在 11 月：COUNT(*) 與 SUM(value)
+  wrong: COUNT(*) FROM coptc（含作廢與樣品）
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

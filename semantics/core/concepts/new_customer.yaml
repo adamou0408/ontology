@@ -1,0 +1,25 @@
+id: new_customer
+name: 新客戶
+aliases:
+- 新客
+- 首購客戶
+source: erp_pg
+definition: 第一張已確認一般訂單落在該期間的客戶（依訂單日期），排除關係企業。資料從 2026-06 開始，6 月的『新客』可能是舊客戶。
+not_:
+- 建檔日期（CREATE_DATE）在期間內的客戶
+sql: |-
+  SELECT o.tc004 AS customer_id, MIN(o.tc003) AS first_order_date FROM coptc o JOIN copma c ON c.ma001 = o.tc004
+  WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' GROUP BY o.tc004
+uses:
+- order_headers
+- exclude_affiliates
+examples:
+- question: 11 月新客戶幾家
+  correct: first_order_date 在 11 月的客戶數
+  wrong: create_date 在 11 月
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

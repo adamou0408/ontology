@@ -1,0 +1,22 @@
+id: close_code
+name: 訂單結案碼
+aliases:
+- 結案碼
+values:
+- code: N
+  label: 未結案
+  aliases: []
+- code: Y
+  label: 自動結案
+  aliases:
+  - 已交完
+- code: y
+  label: 指定結案
+  aliases:
+  - 強制結案
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

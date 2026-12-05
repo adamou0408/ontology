@@ -1,0 +1,15 @@
+id: order_headers
+name: 訂單單頭
+aliases: []
+source: erp_pg
+physical: coptc
+grain: 一張訂單
+keys:
+- tc001
+- tc002
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

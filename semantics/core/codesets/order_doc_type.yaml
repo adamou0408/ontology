@@ -1,0 +1,17 @@
+id: order_doc_type
+name: 訂單單別
+aliases: []
+values:
+- code: '220'
+  label: 一般訂單
+  aliases: []
+- code: '221'
+  label: 樣品訂單
+  aliases:
+  - 樣品單
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

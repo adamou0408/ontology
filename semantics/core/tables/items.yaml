@@ -1,0 +1,15 @@
+id: items
+name: 品號資料
+aliases:
+- 商品主檔
+source: erp_pg
+physical: invmb
+grain: 一個品號
+keys:
+- mb001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

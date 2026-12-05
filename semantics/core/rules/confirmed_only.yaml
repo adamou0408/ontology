@@ -1,0 +1,19 @@
+id: confirmed_only
+name: 只算已確認單據
+aliases:
+- 確認碼規則
+statement: 訂單、銷貨、銷退、結帳、收款都只算確認碼為 Y 的單據；N 未確認與 V 作廢一律不算。
+applies_to:
+- confirm_code
+- order_headers
+- shipment_headers
+- returns
+- ar_headers
+- receipt_headers
+condition_sql: 確認碼欄位 = 'Y'
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

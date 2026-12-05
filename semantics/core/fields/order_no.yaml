@@ -1,0 +1,11 @@
+id: order_no
+name: 訂單單號
+table: order_headers
+column: tc002
+meaning: 同一單別內的流水號；完整訂單編號是 單別-單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

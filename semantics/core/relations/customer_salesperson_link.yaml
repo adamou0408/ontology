@@ -1,0 +1,14 @@
+id: customer_salesperson_link
+name: 客戶 → 負責業務員
+from_fields:
+- customer_salesperson
+to_fields:
+- salesperson_code
+cardinality: n-1
+use_when: 業務員業績一律依客戶目前的負責業務員（copma.ma005）歸屬，不用訂單上的業務員（coptc.tc006）
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,29 @@
+id: active_customer
+name: 活躍客戶
+aliases:
+- 活躍
+- 有效客戶
+- 活客
+source: erp_pg
+definition: 往來中（ma019 = 'Y'）、不是關係企業，且最近 90 天（2026-09-02 到 2026-11-30）有已確認一般銷貨的客戶。
+not_:
+- 往來狀態 Y 的所有客戶
+- 最近只有下單、沒有出貨的客戶
+sql: |-
+  SELECT c.ma001 AS customer_id FROM copma c
+  WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND EXISTS (
+    SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001 AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260902' AND g.tg003 < '20261201')
+uses:
+- customers
+- shipment_headers
+- exclude_affiliates
+examples:
+- question: 北區活躍客戶幾家
+  correct: 上面 SQL 再加 c.ma018 = 'N'
+  wrong: COUNT(*) WHERE ma019 = 'Y'
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

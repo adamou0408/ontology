@@ -1,0 +1,35 @@
+id: unshipped_amount
+name: 未出貨金額
+aliases:
+- 未交金額
+- 待出貨金額
+- 未出貨
+source: erp_pg
+definition: 已確認一般訂單中，結案碼為 N 的訂單單身，(訂單數量 − 已交數量) × 單價；指定結案（y）的剩餘數量不出了，不算。排除關係企業。
+not_:
+- 訂單金額減銷貨金額
+- 包含指定結案（y）的剩餘數量
+sql: |-
+  SELECT o.tc003 AS doc_date, o.tc004 AS customer_id, d.td001 || '-' || d.td002 AS order_key, (d.td008 - d.td009) * d.td011 AS value
+  FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 JOIN copma c ON c.ma001 = o.tc004
+  WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009 AND c.ma017 <> '3'
+value_column: value
+aggregate: sum
+time_field: order_date
+uses:
+- order_lines
+- order_headers
+- close_code
+- exclude_affiliates
+- confirmed_only
+- exclude_samples
+examples:
+- question: 還沒出完的訂單金額
+  correct: SUM(value)
+  wrong: SUM(tc029) - 已出貨金額
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,14 @@
+id: customer_region_link
+name: 客戶 → 地區
+from_fields:
+- customer_region
+to_fields:
+- region_code_key
+cardinality: n-1
+use_when: 所有地區分析（營收、接單、客戶數）都依客戶所在地區；公司沒有門市，不另外依出貨地分區
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,13 @@
+id: salesperson_id
+name: 業務員代號
+aliases:
+- 員工代號
+base: string
+examples:
+- E0001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

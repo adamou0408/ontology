@@ -1,0 +1,13 @@
+id: shipment_date
+name: 銷貨日期
+table: shipment_headers
+column: tg003
+meaning: 出貨日期；營收依此歸屬期間
+semantic_type: date_ymd
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

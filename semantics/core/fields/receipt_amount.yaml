@@ -1,0 +1,11 @@
+id: receipt_amount
+name: 收款金額
+table: receipt_headers
+column: tk019
+meaning: 含稅
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

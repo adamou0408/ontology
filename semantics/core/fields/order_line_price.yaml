@@ -1,0 +1,12 @@
+id: order_line_price
+name: 單價
+table: order_lines
+column: td011
+meaning: 未稅單價
+sensitivity: confidential
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

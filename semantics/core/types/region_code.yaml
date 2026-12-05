@@ -1,0 +1,12 @@
+id: region_code
+name: 地區代號
+aliases: []
+base: string
+examples:
+- N
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

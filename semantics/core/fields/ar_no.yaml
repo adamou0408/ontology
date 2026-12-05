@@ -1,0 +1,11 @@
+id: ar_no
+name: 結帳單號
+table: ar_headers
+column: ta002
+meaning: 完整結帳單編號是 單別-單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

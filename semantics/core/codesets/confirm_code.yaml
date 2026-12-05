@@ -1,0 +1,20 @@
+id: confirm_code
+name: 確認碼
+aliases: []
+values:
+- code: Y
+  label: 已確認
+  aliases: []
+- code: N
+  label: 未確認
+  aliases: []
+- code: V
+  label: 作廢
+  aliases:
+  - 取消
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

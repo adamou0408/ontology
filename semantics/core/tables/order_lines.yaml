@@ -1,0 +1,17 @@
+id: order_lines
+name: 訂單單身
+aliases:
+- 訂單明細
+source: erp_pg
+physical: coptd
+grain: 訂單上的一個品號
+keys:
+- td001
+- td002
+- td003
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

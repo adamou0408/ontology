@@ -1,0 +1,14 @@
+id: order_customer_link
+name: 訂單 → 客戶
+from_fields:
+- order_customer
+to_fields:
+- customer_code
+cardinality: n-1
+use_when: 查訂單屬於哪位客戶
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

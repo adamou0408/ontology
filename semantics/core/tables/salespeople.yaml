@@ -1,0 +1,15 @@
+id: salespeople
+name: 業務員
+aliases:
+- 員工
+source: erp_pg
+physical: cmsmv
+grain: 一位員工
+keys:
+- mv001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

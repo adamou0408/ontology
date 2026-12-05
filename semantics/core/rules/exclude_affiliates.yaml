@@ -1,0 +1,19 @@
+id: exclude_affiliates
+name: 業務指標排除關係企業
+aliases:
+- 排除關企
+statement: 營收、接單、未出貨、客戶數等業務指標都排除關係企業（copma.ma017 = '3'）。應收與收款屬財務事實，不排除。
+applies_to:
+- customer_type
+- revenue
+- order_intake
+- unshipped_amount
+- active_customer
+- new_customer
+condition_sql: copma.ma017 <> '3'
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

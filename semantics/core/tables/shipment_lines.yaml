@@ -1,0 +1,17 @@
+id: shipment_lines
+name: 銷貨單身
+aliases:
+- 出貨明細
+source: erp_pg
+physical: copth
+grain: 一次出貨的一個品號
+keys:
+- th001
+- th002
+- th003
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

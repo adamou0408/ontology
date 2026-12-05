@@ -1,0 +1,12 @@
+id: ar_confirm
+name: 結帳單確認碼
+table: ar_headers
+column: ta020
+meaning: 只有 Y 已確認的結帳單才算數
+codeset: confirm_code
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

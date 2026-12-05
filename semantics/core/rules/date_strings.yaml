@@ -1,0 +1,13 @@
+id: date_strings
+name: 日期是 YYYYMMDD 字串
+aliases: []
+statement: ERP 的日期欄位是 'YYYYMMDD' 字串。期間寫成字串比較，例如 11 月：>= '20261101' AND < '20261201'；要加減天數時用 to_date(欄位, 'YYYYMMDD')。今天約定為
+  2026-12-01。
+applies_to:
+- date_ymd
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

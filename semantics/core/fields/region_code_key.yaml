@@ -1,0 +1,13 @@
+id: region_code_key
+name: 地區代號
+table: regions
+column: rg001
+meaning: 地區主檔的代號
+semantic_type: region_code
+codeset: region
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

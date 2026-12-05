@@ -1,0 +1,12 @@
+id: return_confirm
+name: 銷退確認碼
+table: returns
+column: ti019
+meaning: 只有 Y 已確認的銷退才算數
+codeset: confirm_code
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

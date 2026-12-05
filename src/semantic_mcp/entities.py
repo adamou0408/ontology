@@ -1,0 +1,145 @@
+"""語意物件的元模型：每一種語意物件只在這裡定義一次（SSOT）。
+
+新增一種物件 = 新增一個類別並加上 @entity。存放位置、驗證、參照檢查、空格清單
+都會自動跟上（見 meta.py 與 store.py）。
+"""
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from .meta import Example, Ref, Semantic, Sensitivity, entity, executable, gap
+
+
+@entity("source", layer="schema")
+class Source(Semantic):
+    """一個原生系統：資料庫或 API。連線字串不寫在語意裡，只寫環境變數名稱。"""
+    type: Literal["database", "api"]
+    dialect: str = ""                       # postgresql / sqlite / mssql / openapi …
+    url_env: str = ""                       # 正式連線字串所在的環境變數
+    dev_url: str = ""                       # 開發用（mock）連線，可用相對路徑
+    refreshed: str = ""                     # 資料新鮮度說明，例如「每天 02:00 從鼎新同步」
+
+
+@entity("semantic_type", folder="types", layer="type")
+class SemanticType(Semantic):
+    """語意型別：跨表、跨系統都是同一種東西的值。函式之間靠它串接（H-003 R1）。"""
+    base: Literal["string", "number", "date", "boolean"] = "string"
+    format: str = ""                        # 例如 'YYYYMMDD'
+    examples: list[str] = []
+
+
+class CodeValue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str
+    label: str
+    aliases: list[str] = []
+    description: str = ""
+
+
+@entity("codeset")
+class CodeSet(Semantic):
+    """代碼對照（H-001 R2）。代碼值也可以有同義詞。"""
+    values: list[CodeValue] = gap("代碼值與意思")
+
+
+@entity("table", accepts_rules=True, layer="schema")
+class Table(Semantic):
+    source: Ref["source"]
+    physical: str                           # 實體表名，例如 COPTC
+    grain: str = gap("一列代表什麼", default="")
+    keys: list[str] = []
+
+
+@entity("field", accepts_rules=True, layer="schema")
+class Field(Semantic):
+    table: Ref["table"]
+    column: str                             # 實體欄位名，例如 TC003
+    meaning: str = gap("欄位的業務意思", default="")
+    semantic_type: Ref["semantic_type"] | None = None
+    codeset: Ref["codeset"] | None = None
+    format: str = ""
+    sensitivity: Sensitivity = "internal"
+
+
+@entity("relation", layer="schema")
+class Relation(Semantic):
+    """關聯路徑。同一個詞有多條路徑時，寫明什麼情況走這條（H-001 R5）。"""
+    from_fields: list[Ref["field"]]
+    to_fields: list[Ref["field"]]
+    cardinality: Literal["1-1", "1-n", "n-1", "n-n"] = "n-1"
+    use_when: str = gap("什麼情況走這條路徑", default="")
+
+
+@entity("concept", accepts_rules=True)
+class Concept(Semantic):
+    """業務用語（非數值）：活躍客戶、新客戶、未出貨訂單…"""
+    source: Ref["source"] | None = None
+    definition: str = gap("定義", default="")
+    not_: list[str] = gap("不是什麼")
+    sql: str = executable(default="")       # 回傳符合這個概念的對象
+    uses: list[Ref["*"]] = []
+    examples: list[Example] = gap("正反例")
+
+
+@entity("metric", accepts_rules=True)
+class Metric(Semantic):
+    """可計算的指標。sql 回傳「每筆貢獻一列」的明細，彙總方式寫在 aggregate。"""
+    source: Ref["source"]
+    definition: str = gap("定義（口徑）", default="")
+    not_: list[str] = gap("不是什麼")
+    sql: str = executable(default="")
+    value_column: str = "value"
+    aggregate: Literal["sum", "count", "count_distinct", "avg", "ratio"] = "sum"
+    time_field: Ref["field"] | None = None
+    uses: list[Ref["*"]] = []
+    examples: list[Example] = gap("正反例")
+
+
+@entity("rule")
+class Rule(Semantic):
+    """共通規則：寫一次，自動附到 applies_to 列出的物件與用到它們的物件（H-002 R3）。"""
+    statement: str
+    applies_to: list[Ref["*"]] = gap("套用到哪些物件")
+    condition_sql: str = ""                 # 機器可套用的條件（P1 query 會用）
+
+
+class Param(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    type: Ref["semantic_type"]
+    description: str = ""
+
+
+class Output(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    column: str
+    type: Ref["semantic_type"] | None = None
+    description: str = ""
+
+
+@entity("function", accepts_rules=True)
+class Function(Semantic):
+    """函式池裡的一個參數化 SQL。參數一律是一組值（:name 會依方言展開）。"""
+    source: Ref["source"]
+    params: list[Param]
+    outputs: list[Output] = gap("輸出欄位與語意型別")
+    sql: str = executable()
+
+
+@entity("action")
+class Action(Semantic):
+    """可對原生系統做的事。讀由 MCP 執行；寫要人確認（D-009、architecture 3.6）。"""
+    executor: Literal["sql", "http", "human"]
+    side_effect: Literal["read", "write"]
+    function: Ref["function"] | None = None
+    endpoint: str = ""
+    source: Ref["source"] | None = None
+
+
+@entity("shortcut")
+class Shortcut(Semantic):
+    """常用組合存成的捷徑（H-004 R2），例如「週報」。"""
+    steps: list[str] = gap("要執行的問題或函式")
+    uses: list[Ref["*"]] = []

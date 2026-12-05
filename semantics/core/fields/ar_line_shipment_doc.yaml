@@ -1,0 +1,12 @@
+id: ar_line_shipment_doc
+name: 來源銷貨單別
+table: ar_lines
+column: tb005
+meaning: 結帳單沖的銷貨單單別
+codeset: shipment_doc_type
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

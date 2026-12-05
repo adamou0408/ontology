@@ -1,0 +1,11 @@
+id: item_category
+name: 商品類別
+table: items
+column: mb005
+meaning: 商品類別代號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

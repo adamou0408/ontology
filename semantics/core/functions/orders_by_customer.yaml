@@ -1,0 +1,19 @@
+id: orders_by_customer
+name: 客戶的訂單
+source: erp_pg
+params:
+- name: customers
+  type: customer_id
+outputs:
+- column: order_key
+  type: order_key
+- column: customer_id
+  type: customer_id
+sql: SELECT o.tc001 || '-' || o.tc002 AS order_key, o.tc004 AS customer_id, o.tc003 AS order_date, o.tc029 AS amount FROM
+  coptc o WHERE o.tc027 = 'Y' AND o.tc004 IN :customers
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

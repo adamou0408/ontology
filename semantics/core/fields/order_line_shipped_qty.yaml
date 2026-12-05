@@ -1,0 +1,11 @@
+id: order_line_shipped_qty
+name: 已交數量
+table: order_lines
+column: td009
+meaning: 已出貨數量
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

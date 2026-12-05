@@ -1,0 +1,11 @@
+id: ar_line_shipment_no
+name: 來源銷貨單號
+table: ar_lines
+column: tb006
+meaning: 結帳單沖的銷貨單單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

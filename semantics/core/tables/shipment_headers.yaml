@@ -1,0 +1,16 @@
+id: shipment_headers
+name: 銷貨單頭
+aliases:
+- 出貨單
+source: erp_pg
+physical: coptg
+grain: 一張銷貨單（一次出貨）
+keys:
+- tg001
+- tg002
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,13 @@
+id: customer_region
+name: 客戶地區
+table: customers
+column: ma018
+meaning: 客戶所在地區；所有地區分析都依此
+semantic_type: region_code
+codeset: region
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,11 @@
+id: customer_name
+name: 客戶簡稱
+table: customers
+column: ma002
+meaning: 客戶名稱
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

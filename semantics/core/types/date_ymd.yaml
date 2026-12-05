@@ -1,0 +1,13 @@
+id: date_ymd
+name: 日期（YYYYMMDD 字串）
+aliases: []
+base: string
+examples:
+- '20261130'
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,13 @@
+id: return_date
+name: 銷退日期
+table: returns
+column: ti003
+meaning: 銷退在這個日期的期間扣減營收
+semantic_type: date_ymd
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,17 @@
+id: exclude_samples
+name: 樣品不計入業績
+aliases:
+- 排除樣品
+statement: 樣品訂單（單別 221）不計入接單；樣品出貨（單別 231）不計入營收。
+applies_to:
+- order_doc_type
+- shipment_doc_type
+- revenue
+- order_intake
+- unshipped_amount
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

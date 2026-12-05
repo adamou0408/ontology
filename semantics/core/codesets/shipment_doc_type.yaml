@@ -1,0 +1,17 @@
+id: shipment_doc_type
+name: 銷貨單別
+aliases: []
+values:
+- code: '230'
+  label: 一般銷貨
+  aliases:
+  - 一般出貨
+- code: '231'
+  label: 樣品出貨
+  aliases: []
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

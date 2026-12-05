@@ -1,220 +1,210 @@
-# 問數驗收題（H-001）
-# 每題：question 給 AI 看；gold 是照業務口徑的標準答案；naive 是「只看欄位名」的直覺寫法。
-# fly check 會確認 gold 可執行、且結果和 naive 不同（題目才有鑑別力）。
-# 共同前提（也會告訴 AI）：今天是 2026-12-01；資料庫是 mock/retail.db。
-
-context: 今天是 2026-12-01。資料庫為 SQLite。
-
+context: 今天是 2026-12-01。資料庫是 PostgreSQL（鼎新 ERP 的抄寫）。
+source: erp_pg
+note: 每題：question 給作答的 AI；gold 是依 core 語意的標準答案；naive 是只看欄位名的直覺寫法；uses 是回答需要的語意。fly check 會確認 gold 與 naive 結果不同。
 questions:
-  - id: Q01
-    rules: [R1]
-    question: 上個月（2026 年 11 月）的營收是多少？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0))
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT SUM(amount) FROM orders WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'
-
-  - id: Q02
-    rules: [R1, R4]
-    question: 2026 年第三季（7 到 9 月）的營收是多少？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0))
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.paid_at >= '2026-07-01' AND o.paid_at < '2026-10-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT SUM(amount) FROM orders WHERE created_at >= '2026-07-01' AND created_at < '2026-10-01'
-
-  - id: Q03
-    rules: [R1, R5]
-    question: 11 月營收前三名的門市是哪些？列出門市名稱與營收。
-    gold: |
-      SELECT s.store_name, SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0)) AS revenue
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN store s ON s.store_id = o.store_id
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-      GROUP BY s.store_name ORDER BY revenue DESC LIMIT 3
-    naive: |
-      SELECT s.store_name, SUM(o.amount) AS revenue FROM orders o JOIN store s ON s.store_id = o.store_id
-      WHERE o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
-      GROUP BY s.store_name ORDER BY revenue DESC LIMIT 3
-
-  - id: Q04
-    rules: [R3]
-    question: 目前有多少活躍客戶？
-    gold: |
-      SELECT COUNT(*) FROM customer c
-      WHERE c.status = 1 AND c.is_del = 0 AND c.cust_type <> 3
-        AND EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.cust_id AND o.status <> 90
-                    AND o.paid_at >= '2026-09-02' AND o.paid_at < '2026-12-01')
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE status = 1
-
-  - id: Q05
-    rules: [R2, R3]
-    question: 活躍的企業客戶有多少家？
-    gold: |
-      SELECT COUNT(*) FROM customer c
-      WHERE c.cust_type = 2 AND c.status = 1 AND c.is_del = 0
-        AND EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.cust_id AND o.status <> 90
-                    AND o.paid_at >= '2026-09-02' AND o.paid_at < '2026-12-01')
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE cust_type = 1 AND status = 1
-
-  - id: Q06
-    rules: [R2, R3]
-    question: 我們的企業客戶總共有幾家？
-    gold: |
-      SELECT COUNT(*) FROM customer WHERE cust_type = 2 AND is_del = 0
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE cust_type = 2
-
-  - id: Q07
-    rules: [R4]
-    question: 11 月的訂單數是多少？
-    gold: |
-      SELECT COUNT(*) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT COUNT(*) FROM orders WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'
-
-  - id: Q08
-    rules: [R4, R2]
-    question: 10 月的線上訂單有幾筆？
-    gold: |
-      SELECT COUNT(*) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.channel = 2 AND o.paid_at >= '2026-10-01' AND o.paid_at < '2026-11-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT COUNT(*) FROM orders WHERE channel = 1 AND created_at >= '2026-10-01' AND created_at < '2026-11-01'
-
-  - id: Q09
-    rules: [R5, R1]
-    question: 11 月各地區的營收是多少？列出地區名稱與營收。
-    gold: |
-      SELECT g.region_name, SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0)) AS revenue
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN store s ON s.store_id = o.store_id JOIN region g ON g.region_code = s.region_code
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-      GROUP BY g.region_name
-    naive: |
-      SELECT g.region_name, SUM(o.amount) FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN region g ON g.region_code = c.region_code
-      WHERE o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
-      GROUP BY g.region_name
-
-  - id: Q10
-    rules: [R5, R2, R1]
-    question: 北區 11 月的營收是多少？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0))
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN store s ON s.store_id = o.store_id
-      WHERE s.region_code = 'N' AND o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT SUM(o.amount) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE c.region_code = 'N' AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
-
-  - id: Q11
-    rules: [R6, R1]
-    question: 11 月的客單價是多少？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0)) * 1.0 / COUNT(*)
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT AVG(amount) FROM orders WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'
-
-  - id: Q12
-    rules: [R6, R2]
-    question: 企業客戶 11 月的客單價是多少？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0)) * 1.0 / COUNT(*)
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE c.cust_type = 2 AND o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90
-    naive: |
-      SELECT AVG(o.amount) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE c.cust_type = 1 AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
-
-  - id: Q13
-    rules: [R3, R4]
-    question: 11 月有多少新客戶？
-    gold: |
-      SELECT COUNT(*) FROM (
-        SELECT o.cust_id, MIN(o.paid_at) AS first_paid FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-        WHERE o.paid_at IS NOT NULL AND o.status <> 90 AND c.cust_type <> 3
-        GROUP BY o.cust_id
-      ) WHERE first_paid >= '2026-11-01' AND first_paid < '2026-12-01'
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'
-
-  - id: Q14
-    rules: [R1, R4]
-    question: 9、10、11 月每個月的營收各是多少？列出月份（YYYY-MM）與營收。
-    gold: |
-      SELECT substr(o.paid_at, 1, 7) AS month, SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0))
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.paid_at >= '2026-09-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-      GROUP BY month
-    naive: |
-      SELECT substr(created_at, 1, 7) AS month, SUM(amount) FROM orders
-      WHERE created_at >= '2026-09-01' AND created_at < '2026-12-01' GROUP BY month
-
-  - id: Q15
-    rules: [R3, R5]
-    question: 南區有多少活躍客戶？
-    gold: |
-      SELECT COUNT(*) FROM customer c
-      WHERE c.region_code = 'S' AND c.status = 1 AND c.is_del = 0 AND c.cust_type <> 3
-        AND EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.cust_id AND o.status <> 90
-                    AND o.paid_at >= '2026-09-02' AND o.paid_at < '2026-12-01')
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE region_code = 'S' AND status = 1
-
-  - id: Q16
-    rules: [R1, R2]
-    question: 個人客戶在 11 月貢獻了多少營收？
-    gold: |
-      SELECT SUM(o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0))
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE c.cust_type = 1 AND o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90
-    naive: |
-      SELECT SUM(o.amount) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE c.cust_type = 1 AND o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
-
-  - id: Q17
-    rules: [R1, R2, R6]
-    question: 11 月營收中，線上通路佔多少比例？以小數表示（例如 0.25）。
-    gold: |
-      SELECT SUM(CASE WHEN o.channel = 2 THEN net END) * 1.0 / SUM(net) FROM (
-        SELECT o.channel, o.paid_amount - o.tax - COALESCE((SELECT SUM(r.refund_amount) FROM refund r WHERE r.order_id = o.order_id), 0) AS net
-        FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-        WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-      ) o
-    naive: |
-      SELECT SUM(CASE WHEN channel = 1 THEN amount END) * 1.0 / SUM(amount) FROM orders
-      WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01'
-
-  - id: Q18
-    rules: [R2]
-    question: 目前有多少停用的客戶？
-    gold: |
-      SELECT COUNT(*) FROM customer WHERE status = 9 AND is_del = 0
-    naive: |
-      SELECT COUNT(*) FROM customer WHERE status = 0
-
-  - id: Q19
-    rules: [R4, R2]
-    question: 11 月下單、但到現在還沒付款的訂單有幾筆（不含已取消）？
-    gold: |
-      SELECT COUNT(*) FROM orders o JOIN customer c ON c.cust_id = o.cust_id
-      WHERE o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01' AND o.paid_at IS NULL AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT COUNT(*) FROM orders WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01' AND status = 0
-
-  - id: Q20
-    rules: [R6]
-    question: 11 月平均每筆訂單買了幾件商品？
-    gold: |
-      SELECT SUM(i.qty) * 1.0 / COUNT(DISTINCT o.order_id)
-      FROM orders o JOIN customer c ON c.cust_id = o.cust_id JOIN order_item i ON i.order_id = o.order_id
-      WHERE o.paid_at >= '2026-11-01' AND o.paid_at < '2026-12-01' AND o.status <> 90 AND c.cust_type <> 3
-    naive: |
-      SELECT AVG(i.qty) FROM orders o JOIN order_item i ON i.order_id = o.order_id
-      WHERE o.created_at >= '2026-11-01' AND o.created_at < '2026-12-01'
+- id: Q01
+  uses:
+  - revenue
+  question: 11 月的營收是多少？
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT SUM(v) FROM rev WHERE d >= '20261101' AND d < '20261201'
+  naive: SELECT SUM(tc029) FROM coptc WHERE tc003 >= '20261101' AND tc003 < '20261201'
+- id: Q02
+  uses:
+  - revenue
+  - region
+  - customer_region_link
+  question: 10 月各地區的營收是多少？列出地區名稱與營收。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT g.rg002, SUM(v) FROM rev JOIN copma c ON c.ma001 = rev.cust JOIN cmsrg g ON g.rg001 = c.ma018 WHERE d >= '20261001' AND d < '20261101' GROUP BY g.rg002
+  naive: SELECT r.rg002, SUM(g.tg045) FROM coptg g JOIN copma c ON c.ma001 = g.tg004 JOIN cmsrg r ON r.rg001 = c.ma018 WHERE g.tg003 >= '20261001' AND g.tg003 < '20261101' GROUP BY r.rg002
+- id: Q03
+  uses:
+  - revenue
+  - date_strings
+  question: 第三季（7 到 9 月）的業績是多少？
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT SUM(v) FROM rev WHERE d >= '20260701' AND d < '20261001'
+  naive: SELECT SUM(tg045 + tg046) FROM coptg WHERE tg003 BETWEEN '20260701' AND '20260930'
+- id: Q04
+  uses:
+  - order_intake
+  question: 11 月接單金額是多少？
+  gold: |
+    SELECT SUM(o.tc029) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' AND o.tc003 >= '20261101' AND o.tc003 < '20261201'
+  naive: SELECT SUM(tc029) FROM coptc WHERE tc003 >= '20261101' AND tc003 < '20261201'
+- id: Q05
+  uses:
+  - order_intake
+  - confirmed_only
+  - exclude_samples
+  question: 11 月接了幾張訂單？
+  gold: |
+    SELECT COUNT(*) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' AND o.tc003 >= '20261101' AND o.tc003 < '20261201'
+  naive: SELECT COUNT(*) FROM coptc WHERE tc003 >= '20261101' AND tc003 < '20261201'
+- id: Q06
+  uses:
+  - unshipped_amount
+  question: 目前還沒出貨的訂單金額總共多少？
+  gold: |
+    SELECT SUM((d.td008 - d.td009) * d.td011) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009 AND c.ma017 <> '3'
+  naive: SELECT SUM(o.tc029) FROM coptc o WHERE NOT EXISTS (SELECT 1 FROM copth h WHERE h.th014 = o.tc001 AND h.th015 = o.tc002)
+- id: Q07
+  uses:
+  - unshipped_order
+  question: 還沒出完貨的訂單有幾張？
+  gold: |
+    SELECT COUNT(DISTINCT d.td001 || '-' || d.td002) FROM coptd d JOIN coptc o ON o.tc001 = d.td001 AND o.tc002 = d.td002 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND d.td016 = 'N' AND d.td008 > d.td009
+  naive: SELECT COUNT(*) FROM coptc o WHERE NOT EXISTS (SELECT 1 FROM copth h WHERE h.th014 = o.tc001 AND h.th015 = o.tc002)
+- id: Q08
+  uses:
+  - ar_balance
+  question: 目前應收帳款餘額總共多少？
+  gold: |
+    SELECT SUM(ta029 - ta031) FROM acrta WHERE ta020 = 'Y'
+  naive: SELECT SUM(ta029) FROM acrta
+- id: Q09
+  uses:
+  - overdue_ar
+  question: 目前逾期的應收帳款有多少？
+  gold: |
+    SELECT SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma c ON c.ma001 = a.ta004
+    WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0 AND to_date(a.ta003, 'YYYYMMDD') + c.ma031::int < DATE '2026-12-01'
+  naive: SELECT SUM(ta029 - ta031) FROM acrta WHERE ta029 - ta031 > 0
+- id: Q10
+  uses:
+  - overdue_ar
+  - date_strings
+  question: 逾期超過 60 天的應收帳款有多少？
+  gold: |
+    SELECT SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma c ON c.ma001 = a.ta004
+    WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0 AND to_date(a.ta003, 'YYYYMMDD') + c.ma031::int < DATE '2026-12-01' AND DATE '2026-12-01' - (to_date(a.ta003, 'YYYYMMDD') + c.ma031::int) > 60
+  naive: SELECT SUM(ta029 - ta031) FROM acrta WHERE ta029 - ta031 > 0 AND DATE '2026-12-01' - to_date(ta003, 'YYYYMMDD') > 60
+- id: Q11
+  uses:
+  - receipts
+  question: 11 月收到多少錢？
+  gold: |
+    SELECT SUM(tk019) FROM acrtk WHERE tk020 = 'Y' AND tk003 >= '20261101' AND tk003 < '20261201'
+  naive: SELECT SUM(ta031) FROM acrta WHERE ta003 >= '20261101' AND ta003 < '20261201'
+- id: Q12
+  uses:
+  - returns_amount
+  question: 6 到 11 月的銷退金額是多少？
+  gold: |
+    SELECT SUM(r.ti010) FROM copti r JOIN copma c ON c.ma001 = r.ti004 WHERE r.ti019 = 'Y' AND c.ma017 <> '3' AND r.ti003 >= '20260601' AND r.ti003 < '20261201'
+  naive: SELECT SUM(ti010) FROM copti
+- id: Q13
+  uses:
+  - active_customer
+  question: 目前有多少活躍客戶？
+  gold: |
+    SELECT COUNT(*) FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND EXISTS (SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001
+      AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260902' AND g.tg003 < '20261201')
+  naive: SELECT COUNT(*) FROM copma WHERE ma019 = 'Y'
+- id: Q14
+  uses:
+  - active_customer
+  - region
+  question: 北區有多少活躍客戶？
+  gold: |
+    SELECT COUNT(*) FROM copma c WHERE c.ma019 = 'Y' AND c.ma017 <> '3' AND EXISTS (SELECT 1 FROM coptg g WHERE g.tg004 = c.ma001
+      AND g.tg023 = 'Y' AND g.tg001 = '230' AND g.tg003 >= '20260902' AND g.tg003 < '20261201') AND c.ma018 = 'N'
+  naive: SELECT COUNT(*) FROM copma WHERE ma019 = 'Y' AND ma018 = 'N'
+- id: Q15
+  uses:
+  - new_customer
+  question: 11 月有幾家新客戶？
+  gold: |
+    SELECT COUNT(*) FROM (SELECT o.tc004, MIN(o.tc003) AS f FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' GROUP BY o.tc004) x WHERE f >= '20261101' AND f < '20261201'
+  naive: SELECT COUNT(*) FROM copma WHERE create_date >= '20261101' AND create_date < '20261201'
+- id: Q16
+  uses:
+  - revenue
+  - customer_salesperson_link
+  question: 11 月每位業務員的業績是多少？列出業務員姓名與業績。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT s.mv002, SUM(v) FROM rev JOIN copma c ON c.ma001 = rev.cust JOIN cmsmv s ON s.mv001 = c.ma005 WHERE d >= '20261101' AND d < '20261201' GROUP BY s.mv002
+  naive: SELECT s.mv002, SUM(h.th012) FROM copth h JOIN coptg g ON g.tg001 = h.th001 AND g.tg002 = h.th002 JOIN coptc o ON o.tc001 = h.th014 AND o.tc002 = h.th015 JOIN cmsmv s ON s.mv001 = o.tc006 WHERE
+    g.tg003 >= '20261101' AND g.tg003 < '20261201' GROUP BY s.mv002
+- id: Q17
+  uses:
+  - revenue
+  - customer_type
+  question: 經銷商 11 月的營收是多少？
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT SUM(v) FROM rev JOIN copma c ON c.ma001 = rev.cust WHERE c.ma017 = '2' AND d >= '20261101' AND d < '20261201'
+  naive: SELECT SUM(g.tg045) FROM coptg g JOIN copma c ON c.ma001 = g.tg004 WHERE c.ma017 = '1' AND g.tg003 >= '20261101' AND g.tg003 < '20261201'
+- id: Q18
+  uses:
+  - revenue
+  question: 11 月營收前五名的客戶是誰？列出客戶名稱與營收。
+  gold: |
+    WITH rev AS (
+      SELECT g.tg003 AS d, g.tg004 AS cust, g.tg045 AS v FROM coptg g JOIN copma c ON c.ma001 = g.tg004
+      WHERE g.tg023 = 'Y' AND g.tg001 = '230' AND c.ma017 <> '3'
+      UNION ALL
+      SELECT r.ti003, r.ti004, -r.ti010 FROM copti r JOIN copma c ON c.ma001 = r.ti004
+      WHERE r.ti019 = 'Y' AND c.ma017 <> '3')
+    SELECT c.ma002, SUM(v) AS s FROM rev JOIN copma c ON c.ma001 = rev.cust WHERE d >= '20261101' AND d < '20261201' GROUP BY c.ma002 ORDER BY s DESC LIMIT 5
+  naive: SELECT c.ma002, SUM(o.tc029) AS s FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc003 >= '20261101' AND o.tc003 < '20261201' GROUP BY c.ma002 ORDER BY s DESC LIMIT 5
+- id: Q19
+  uses:
+  - ar_balance
+  - customer_type
+  - exclude_affiliates
+  question: 關係企業目前還欠我們多少錢？
+  gold: |
+    SELECT SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE a.ta020 = 'Y' AND c.ma017 = '3'
+  naive: SELECT SUM(a.ta029) FROM acrta a JOIN copma c ON c.ma001 = a.ta004 WHERE c.ma017 = '1'
+- id: Q20
+  uses:
+  - ar_balance
+  question: 客戶 C00010 目前還欠多少？
+  gold: |
+    SELECT SUM(ta029 - ta031) FROM acrta WHERE ta020 = 'Y' AND ta004 = 'C00010'
+  naive: SELECT SUM(ta029) FROM acrta WHERE ta004 = 'C00010'
+- id: Q21
+  uses:
+  - active_flag
+  question: 停止往來的客戶有幾家？
+  gold: |
+    SELECT COUNT(*) FROM copma WHERE ma019 = 'N'
+  naive: SELECT COUNT(*) FROM copma WHERE ma019 = '0'
+- id: Q22
+  uses:
+  - order_intake
+  question: 11 月平均每張訂單的接單金額是多少？
+  gold: |
+    SELECT SUM(o.tc029) * 1.0 / COUNT(*) FROM coptc o JOIN copma c ON c.ma001 = o.tc004 WHERE o.tc027 = 'Y' AND o.tc001 = '220' AND c.ma017 <> '3' AND o.tc003 >= '20261101' AND o.tc003 < '20261201'
+  naive: SELECT AVG(tc029) FROM coptc WHERE tc003 >= '20261101' AND tc003 < '20261201'

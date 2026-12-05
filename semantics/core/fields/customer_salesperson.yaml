@@ -1,0 +1,12 @@
+id: customer_salesperson
+name: 客戶負責業務員
+table: customers
+column: ma005
+meaning: 目前負責這位客戶的業務員；業務員業績依此歸屬
+semantic_type: salesperson_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

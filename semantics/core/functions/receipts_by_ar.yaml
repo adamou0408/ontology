@@ -1,0 +1,20 @@
+id: receipts_by_ar
+name: 應收的收款
+source: erp_pg
+params:
+- name: ars
+  type: ar_key
+outputs:
+- column: receipt_key
+  type: receipt_key
+- column: ar_key
+  type: ar_key
+sql: SELECT k.tk001 || '-' || k.tk002 AS receipt_key, l.tl005 || '-' || l.tl006 AS ar_key, k.tk003 AS receipt_date, l.tl007
+  AS amount FROM acrtl l JOIN acrtk k ON k.tk001 = l.tl001 AND k.tk002 = l.tl002 WHERE k.tk020 = 'Y' AND l.tl005 || '-' ||
+  l.tl006 IN :ars
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

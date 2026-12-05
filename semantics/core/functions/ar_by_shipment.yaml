@@ -1,0 +1,20 @@
+id: ar_by_shipment
+name: 出貨的應收
+source: erp_pg
+params:
+- name: shipments
+  type: shipment_key
+outputs:
+- column: ar_key
+  type: ar_key
+- column: shipment_key
+  type: shipment_key
+sql: SELECT a.ta001 || '-' || a.ta002 AS ar_key, b.tb005 || '-' || b.tb006 AS shipment_key, a.ta003 AS ar_date, a.ta029 AS
+  amount, a.ta029 - a.ta031 AS balance FROM acrtb b JOIN acrta a ON a.ta001 = b.tb001 AND a.ta002 = b.tb002 WHERE a.ta020
+  = 'Y' AND b.tb005 || '-' || b.tb006 IN :shipments
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

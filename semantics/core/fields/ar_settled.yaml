@@ -1,0 +1,11 @@
+id: ar_settled
+name: 已沖金額
+table: ar_headers
+column: ta031
+meaning: 已收款沖銷的金額（只有已確認的收款會沖）
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,16 @@
+id: customers_by_region
+name: 依地區找客戶
+source: erp_pg
+params:
+- name: regions
+  type: region_code
+outputs:
+- column: customer_id
+  type: customer_id
+sql: SELECT c.ma001 AS customer_id, c.ma002 AS customer_name, c.ma018 AS region_code FROM copma c WHERE c.ma018 IN :regions
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

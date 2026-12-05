@@ -1,0 +1,12 @@
+id: item_code
+name: 品號
+table: items
+column: mb001
+meaning: 品號代號
+semantic_type: item_no
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

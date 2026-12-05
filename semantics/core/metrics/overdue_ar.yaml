@@ -1,0 +1,33 @@
+id: overdue_ar
+name: 逾期應收
+aliases:
+- 逾期帳款
+- 逾期未收
+- 呆帳風險
+source: erp_pg
+definition: 應收餘額 > 0 且 今天（2026-12-01）已超過 結帳日期 + 客戶收款天數 的部分；逾期天數 = 今天 − 到期日。
+not_:
+- 所有未收的應收（還沒到期的不算逾期）
+- 從銷貨日起算
+sql: |-
+  SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS value,
+         DATE '2026-12-01' - (to_date(a.ta003, 'YYYYMMDD') + c.ma031::int) AS overdue_days
+  FROM acrta a JOIN copma c ON c.ma001 = a.ta004
+  WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0 AND to_date(a.ta003, 'YYYYMMDD') + c.ma031::int < DATE '2026-12-01'
+value_column: value
+aggregate: sum
+time_field: ar_date
+uses:
+- ar_balance
+- customer_pay_days
+- date_strings
+examples:
+- question: 逾期 60 天以上的應收
+  correct: SUM(value) WHERE overdue_days > 60
+  wrong: 從銷貨日期算天數
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

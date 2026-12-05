@@ -1,0 +1,13 @@
+id: receipt_date
+name: 收款日期
+table: receipt_headers
+column: tk003
+meaning: 實際收到款的日期
+semantic_type: date_ymd
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

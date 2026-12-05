@@ -1,0 +1,12 @@
+id: ar_customer
+name: 結帳客戶
+table: ar_headers
+column: ta004
+meaning: 應收的客戶
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

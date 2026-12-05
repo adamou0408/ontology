@@ -1,0 +1,17 @@
+id: ar_headers
+name: 應收結帳單頭
+aliases:
+- 應收帳款
+- 結帳單
+source: erp_pg
+physical: acrta
+grain: 一張結帳單（每月月底就一筆銷貨開立）
+keys:
+- ta001
+- ta002
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

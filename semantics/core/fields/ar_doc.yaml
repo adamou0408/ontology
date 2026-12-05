@@ -1,0 +1,11 @@
+id: ar_doc
+name: 結帳單別
+table: ar_headers
+column: ta001
+meaning: 610 結帳單
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

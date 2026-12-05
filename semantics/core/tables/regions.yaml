@@ -1,0 +1,14 @@
+id: regions
+name: 地區
+aliases: []
+source: erp_pg
+physical: cmsrg
+grain: 一個地區
+keys:
+- rg001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,12 @@
+id: order_line_item
+name: 訂單品號
+table: order_lines
+column: td004
+meaning: 訂購的品號
+semantic_type: item_no
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,11 @@
+id: shipment_line_order_no
+name: 來源訂單單號
+table: shipment_lines
+column: th015
+meaning: 這行出貨來自哪張訂單的單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

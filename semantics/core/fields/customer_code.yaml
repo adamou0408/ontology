@@ -1,0 +1,12 @@
+id: customer_code
+name: 客戶代號
+table: customers
+column: ma001
+meaning: 客戶的唯一代號
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

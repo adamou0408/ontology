@@ -1,0 +1,20 @@
+id: shipments_by_order
+name: 訂單的出貨
+source: erp_pg
+params:
+- name: orders
+  type: order_key
+outputs:
+- column: shipment_key
+  type: shipment_key
+- column: order_key
+  type: order_key
+sql: SELECT DISTINCT h.th001 || '-' || h.th002 AS shipment_key, h.th014 || '-' || h.th015 AS order_key, g.tg003 AS shipment_date,
+  g.tg045 AS amount FROM copth h JOIN coptg g ON g.tg001 = h.th001 AND g.tg002 = h.th002 WHERE g.tg023 = 'Y' AND h.th014 ||
+  '-' || h.th015 IN :orders
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

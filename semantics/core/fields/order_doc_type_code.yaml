@@ -1,0 +1,12 @@
+id: order_doc_type_code
+name: 訂單單別
+table: order_headers
+column: tc001
+meaning: 220 一般訂單、221 樣品訂單
+codeset: order_doc_type
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

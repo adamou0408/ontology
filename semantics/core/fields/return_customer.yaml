@@ -1,0 +1,12 @@
+id: return_customer
+name: 銷退客戶
+table: returns
+column: ti004
+meaning: 退貨的客戶
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

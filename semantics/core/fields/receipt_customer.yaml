@@ -1,0 +1,12 @@
+id: receipt_customer
+name: 收款客戶
+table: receipt_headers
+column: tk004
+meaning: 付款的客戶
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

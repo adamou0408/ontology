@@ -1,0 +1,27 @@
+id: region
+name: 地區
+aliases:
+- 區域
+values:
+- code: N
+  label: 北區
+  aliases:
+  - 北部
+- code: C
+  label: 中區
+  aliases:
+  - 中部
+- code: S
+  label: 南區
+  aliases:
+  - 南部
+- code: E
+  label: 東區
+  aliases:
+  - 東部
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

@@ -1,0 +1,16 @@
+id: shipment_order_link
+name: 出貨 → 訂單
+from_fields:
+- shipment_line_order_doc
+- shipment_line_order_no
+to_fields:
+- order_doc_type_code
+- order_no
+cardinality: n-1
+use_when: 查某張訂單出了哪些貨，或某次出貨來自哪張訂單
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

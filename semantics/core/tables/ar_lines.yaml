@@ -1,0 +1,16 @@
+id: ar_lines
+name: 應收結帳單身
+aliases: []
+source: erp_pg
+physical: acrtb
+grain: 結帳單沖的一張銷貨單
+keys:
+- tb001
+- tb002
+- tb003
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

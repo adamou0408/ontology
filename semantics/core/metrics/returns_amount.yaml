@@ -1,0 +1,29 @@
+id: returns_amount
+name: 銷退金額
+aliases:
+- 退貨金額
+- 銷退
+source: erp_pg
+definition: 已確認銷退單的未稅金額，依銷退日期歸屬；排除關係企業。
+not_:
+- 負的營收（要看營收請用 revenue）
+sql: |-
+  SELECT r.ti003 AS doc_date, r.ti004 AS customer_id, r.ti010 AS value
+  FROM copti r JOIN copma c ON c.ma001 = r.ti004 WHERE r.ti019 = 'Y' AND c.ma017 <> '3'
+value_column: value
+aggregate: sum
+time_field: return_date
+uses:
+- returns
+- exclude_affiliates
+- confirmed_only
+examples:
+- question: 11 月銷退多少
+  correct: SUM(value) WHERE doc_date 在 11 月
+  wrong: 包含未確認銷退
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

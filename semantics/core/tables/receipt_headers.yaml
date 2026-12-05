@@ -1,0 +1,16 @@
+id: receipt_headers
+name: 收款單頭
+aliases:
+- 收款單
+source: erp_pg
+physical: acrtk
+grain: 一次收款
+keys:
+- tk001
+- tk002
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

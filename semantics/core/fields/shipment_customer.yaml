@@ -1,0 +1,12 @@
+id: shipment_customer
+name: 銷貨客戶
+table: shipment_headers
+column: tg004
+meaning: 出貨的客戶
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

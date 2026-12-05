@@ -1,0 +1,13 @@
+id: receipt_key
+name: 收款單編號
+aliases: []
+base: string
+examples:
+- 620-20261100001
+format: 單別-單號
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

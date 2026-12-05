@@ -1,0 +1,12 @@
+id: customer_type_code
+name: 客戶類型代碼
+table: customers
+column: ma017
+meaning: 客戶是一般客戶、經銷商或關係企業
+codeset: customer_type
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

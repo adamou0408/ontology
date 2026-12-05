@@ -1,0 +1,14 @@
+id: item_no
+name: 品號
+aliases:
+- 料號
+- 商品編號
+base: string
+examples:
+- P00001
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

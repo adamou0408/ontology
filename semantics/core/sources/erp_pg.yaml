@@ -1,0 +1,17 @@
+id: erp_pg
+name: ERP 資料庫
+aliases:
+- ERP
+- 鼎新
+type: database
+dialect: postgresql
+url_env: ERP_PG_URL
+dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
+refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
+description: 鼎新 ERP 抄寫到 PostgreSQL 的資料。日期欄位是 'YYYYMMDD' 字串。今天約定為 2026-12-01。
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

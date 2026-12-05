@@ -1,0 +1,11 @@
+id: customer_pay_days
+name: 收款天數
+table: customers
+column: ma031
+meaning: 結帳日起算幾天內應收到款
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

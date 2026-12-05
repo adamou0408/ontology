@@ -1,0 +1,11 @@
+id: return_amount
+name: 銷退金額
+table: returns
+column: ti010
+meaning: 未稅
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

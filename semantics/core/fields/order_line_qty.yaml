@@ -1,0 +1,11 @@
+id: order_line_qty
+name: 訂單數量
+table: order_lines
+column: td008
+meaning: 訂購數量
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

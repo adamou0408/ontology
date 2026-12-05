@@ -1,0 +1,16 @@
+id: receipt_lines
+name: 收款沖帳明細
+aliases: []
+source: erp_pg
+physical: acrtl
+grain: 一次收款沖銷的一張結帳單
+keys:
+- tl001
+- tl002
+- tl003
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

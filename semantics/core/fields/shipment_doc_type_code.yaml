@@ -1,0 +1,12 @@
+id: shipment_doc_type_code
+name: 銷貨單別
+table: shipment_headers
+column: tg001
+meaning: 230 一般銷貨、231 樣品出貨
+codeset: shipment_doc_type
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

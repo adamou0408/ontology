@@ -1,0 +1,12 @@
+id: order_line_close
+name: 結案碼
+table: order_lines
+column: td016
+meaning: N 未結案才可能還要出貨；y 指定結案代表剩下的不出了
+codeset: close_code
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

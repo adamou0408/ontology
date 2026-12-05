@@ -1,0 +1,12 @@
+id: salesperson_code
+name: 業務員代號
+table: salespeople
+column: mv001
+meaning: 員工代號
+semantic_type: salesperson_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

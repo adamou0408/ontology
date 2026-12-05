@@ -1,0 +1,12 @@
+id: order_confirm
+name: 訂單確認碼
+table: order_headers
+column: tc027
+meaning: 只有 Y 已確認的訂單才算數
+codeset: confirm_code
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

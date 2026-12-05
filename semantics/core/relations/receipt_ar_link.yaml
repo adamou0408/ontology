@@ -1,0 +1,16 @@
+id: receipt_ar_link
+name: 收款 → 應收
+from_fields:
+- receipt_line_ar_doc
+- receipt_line_ar_no
+to_fields:
+- ar_doc
+- ar_no
+cardinality: n-1
+use_when: 查某張結帳單收到哪些款
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

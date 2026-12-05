@@ -1,0 +1,13 @@
+id: order_date
+name: 訂單日期
+table: order_headers
+column: tc003
+meaning: 接單日期；接單類指標依此歸屬期間
+semantic_type: date_ymd
+format: YYYYMMDD
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

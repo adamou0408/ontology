@@ -1,0 +1,60 @@
+"""`python -m semantic_mcp check`：驗證語意內容與驗收題。
+
+1. 依元模型驗證每個 YAML（欄位、型別、參照、同義詞撞名、核可前必填）
+2. 每段可執行的 SQL 在它的 Source 上真的執行一次（只取 0 列）
+3. 驗收題：gold 可執行、有結果，且和 naive 的結果不同（題目有鑑別力）
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from .meta import iter_executables
+from .sources import run, url_for
+from .store import Problem, Store
+
+
+def check_sql(store: Store) -> list[Problem]:
+    problems = []
+    base = store.root.parent
+    for full, obj in store.objects.items():
+        for fname, sql, src_field in iter_executables(obj):
+            src_ref = getattr(obj, src_field, None)
+            src_full = store.resolve(src_ref, store.package_of(full)) if src_ref else None
+            if not src_full:
+                problems.append(Problem(full, f"{fname} 有 SQL 但沒有指定 {src_field}"))
+                continue
+            try:
+                url = url_for(store.objects[src_full], base)
+                params = {}
+                for p in getattr(obj, "params", []):  # 用語意型別的例子當測試參數
+                    t = store.resolve(p.type, store.package_of(full))
+                    params[p.name] = list(store.objects[t].examples or [""]) if t else [""]
+                run(url, f"SELECT * FROM ({sql}) q LIMIT 0" if not params else sql, params, limit=0)
+            except Exception as e:  # noqa: BLE001  任何錯誤都要回報給寫的人
+                msg = str(e).splitlines()[0]
+                problems.append(Problem(full, f"{fname} 的 SQL 無法執行：{msg}"))
+    return problems
+
+
+def main(root: Path, eval_file: Path | None) -> int:
+    t0 = time.time()
+    store = Store(root)
+    problems = store.errors()
+    if not problems:
+        problems += check_sql(store)
+    n_eval = 0
+    if eval_file and eval_file.exists() and not problems:
+        from .evaluation import check_questions
+        ep, n_eval = check_questions(store, eval_file)
+        problems += ep
+    for p in problems:
+        print("✗", p)
+    gaps = store.gaps()
+    kinds: dict[str, int] = {}
+    for o in store.objects.values():
+        kinds[o.kind] = kinds.get(o.kind, 0) + 1
+    summary = "、".join(f"{k} {v}" for k, v in sorted(kinds.items()))
+    mark = "✓" if not problems else "✗"
+    print(f"{mark} 語意包 {len(store.packages)} 個；{summary}；空格 {len(gaps)} 個；驗收題 {n_eval} 題（{time.time() - t0:.1f} 秒）")
+    return 1 if problems else 0

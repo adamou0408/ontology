@@ -1,0 +1,12 @@
+id: order_customer
+name: 訂單客戶
+table: order_headers
+column: tc004
+meaning: 下單的客戶
+semantic_type: customer_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

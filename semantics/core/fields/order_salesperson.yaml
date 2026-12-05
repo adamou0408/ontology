@@ -1,0 +1,12 @@
+id: order_salesperson
+name: 訂單業務員
+table: order_headers
+column: tc006
+meaning: 接單當時的業務員（僅供參考，業績不依此歸屬）
+semantic_type: salesperson_id
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high

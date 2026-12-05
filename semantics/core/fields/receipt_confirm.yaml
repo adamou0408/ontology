@@ -1,0 +1,12 @@
+id: receipt_confirm
+name: 收款確認碼
+table: receipt_headers
+column: tk020
+meaning: 只有 Y 已確認的收款才算數
+codeset: confirm_code
+status: approved
+provenance:
+- source: human
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
+  confidence: high
