@@ -136,3 +136,4 @@
 | 2026-12-06 | T-088 作答 MCP haiku | mcp-answerer | full | haiku | 雲端 | S | 0 | 0 | 0 | 20 題，拒答／追問 4 題 |
 | 2026-12-06 | T-088 作答 DB-only haiku | baseline-answerer | full | haiku | 雲端 | S | 0 | 0 | 0 | 20 題，拒答／追問 2 題 |
 | 2026-12-06 | T-088 作答×4＋盲評×2 | answerer/judge | full | 混合 | 雲端 | M | 0 | 0 | 0 | 一致率 95%；資產：eval/runs/2026-12-06-capability.md、/root/finance_secret/capability/ |
+| 2026-12-06 | flywheel 代決 OQ-042～044、T-086 範圍 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-183～D-187；2 分、26 呼叫 |
