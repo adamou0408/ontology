@@ -1,6 +1,6 @@
 id: prod_origin
 name: 來源類別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

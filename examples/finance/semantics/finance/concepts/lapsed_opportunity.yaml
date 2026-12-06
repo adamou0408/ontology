@@ -1,6 +1,6 @@
 id: lapsed_opportunity
 name: 失效商機
-status: draft
+status: approved
 aliases:
 - 逾期未結案商機
 provenance:

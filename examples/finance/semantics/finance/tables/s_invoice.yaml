@@ -1,6 +1,6 @@
 id: s_invoice
 name: 發票
-status: draft
+status: approved
 aliases:
 - 銷貨發票
 provenance:

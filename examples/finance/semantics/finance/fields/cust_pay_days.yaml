@@ -1,6 +1,6 @@
 id: cust_pay_days
 name: 付款天數
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: customer_id
 name: 客戶編號
-status: draft
+status: approved
 aliases:
 - 往來對象
 - 客戶代號

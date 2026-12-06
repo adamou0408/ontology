@@ -1,6 +1,6 @@
 id: jel_acct_no
 name: 分錄科目
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

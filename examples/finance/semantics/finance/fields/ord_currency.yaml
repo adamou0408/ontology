@@ -1,6 +1,6 @@
 id: ord_currency
 name: 訂單幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

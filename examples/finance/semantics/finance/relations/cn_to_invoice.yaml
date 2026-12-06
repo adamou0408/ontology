@@ -1,6 +1,6 @@
 id: cn_to_invoice
 name: 折讓單 → 發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

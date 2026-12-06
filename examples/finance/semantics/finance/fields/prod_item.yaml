@@ -1,6 +1,6 @@
 id: prod_item
 name: 產品料號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: inv_amount
 name: 發票未稅金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

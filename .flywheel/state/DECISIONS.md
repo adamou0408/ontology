@@ -162,3 +162,10 @@
 | D-155 | 2026-12-06 | B | 驗收者為唯讀角色（fly-verifier 系統規則），之後派驗收不要求它寫卡或 commit，由 lead 轉錄結論；T-076、T-069 PASS WITH ISSUES 接受，剩下的 fly check 條件併入發布前 load<6 整套 check |
 | D-156 | 2026-12-06 | B | 合併 T-078（快取 Store／世代成對取用、位元組上限 64MB／單筆 1MB、健檢移到 on-disk 比對前）。更正 D-147：權限收回最多延遲 TTL 秒才生效（min(TTL, 重查週期) 只適用於放寬）；要立即生效就重啟或 TTL=0，docs/performance.md 已照實寫 |
 | D-157 | 2026-12-06 | B | T-070 驗收 PASS WITH ISSUES；T70V-1～4 開 T-083：身分查詢一律加讀取逾時、取不到庫名時寬規則當同後端任一庫（寧可多遮）、MySQL 以伺服器為同庫單位 |
+| D-158 | 2026-12-06 | B | 合併 T-071（分析工作程序池＋每次工具呼叫 3 秒預算、逾時拒絕；20 萬例差分 0 判決改變）。衝突與 T-072 citation 合併；T-069 新增的 _ansi_reading_ambiguous 只由 _guard 呼叫，加入 analysis.PARSE_ALLOWED。conftest 改為測試主程序 in-process（越界 6 行，接受：正式與子程序一律走工作程序） |
+| D-159 | 2026-12-06 | A（等使用者） | T-074 專家只能核可不能修（授權檔 propose 空、approvers 只有 expert）。lead 要在 mock 授權檔給 expert propose、加 expert2 為第二核可人時被權限檢查擋下，不繞過；請使用者決定是否授權 lead 修改 mock 授權檔與 package.yaml approvers。T-080 domain-expert skill 的第 0 步要寫明這兩項（試跑發現） |
+| D-160 | 2026-12-06 | B | T-082 OQ：T82-1 照實作者預設（test_t038 的 MySQL `--x` 負號欄位串移到拒絕清單；test_t042_verify 運算元換整數 1 保留 999／1000 token 邊界）；T82-2 接受（guard 實際在 sources.py） |
+| D-161 | 2026-12-06 | A（使用者授權） | 使用者：「授權你改財務 mock 的授權檔，讓專家修正並由 expert2 核可」。mock 授權檔 expert 加 propose:[finance]、新增 expert2（steward，只 approve）；finance package.yaml approvers 加 expert2。專家做 16 處修正，expert2 由另一個 agent 審核核可，之後重跑 MCP 作答 |
+| D-162 | 2026-12-06 | B | T-071 驗收 PASS WITH ISSUES（全 LOW）；T71V-1～4、INFO 與 T78V-3 合成 T-084 一次收尾，不擋上線 |
+| D-163 | 2026-12-06 | A（使用者同意） | 開 T-086 問題拆解與澄清：新增 plan 工具（規則算出候選指標、已填／缺的條件、預設值、追問句）＋回答前複述；用 3 種問法改寫驗收題量穩健度；排在 T-075 之後 |
+| D-164 | 2026-12-06 | B | 完整 fly check 在合併後 5b0bba0（含 T-069、T-071、T-076、T-078）通過：load 1.6–4.1、11543 passed、4 語意包綠、1196 秒。T-069／T-076／T-078／T-071 的 fly check 完成條件成立（T69V-3、T76V-1、T78V-1 結案） |

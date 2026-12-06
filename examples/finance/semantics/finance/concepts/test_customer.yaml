@@ -1,6 +1,6 @@
 id: test_customer
 name: 測試客戶
-status: draft
+status: approved
 aliases:
 - 驗收用客戶
 provenance:
@@ -19,7 +19,6 @@ not_:
 sql: SELECT c.客戶編號 AS customer_id FROM 客戶 c WHERE c.統一編號 = '00000000'
 uses:
 - s_customer
-- exclude_test_customers
 examples:
 - question: 測試客戶有哪些？
   correct: 統一編號 = '00000000'

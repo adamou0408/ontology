@@ -1,6 +1,6 @@
 id: order_to_customer
 name: 訂單 → 客戶
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

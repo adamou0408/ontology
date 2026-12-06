@@ -1,6 +1,6 @@
 id: acct_no
 name: 會計科目代號
-status: draft
+status: approved
 aliases:
 - 科目代號
 - 科目

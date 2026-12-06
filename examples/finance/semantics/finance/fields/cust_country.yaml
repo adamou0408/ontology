@@ -1,6 +1,6 @@
 id: cust_country
 name: 國別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

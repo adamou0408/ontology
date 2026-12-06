@@ -1,6 +1,6 @@
 id: invl_to_product
 name: 發票明細 → 產品
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: invl_to_invoice
 name: 發票明細 → 發票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

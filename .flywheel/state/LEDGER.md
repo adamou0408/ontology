@@ -113,3 +113,7 @@
 | 2026-12-06 | T-078 快取與健檢修正 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 66918ec；資產：tests/test_t078.py（10 例） |
 | 2026-12-06 | T-078 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-078-verifier/race.py、bytes.py |
 | 2026-12-06 | T-070 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 45bdd06；資產：tests/test_t070_verify.py（194 例）、eval/runs/2026-12-06-t070-verify.md |
+| 2026-12-06 | T-071 分析時間上限 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 2246e28、合併 5b0bba0；資產：src/semantic_mcp/analysis.py、tests/test_t071.py（37 例）、20 萬例差分 |
+| 2026-12-06 | T-074 領域專家 | domain-expert | full | strong | 雲端 | M | 0 | 0 | 0 | e4906ab；355 核可、expert.yaml 29 題 24/29；資產：examples/finance/eval/expert.yaml、runs/expert-log.md |
+| 2026-12-06 | T-074 MCP 作答＋計分 | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 75/80（b1 28/30 vs 基準 20/30）；資產：eval/runs/2026-12-06-finance-e2e.md |
+| 2026-12-06 | T-071 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-071-verifier/（真 server 實測、故障注入、孤兒檢查） |

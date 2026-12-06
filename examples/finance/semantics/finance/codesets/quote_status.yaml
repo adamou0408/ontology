@@ -1,6 +1,6 @@
 id: quote_status
 name: 報價狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: cust_created
 name: 建檔日期
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

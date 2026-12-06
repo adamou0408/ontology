@@ -1,6 +1,6 @@
 id: invl_amount
 name: 發票明細金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

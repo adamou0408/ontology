@@ -1,6 +1,6 @@
 id: tb_acct_no
 name: 試算表科目
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

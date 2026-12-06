@@ -1,6 +1,6 @@
 id: product_line
 name: 產品線
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

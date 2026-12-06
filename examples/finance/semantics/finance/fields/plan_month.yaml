@@ -1,6 +1,6 @@
 id: plan_month
 name: 計畫月份
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

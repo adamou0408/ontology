@@ -1,6 +1,6 @@
 id: opp_expected_close
 name: 預計結案日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

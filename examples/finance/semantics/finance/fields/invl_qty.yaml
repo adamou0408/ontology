@@ -1,6 +1,6 @@
 id: invl_qty
 name: 發票明細數量
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: cust_tax_id
 name: 統一編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

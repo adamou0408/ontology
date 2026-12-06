@@ -1,6 +1,6 @@
 id: inv_to_shipment
 name: 發票 → 出貨單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

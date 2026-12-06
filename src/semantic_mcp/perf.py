@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 import sqlglot
 from sqlglot import exp
 
+from . import analysis
 from .sources import _PARAM, explain_plan, parse_dialect, table_stats
 
 MIN_ROWS = 100_000
@@ -79,10 +80,10 @@ def sql_shape(sql: str, dialect: str | None, outputs=None) -> Shape:
     shape = Shape()
     read = parse_dialect(dialect)
     try:
-        tree = sqlglot.parse_one(sql, read=read)
+        tree = analysis.parse_one(sql, read=read)          # 先在工作行程試解析（T-071）
     except Exception:  # noqa: BLE001
         try:
-            tree = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=read)
+            tree = analysis.parse_one(_PARAM.sub("NULL", sql), read=read)
         except Exception:  # noqa: BLE001
             return shape
     for t in tree.find_all(exp.Table):

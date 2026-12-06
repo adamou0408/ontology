@@ -1,6 +1,6 @@
 id: sp_name
 name: 業務員姓名
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

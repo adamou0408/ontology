@@ -1,6 +1,6 @@
 id: jel_to_customer
 name: 分錄往來對象 → 客戶（跨系統）
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

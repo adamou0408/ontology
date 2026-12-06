@@ -1,6 +1,6 @@
 id: fs_name
 name: 財報項目名稱
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

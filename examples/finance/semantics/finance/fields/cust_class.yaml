@@ -1,6 +1,6 @@
 id: cust_class
 name: 客戶類別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: lead_converted_opp
 name: 轉成商機
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1
