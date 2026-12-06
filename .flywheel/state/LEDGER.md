@@ -109,3 +109,4 @@
 | 2026-12-06 | T-074 analyst 建置 | analyst-builder | full | strong | 雲端 | L | 0 | 0 | 0 | 2a69b47；363 物件、58/58；資產：eval/runs/2026-12-06-finance-analyst-build.md |
 | 2026-12-06 | T-076 saas now()→as_of | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 3798918、8fdf32c；資產：tests/test_t076.py（34 例） |
 | 2026-12-06 | T-069 MySQL 修正（含 D-149 追加） | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 5e7e3d6；資產：tests/test_t069.py、scratchpad/t069/dec_col.py |
+| 2026-12-06 | T-076／T-069 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；verifier 唯讀，lead 轉錄結論；資產：scratchpad/T-076-verifier/run.sh |
