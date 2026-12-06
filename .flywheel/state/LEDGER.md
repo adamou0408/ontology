@@ -101,3 +101,4 @@
 | 2026-12-06 | lead 合併錯誤（第 2 次） | lead | — | — | 雲端 | S | 0 | 0 | 0 | 53fccea 又把 LEDGER 衝突標記提交（合併失敗後同一行指令接著 commit）；本 commit 修正。之後合併與提交分開下指令，先看 rc |
 | 2026-12-06 | T-066（compute 快取） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1dd3229；revenue 1,179→21 ms；資產：compute_cache.py、tests/test_t066.py 29 例 |
 | 2026-12-06 | T-067（EXPLAIN 健檢） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 214fe77；perf-report；資產：perf.py、tests/test_t067.py 20 例 |
+| 2026-12-06 | T-065 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 85f9115；PASS WITH ISSUES（T65V-1 中）；資產：tests/test_t065_verify.py 61 例 |
