@@ -204,7 +204,7 @@ def test_concurrent_same_as_serial():
 @pytest.mark.parametrize("exc", [RejectedSQL("x"), RecursionError(), ValueError("v"), KeyboardInterrupt(), MemoryError()])
 def test_gc_restored_after_any_exception(monkeypatch, exc):
     def boom(*a):
-        assert not gc.isenabled()
+        assert gc.isenabled()                    # T-041：guard 不再暫停 GC
         raise exc
     monkeypatch.setattr(sources, "_guard", boom)
     with pytest.raises((RejectedSQL, KeyboardInterrupt, MemoryError)):
@@ -219,12 +219,12 @@ def test_gc_nested_guard(monkeypatch):
     def nested(sql, d, m):
         if sql == "OUTER":
             seen.append(guard("SELECT 1", d, m))
-            seen.append(gc.isenabled())          # 內層離開後外層還在：仍暫停
+            seen.append(gc.isenabled())          # T-041：guard 不再暫停 GC，內層離開後仍是呼叫端的狀態（開著）
             return sql
         return real(sql, d, m)
     monkeypatch.setattr(sources, "_guard", nested)
     assert guard("OUTER", "mysql", "") == "OUTER"
-    assert seen == ["SELECT 1", False]
+    assert seen == ["SELECT 1", True]
     assert gc.isenabled() and sources._GC_STATE["depth"] == 0
 
 
@@ -278,8 +278,6 @@ def _hold(monkeypatch):
     return inside, release
 
 
-@pytest.mark.xfail(strict=True, reason="T38V-1：多執行緒輪流重疊時計數一直不歸零，GC 在暫停它的那次呼叫結束後仍被關著；"
-                                       "持續併發下整個行程 GC 永遠不開，記憶體無上限成長（4 執行緒 20 秒 54MB→2.1GB）")
 def test_gc_not_held_after_pausing_call_returns(monkeypatch):
     inside, release = _hold(monkeypatch)
     real = sources._guard
@@ -306,8 +304,6 @@ def test_gc_not_held_after_pausing_call_returns(monkeypatch):
     assert enabled_while_b
 
 
-@pytest.mark.xfail(strict=True, reason="T38V-2：別的執行緒在 guard 執行期間自己 gc.disable()，guard 離開時把 GC 打開，"
-                                       "蓋掉呼叫端的設定（T-037 版 guard 不碰 GC）")
 def test_gc_disable_by_other_thread_during_guard_preserved(monkeypatch):
     inside, release = _hold(monkeypatch)
     ta = threading.Thread(target=guard, args=("HOLD", "mysql", ""))
