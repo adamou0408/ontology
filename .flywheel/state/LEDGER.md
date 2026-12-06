@@ -123,3 +123,4 @@
 | 2026-12-06 | T-082 欄位長串深度 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | deffbb4、c4b914f；資產：tests/test_t082.py、chain_diff.py、maria_check.py |
 | 2026-12-06 | T-074 作答② | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 78/80；報告更新 eval/runs/2026-12-06-finance-e2e.md |
 | 2026-12-06 | T-082／T-083 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；資產：scratchpad/T-082-083-verifier/（scen083、hung083、diff082） |
+| 2026-12-06 | T-084 低風險收尾 | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 19a78d1；資產：tests/test_t084.py（8 例） |
