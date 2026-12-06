@@ -131,3 +131,4 @@
 | 2026-12-06 | T-089 差分工具 | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 176cba4；資產：eval/tools/guard_differential_common.py、tests/test_t089.py |
 | 2026-12-06 | T-089 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES |
 | 2026-12-06 | T-088 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 39aa28b；20 題、rubric 62 要點、verify 全過 |
+| 2026-12-06 | T-081 架構師規格 | architect | full | strong | 雲端 | M | 0 | 0 | 0 | d248946；10.4 分、51 呼叫；資產：docs/specs/T-081-1/3/4/7 |
