@@ -31,7 +31,7 @@ from urllib.parse import unquote
 import sqlglot
 from sqlglot import exp
 
-from .sources import _PARAM, dev_mode, parse_dialect, pg_identity, search_schemas, url_for
+from .sources import _PARAM, db_identity, dev_mode, parse_dialect, search_schemas, url_for
 
 MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位遮罩（D-034）；server／compute 都從這裡取
 
@@ -296,15 +296,16 @@ def normalize_url(url: str, base: Path | None = None) -> str:
 _ID_CACHE: dict[str, tuple[float, str | None]] = {}
 
 
-def _pg_live_id(url: str) -> str | None:
-    """PG 連線實際連到的庫（sources.pg_identity），快取 SEARCH_PATH_TTL 秒；連不上、角色不合格、查詢失敗回 None。"""
+def _live_id(url: str) -> str | None:
+    """連線實際連到的庫（sources.db_identity：PG、MySQL／MariaDB、SQL Server），快取 SEARCH_PATH_TTL 秒；
+    連不上、角色不合格、查詢失敗、其他方言回 None。只能對伺服器本來就會連的連線呼叫（見 _conn_ids，T-070）。"""
     now = time.monotonic()
     with _SP_LOCK:
         hit = _ID_CACHE.get(url)
     if hit is not None and now - hit[0] < SEARCH_PATH_TTL:
         return hit[1]
     try:
-        val = pg_identity(url)
+        val = db_identity(url)
     except Exception:  # noqa: BLE001
         val = None
     with _SP_LOCK:
@@ -331,39 +332,61 @@ def _sqlite_id(url: str, base: Path | None) -> str:
         return "sqlite:" + os.path.realpath(p)
 
 
-_UNKNOWN = "?"     # 「可能是這個後端的任何一個庫」：PG 連不上時（T60V-4：判斷不了 → 當成可能相同、多遮）
+_UNKNOWN = "?"     # 「可能是這個後端的任何一個庫」：正式連線的 PG 連不上時（T60V-4：判斷不了 → 當成可能相同、多遮）
+_LIVE_BACKENDS = {"postgresql", "mysql", "mssql"}   # 會實際連線查身分的後端（T-070 O-1：MySQL、SQL Server 也查）
+_UNIDENTIFIED = "!"   # MySQL／SQL Server 正式連線查不到身分（只照字串比對）：fly check 警告用的標記，不參與比對
 
 
-def _url_ids(url: str, base: Path | None) -> set[str]:
+def _url_ids(url: str, base: Path | None, live: bool = False, wide: bool = False) -> set[str]:
+    """一個連線字串的實體庫識別。live：可以實際連線查身分（只有伺服器本來就會連的連線，T-070 T63V-1）；
+    否則一律離線（SQLite 看檔案、其他用 normalize_url 字串）。wide：查到身分時也附上離線字串，讓離線比對的
+    Source（dev_url、草稿）能和它比，另加「同後端同庫名」鍵（主機、埠寫法不同或範本 dev_url 連不上也合併；
+    不同伺服器上同名的庫也會合併＝多遮，名稱層級可接受）。"""
     u = (url or "").strip()
     if not u:
         return set()
     if u.lower().startswith("sqlite"):
         return {_sqlite_id(u, base)}
     n = normalize_url(u, base)
-    if n.startswith("postgresql://"):
-        live = _pg_live_id(u)
-        return {live} if live else {_UNKNOWN + "postgresql"}
-    return {n}
+    backend = n.split("://", 1)[0] if "://" in n else None
+    offline = {n}
+    if wide and backend and (db := n.rsplit("/", 1)[-1]):
+        offline.add(f"{backend}-db:{db}")
+    if not live or backend not in _LIVE_BACKENDS:
+        return offline
+    lid = _live_id(u)
+    if lid:
+        out = {lid}
+    elif backend == "postgresql":
+        out = {_UNKNOWN + "postgresql"}            # 連不上：可能是任何一個 PG 庫（T63V-2：只限正式連線）
+    else:
+        out = {n, _UNIDENTIFIED + backend}         # MySQL／SQL Server 查不到：照字串比對，check 警告（O-1）
+    if wide:
+        out |= offline
+    return out
 
 
 def _conn_ids(store, source_full: str, wide: bool = False) -> set[str]:
-    """這個 Source 可能連到的實體資料庫識別：連線環境變數名、環境變數的值（與開發環境的 dev_url）實際連到的庫
-    （SQLite 檔案 inode、PG 連上後查到的庫；其他照正規化連線字串）。正式環境不用 dev_url（T60V-2：複製範本的
-    dev_url 相同不代表同庫，而且 dev_url 誰都能提案）。PG 連不上記成「?postgresql」（可能是任何一個 PG 庫）。
-    wide（名稱層級用，T-063 T61V-1）：正式環境也比對 dev_url（只會多合併＝多遮）。"""
+    """這個 Source 可能連到的實體資料庫識別：連線環境變數名、環境變數的值（與開發環境的 dev_url）連到的庫。
+    T-070（T63V-1）：只對「伺服器本來就會連的連線」實際連線查身分＝已核可 Source 的環境變數，以及開發環境
+    （SEMANTIC_ALLOW_DEV_URL=1，url_for 本來就用 dev_url）已核可 Source 的 dev_url。草稿／停用 Source、正式環境的
+    dev_url 一律離線比對（SQLite 檔案 inode、其他照正規化連線字串）：語意檔誰都能提案，不能讓它決定伺服器連哪裡
+    （T-010 R-04、T-015 I-11）。正式連線的 PG 連不上記成「?postgresql」（可能是任何一個 PG 庫）。
+    正式環境的嚴格規則不用 dev_url（T60V-2：複製範本的 dev_url 相同不代表同庫）。
+    wide（名稱層級用，T-063 T61V-1）：正式環境也離線比對 dev_url（只會多合併＝多遮）。"""
     src = store.objects.get(source_full)
     if src is None:
         return set()
+    live = _approved(store, source_full)
     ids: set[str] = set()
     for env in (getattr(src, "url_env", None), getattr(src, "compute_url_env", None)):
         if env:
             ids.add("env:" + env)
             if os.environ.get(env):
-                ids |= _url_ids(os.environ[env], None)
+                ids |= _url_ids(os.environ[env], None, live, wide)
     dev = getattr(src, "dev_url", None)
     if dev and (wide or dev_mode()):
-        ids |= _url_ids(dev, store.root.parent)
+        ids |= _url_ids(dev, store.root.parent, live and dev_mode(), wide)
     return ids
 
 
@@ -382,8 +405,16 @@ def _backends(store, f: str, ids: set[str]) -> set[str]:
             out.add(x[len(_UNKNOWN):])
         elif x.startswith("pgid:"):
             out.add("postgresql")
+        elif x.startswith("myid:"):
+            out.add("mysql")
+        elif x.startswith("msid:"):
+            out.add("mssql")
+        elif x.startswith(_UNIDENTIFIED):
+            out.add(x[len(_UNIDENTIFIED):])
         elif x.startswith("sqlite"):
             out.add("sqlite")
+        elif x.split(":", 1)[0].endswith("-db"):
+            out.add(x.split("-db:", 1)[0])
         elif "://" in x:
             out.add(x.split("://", 1)[0])
     return out
@@ -396,7 +427,7 @@ def _groups(store, ids_of: dict[str, set[str]], wide: bool = False) -> list[tupl
     for f, i in ids_of.items():
         if not wide and not _approved(store, f):
             continue
-        sure = {x for x in i if not x.startswith(_UNKNOWN)}
+        sure = {x for x in i if not x.startswith((_UNKNOWN, _UNIDENTIFIED))}
         members, keys = {f}, set(sure)
         for g in [g for g in groups if g[1] & sure]:
             members |= g[0]
@@ -423,7 +454,7 @@ def connection_peers(store, source_full: str, wide: bool = False) -> set[str]:
         return {source_full}
     ids_of = {f: _conn_ids(store, f, wide) for f in sources}
     mine = ids_of.get(source_full, set())
-    sure = {x for x in mine if not x.startswith(_UNKNOWN)}
+    sure = {x for x in mine if not x.startswith((_UNKNOWN, _UNIDENTIFIED))}
     wild = {x[len(_UNKNOWN):] for x in mine if x.startswith(_UNKNOWN)}
     out = {source_full}
     for members, keys in _groups(store, ids_of, wide):
@@ -450,6 +481,12 @@ def shared_connection_warnings(store) -> list[str]:
         if others and any(x.startswith(_UNKNOWN) for x in _conn_ids(store, f)):
             out.append(f"Source {f} 連不上資料庫，判斷不了是否和 {'、'.join(sorted(others))} 同庫；"
                        "遮罩當成可能相同而合併（多遮，T-061）")
+    if len(list(store.of_kind("source"))) > 1:
+        for f in sorted(store.of_kind("source")):
+            if any(x.startswith(_UNIDENTIFIED) for x in _conn_ids(store, f)):
+                out.append(f"Source {f}（MySQL／SQL Server）查不到資料庫伺服器身分，是否和其他 Source 同庫只照連線字串比對："
+                           "同一台伺服器用不同主機名寫的 Source 不會合併遮罩（T-070 O-1）。請確認帳號能連線，"
+                           "或讓連到同一個庫的 Source 用同一種寫法")
     return out
 
 

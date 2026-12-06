@@ -1534,6 +1534,34 @@ def pg_identity(url: str) -> str | None:
     return "pgid:" + "|".join(str(x) for x in row)
 
 
+_IDENTITY_SQL = {
+    # MySQL／MariaDB：伺服器主機名＋埠＋目前的庫（server_uuid MariaDB 沒有；兩者都有這三個）
+    "mysql": ("myid:", "SELECT @@hostname, @@port, DATABASE()"),
+    # SQL Server：執行個體名稱＋目前的庫
+    "mssql": ("msid:", "SELECT COALESCE(@@SERVERNAME, CAST(SERVERPROPERTY('ServerName') AS nvarchar(256))), DB_NAME()"),
+}
+
+
+def db_identity(url: str) -> str | None:
+    """連線實際連到的資料庫識別（T-070，遮罩判斷「同一個實體庫」用，不看連線字串怎麼寫主機名）：
+    PostgreSQL 見 pg_identity；MySQL／MariaDB 用 @@hostname＋@@port＋DATABASE()；SQL Server 用 @@SERVERNAME＋DB_NAME()。
+    其他方言回 None；連不上、查詢失敗照常丟例外。只能對伺服器本來就會連的正式連線字串呼叫（呼叫端負責）。"""
+    from sqlalchemy.engine import make_url
+    backend = make_url(url).get_backend_name().lower()
+    backend = {"postgres": "postgresql", "mariadb": "mysql"}.get(backend, backend)
+    if backend == "postgresql":
+        return pg_identity(url)
+    if backend not in _IDENTITY_SQL:
+        return None
+    prefix, sql = _IDENTITY_SQL[backend]
+    with engine(url).connect() as con:
+        row = con.execute(text(sql)).one()
+        con.rollback()
+    if any(x is None for x in row):
+        return None
+    return prefix + "|".join(str(x).lower() for x in row)
+
+
 def columns(url: str) -> Tables:
     """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}，.real 查實際表名。
     PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""
