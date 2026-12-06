@@ -104,3 +104,4 @@
 | 2026-12-06 | T-065 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 85f9115；PASS WITH ISSUES（T65V-1 中）；資產：tests/test_t065_verify.py 61 例 |
 | 2026-12-06 | T-070（正式環境不連 dev_url） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 9a7c70f；資產：tests/test_t070.py 17 例（含真 MySQL／MariaDB）、sources.db_identity |
 | 2026-12-06 | T-066／T-067 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | a1d1a19；PASS WITH ISSUES（T66V-1、T66V-3 中） |
+| 2026-12-06 | T-072（回答固定附出處） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1ca7c8c；資產：citation.py、tests/test_t072.py 12 例 |
