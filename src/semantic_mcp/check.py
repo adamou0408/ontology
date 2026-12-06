@@ -60,6 +60,19 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
     return problems
 
 
+def undeclared_stock_metrics(store: Store) -> list[Problem]:
+    """已核可的存量指標（additivity: snapshot）沒有宣告 snapshot_mode（也沒有 snapshot_field）：check 報錯（D-112）。"""
+    from .store import SNAPSHOT_MODE_MISSING, snapshot_mode_problems
+    out = []
+    for full, obj in store.objects.items():
+        if obj.kind != "metric" or obj.status != "approved":
+            continue
+        for m in snapshot_mode_problems(obj, store.dialect_of(full)):
+            if m.startswith(SNAPSHOT_MODE_MISSING):
+                out.append(Problem(str(store.files[full].relative_to(store.root)), m))
+    return out
+
+
 def draft_rule_problems(store: Store, only: set[str] | None = None) -> list[Problem]:
     """草稿規則先檢查（T-017）：有 sql_any 的草稿規則，核可後會約束的物件（含草稿）SQL 裡有沒有它要求的條件。
     核可過的規則由 Store 驗證（錯誤）；草稿規則還沒生效，回報成提醒（warning），不擋。
@@ -137,6 +150,10 @@ def main(root: Path, eval_file: Path | None) -> int:
     problems = store.errors()
     if not problems:
         problems += check_sql(store)
+    # 已核可的存量指標沒宣告 snapshot_mode：check 時就是錯誤（D-112），不等驗收題執行時才失敗；
+    # Store 載入仍只是 warning（D-100），草稿也只警告
+    missing = undeclared_stock_metrics(store)
+    problems += missing
     n_eval = 0
     if eval_file and eval_file.exists() and not problems:
         from .evaluation import check_questions
@@ -145,8 +162,9 @@ def main(root: Path, eval_file: Path | None) -> int:
     for p in problems:
         print("✗", p)
     from .compute import snapshot_cross_warnings   # 存量算法宣告與推斷不同（T-053）
-    for w in [*store.warnings(), *draft_rule_problems(store), *date_literal_warnings(store),
-              *snapshot_cross_warnings(store)]:
+    shown = {str(m) for m in missing}   # 已當錯誤印出的不再印成 warning
+    for w in [*[w for w in store.warnings() if str(w) not in shown], *draft_rule_problems(store),
+              *date_literal_warnings(store), *snapshot_cross_warnings(store)]:
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}
