@@ -47,3 +47,4 @@
 | 2026-12-06 | T-034 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-06-t034-verify.md；**FAIL**（T34V-1 高：已知讀法下 `1.FROM` 黏字讓 mysql.user 繞過） |
 | 2026-12-06 | T-035（T34V-1 高） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | b075665；tests/test_t035.py 478 例；可重用資產：eval/tools/guard_differential.py（新舊 guard 差分） |
 | 2026-12-06 | T-035 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-06-t035-verify.md；PASS WITH ISSUES（T35V-1 低，只影響離線檢查），1094 passed；無真 MySQL 可比對 |
+| 2026-12-06 | T-036（T35V-1＋information_schema） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7edd96d；tests/test_t036.py 265 項；差分 20 萬例 REJ→PASS 0 |
