@@ -86,9 +86,10 @@ def test_direct_edit_then_approve_refused(tmp_path, dev, monkeypatch):
 
 
 def test_direct_edit_approved_metric_compute_refuses(tmp_path, dev):
-    """已核可指標直接改檔拿掉宣告：fly check 只出 warning（退出碼 0，T53V-3），但 compute 拒絕，不會靜默算。"""
+    """已核可指標直接改檔拿掉宣告：compute 拒絕，不會靜默算。
+    T-056（D-112）起 fly check 報錯（退出碼 1）；原本記錄的現況是只出 warning（退出碼 0，T53V-3）。"""
     s = _sqlite(tmp_path, INF)
-    assert check_main(tmp_path / "sem", None) == 0
+    assert check_main(tmp_path / "sem", None) == 1
     assert any("沒有宣告 snapshot_mode" in w.message for w in s.warnings())
     assert "rows" not in _q3(s)
 
@@ -145,8 +146,6 @@ def test_declared_event_matches_wrong_inference_no_warning(tmp_path, dev, name, 
     assert snapshot_cross_warnings(s) == []
 
 
-@pytest.mark.xfail(strict=True, reason="T53V-1：拒絕訊息對 T48V-1/4/5/6 的寫法建議 event（推斷已知會錯），"
-                                       "照建議宣告就算出 5；建議應標示不確定或不給")
 @pytest.mark.parametrize("name,sql,good,want,extra", LAST_CASES, ids=[c[0] for c in LAST_CASES])
 def test_refusal_does_not_recommend_known_wrong_mode(tmp_path, dev, name, sql, good, want, extra):
     q = _q3(_case_store(tmp_path, sql, extra))
@@ -169,8 +168,6 @@ def test_snapshot_field_on_real_snapshot_table_inference_agrees(tmp_path, dev):
     assert suggest_snapshot_mode(s, "s.inforce")[0] == "last"
 
 
-@pytest.mark.xfail(strict=True, reason="T53V-2：snapshot_field 視同 last 時跳過交叉檢查；"
-                                       "誤把事件表的日期欄寫成 snapshot_field 算出 1（應為 2）而沒有任何警告")
 def test_snapshot_field_on_event_table_warns(tmp_path, dev):
     s = _sqlite(tmp_path, INF, snapshot_field="pol_sdt")
     q = _q3(s)

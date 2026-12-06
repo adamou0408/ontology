@@ -112,6 +112,59 @@ SNAPSHOT_HINT = ("snapshot_mode 可寫 as_of（時間欄是事件日、sql 用 :
                  "event（依期間篩事件日，目前的餘額）或 last（時間欄是快照日，只取期間內最後一個）")
 
 
+SNAPSHOT_MODE_MEANINGS = {
+    "as_of": "時間欄是事件日，sql 用 :as_of 篩出期末那天仍有效的對象（期末存量）",
+    "event": "時間欄是事件日，依 period 篩事件日、取目前的狀態（不是期末那天的存量）",
+    "last": "時間欄是快照日（日曆、月底、快照表），只取期間內最後一個快照日，不把多個快照相加",
+}
+UNCERTAIN = "推斷不確定"
+
+
+def suggestion_tip(name: str | None, why: str) -> str:
+    """拒絕／擋下訊息裡的建議句（compute 與 governance 共用，T-056）。"""
+    if name:
+        return f"依 sql 看起來像 {name}，確認後請在指標寫 snapshot_mode: {name}"
+    if why.startswith(UNCERTAIN):
+        return f"依 sql {why}"
+    return f"依 sql 也推斷不出來（{why}）"
+
+
+def _cross_text(full: str, declared: str, d: dict) -> str:
+    """宣告與推斷值不同時的交叉警告（推斷不出來時不警告；不確定時照比，並註明）。"""
+    name = d.get("inferred")
+    if not name or name == declared:
+        return ""
+    unsure = f"（推斷不確定：{'；'.join(d['reasons'])}）" if d.get("uncertain") else ""
+    return (f"存量算法交叉檢查：{full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}{unsure}；"
+            "以宣告為準，請確認宣告沒寫錯")
+
+
+_DEFAULT_SCHEMAS = {"public", "main", "dbo"}
+
+
+def _shape_notes(tree: exp.Expression, tkey: str, physical: str) -> list[str]:
+    """整段 sql 層級的已知不可靠結構（T48V-2 同名 CTE 遮蔽實體表、T48V-5 別的 schema 的同名表）。"""
+    out = []
+    for w in tree.find_all(exp.With):
+        if w.args.get("recursive"):
+            continue
+        for c in w.expressions:
+            name = physical_key(c.alias_or_name or "")
+            if name and any(physical_key(t.name) == name for t in c.this.find_all(exp.Table)
+                            if isinstance(t.this, exp.Identifier)):
+                out.append(f"CTE {name} 與它本體裡讀的實體表同名（同名 CTE 遮蔽實體表，各資料庫解析方式不同）")
+    parts = [x.strip('"[]`').lower() for x in (physical or "").split(".")]
+    own = parts[-2] if len(parts) > 1 else ""
+    schemas = {(t.db or "").strip('"[]`').lower() for t in tree.find_all(exp.Table)
+               if isinstance(t.this, exp.Identifier) and physical_key(t.name) == tkey}
+    named = schemas - {""}
+    other = {x for x in named if x != own} if own else named - _DEFAULT_SCHEMAS
+    if other or len(named) > 1:
+        out.append(f"sql 讀了不同 schema 的同名表 {tkey}（{'、'.join(sorted(x or '（未寫 schema）' for x in schemas))}），"
+                   "不一定是 time_field 的那張表")
+    return out
+
+
 def _cte_for(table: exp.Table) -> tuple[exp.Expression, list[str]] | None:
     """表名參照對到的 CTE：由參照處往外找最近一層定義了這個名稱的 WITH（子查詢裡的同名 CTE 不蓋掉外層，T43V-3）。
     回傳（查詢, 欄名清單；WITH m(d) AS … 的 (d)，沒寫是空的）；不是 CTE（實體表）回傳 None。"""
@@ -153,6 +206,9 @@ class _Target:
     key: str
     col: str
     snaps: frozenset = frozenset()
+    union: bool = False   # 頂層是 UNION（平行事件表的同名欄規則只在這裡可靠）
+    # 推斷途中碰到「已知不可靠」的結構（T48V-1～6）：只收集、不改推斷結果；建議據此標「不確定」（T-056）
+    notes: list = field(default_factory=list, compare=False, hash=False)
 
 
 def _sources(sel: exp.Select) -> dict[str, object]:
@@ -230,7 +286,10 @@ def _expr_from(e: exp.Expression, sel: exp.Select, tf: _Target, seen: frozenset)
     cols = [c for c in e.find_all(exp.Column) if not isinstance(c.this, exp.Star)]
     if not cols:
         return False          # 常數、函式產生的日期（generate_series 等）：不是實體欄
-    return _merge([_column_from(c, sel, tf, seen) for c in cols])
+    res = [_column_from(c, sel, tf, seen) for c in cols]
+    if True in res and any(r is not True for r in res):   # T48V-4：事件日與非事件日混在同一個運算式
+        tf.notes.append("時間欄是混合運算式（同時取自事件日與別的來源，例如 COALESCE、MAX、CASE）")
+    return _merge(res)
 
 
 def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -> bool | None:
@@ -266,13 +325,21 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
             # 驅動的日曆、不是事件 → 追不到；同一層沒有讀 time_field 的表（UNION 各支是平行的事件表）→ 事件日
             # 宣告過的實體快照表（複合主鍵含這個日期欄，例如 keys: [snap, cust]）的快照日欄 → 確定是快照日
             if v.key == tf.key and name == tf.col:
+                if sum(1 for x in srcs.values() if isinstance(x, _Phys) and x.key == tf.key) > 1:   # T48V-6
+                    tf.notes.append("time_field 的表在同一層自我 JOIN（其中一份可能是當快照日用）")
                 out.append(True)
             elif (v.key, name) in tf.snaps:
+                tf.notes.append(f"snaps:{v.key}.{name}")   # 依複合主鍵推成快照日（T48V-3：事件表也可能這樣設主鍵）
                 out.append(False)
             elif name != tf.col:
                 out.append(None)
             else:
-                out.append(None if _reads_table(sel, tf.key) else True)
+                hit = None if _reads_table(sel, tf.key) else True
+                if hit and (seen or not tf.union):   # T48V-1、T48V-5：別的實體表的同名欄（日曆表、快照表）
+                    tf.notes.append(f"時間欄取自別的實體表 {v.key} 的同名欄 {name}"
+                                    + ("（經過 CTE／子查詢／LATERAL）" if seen else "") +
+                                    "，可能是日曆表或快照表，不一定是事件日")
+                out.append(hit)
         elif v is _UNKNOWN:
             out.append(False)        # 函式表、VALUES 產生的值（例如 generate_series 的月底）
         else:
@@ -645,13 +712,15 @@ class Computer:
         有宣告而推斷結果不同時，在 applied 交叉警告（不改數字）。"""
         declared = getattr(mi.obj, "snapshot_mode", "") or ""
         if not declared and not mi.obj.snapshot_field:
-            name, why = self.suggest_snapshot_mode(mi)
-            tip = (f"依 sql 看起來像 {name}，確認後請在指標寫 snapshot_mode: {name}" if name
-                   else f"依 sql 也推斷不出來（{why}）")
+            d = self.snapshot_suggestion(mi)
+            extra = ({"snapshot_mode_uncertain": True, "possible_snapshot_modes": d["options"]}
+                     if d["uncertain"] else {})
             raise ComputeError(f"指標 {mi.full} 是存量型（additivity: snapshot），沒有宣告 snapshot_mode；"
-                               f"存量算法以宣告為準、不靠推斷（D-104）。{tip}；{SNAPSHOT_HINT}",
-                               suggested_snapshot_mode=name)
+                               f"存量算法以宣告為準、不靠推斷（D-104）。{suggestion_tip(d['mode'], d['why'])}；"
+                               f"{SNAPSHOT_HINT}", suggested_snapshot_mode=d["mode"], **extra)
         if not declared:   # 只宣告了實體快照表（snapshot_field）：時間欄就是快照日（T-022）
+            # 也做交叉檢查（T53V-2）：推斷不看 snapshot_field，正確的快照表（複合主鍵含快照日）會推成 last，不誤報
+            self._snap_cross[mi.full] = self._cross_check(mi, "last")
             return "last"
         mode = SNAPSHOT_MODES[declared]
         if mi.obj.snapshot_field and mode != "last":
@@ -667,32 +736,45 @@ class Computer:
                                    "算不到期末的存量")
         if mode != "last" and not mi.time_col:
             raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 {declared}，但 sql 沒有時間欄")
-        if not mi.obj.snapshot_field:   # 實體快照表本來就是 last，推斷不看 snapshot_field，不比
-            self._snap_cross[mi.full] = self._cross_check(mi, declared)
+        self._snap_cross[mi.full] = self._cross_check(mi, declared)
         return mode
 
     def _cross_check(self, mi: MetricInfo, declared: str) -> str:
-        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。"""
-        name, _ = self.suggest_snapshot_mode(mi)
-        if not name or name == declared:
-            return ""
-        return (f"存量算法交叉檢查：{mi.full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}；"
-                "以宣告為準，請確認宣告沒寫錯")
+        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。推斷不確定時仍比對，並註明不確定。"""
+        return _cross_text(mi.full, declared, self.snapshot_suggestion(mi))
 
     def suggest_snapshot_mode(self, mi: MetricInfo) -> tuple[str | None, str]:
-        """從 sql 推斷存量算法，只當建議與交叉檢查（D-104）：回傳（as_of／event／last 或 None, 推斷不出的原因）。"""
+        """從 sql 推斷存量算法，只當建議（D-104）：回傳（as_of／event／last 或 None, 推斷不出或不確定的原因）。
+        sql 有已知會推錯的結構時不給單一建議（None），原因以 UNCERTAIN 開頭，列出可能的模式（T-056）。"""
+        d = self.snapshot_suggestion(mi)
+        return (d["mode"], "") if d["mode"] else (None, d["why"])
+
+    def snapshot_suggestion(self, mi: MetricInfo) -> dict:
+        """建議的完整內容：mode（確定時才有）、inferred（推斷值，不論確不確定）、uncertain、reasons、options、why。"""
         try:
-            return {v: k for k, v in SNAPSHOT_MODES.items()}[self._infer_snapshot_mode(mi)], ""
+            internal, notes = self._infer_snapshot_detail(mi)
         except ComputeError as e:
-            return None, str(e)
+            return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "options": {}, "why": str(e)}
+        name = {v: k for k, v in SNAPSHOT_MODES.items()}[internal]
+        if not notes:
+            return {"mode": name, "inferred": name, "uncertain": False, "reasons": [], "options": {}, "why": ""}
+        options = dict(SNAPSHOT_MODE_MEANINGS)
+        why = (f"{UNCERTAIN}（{'；'.join(notes)}）。依 sql 的推斷是 {name}，但這類寫法已知常推錯，不能直接照用；"
+               "可能的模式：" + "；".join(f"{k}＝{v}" for k, v in options.items())
+               + "。請依指標的實際語意選一個宣告（可以分別宣告後 compute，比對期末數字與手算是否相符）")
+        return {"mode": None, "inferred": name, "uncertain": True, "reasons": notes, "options": options, "why": why}
 
     def _infer_snapshot_mode(self, mi: MetricInfo) -> str:
-        """沿輸出的時間欄往回追（頂層 UNION 的每個分支、子查詢、CTE（依範圍）、改名都追）：
+        return self._infer_snapshot_detail(mi)[0]
+
+    def _infer_snapshot_detail(self, mi: MetricInfo) -> tuple[str, list[str]]:
+        """回傳（內部算法名稱, 不確定的原因）。原因非空＝sql 有已知會推錯的結構（T48V-1～6），推斷只能當參考（T-056）。
+        沿輸出的時間欄往回追（頂層 UNION 的每個分支、子查詢、CTE（依範圍）、改名都追）：
         由 time_field 的實體欄算出＝事件日（有 :as_of → end，沒有 → event）；確定不是實體欄＝快照日（last）；
         推斷不到（各分支不一致、解析不了、欄位來源不明、時間欄來自 time_field 以外的實體表或實體欄）→ ComputeError。
         已知會推錯的寫法見 eval/runs/2026-12-06-t048-verify.md（T48V-1～6），所以只當建議（D-104）。"""
         if not mi.time_col:
-            return "last"
+            return "last", []
         tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
         phys = (self._obj(tf).column or "").lower() if tf else ""
         t = self._res(self._obj(tf).table, tf) if tf else None
@@ -707,19 +789,30 @@ class Computer:
         for tfull, tt in self.store.of_kind("table").items():
             if len(tt.keys) > 1 and tt.source and self._res(tt.source, tfull) == mi.source:
                 snaps |= {(physical_key(tt.physical or tt.id), k.lower()) for k in tt.keys}
-        event = _derived_from(tree, mi.time_col, _Target(tkey, phys, frozenset(snaps))) if phys else False
+        target = _Target(tkey, phys, frozenset(snaps), union=isinstance(tree, exp.SetOperation))
+        event = _derived_from(tree, mi.time_col, target) if phys else False
         if event is None:
             raise ComputeError(f"指標 {mi.full} 是存量型，推斷不出時間欄 {mi.time_col} 是不是由 time_field 的實體欄"
                                f"（{tkey}.{phys}）算出（時間欄來自別的實體表或別的實體欄、頂層 UNION 各分支不一致，"
                                f"或欄位來源追不到）")
+        as_of = _uses_param(tree, "as_of")
+        notes = [n for n in target.notes if not n.startswith("snaps:")]
+        notes += _shape_notes(tree, tkey, (tobj.physical or "") if tobj else "")
+        # 依複合主鍵推成快照日、sql 卻用 :as_of 篩到期末：也可能是把事件日放進主鍵的事件表（T48V-3）
+        composite = ("時間欄所在的表是複合主鍵、主鍵含這個日期欄，又用 :as_of 篩期末："
+                     "可能是快照表（每個日期×對象一列），也可能是把事件日放進主鍵的事件表")
+        keys = {k.lower() for k in tobj.keys} if tobj else set()
         if not event:
-            return "last"
+            if as_of and any(n.startswith("snaps:") for n in target.notes):
+                notes.append(composite)
+            return "last", list(dict.fromkeys(notes))
         # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
         # → 當成快照日（T-022 T21V-2）；單欄主鍵（一天一列）不推論
-        keys = {k.lower() for k in tobj.keys} if tobj else set()
         if len(keys) > 1 and phys in keys:
-            return "last"
-        return "end" if _uses_param(tree, "as_of") else "event"
+            if as_of:
+                notes.append(composite)
+            return "last", list(dict.fromkeys(notes))
+        return ("end" if as_of else "event"), list(dict.fromkeys(notes))
 
     @staticmethod
     def _check_per_period(m: MetricInfo, period, dims: list[Dim], label: str = "period") -> None:
@@ -1591,6 +1684,16 @@ def jsonable_params(params: dict) -> dict:
     return {k: ([jsonable(x) for x in v] if isinstance(v, list) else jsonable(v)) for k, v in params.items()}
 
 
+def snapshot_suggestion(store, full: str, today: str | None = None) -> dict:
+    """草稿或核可的存量指標：建議的完整內容（見 Computer.snapshot_suggestion；遷移工具用，T-056）。"""
+    try:
+        c = Computer(store, store.package_of(full), today=today, restricted=False)
+        return c.snapshot_suggestion(c.metric(full, drafts=True))
+    except Exception as e:  # noqa: BLE001
+        why = str(e) if isinstance(e, ComputeError) else f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+        return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "options": {}, "why": why}
+
+
 def suggest_snapshot_mode(store, full: str, today: str | None = None) -> tuple[str | None, str]:
     """草稿或核可的存量指標：依 sql 推斷的 snapshot_mode 建議（as_of／event／last 或 None, 原因）。
     propose／update／approve 擋「沒宣告」時附上（D-104、T-053）；不連線、不計算。"""
@@ -1609,10 +1712,9 @@ def snapshot_cross_warnings(store) -> list[str]:
     out = []
     for full, obj in store.objects.items():
         if (obj.kind != "metric" or obj.additivity != "snapshot" or obj.status != "approved"
-                or not obj.snapshot_mode or obj.snapshot_field):
+                or not (obj.snapshot_mode or obj.snapshot_field)):   # snapshot_field＝宣告 last，也比對（T53V-2）
             continue
-        name, _ = suggest_snapshot_mode(store, full)
-        if name and name != obj.snapshot_mode:
-            out.append(f"{full}：存量算法交叉檢查：宣告 snapshot_mode: {obj.snapshot_mode}，但依 sql 推斷看起來像 {name}；"
-                       "以宣告為準，請確認宣告沒寫錯")
+        msg = _cross_text(full, obj.snapshot_mode or "last", snapshot_suggestion(store, full))
+        if msg:
+            out.append(f"{full}：{msg}")
     return out

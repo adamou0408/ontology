@@ -503,9 +503,10 @@ class Governance:
         for f in sorted(focus & set(cand.objects)):
             for m in snapshot_mode_problems(cand.objects[f], cand.dialect_of(f)):
                 if m.startswith(SNAPSHOT_MODE_MISSING):   # 沒宣告：附上依 sql 推斷的建議（只當建議，D-104）
-                    from .compute import suggest_snapshot_mode
+                    from .compute import UNCERTAIN, suggest_snapshot_mode
                     name, why = suggest_snapshot_mode(cand, f)
                     m += (f"。依 sql 看起來像 {name}，確認後請寫 snapshot_mode: {name}" if name
+                          else f"。依 sql {why}" if why.startswith(UNCERTAIN)   # 已知會推錯的結構：不給單一建議（T-056）
                           else f"。依 sql 也推斷不出來（{why}），請依實際算法宣告")
                 new.append(f"{f}：{m}")
         if not new:
