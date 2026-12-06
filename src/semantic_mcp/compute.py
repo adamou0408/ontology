@@ -37,7 +37,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
-from .masking import declared_tables, field_mask, mask_note, precise_enabled, sensitive_names
+from .masking import connection_peers, declared_tables, field_mask, mask_note, precise_enabled, sensitive_names
 from .meta import norm_term
 from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
                       time_bucket)
@@ -996,7 +996,8 @@ class Computer:
     def _sensitive(self, mi: MetricInfo, d: Dim) -> bool:
         """維度的值是否機密／個資：欄位維度用 masking.field_mask（宣告，或同 Source 同實體欄名有欄位標機密；
         與 query 遮罩、profile 樣本值同一個判斷，T-046、T24V-3）；直接取指標輸出欄的看血緣。"""
-        if d.field and (self._field_phys(d.field) in self._sensitive_cols() or field_mask(self.store, d.field)):
+        if d.field and (self._field_phys(d.field) in self._sensitive_cols()
+                        or field_mask(self.store, d.field, [mi.url])):   # 維度 JOIN 在受控計算連線跑（T60V-1）
             return True
         if d.kind == "time":
             return mi.time_col in self._leaky_outputs(mi)
@@ -1016,12 +1017,14 @@ class Computer:
         return reads_columns(tree, sens, self._sensitive_tables(mi.source))
 
     def _sensitive_tables(self, src: str) -> set[str]:
-        """這個 Source 底下有機密／個資欄位的實體表名（小寫、去 schema 與引號；整列參照判斷用，T-024 T22V-8）。"""
+        """這個 Source（與連到同一個實體資料庫的其他 Source，T-061 T60V-5，同 sensitive_names）底下有機密／個資欄位的
+        實體表名（小寫、去 schema 與引號；整列參照判斷用，T-024 T22V-8）。"""
         out = set()
+        peers = connection_peers(self.store, src)
         for ffull, f in self.store.of_kind("field").items():
             if f.sensitivity in MASKED_SENSITIVITY:
                 t = self._res(f.table, ffull)
-                if t and t in self.store.objects and self._res(self._obj(t).source, t) == src:
+                if t and t in self.store.objects and self._res(self._obj(t).source, t) in peers:
                     out.add(physical_key(self._obj(t).physical or self._obj(t).id))
         return out
 

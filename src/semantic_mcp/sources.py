@@ -1449,6 +1449,19 @@ def search_schemas(url: str) -> tuple[str, ...] | None:
     return tuple(str(x) for x in v) if isinstance(v, (list, tuple)) else None
 
 
+def pg_identity(url: str) -> str | None:
+    """PostgreSQL 連線實際連到的資料庫識別（T-061 T60V-4，遮罩判斷「同一個實體庫」用）：
+    伺服器啟動時間＋埠＋庫名（任何角色都查得到，不看連線字串怎麼寫：service file、主機名稱、hostaddr、socket 都一樣）。
+    其他方言回 None；連不上、查詢失敗照常丟例外（呼叫端當成「可能是任何一個庫」、多遮）。"""
+    if dialect_of(url) != "postgresql":
+        return None
+    with engine(url).connect() as con:
+        row = con.execute(text("SELECT pg_postmaster_start_time()::text, current_setting('port'), "
+                               "current_database()")).one()
+        con.rollback()
+    return "pgid:" + "|".join(str(x) for x in row)
+
+
 def columns(url: str) -> Tables:
     """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}，.real 查實際表名。
     PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""

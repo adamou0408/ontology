@@ -1,7 +1,7 @@
 """T-060 獨立驗收（遮罩收尾＋依表精確遮罩預設開啟）：eval/runs/2026-12-06-t060-verify.md。
 
 通過的情境是回歸防護；xfail(strict) 是 T60V-n 缺陷，在合併 41941d6 後的程式上會 xfail（修好後拿掉）。
-主分支還沒合併 T-060（沒有 connection_groups／精確遮罩預設關閉）時，整個檔案 skip。
+主分支還沒合併 T-060（沒有 connection_groups）時，整個檔案 skip。D-120（T-061）起精確遮罩預設關閉，本檔明確設 =1。
 PG 只用本檔自己的庫 t060v_*、角色 t060v_q／t060v_c，結束時清掉。產險資料建在 tmp（--no-pg）。
 """
 import os
@@ -15,13 +15,6 @@ import pytest
 masking = pytest.importorskip("semantic_mcp.masking")
 if not hasattr(masking, "connection_groups") or not hasattr(masking, "clear_search_path_cache"):
     pytest.skip("T-060 尚未合併（沒有 connection_groups）", allow_module_level=True)
-_saved = os.environ.pop("SEMANTIC_MASK_PRECISE", None)
-try:
-    if not masking.precise_enabled():
-        pytest.skip("依表精確遮罩不是預設開啟（7ba412b 尚未合併）", allow_module_level=True)
-finally:
-    if _saved is not None:
-        os.environ["SEMANTIC_MASK_PRECISE"] = _saved
 
 import yaml  # noqa: E402
 
@@ -43,7 +36,7 @@ QROLE, CROLE = "t060v_q", "t060v_c"
 def _env(monkeypatch):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
     monkeypatch.setenv("SEMANTIC_ALLOW_SUPERUSER", "1")
-    monkeypatch.delenv("SEMANTIC_MASK_PRECISE", raising=False)      # 預設（開）
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")      # 開關開啟（D-120 起預設關閉）
     clear_search_path_cache()
     yield
     clear_search_path_cache()
@@ -168,6 +161,7 @@ def test_pg_second_source_other_role_same_db(tmp_path):
     for sql in ("SELECT nm FROM insureds", "SELECT * FROM insureds", "SELECT nm FROM PUBLIC.insureds"):
         assert "Wang" not in str(_q(s, sql, "db2")), sql
     assert "Wang" not in str(Governance(root, "p", user="alice").profile("db2", "insureds"))
+    _admin("DROP DATABASE IF EXISTS t060v_role WITH (FORCE)", f"DROP ROLE IF EXISTS {QROLE}")   # T-061：T60V-1 要重建同名角色
 
 
 # =============================================================== 通過：URL 正規化（應合併的寫法）
@@ -296,8 +290,6 @@ def test_insurance_second_source_same_file(tmp_path, monkeypatch, ins):
 
 # =============================================================== T60V-1：compute 連線的 search_path 沒進 field_mask
 
-@pytest.mark.xfail(strict=True, reason="T60V-1：field_mask／compute 維度只確認 query 連線的 search_path；受控計算連線"
-                                       "（compute_url_env）的角色 search_path = erp, public 時，維度讀 erp.agents 明文")
 def test_t60v_1_compute_role_search_path_dimension(tmp_path, monkeypatch):
     url = _db("t060v_cmp", ERP + ["insert into erp.agents values ('A1','ERP_SECRET_A1','N')"])
     _admin(f"DROP ROLE IF EXISTS {QROLE}", f"CREATE ROLE {QROLE} LOGIN PASSWORD 'x'",
@@ -322,8 +314,6 @@ def test_t60v_1_compute_role_search_path_dimension(tmp_path, monkeypatch):
 
 # =============================================================== T60V-2：誤合併讓未宣告的表變成「已宣告」而放行
 
-@pytest.mark.xfail(strict=True, reason="T60V-2：兩個 Source 的 dev_url 相同、正式連線指到不同的庫，仍被合併；"
-                                       "db2 沒宣告的 業務員 借用 db 的宣告，精確遮罩放行 db2 庫裡的姓名")
 def test_t60v_2_over_merge_unmasks_undeclared_table(tmp_path, monkeypatch):
     (tmp_path / "d1").mkdir()
     (tmp_path / "d2").mkdir()
@@ -346,13 +336,12 @@ def test_t60v_2_over_merge_unmasks_undeclared_table(tmp_path, monkeypatch):
     monkeypatch.setenv("T60V_U2", u2)
     monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")
     assert "DB2祕密" not in str(_q(s, f"SELECT {N['name']} FROM {N['agt']}", "db2"))    # 名稱層級：遮
-    monkeypatch.delenv("SEMANTIC_MASK_PRECISE")
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
     assert "DB2祕密" not in str(_q(s, f"SELECT {N['name']} FROM {N['agt']}", "db2"))
 
 
 # =============================================================== T60V-3：草稿 Table 讓精確遮罩放行
 
-@pytest.mark.xfail(strict=True, reason="T60V-3：declared_tables 含草稿；一張草稿 Table（未核可）就讓原本名稱層級會遮的欄放行")
 def test_t60v_3_draft_table_unmasks(tmp_path):
     root = tmp_path / "sem"
     _package(root, _sqlite(tmp_path), "sqlite", N)
@@ -385,8 +374,6 @@ def _variant_url(tmp_path, monkeypatch, how):
     return url, "postgresql", "postgresql+psycopg://?service=t060v_svc"
 
 
-@pytest.mark.xfail(strict=True, reason="T60V-4：normalize_url 沒認出同一個庫（hardlink、SQLite URI 百分比編碼、"
-                                       "PG service file）；第二個 Source 讀到被保險人姓名明文")
 @pytest.mark.parametrize("how", ["hardlink", "percent", "pg_service"])
 def test_t60v_4_same_db_not_recognized(tmp_path, monkeypatch, how):
     url, dialect, url2 = _variant_url(tmp_path, monkeypatch, how)
@@ -405,8 +392,6 @@ def test_t60v_4_same_db_not_recognized(tmp_path, monkeypatch, how):
 
 # =============================================================== T60V-5：compute 的 _sensitive_tables 沒合併
 
-@pytest.mark.xfail(strict=True, reason="T60V-5：compute._sensitive_tables 只看自己的 Source；第二個 Source 的指標以 "
-                                       "SELECT * 讀被保險人時，受限身分的最小分組（D-070）與細粒度限制不套用")
 def test_t60v_5_min_group_second_source(tmp_path):
     u = _sqlite(tmp_path)
     root = tmp_path / "sem"
