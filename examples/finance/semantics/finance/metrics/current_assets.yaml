@@ -1,0 +1,35 @@
+id: current_assets
+name: 流動資產
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:26:17+00:00'
+source: fin_gl
+definition: 財報區塊流動資產的月底餘額。
+not_:
+- 用科目代號開頭數字判斷分類（要看財報項目）
+- 把多個月底餘額相加
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no,  t.end_bal AS value
+
+  FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd
+  = a.fs_cd
+
+  WHERE f.sect = ''流動資產'''
+time_field: tb_period
+outputs:
+- column: prd
+  type: fin_month
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tb_period
+uses:
+- tb_month
+- gl_acct
+- fs_item
+examples:
+- question: 2025 年底流動資產？
+  correct: compute(metric=current_assets, period=202512) 取 12 月底餘額
+  wrong: SUM 全年 12 個月的 end_bal

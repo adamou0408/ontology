@@ -1,0 +1,37 @@
+id: ppe_net
+name: 不動產、廠房及設備淨額
+status: draft
+aliases:
+- 固定資產淨額
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:26:26+00:00'
+source: fin_gl
+definition: 土地、房屋、機器設備扣累計折舊（不含使用權資產）。
+not_:
+- 用科目代號開頭數字判斷分類（要看財報項目）
+- 把多個月底餘額相加
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no,  t.end_bal AS value
+
+  FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd
+  = a.fs_cd
+
+  WHERE a.fs_cd = ''1600'''
+time_field: tb_period
+outputs:
+- column: prd
+  type: fin_month
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tb_period
+uses:
+- tb_month
+- gl_acct
+- fs_item
+examples:
+- question: 2025 年底不動產、廠房及設備淨額？
+  correct: compute(metric=ppe_net, period=202512) 取 12 月底餘額
+  wrong: SUM 全年 12 個月的 end_bal

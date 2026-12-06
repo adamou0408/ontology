@@ -1,0 +1,41 @@
+id: gross_profit
+name: 營業毛利
+status: draft
+aliases:
+- 毛利
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:25:57+00:00'
+source: fin_gl
+definition: 營業收入－營業成本（財報口徑）。
+not_:
+- 營業收入－銷貨成本 511001
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cp_id AS customer_id, -(l.dr_amt
+  - l.cr_amt) AS value
+
+  FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND a.fs_cd IN (''4000'', ''5000'')'
+time_field: jeh_date
+outputs:
+- column: doc_date
+  type: gl_date
+- column: acct_no
+  type: acct_no
+- column: customer_id
+  type: customer_id
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_year_end_closing
+examples:
+- question: 2025 年營業毛利是多少？
+  correct: compute(metric=gross_profit, period=2025)：已過帳、排除 CLS 結帳分錄，依財報項目彙總
+  wrong: 營業收入－銷貨成本 511001

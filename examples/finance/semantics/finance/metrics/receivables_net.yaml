@@ -1,0 +1,37 @@
+id: receivables_net
+name: 應收票據及帳款淨額
+status: draft
+aliases:
+- 應收帳款淨額
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:26:24+00:00'
+source: fin_gl
+definition: 應收票據、應收帳款（含關係人）扣除備抵損失。
+not_:
+- 用科目代號開頭數字判斷分類（要看財報項目）
+- 把多個月底餘額相加
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no,  t.end_bal AS value
+
+  FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd
+  = a.fs_cd
+
+  WHERE a.fs_cd IN (''1150'', ''1170'', ''1180'')'
+time_field: tb_period
+outputs:
+- column: prd
+  type: fin_month
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tb_period
+uses:
+- tb_month
+- gl_acct
+- fs_item
+examples:
+- question: 2025 年底應收票據及帳款淨額？
+  correct: compute(metric=receivables_net, period=202512) 取 12 月底餘額
+  wrong: SUM 全年 12 個月的 end_bal

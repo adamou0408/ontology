@@ -1,0 +1,42 @@
+id: new_customers
+name: 新客戶數
+status: draft
+aliases:
+- 新客數
+- 新成交客戶
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:31:40+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: '**新客戶**：該年度第一次開立發票的客戶'
+source: sales_db
+definition: 該年度第一次開立發票的客戶（以客戶第一張發票的日期歸期；建檔日期是報價時建的，不代表成交）。排除測試客戶。銷售系統資料自 2024 年起，2024
+  年的『第一次』可能包含 2024 前就有交易的老客戶（待確認）。
+not_:
+- 客戶主檔建檔日期在當年的客戶
+- 當年有開發票的客戶數
+sql: 'SELECT MIN(i.發票日期) AS doc_date, i.客戶編號 AS customer_id, 1 AS value
+
+  FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號
+
+  WHERE coalesce(c.統一編號, '''') <> ''00000000''
+
+  GROUP BY i.客戶編號'
+time_field: inv_date
+outputs:
+- column: doc_date
+  type: text_date
+- column: customer_id
+  type: customer_id
+- column: value
+uses:
+- s_invoice
+- s_customer
+- exclude_test_customers
+examples:
+- question: 2025 年新客戶幾家？
+  correct: 每位客戶第一張發票日期落在 2025 的家數
+  wrong: COUNT(*) FROM 客戶 WHERE 建檔日期 LIKE '2025%'

@@ -1,0 +1,25 @@
+id: quota_attainment
+name: 配額達成率
+status: draft
+aliases:
+- 達成率
+- 業績達成率
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:31:55+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: '**配額達成率**：業務員當期業績 ÷ 當期配額'
+definition: 業務員當期業績 ÷ 當期配額。業績＝sales_net_by_salesperson（原幣，美元換台幣用月平均匯率），配額＝sales_quota（含配額調整，依適用年月）。
+not_:
+- 發票含稅金額 ÷ 原始配額
+uses:
+- sales_net_by_salesperson
+- sales_quota
+- fx_usd_avg_rate
+examples:
+- question: S03 2026 上半年達成率？
+  correct: 業績（換台幣）÷（原始配額＋調整）
+  wrong: 只用業務配額表

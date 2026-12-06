@@ -1,0 +1,47 @@
+id: operating_expense
+name: 營業費用
+status: draft
+aliases:
+- 營業費用合計
+- OPEX
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:25:55+00:00'
+basis:
+- document: kpi_handbook
+  section: §2
+  quote: 這是正常帳務，算費用時調整與迴轉分錄都要算
+source: fin_gl
+definition: 推銷、管理、研究發展費用與預期信用減損損失（財報區塊『營業費用』），含期末調整與迴轉分錄。
+not_:
+- 只算 6 開頭科目（要看財報項目，不是科目開頭）
+- 排除 ADJ／REV 分錄（應付獎金估列迴轉是正常帳務，要算）
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cp_id AS customer_id, l.dr_amt
+  - l.cr_amt AS value
+
+  FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND f.sect = ''營業費用'''
+time_field: jeh_date
+outputs:
+- column: doc_date
+  type: gl_date
+- column: acct_no
+  type: acct_no
+- column: customer_id
+  type: customer_id
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_year_end_closing
+examples:
+- question: 2025 年營業費用是多少？
+  correct: compute(metric=operating_expense, period=2025)：已過帳、排除 CLS 結帳分錄，依財報項目彙總
+  wrong: 只算 6 開頭科目（要看財報項目，不是科目開頭）

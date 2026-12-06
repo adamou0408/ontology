@@ -1,0 +1,58 @@
+id: sales_net_by_salesperson
+name: 業務員業績（原幣）
+status: draft
+aliases:
+- 業務業績
+- 配額達成率分子
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:31:36+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: 業績以發票未稅金額扣除退回及折讓計算
+source: sales_db
+definition: 配額達成率的分子：發票未稅金額扣除退回及折讓，依接單業務員（發票→出貨單→訂單.業務員編號）歸屬；年度折讓沒有發票，歸給客戶目前的負責業務（推定）。排除測試客戶。原幣，美元要依月平均匯率換台幣（跨系統兩步）。
+not_:
+- 依客戶主檔目前的負責業務歸屬全部發票（客戶換過業務時會算錯人）
+- 不扣退回折讓
+sql: 'SELECT i.發票日期 AS doc_date, o.業務員編號 AS salesperson_id, i.幣別 AS currency, i.未稅金額
+  AS value
+
+  FROM 發票 i JOIN 出貨單 s ON s.出貨單號 = i.出貨單號 JOIN 訂單 o ON o.訂單號碼 = s.訂單號碼
+
+  JOIN 客戶 c ON c.客戶編號 = i.客戶編號
+
+  WHERE coalesce(c.統一編號, '''') <> ''00000000''
+
+  UNION ALL
+
+  SELECT n.折讓日期 AS doc_date, coalesce(o.業務員編號, c.負責業務) AS salesperson_id, coalesce(i.幣別,
+  c.交易幣別) AS currency, -n.未稅金額 AS value
+
+  FROM 折讓單 n JOIN 客戶 c ON c.客戶編號 = n.客戶編號
+
+  LEFT JOIN 發票 i ON i.發票號碼 = n.發票號碼 LEFT JOIN 出貨單 s ON s.出貨單號 = i.出貨單號 LEFT JOIN 訂單
+  o ON o.訂單號碼 = s.訂單號碼
+
+  WHERE coalesce(c.統一編號, '''') <> ''00000000'''
+time_field: inv_date
+outputs:
+- column: doc_date
+  type: text_date
+- column: salesperson_id
+  type: salesperson_id
+- column: currency
+- column: value
+uses:
+- s_invoice
+- s_shipment
+- s_order
+- s_credit_note
+- s_customer
+- exclude_test_customers
+examples:
+- question: S03 在 2026 年 6 月的業績？
+  correct: 依訂單業務員歸屬發票、扣折讓，USD 換匯
+  wrong: JOIN 客戶.負責業務 = 'S03'

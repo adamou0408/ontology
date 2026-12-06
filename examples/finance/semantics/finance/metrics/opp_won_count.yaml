@@ -1,0 +1,42 @@
+id: opp_won_count
+name: 贏單數
+status: draft
+aliases:
+- 贏單件數
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:31:41+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: '**贏單率**：當年度結案（`closed_at`）的商機中，贏單 ÷（贏單＋輸單）'
+source: sales_db
+definition: 依結案日（closed_at）歸期、階段為贏單的商機數；排除已合併的重複商機與測試客戶。贏單率＝贏單數 ÷ 結案商機數（compute ratio_to=opp_closed_count）。
+not_:
+- 依建立日歸期
+- 含合併的重複商機
+sql: 'SELECT o.closed_at AS doc_date, o.owner_id AS salesperson_id, o.opp_id AS opp_id,
+  1 AS value
+
+  FROM crm_opportunity o LEFT JOIN 客戶 c ON c.客戶編號 = o.account_id
+
+  WHERE o.stage = ''贏單'' AND o.merged_into IS NULL AND coalesce(c.統一編號, '''') <> ''00000000'''
+time_field: opp_closed
+outputs:
+- column: doc_date
+  type: text_date
+- column: salesperson_id
+  type: salesperson_id
+- column: opp_id
+  type: opp_id
+- column: value
+uses:
+- crm_opportunity
+- s_customer
+- exclude_merged_opportunities
+- exclude_test_customers
+examples:
+- question: 2025 年贏單率？
+  correct: compute(opp_won_count, period=2025, ratio_to=opp_closed_count)
+  wrong: 贏單 ÷ 全部商機（含未結案、含重複建立）
