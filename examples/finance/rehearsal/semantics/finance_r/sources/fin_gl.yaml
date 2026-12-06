@@ -1,0 +1,17 @@
+id: fin_gl
+name: 總帳與財報系統
+status: approved
+aliases:
+- 總帳
+- 財報系統
+- fin_gl
+provenance:
+- source: conversation
+  by: huang_it
+  at: '2026-12-06T15:55:00+08:00'
+type: database
+dialect: postgresql
+url_env: FIN_GL_R_URL
+compute_url_env: FIN_GL_R_COMPUTE_URL
+dev_url: postgresql://dev:dev@localhost/fin_gl
+refreshed: mock 資料（演練）

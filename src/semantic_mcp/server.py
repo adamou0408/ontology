@@ -754,7 +754,10 @@ class Tools:
                 L.append(f"- 定義：{o.definition}")
                 for n in o.not_:
                     L.append(f"- 不是：{n}")
-                if kind == "metric":
+                if kind == "metric" and getattr(o, "derived", None) is not None:   # 衍生指標：公式與各項（D-193）
+                    from .derived import brief_lines
+                    L += brief_lines(S, full)
+                elif kind == "metric":
                     tf = self._resolve(o.time_field, full) if o.time_field else None
                     L.append(f"- 彙總：{o.aggregate}（值欄位 {o.value_column}）" +
                              (f"；期間依 {self._obj(tf).name}（{self._physical(tf)}）歸屬" if tf else ""))

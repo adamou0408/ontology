@@ -41,6 +41,7 @@ from sqlglot import exp
 from . import analysis, citation
 from .masking import (connection_peers, declared_tables, field_mask, mask_note, precise_dialect, precise_for,
                       sensitive_names)
+from .derived import _NUM, FormulaError, Node
 from .meta import norm_term
 from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
                       time_bucket)
@@ -551,8 +552,8 @@ class Computer:
     def _is_type(self, full: str | None) -> bool:
         return bool(full) and self._obj(full).kind == "semantic_type"
 
-    def metric(self, ref: str, drafts: bool = False) -> MetricInfo:
-        """drafts=True：不擋草稿指標與草稿 Source（只給 snapshot_mode 建議用，不連線、不計算；T-053）。"""
+    def lookup(self, ref: str) -> str:
+        """指標 id、全名或名稱 → 全名（受可見範圍限制）；找不到丟 ComputeError 並列出可用指標。"""
         if not isinstance(ref, str) or not ref.strip():
             raise ComputeError(f"指標要是字串（指標 id、全名或名稱），收到 {ref!r}")
         full = self._res(ref)          # 全名也受可見範圍限制（imports），不退回到全部物件（V-03）
@@ -564,7 +565,15 @@ class Computer:
         if not full or self._obj(full).kind != "metric":
             names = sorted(f"{f}（{o.name}）" for f, o in self._approved("metric"))
             raise ComputeError(f"沒有這個指標：{ref}", available_metrics=names)
+        return full
+
+    def metric(self, ref: str, drafts: bool = False) -> MetricInfo:
+        """drafts=True：不擋草稿指標與草稿 Source（只給 snapshot_mode 建議用，不連線、不計算；T-053）。"""
+        full = self.lookup(ref)
         obj = self._obj(full)
+        if getattr(obj, "derived", None) is not None:
+            raise ComputeError(f"指標 {full} 是衍生指標（由其他指標依公式算出），這裡不能用；"
+                               "請直接 compute(metric=它)，或改用它的項指標")
         if obj.status != "approved" and not drafts:
             raise ComputeError(f"指標 {full} 還沒核可（{obj.status}），compute 只用核可過的指標")
         if obj.aggregate == "ratio":
@@ -1173,11 +1182,11 @@ class Computer:
                                valid_codes=[{"code": cv.code, "label": cv.label} for cv in vals])
         return v
 
-    def _filters(self, mi, filters, aliases, params) -> list[exp.Expression]:
+    def _filters(self, mi, filters, aliases, params, prefix: str = "f") -> list[exp.Expression]:
         out = []
         for i, (d, op, val) in enumerate(filters):
             e = self._expr(mi, d, aliases)
-            n = f"f{i}"
+            n = f"{prefix}{i}"
             if op in ("in", "not_in"):
                 vals = [self._code(d, x, op) for x in (val if isinstance(val, (list, tuple)) else [val])]
                 if not vals:
@@ -1191,7 +1200,7 @@ class Computer:
         return out
 
     def _series(self, mi, cte, dims, filters, period, tag, params, remap=None, snap=None,
-                count_as: str | None = None) -> exp.Select:
+                count_as: str | None = None, fprefix: str = "f") -> exp.Select:
         """一組彙總：依維度分組的指標值（欄位：各維度 id、value）。
         snap：存量型＋period 的算法（"end"＝不依時間欄篩列；"last"＝只取期間內最後一個快照日；D-064）。
         count_as：另外輸出每組的明細列數（最小分組人數，D-070）。"""
@@ -1200,7 +1209,7 @@ class Computer:
         sel = sel.select(*[e.as_(_id(d.id)) for e, d in zip(exprs, dims)], self._agg(mi).as_(_id("value")))
         if count_as:
             sel = sel.select(exp.Count(this=exp.Star()).as_(_id(count_as)))
-        where = self._filters(mi, filters, aliases, params)
+        where = self._filters(mi, filters, aliases, params, fprefix)
         if period and snap == "last":
             last = exp.select(exp.Max(this=_col(mi.time_col, "s"))).from_(_tbl(cte, "s", quoted=False)).where(
                 self._time_cond(mi, period, tag, params, "s"))
@@ -1268,7 +1277,11 @@ class Computer:
                  via) -> dict:
         from .server import jsonable   # 避免循環匯入
         via = [via] if isinstance(via, str) else _str_list(via, "via")
-        mi = self.metric(metric)
+        full = self.lookup(metric)
+        if getattr(self._obj(full), "derived", None) is not None:   # 衍生指標（T-081-3B）：逐桶位依公式組 SQL
+            return compute_derived(self, full, period, group_by, filters, order, top, ratio_to, compare, fill_zero,
+                                   limit, via)
+        mi = self.metric(full)
         group_by = [group_by] if isinstance(group_by, str) else _str_list(group_by, "group_by")
         top = None if top is None else _int(top, "top")
         limit = _int(limit, "limit")
@@ -1764,6 +1777,466 @@ class Computer:
         if cmp_p:
             out["compare_period"] = {"text": ptext(cmp_p), "label": cmp_p.label}
         return out
+
+
+# ------------------------------------------------------------ 衍生指標（T-081-3B；規格 docs/specs/T-081-3-derived-metric.md）
+
+def formula_sql(n: Node, col):
+    """語法樹 → sqlglot 運算式（DM-I4：除法一律 a × 1.0 ÷ NULLIF(b, 0)）。col(項名) 給該項的欄。"""
+    if n.op == "num":
+        if not _NUM.fullmatch(n.value):      # 只輸出 ASCII 十進位（D-194）
+            raise FormulaError(f"數字 {n.value!r} 不是 ASCII 十進位")
+        return exp.Literal.number(n.value)
+    if n.op == "name":
+        return col(n.value)
+    if n.op == "neg":
+        return exp.Neg(this=exp.Paren(this=formula_sql(n.args[0], col)))
+    a, b = (exp.Paren(this=formula_sql(x, col)) for x in n.args)
+    if n.op == "/":
+        return _div(a, b)
+    return {"+": exp.Add, "-": exp.Sub, "*": exp.Mul}[n.op](this=a, expression=b)
+
+
+def compute_derived(cp, full: str, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit,
+                    via) -> dict:
+    """衍生指標的 compute（規格 DM-S1～S6、S9～S12）：依 period_grain 切桶位，每個 項 × 桶位 用與單獨 compute 相同的
+    組法（Computer._series：期間、分組、篩選、存量算法、最小分組列數）算一份，依 桶位＋分組維度 對齊後套公式。
+    一段 SQL 送到 Source。"""
+    from itertools import product
+
+    from .derived import (_BUCKET_ZH, _KIND_ZH, _RATIO_ZH, BUCKET, MAX_CELLS, RESERVED, _add_months, _shift_months,
+                          _shift_text, _term_kind, _walk, parse_formula)
+    from .server import jsonable   # 避免循環匯入
+    TIME_GRAINS = GRAINS
+
+    store = cp.store
+    obj = cp._obj(full)
+    d = obj.derived
+    grain = obj.period_grain
+    gzh = _BUCKET_ZH.get(grain, grain)
+    if obj.status != "approved":
+        raise ComputeError(f"指標 {full} 還沒核可（{obj.status}），compute 只用核可過的指標")
+    if ratio_to or compare:
+        raise ComputeError(f"衍生指標 {full} 不支援 ratio_to、compare：衍生指標請用 period 範圍＋依 {grain} 分組比較各期"
+                           "（公式本身就能寫除法）")
+    via = [via] if isinstance(via, str) else _str_list(via, "via")
+    group_by = [group_by] if isinstance(group_by, str) else _str_list(group_by, "group_by")
+    top = None if top is None else _int(top, "top")
+    limit = _int(limit, "limit")
+    if top is not None and top < 1:
+        raise ComputeError("top 要是正整數")
+    if order is not None and not isinstance(order, str):
+        raise ComputeError(f"order 要是字串（desc／asc），收到 {order!r}")
+    order = (order or ("desc" if top else "")).lower()
+    if order not in ("", "desc", "asc"):
+        raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
+    if len(set(group_by)) != len(group_by):
+        raise ComputeError(f"group_by 有重複的維度：{group_by}")
+    cur = parse_period(period)
+    if not cur:
+        raise ComputeError(f"衍生指標 {full} 逐{gzh}計算，要給 period（例如 period=\"2025\" 或 \"2024..2025\"）",
+                           period_grain=grain)
+    bks = buckets(cur, grain)
+    if len(bks) * len(d.terms) > MAX_CELLS:
+        raise ComputeError(f"衍生指標 {full}：period 有 {len(bks) if len(bks) < 5000 else '太多'} 個桶位 × "
+                           f"{len(d.terms)} 個項，超過 {MAX_CELLS}；請縮短 period 或改用較粗粒度")
+    tgs = [g for g in group_by if g in TIME_GRAINS]
+    for g in tgs:
+        if g != grain:
+            raise ComputeError(f"衍生指標 {full} 逐{gzh}計算，時間分組只能用 {grain}（收到 {g}）", period_grain=grain)
+    if len(bks) > 1 and not tgs:
+        raise ComputeError(f"衍生指標 {full} 逐{gzh}計算，period 跨了 {len(bks)} 個 {grain}；每個桶位的值不能相加，"
+                           f"請在 group_by 加 \"{grain}\" 逐期查看", period_grain=grain)
+    refs = [g for g in group_by if g not in TIME_GRAINS]
+    if filters is not None and not isinstance(filters, dict):
+        raise ComputeError("filters 要是物件：{維度: 值} 或 {維度: [值…]} 或 {維度: {\"op\": \">=\", \"value\": 值}}")
+    fkeys = list((filters or {}).keys())
+
+    # ---- 項：每個都要已核可、可計算；分組與篩選維度每個項都要到得了（DM-R9）
+    def wrap(t, target, e: ComputeError) -> ComputeError:
+        return ComputeError(f"項 {t.name}（{target}）：{e}", term=t.name, **e.extra)
+
+    infos: list[dict] = []
+    unreach: dict[str, list[str]] = {}
+    pkg = store.package_of(full)
+    for t in d.terms:
+        target = store.resolve(t.metric, pkg)
+        if not target or store.objects[target].kind != "metric":
+            raise ComputeError(f"項 {t.name} 的指標 {t.metric} 找不到", term=t.name)
+        tobj = store.objects[target]
+        if tobj.status == "deprecated":
+            alt = f"，改用 {tobj.replaced_by}" if tobj.replaced_by else ""
+            raise ComputeError(f"項 {t.name} 的指標 {target} 已停用{alt}；請 update 衍生指標 {full}", term=t.name)
+        if tobj.status != "approved":
+            raise ComputeError(f"項 {t.name} 的指標 {target} 還沒核可（{tobj.status}），compute 只用核可過的指標",
+                               term=t.name)
+        try:
+            mi = cp.metric(target)
+        except ComputeError as e:
+            raise wrap(t, target, e) from e
+        for ref in dict.fromkeys(refs + fkeys):
+            try:
+                cp._dim(mi, ref, via)
+            except ComputeError:
+                unreach.setdefault(ref, []).append(t.name)
+        infos.append({"t": t, "target": target, "mi": mi})
+    if unreach:
+        parts = []
+        for ref, bad in unreach.items():
+            ok = [i["t"].name for i in infos if i["t"].name not in bad]
+            parts.append(f"維度 {ref}：" + (f"只有 {'、'.join(ok)} 到得了，" if ok else "")
+                         + f"{'、'.join(bad)} 到不了")
+        raise ComputeError(f"衍生指標 {full} 的分組與篩選維度要每個項都到得了（避免只篩分子沒篩分母，DM-R9）；"
+                           + "；".join(parts), unreachable_terms=unreach)
+    for i in infos:
+        t, mi, target = i["t"], i["mi"], i["target"]
+        try:
+            i["dims"] = [cp._dim(mi, g, via) for g in refs]
+            i["flt"] = cp._parse_filters(mi, filters, via)
+            cp._check_sensitive_dims(mi, i["dims"])
+            cp._check_fine(mi, i["dims"] + [x for x, _, _ in i["flt"]])
+            i["mode"] = cp._snapshot_mode(mi) if mi.obj.additivity == "snapshot" else None
+        except ComputeError as e:
+            raise wrap(t, target, e) from e
+        i["kmin"] = cp._min_group(mi)
+    first = infos[0]
+    ids = [x.id for x in first["dims"]]
+    tnames = [i["t"].name for i in infos]
+    clash = set(ids) & (RESERVED | set(tnames) | {BUCKET})
+    if clash:
+        raise ComputeError(f"維度 {sorted(clash)} 與結果欄位或項名同名，請改用欄位 id")
+    mi0 = first["mi"]
+    dialect = mi0.dialect
+
+    # ---- 桶位：整段在今天之後的不算；還沒結束（含今天）的值給空值（A-2 預設、D-185）
+    today = cp.today
+    live, unfinished, not_started = [], [], []
+    for b in bks:
+        bp = parse_period(b)
+        if bp.start > today:
+            not_started.append(b)
+            continue
+        live.append((b, bp))
+        if bp.end - timedelta(days=1) >= today:
+            unfinished.append(b)
+
+    def shifted(bp: Period, shift) -> Period:
+        n = _shift_months(shift)
+        s, e = _add_months(bp.start, n), _add_months(bp.end, n)
+        return Period(s, e, buckets(Period(s, e, ""), grain)[0])
+
+    params: dict = {}
+    ctes: list[tuple[str, exp.Expression]] = []
+    today_asof = any(":as_of" in i["mi"].obj.sql for i in infos if not i["mode"])
+    if today_asof:
+        params["as_of"] = time_bound(dialect, today, "", "date")
+    plan: dict[tuple[str, str], dict] = {}     # (項名, 桶位) → 位移後期間、期末
+    applied = [f"衍生指標：逐{gzh}計算，value＝{d.formula}（各項依桶位＋分組對齊後套公式；除法為小數除法，"
+               "分母為 0 或空值時結果為空值）"]
+    counts: dict[str, tuple[str, int]] = {}    # 列數欄 → (項名, 門檻)
+    for i in infos:
+        t, mi = i["t"], i["mi"]
+        tn = t.name
+        parts = []
+        ca = f"{COUNT_PREFIX}{tn}" if i["kmin"] else None
+        if ca:
+            counts[ca] = (tn, i["kmin"])
+        base_tree = cp._parse(mi.obj.sql, mi.dialect) if live else None    # 每個項只解析一次，各桶位用複本
+        for b, bp in live:
+            p2 = shifted(bp, t.shift)
+            tag = f"{tn}_{b.lower()}"
+            try:
+                cp._check_per_period(mi, p2, i["dims"])
+            except ComputeError as e:
+                raise wrap(t, i["target"], e) from e
+            pend = min(p2.end - timedelta(days=1), today)
+            plan[(tn, b)] = {"period": p2, "end": pend}
+            tree = base_tree.copy()
+            if i["mode"] and ":as_of" in mi.obj.sql:     # 存量項：:as_of 綁位移後桶位的期末（不超過今天）
+                pname = f"as_of_{tag}"
+                params[pname] = time_bound(dialect, pend, "", "date")
+                tree = tree.transform(lambda n, pn=pname: _param(pn) if isinstance(n, exp.Var)
+                                      and n.name == ":as_of" else n)
+            cname, sname = f"m_{tag}", f"s_{tag}"
+            ctes.append((cname, tree))
+            ctes.append((sname, cp._series(mi, cname, i["dims"], i["flt"], p2, tag, params, snap=i["mode"],
+                                           count_as=ca, fprefix=f"f_{tn}_")))
+            sel = exp.select(exp.Literal.string(b).as_(_id(BUCKET)),
+                             *[_col(x.id).as_(_id(o)) for x, o in zip(i["dims"], ids)],
+                             _col("value").as_(_id(tn)), *([_col(ca)] if ca else [])).from_(
+                exp.Table(this=exp.to_identifier(sname)))
+            parts.append(sel)
+            if i["mode"]:
+                applied.append(f"{tn}：{mi.obj.name}，存量，以 {pend.isoformat()} 計（{b} 列）")
+            else:
+                applied.append(f"{tn}：{mi.obj.name}，{_KIND_ZH[_term_kind(mi.obj)]}，{p2.start.isoformat()}～"
+                               f"{(p2.end - timedelta(days=1)).isoformat()} 加總（{b} 列）")
+        if parts:
+            u = parts[0]
+            for p in parts[1:]:
+                u = exp.union(u, p, distinct=False)
+            ctes.append((f"t_{tn}", u))
+    for i in infos:
+        if i["mode"]:
+            name = {v: k for k, v in SNAPSHOT_MODES.items()}[i["mode"]]
+            why = "snapshot_mode 宣告" if i["mi"].obj.snapshot_mode else "snapshot_field 宣告"
+            note = f"存量算法：{i['target']} 用 {name}（{why}）"
+            if note not in applied:
+                applied.append(note)
+            cross = cp._snap_cross.get(i["target"])
+            if cross and cross not in applied:
+                applied.append(cross)
+    if today_asof:
+        applied.append(f"基準日 :as_of＝{today.isoformat()}")
+    if any(i["mi"].obj.value_column in cp._leaky_outputs(i["mi"]) for i in infos):
+        applied.append("項的值源自機密／個資欄位，依 D-034 只提供彙總值（不遮罩）")
+
+    keycols = [BUCKET] + ids
+    sql = ""
+    raw: list[list] = []
+    if live:
+        keys = None
+        for tn in tnames:
+            s = exp.select(*[_col(c) for c in keycols]).from_(exp.Table(this=exp.to_identifier(f"t_{tn}")))
+            keys = s if keys is None else exp.union(keys, s, distinct=True)
+        ctes.append(("k", keys))
+        val = formula_sql(parse_formula(d.formula).tree, lambda n: _col(n, f"t_{n}"))
+        if unfinished:
+            val = exp.Case(ifs=[exp.If(this=exp.In(this=_col(BUCKET, "k"),
+                                                   expressions=[exp.Literal.string(b) for b in unfinished]),
+                                       true=exp.Null())], default=val)
+        res = exp.select(*[_col(c, "k") for c in keycols], *[_col(tn, f"t_{tn}") for tn in tnames],
+                         val.as_(_id("value")),
+                         *[_col(ca, f"t_{tn}") for ca, (tn, _) in counts.items()]).from_(_tbl("k", "k", False))
+        for tn in tnames:
+            res = res.join(_tbl(f"t_{tn}", f"t_{tn}", False),
+                           on=_and([null_safe_eq(_col(c, f"t_{tn}"), _col(c, "k")) for c in keycols]),
+                           join_type="left")
+        final = exp.select("*").from_(res.subquery("r")).order_by(*[exp.Ordered(this=_col(c)) for c in keycols])
+        for name, q in ctes:
+            final = final.with_(name, as_=q, copy=False)   # 不每次複製整棵樹（CTE 多時是平方成本）
+        sql = final.sql(dialect=parse_dialect(dialect), pretty=True)
+        try:
+            cols, rws = run(mi0.url, sql, params, limit=MAX_ROWS + 1)
+        except Exception as e:  # noqa: BLE001
+            return {"path": "compute", "error": f"執行失敗：{safe_error(e)}", "sql": sql,
+                    "params": jsonable_params(params)}
+        cols = list(cols)
+        raw = [list(r) for r in rws]
+    else:
+        cols = keycols + tnames + ["value"] + list(counts)
+    truncated = len(raw) > MAX_ROWS
+    if truncated and (order or top or fill_zero):
+        raise ComputeError(f"衍生指標 {full} 的結果超過 {MAX_ROWS} 組，不能排序／排名／補齊；請縮小 period 或分組")
+    raw = raw[:MAX_ROWS]
+    ix = {c: n for n, c in enumerate(cols)}
+
+    # ---- fill_zero：範圍內每個組合都列出（非加總型，沒資料的組留空）
+    if fill_zero and (tgs or ids):
+        axes = [[b for b, _ in live]] + [sorted({r[ix[c]] for r in raw}, key=lambda v: (v is None, str(v)))
+                                         for c in ids]
+        have = {tuple(r[ix[c]] for c in keycols): r for r in raw}
+        raw = [have.get(k) or [*k, *[None] * (len(cols) - len(keycols))] for k in product(*axes)]
+        applied.append("fill_zero：範圍內每個組合都列出（非加總型，沒有資料的值留空）")
+
+    # ---- 最小分組（D-070）：任一項的組太小 → 該列的該項欄與 value 回 ***
+    small_rows: dict[int, set[str]] = {}
+    small_terms: list[str] = []
+    for n, r in enumerate(raw):
+        for ca, (tn, k) in counts.items():
+            if 0 < (r[ix[ca]] or 0) < k:
+                small_rows.setdefault(n, set()).add(tn)
+                if tn not in small_terms:
+                    small_terms.append(tn)
+
+    # ---- incomplete（DM-I5）：空值的每一列都說明原因
+    tree = parse_formula(d.formula).tree
+    incomplete: list[dict] = []
+    for b in not_started:
+        incomplete.append({"bucket": b, "reason": f"{b} 還沒開始（整段在今天 {today.isoformat()} 之後），不計算"})
+    seen = set()
+    for n, r in enumerate(raw):
+        if r[ix["value"]] is not None:
+            continue
+        b = r[ix[BUCKET]]
+        grp = {c: jsonable(r[ix[c]]) for c in ids}
+        base = {"bucket": b, **({"group": grp} if ids else {})}
+        if b in unfinished:
+            key = (b, json.dumps(grp, ensure_ascii=False, sort_keys=True))
+            if key in seen:
+                continue
+            seen.add(key)
+            what = "、".join(f"{i['t'].name}＝{i['mi'].obj.name}" for i in infos)
+            incomplete.append({**base, "reason": f"{b} {gzh}還沒結束（到 {today.isoformat()}）；"
+                               f"{_RATIO_ZH.get(grain, grain)}比率只算完整期間。可以改問構成指標（{what}）"
+                               f"截至 {today.isoformat()} 的值"})
+            continue
+        if n in small_rows:
+            incomplete.append({**base, "reason": "明細列數少於最小分組門檻（D-070），不說明原因"})
+            continue
+        missing = [i for i in infos if r[ix[i["t"].name]] is None]
+        for i in missing:
+            p2 = plan[(i["t"].name, b)]["period"]
+            when = "前期" if i["t"].shift is not None else "本期"
+            incomplete.append({**base, "term": i["t"].name, "period": p2.label,
+                               "reason": f"{when}（{p2.label}）沒有資料"})
+        if missing:
+            continue
+        zero: list[str] = []
+        _walk(tree, {tn: r[ix[tn]] for tn in tnames}, zero)
+        incomplete.append({**base, "reason": f"分母為 0（{'；'.join(zero)}）" if zero else "計算結果為空值"})
+
+    # ---- 遮罩、排序、排名、limit
+    out_rows = []
+    for n, r in enumerate(raw):
+        r = list(r)
+        if n in small_rows:
+            for c in small_rows[n] | {"value"}:
+                if r[ix[c]] is not None:
+                    r[ix[c]] = MASK
+        out_rows.append((n in small_rows, r))
+    omitted = 0
+    rank_col = False
+
+    def vkey(v, desc):
+        return -float(v) if desc else float(v)
+    if top:
+        desc = order != "asc"
+        cand = [r for s, r in out_rows if not s and r[ix["value"]] is not None and r[ix["value"]] != 0]
+        omitted = sum(1 for s, _ in out_rows if s)
+        cand.sort(key=lambda r: vkey(r[ix["value"]], desc))
+        rows, prev, rk = [], None, 0
+        for pos, r in enumerate(cand, 1):
+            if r[ix["value"]] != prev:
+                rk, prev = pos, r[ix["value"]]
+            if rk > top:
+                break
+            rows.append(r + [rk])
+        rank_col = True
+        applied.append(f"排名用 RANK（同值並列），取前 {top} 名；值為 0 或空的不列入排名"
+                       + ("；明細列數少於最小分組門檻的組不參與排名、不列出（D-075）" if omitted else ""))
+    elif order:
+        desc = order == "desc"
+        normal = [r for s, r in out_rows if not s]
+        rows = (sorted([r for r in normal if r[ix["value"]] is not None], key=lambda r: vkey(r[ix["value"]], desc))
+                + [r for r in normal if r[ix["value"]] is None] + [r for s, r in out_rows if s])
+        if small_rows:
+            applied.append("明細列數少於最小分組門檻的組排在最後（依維度排序），不依值排序")
+    else:
+        rows = [r for _, r in out_rows]
+    limit = min(max(1, limit), MAX_ROWS)
+    truncated = truncated or len(rows) > limit
+    rows = rows[:limit]
+    keep = [c for c in cols if c not in counts and (c != BUCKET or tgs)]
+    oc = [(grain if c == BUCKET else c) for c in keep] + (["rank"] if rank_col else [])
+    rows = [[r[ix[c]] for c in keep] + ([r[-1]] if rank_col else []) for r in rows]
+    # 機密／個資維度（D-034）：在任一項上源自機密欄位就遮
+    hidden = {o for n, o in enumerate(ids) if any(cp._sensitive(i["mi"], i["dims"][n]) for i in infos)}
+    for n in range(len(ids) - 1, -1, -1):       # 代碼欄位附上代碼名稱
+        dm = first["dims"][n]
+        if dm.codeset and ids[n] in oc:
+            p = oc.index(ids[n])
+            lab = {v.code: v.label for v in cp._obj(dm.codeset).values}
+            oc.insert(p + 1, f"{ids[n]}_label")
+            for r in rows:
+                r.insert(p + 1, lab.get(r[p]) if r[p] is not None else None)
+            if ids[n] in hidden:
+                hidden.add(f"{ids[n]}_label")
+    masked = [c for c in oc if c in hidden]
+    if masked:
+        rows = [[MASK if c in hidden and v is not None else v for c, v in zip(oc, r)] for r in rows]
+
+    # ---- 回應與出處
+    tdim = Dim(grain, "time", grain=grain, path=f"衍生指標逐 {grain} 的桶位")
+    dims_out = [tdim if g in TIME_GRAINS else first["dims"][refs.index(g)] for g in group_by]
+    rule_ids = store.rules_for(full)
+    terms_json = []
+    for i in infos:
+        t, m = i["t"], i["mi"].obj
+        j = {"name": t.name, "metric": i["target"], "kind": _term_kind(m)}
+        if i["mode"]:
+            j["snapshot_mode"] = m.snapshot_mode or "last"
+        if t.shift is not None:
+            j["shift"] = t.shift.model_dump(exclude_none=True)
+        terms_json.append(j)
+    jp = jsonable_params(params)
+    out = {
+        "path": "compute",
+        "metric": full, "name": obj.name, "aggregate": "derived",
+        "definition": _first_line(obj.definition),
+        "derived": {"formula": d.formula, "terms": terms_json},
+        "period": cur.to_json(),
+        "columns": oc, "rows": [[jsonable(v) for v in r] for r in rows], "row_count": len(rows),
+        "truncated": truncated,
+        "incomplete": incomplete,
+        "sql": sql, "params": jp,
+        "dimensions": [x.to_json() for x in dims_out],
+        "rules": [f"{cp._obj(r).name}（{r}）：{cp._obj(r).statement}" for r in rule_ids],
+        "applied": applied,
+    }
+    if masked:
+        out["masked"] = masked
+    kmin = min((k for _, k in counts.values()), default=None)
+    shown_small = 0 if top else len(small_rows)
+    if shown_small:
+        out["warnings"] = [f"{shown_small} 組的項 {'、'.join(small_terms)} 明細列數少於 {kmin}（Source 的 "
+                           f"min_group_rows），該列各項與 value 以 {MASK} 表示：項讀到機密欄位，組太小時彙總值可反推"
+                           "個別明細（D-070）；請改用較粗的維度或放寬篩選"]
+        out["small_groups_masked"] = shown_small
+    if omitted:
+        out.setdefault("warnings", []).append(
+            f"另有 {omitted} 組的項 {'、'.join(small_terms)} 明細列數少於 {kmin}（Source 的 min_group_rows），"
+            "未列入排名也不列出（D-070、D-075）")
+        out["small_groups_omitted"] = omitted
+    flt0 = first["flt"]
+    fp = f"f_{first['t'].name}_"
+    if flt0:
+        out["filters"] = [{"dimension": x.id, "op": op, "value": jp.get(f"{fp}{n}")}
+                          for n, (x, op, _) in enumerate(flt0)]
+
+    def mref(f: str) -> dict:
+        return {"id": f, "name": cp._obj(f).name, **citation.approval(store, f)}
+    open_end = OPEN_END - timedelta(days=1)
+    cterms = []
+    for i in infos:
+        tn = i["t"].name
+        ps = []
+        for b, _ in live:
+            pl = plan[(tn, b)]
+            txt = (f"截至 {pl['end'].isoformat()}" if i["mode"] else
+                   citation.period_text(pl["period"].start, pl["period"].end - timedelta(days=1), today,
+                                        OPEN_START, open_end))
+            ps.append({"bucket": b, "text": txt})
+        cterms.append({"name": tn, "metric": mref(i["target"]), "shift": _shift_text(i["t"].shift), "periods": ps})
+
+    def dname(x: Dim) -> str:
+        if x.kind == "time":
+            return f"{x.id}（{GRAIN_NAMES.get(x.grain, x.grain)}）"
+        if x.field and x.field in store.objects:
+            return f"{x.id}（{cp._obj(x.field).name}）"
+        return x.id
+    fl = []
+    for n, (x, op, _) in enumerate(flt0):
+        v = jp.get(f"{fp}{n}")
+        v = MASK if x.id in masked else v
+        fl.append(f"{dname(x)} {op} {json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v}")
+    src = mi0.source
+    out["citation"] = {
+        "metric": mref(full),
+        "derived": {"formula": d.formula, "terms": cterms},
+        "period": {"text": citation.period_text(cur.start, cur.end - timedelta(days=1), today, OPEN_START, open_end),
+                   "label": cur.label, "from": cur.start.isoformat(),
+                   "to": (cur.end - timedelta(days=1)).isoformat(), "as_of": None, "today": today.isoformat()},
+        "group_by": [dname(x) for x in dims_out],
+        "filters": fl,
+        "rules": [f"{cp._obj(r).name}（{r}）" for r in rule_ids],
+        "applied": list(applied),
+        "masking": {"masked_columns": list(masked), "small_groups_masked": shown_small,
+                    "small_groups_omitted": omitted, "min_group_rows": kmin},
+        "sources": [f"{cp._obj(src).name}（{src}）"],
+    }
+    out["citation_text"] = citation.compute_text(out["citation"])
+    return out
 
 
 def physical_key(name: str) -> str:

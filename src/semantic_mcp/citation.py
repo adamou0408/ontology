@@ -1,6 +1,6 @@
 """回答固定附出處（T-072）：compute／query／fanout 回應裡的 citation 與 citation_text，由 server 產生，不經模型。
 
-citation_text 是一段固定格式的繁中短文字（4 行），用戶端照原樣貼在回答最後，使用者一眼核對：
+citation_text 是一段固定格式的繁中短文字（4 行；衍生指標 5 行，第 2 行列出各項），用戶端照原樣貼在回答最後，使用者一眼核對：
   【出處】指標：名稱（全名）版本｜核可：誰、何時
   期間：實際起訖日期（存量寫「截至 …」）｜分組：…｜篩選：…
   規則：必須套用的規則；套用：applied 的每一條
@@ -75,6 +75,17 @@ def compute_text(c: dict) -> str:
     head = "【出處】指標：" + _metric_line(c["metric"])
     if c.get("ratio_to"):
         head += "；分母：" + _metric_line(c["ratio_to"])
+    lines = [head]
+    if c.get("derived"):      # 衍生指標（T-081-3B）：第 1 行加公式，第 2 行逐一列出項
+        dv = c["derived"]
+        head += f"；公式：{dv['formula']}"
+        items = []
+        for t in dv["terms"]:
+            ps = t.get("periods") or []
+            when = (ps[0]["text"] if len(ps) == 1 else
+                    "、".join(f"{p['bucket']} 列 {p['text']}" for p in ps)) if ps else "（沒有可計算的桶位）"
+            items.append(f"{t['name']}＝{_metric_line(t['metric'])}，{t['shift']}：{when}")
+        lines = [head, "項：" + "；".join(items)]
     p = c["period"]
     line2 = f"期間：{p['text']}"
     if c.get("compare_period"):
@@ -92,7 +103,7 @@ def compute_text(c: dict) -> str:
     if msk["small_groups_omitted"]:
         parts.append(f"{msk['small_groups_omitted']} 組明細太少（少於 {msk['min_group_rows']} 筆），未列出")
     line4 = "遮罩：" + ("；".join(parts) if parts else "無") + "｜來源：" + "、".join(c["sources"])
-    return "\n".join([head, line2, line3, line4])
+    return "\n".join([*lines, line2, line3, line4])
 
 
 def free_sql_text(sql: str, redact) -> str:

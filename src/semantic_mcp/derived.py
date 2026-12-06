@@ -50,7 +50,8 @@ class Formula:
     names: set[str] = field(default_factory=set)
 
 
-_TOKEN = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?)|(?P<name>[a-z][a-z0-9_]*)|(?P<op>[-+*/()]))")
+# 數字只收 ASCII 0-9（D-194、T813AV-1：\d 會收 Unicode 數字，例如 ٣、全形 １）
+_TOKEN = re.compile(r"\s*(?:(?P<num>[0-9]+(?:\.[0-9]+)?)|(?P<name>[a-z][a-z0-9_]*)|(?P<op>[-+*/()]))")
 
 
 def _tokens(text: str) -> list[tuple[str, str, int]]:
@@ -236,4 +237,91 @@ def unapproved_terms(store, full: str, content: dict) -> list[str]:
         st = store.objects[target].status if target else "不存在"
         if st != "approved":
             out.append(f"項 {t.get('name')} → {target or t.get('metric')}（{st}）")
+    return out
+
+
+# ---------------------------------------------------------------- 計算用的小工具（T-081-3B；組 SQL 在 compute.py）
+
+MAX_CELLS = 120                  # 桶位 × 項
+BUCKET = "__bucket"              # 內部桶位欄（不依時間分組時不回傳）
+_NUM = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+_RATIO_ZH = {"month": "月度", "quarter": "季度", "year": "年度"}
+_KIND_ZH = {"additive": "可加", "snapshot": "存量", "per_period": "逐期"}
+_BUCKET_ZH = {"month": "月", "quarter": "季", "year": "年"}
+
+
+def _text(n: Node) -> str:
+    """語法樹 → 公式文字（說明用，必要處加括號）。"""
+    if n.op in ("num", "name"):
+        return n.value
+    if n.op == "neg":
+        a = n.args[0]
+        return "-" + (_text(a) if a.op in ("num", "name", "neg") else f"({_text(a)})")
+    prec = {"+": 1, "-": 1, "*": 2, "/": 2}
+    a, b = n.args
+
+    def side(x: Node, right: bool) -> str:
+        t = _text(x)
+        if x.op in prec and (prec[x.op] < prec[n.op] or (right and prec[x.op] == prec[n.op] and n.op in "-/")):
+            return f"({t})"
+        return t
+    return f"{side(a, False)} {n.op} {side(b, True)}"
+
+
+def _walk(n: Node, vals: dict, zero: list[str]):
+    """只為說明空值原因：依各項的值走一次語法樹，記下分母為 0 的子式。值缺（None）回 None。不用 eval。"""
+    if n.op == "num":
+        return float(n.value)
+    if n.op == "name":
+        v = vals.get(n.value)
+        return None if v is None else float(v)
+    if n.op == "neg":
+        v = _walk(n.args[0], vals, zero)
+        return None if v is None else -v
+    a, b = (_walk(x, vals, zero) for x in n.args)
+    if n.op == "/" and b == 0:
+        zero.append(_text(n.args[1]))
+        return None
+    if a is None or b is None:
+        return None
+    return {"+": a + b, "-": a - b, "*": a * b, "/": a / b if b else 0.0}[n.op]
+
+
+def _add_months(d, n: int):
+    from datetime import date
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return date(y, m + 1, 1)
+
+
+def _shift_months(shift) -> int:
+    if shift is None:
+        return 0
+    return (shift.years or 0) * 12 + (shift.quarters or 0) * 3 + (shift.months or 0)
+
+
+def _shift_text(shift) -> str:
+    if shift is None:
+        return "本期"
+    unit, v = next((k, getattr(shift, k)) for k in ("years", "quarters", "months") if getattr(shift, k) is not None)
+    return f"前 {-v} " + {"years": "年", "quarters": "季", "months": "個月"}[unit]
+
+
+def _term_kind(m) -> str:
+    return m.additivity if m.additivity in _KIND_ZH else "additive"
+
+
+def brief_lines(store, full: str) -> list[str]:
+    """context 簡報的衍生指標段落（D-193）：取代「彙總：sum」，列出公式與各項。"""
+    obj = store.objects[full]
+    d = obj.derived
+    pkg = store.package_of(full)
+    out = [f"- 衍生指標：逐{_BUCKET_ZH.get(obj.period_grain, obj.period_grain)}計算，value＝`{d.formula}`"
+           "（伺服器依公式組 SQL；除法為小數除法，分母為 0 或空值時結果為空值；"
+           f"用 compute(metric={obj.id}, period=…) 算，不要自己寫 SQL）"]
+    items = []
+    for t in d.terms:
+        target = store.resolve(t.metric, pkg)
+        name = store.objects[target].name if target else t.metric
+        items.append(f"{t.name}＝{name}（{target or t.metric}），{_shift_text(t.shift)}")
+    out.append("- 項：" + "；".join(items))
     return out
