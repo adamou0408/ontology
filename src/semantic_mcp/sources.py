@@ -1427,9 +1427,14 @@ class Tables(dict):
     def __init__(self):
         super().__init__()
         self.real: dict[str, str] = {}
+        self.clash: set[str] = set()   # 小寫後撞名的表（PG 的 agents 與 "Agents"）：欄位混在一起，不能用這個鍵取值（T-055）
+
+    def note(self, table: str) -> None:
+        if self.real.setdefault(table.lower(), table) != table:
+            self.clash.add(table.lower())
 
     def add(self, table: str, col: str, typ: str) -> None:
-        self.real.setdefault(table.lower(), table)
+        self.note(table)
         self.setdefault(table.lower(), []).append((col, typ))
 
 
@@ -1446,7 +1451,7 @@ def columns(url: str) -> Tables:
     for t in [*insp.get_table_names(), *insp.get_view_names()]:
         for c in insp.get_columns(t):
             out.add(t, c["name"], str(c["type"]))
-        out.real.setdefault(t.lower(), t)
+        out.note(t)
         out.setdefault(t.lower(), [])
     return out
 

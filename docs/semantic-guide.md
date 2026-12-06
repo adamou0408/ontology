@@ -117,7 +117,13 @@ codeset: confirm_code
   - 追不到一律照名稱層級多遮（fail closed）：運算式包裝（`UPPER(姓名)`、`姓名||''`、CASE、MIN、CAST…）、
     JOIN 時沒寫表別名的欄、`SELECT *`、表函式／VALUES／LATERAL、遞迴 CTE、名字撞 CTE 但範圍不明、
     **語意層沒宣告的表或 view**、別的 schema、實體表別名欄位清單、解析不了的 SQL。
-  - 比對實體表名：SQLite 不分大小寫；PostgreSQL 未加引號轉小寫、加引號照原樣；`public`／`main`／`dbo` 視同沒寫 schema。
+  - 比對實體表名與 CTE 名（T-055）：SQLite 只對 ASCII 不分大小寫；PostgreSQL 未加引號只把 ASCII 轉小寫、加引號照原樣
+    （`WITH "Insureds" AS (…) SELECT … FROM insureds` 讀的是實體表）；其他方言 CTE 名只差大小寫時算追不到；
+    `public`／`main`／`dbo` 視同沒寫 schema。
+  - 同一個非 RECURSIVE 的 WITH 裡引用自己或排在後面的 CTE（T-055）：PostgreSQL 指實體表、SQLite 同層看得到
+    （引用自己是遞迴 → 追不到）、其他方言追不到。
+  - profile 依資料庫裡的實際表名（等同加引號）對宣告；資料庫有只差大小寫的同名表（PostgreSQL 的 `agents` 與 `"Agents"`）時
+    profile 回錯誤，請改用 query 指定。
 - `grain: row`（可省略）：每列幾乎唯一的欄位（單號、序號、流水號）。指標 SQL 讀到機密欄位時，business 角色不能依它分組或篩選
   （否則一組一列，等於看到明細值；D-065）。表的主鍵欄（`keys`）不用寫，自動算細粒度。
 
