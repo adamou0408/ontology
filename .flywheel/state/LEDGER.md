@@ -162,3 +162,4 @@
 | 2026-12-06 | T-081-3B 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-081-3B-verifier/ |
 | 2026-12-06 | T-092 第 4 站 業務專家出題 | expert（演練） | full | strong | 雲端 | S | 0 | 0 | 0 | 15 題、8 個疑問 |
 | 2026-12-06 | T-081-3C | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 17e0670；tests/test_t081_3c.py（13） |
+| 2026-12-06 | T-092 第 4 站後半 分析師轉題 | analyst（演練） | full | strong | 雲端 | S | 0 | 0 | 0 | 15 題 3 成功、12 題卡 T-093A |
