@@ -1,0 +1,12 @@
+id: cause_code
+name: 出險原因代碼
+status: draft
+aliases:
+- 事故原因代碼
+- loss cause code
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+examples:
+- C01

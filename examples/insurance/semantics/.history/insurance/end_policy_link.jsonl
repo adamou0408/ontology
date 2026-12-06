@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:12+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "end_policy_link", "name": "批改 → 保單", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:11+00:00"}], "from_fields": ["end_policy"], "to_fields": ["pol_no"], "use_when": "批改屬於哪張保單"}}

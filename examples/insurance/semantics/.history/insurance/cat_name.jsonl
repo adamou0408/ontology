@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:04+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cat_name", "name": "巨災事件名稱", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:04+00:00"}], "table": "cat_events", "column": "cat_nm", "meaning": "事件名稱（颱風 柏樺、花蓮外海地震）"}}

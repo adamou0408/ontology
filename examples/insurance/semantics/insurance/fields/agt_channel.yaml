@@ -1,0 +1,13 @@
+id: agt_channel
+name: 業務員通路
+status: draft
+aliases:
+- 通路別
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:57+00:00'
+table: agents
+column: 通路
+meaning: 直營／經代／銀行保代
+codeset: sales_channel_code

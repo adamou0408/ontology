@@ -1,0 +1,12 @@
+id: hdr_cov_cd
+name: 理賠案件的險種代碼
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:05+00:00'
+table: claims_header
+column: cov_cd
+meaning: 出險險種
+semantic_type: coverage_code
+codeset: coverage_code_set

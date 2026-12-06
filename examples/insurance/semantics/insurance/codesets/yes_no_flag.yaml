@@ -1,0 +1,15 @@
+id: yes_no_flag
+name: 是否註記
+status: draft
+aliases:
+- Y/N 註記
+description: Y／N 旗標。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: Y
+  label: 是
+- code: N
+  label: 否

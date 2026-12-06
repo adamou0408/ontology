@@ -1,0 +1,10 @@
+id: rcv_id_f
+name: 追償殘值.rcv_id
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:10+00:00'
+table: claim_recoveries
+column: rcv_id
+meaning: 流水號（主鍵）

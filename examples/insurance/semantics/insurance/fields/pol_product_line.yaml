@@ -1,0 +1,11 @@
+id: pol_product_line
+name: 保單商品別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:58+00:00'
+table: policies
+column: 商品別
+meaning: 車險或住火
+codeset: product_line_code

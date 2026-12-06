@@ -1,0 +1,14 @@
+id: claim_recoveries
+name: 追償與殘值
+status: draft
+aliases:
+- clm_rcv
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:56+00:00'
+source: claims
+physical: clm_rcv
+grain: 一筆追償或殘值收回紀錄
+keys:
+- rcv_id

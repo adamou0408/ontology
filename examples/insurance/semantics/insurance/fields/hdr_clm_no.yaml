@@ -1,0 +1,11 @@
+id: hdr_clm_no
+name: 理賠案件.clm_no
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:05+00:00'
+table: claims_header
+column: clm_no
+meaning: 理賠案號（主鍵）；C＋年度 2 碼＋M 車險／F 住火＋流水號
+semantic_type: claim_no

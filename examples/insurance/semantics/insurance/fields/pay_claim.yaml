@@ -1,0 +1,11 @@
+id: pay_claim
+name: 付款的理賠案號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:09+00:00'
+table: claim_payments
+column: clm_no
+meaning: 理賠案號
+semantic_type: claim_no

@@ -1,0 +1,13 @@
+id: agt_unit
+name: 業務員所屬單位
+status: draft
+aliases:
+- 營業單位
+- 單位
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:57+00:00'
+table: agents
+column: 所屬單位
+meaning: 營業處或部門（台北一處、經代一部、銀保通路部…；資訊處是測試帳號）

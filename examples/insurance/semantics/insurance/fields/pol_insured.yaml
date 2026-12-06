@@ -1,0 +1,11 @@
+id: pol_insured
+name: 保單的被保險人
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:59+00:00'
+table: policies
+column: 被保險人編號
+meaning: 被保險人編號
+semantic_type: insured_id

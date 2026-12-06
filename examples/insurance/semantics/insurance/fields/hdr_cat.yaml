@@ -1,0 +1,12 @@
+id: hdr_cat
+name: 理賠案件巨災事件
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:07+00:00'
+table: claims_header
+column: cat_cd
+meaning: 巨災事件代碼；非巨災為空
+semantic_type: cat_code
+codeset: cat_event_code

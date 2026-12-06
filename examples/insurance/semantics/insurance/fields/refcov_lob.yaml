@@ -1,0 +1,11 @@
+id: refcov_lob
+name: 理賠險種險別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:04+00:00'
+table: claim_coverages
+column: lob_cd
+meaning: MV 車險／FR 住火
+codeset: claim_lob_code

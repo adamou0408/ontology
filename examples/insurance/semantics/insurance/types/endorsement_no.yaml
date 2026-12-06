@@ -1,0 +1,12 @@
+id: endorsement_no
+name: 批改單號
+status: draft
+aliases:
+- 批單號碼
+- endorsement number
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+examples:
+- E2025000596

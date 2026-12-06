@@ -1,0 +1,10 @@
+id: pol_total_premium
+name: 保單總保費
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:00+00:00'
+table: policies
+column: 總保費
+meaning: 簽單時各險種簽單保費合計（100% 全額，不含批改、不乘承保比例）；不要直接拿來當簽單保費

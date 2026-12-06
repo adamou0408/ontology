@@ -1,0 +1,12 @@
+id: insured_id
+name: 被保險人編號
+status: draft
+aliases:
+- 被保人編號
+- insured id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+examples:
+- I000001

@@ -1,0 +1,10 @@
+id: rcv_amount
+name: 追償殘值金額
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:10+00:00'
+table: claim_recoveries
+column: rcv_amt
+meaning: 金額；RCV 才是實際收回

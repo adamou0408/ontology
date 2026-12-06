@@ -1,0 +1,11 @@
+id: pol_agent
+name: 保單的業務員
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:59+00:00'
+table: policies
+column: 業務員代號
+meaning: 經手業務員；TEST 開頭為資訊處測試帳號，該保單是測試件
+semantic_type: agent_id

@@ -1,0 +1,12 @@
+id: policy_agent_link
+name: 保單 → 業務員
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:11+00:00'
+from_fields:
+- pol_agent
+to_fields:
+- agt_id
+use_when: 依通路、所屬單位、業務員看保費與件數

@@ -1,0 +1,12 @@
+id: ins_city
+name: 被保險人縣市
+status: draft
+aliases:
+- 被保險人所在縣市
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:58+00:00'
+table: insureds
+column: 縣市
+meaning: 被保險人通訊地縣市（不是標的所在地）

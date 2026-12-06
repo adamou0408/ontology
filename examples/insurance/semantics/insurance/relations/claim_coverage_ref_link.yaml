@@ -1,0 +1,12 @@
+id: claim_coverage_ref_link
+name: 理賠案件 → 理賠險種參照
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:12+00:00'
+from_fields:
+- hdr_cov_cd
+to_fields:
+- refcov_code
+use_when: 依險種、險別（MV/FR）看理賠

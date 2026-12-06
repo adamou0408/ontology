@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:05+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "adj_name", "name": "理賠人員姓名", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:05+00:00"}], "table": "adjusters", "column": "adj_nm", "meaning": "理賠人員姓名"}}

@@ -1,0 +1,11 @@
+id: agt_leave_date
+name: 業務員離職日
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:57+00:00'
+table: agents
+column: 離職日
+meaning: 離職日，'YYYY-MM-DD' 文字；空值＝在職
+semantic_type: ymd_text

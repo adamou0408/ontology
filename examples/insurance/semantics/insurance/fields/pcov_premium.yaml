@@ -1,0 +1,10 @@
+id: pcov_premium
+name: 險種簽單保費
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:01+00:00'
+table: policy_coverages
+column: 簽單保費
+meaning: 簽單時該險種的保費，100% 全額（共保要乘本公司承保比例）；批改另在批改表

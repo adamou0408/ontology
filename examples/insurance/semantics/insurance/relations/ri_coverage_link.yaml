@@ -1,0 +1,12 @@
+id: ri_coverage_link
+name: 再保合約 → 險種
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:12+00:00'
+from_fields:
+- ri_coverage
+to_fields:
+- cov_code
+use_when: 自留比例對應的險種

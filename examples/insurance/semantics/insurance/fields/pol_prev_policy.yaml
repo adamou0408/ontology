@@ -1,0 +1,13 @@
+id: pol_prev_policy
+name: 前保單號碼
+status: draft
+aliases:
+- 續保前保單
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:00+00:00'
+table: policies
+column: 前保單號碼
+meaning: 續保時上一年的保單號碼；有值＝續保件，空值＝新契約
+semantic_type: policy_no

@@ -1,0 +1,11 @@
+id: pay_type
+name: 付款類別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:09+00:00'
+table: claim_payments
+column: pay_typ
+meaning: LOS 賠款／EXP 理賠費用（公證、鑑定、律師，不屬賠款）
+codeset: payment_type_code

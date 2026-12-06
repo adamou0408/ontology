@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:04+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "refcov_desc", "name": "理賠險種英文說明", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:04+00:00"}], "table": "claim_coverages", "column": "cov_desc", "meaning": "險種英文說明"}}

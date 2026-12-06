@@ -1,0 +1,12 @@
+id: pcov_coverage_link
+name: 保單險種 → 險種
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:11+00:00'
+from_fields:
+- pcov_coverage
+to_fields:
+- cov_code
+use_when: 險種名稱、商品別、強制險註記

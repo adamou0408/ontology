@@ -1,0 +1,11 @@
+id: rsv_date
+name: 準備調整日
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:08+00:00'
+table: claim_reserves
+column: rsv_dt
+meaning: 調整日（date）
+semantic_type: pg_date

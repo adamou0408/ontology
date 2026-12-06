@@ -1,0 +1,17 @@
+id: recovery_status_code
+name: 追償殘值狀態代碼
+status: draft
+description: clm_rcv.rcv_sts；只有 RCV 已收回的才沖減賠款（手冊沒寫狀態，依資料判斷）。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: RCV
+  label: 追償狀態：已收回
+- code: PND
+  label: 追償狀態：進行中
+  description: 尚未收到錢
+- code: CXL
+  label: 追償狀態：已取消
+  description: 求償失敗或放棄

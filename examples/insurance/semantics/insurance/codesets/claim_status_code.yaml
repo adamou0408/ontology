@@ -1,0 +1,25 @@
+id: claim_status_code
+name: 理賠案件狀態代碼
+status: draft
+aliases:
+- 案件狀態
+description: clm_hdr.clm_sts。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: OP
+  label: 理賠狀態：處理中
+  aliases:
+  - 未結案
+  - open
+- code: CL
+  label: 理賠狀態：已結案
+  aliases:
+  - closed
+- code: WD
+  label: 理賠狀態：已撤案
+  aliases:
+  - 撤回
+  description: 客戶報案後撤回：不計出險件數，但算報案（受理）件數

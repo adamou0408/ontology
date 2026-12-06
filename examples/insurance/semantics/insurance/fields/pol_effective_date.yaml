@@ -1,0 +1,13 @@
+id: pol_effective_date
+name: 保單生效日
+status: draft
+aliases:
+- 起保日
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:59+00:00'
+table: policies
+column: 生效日
+meaning: 保險期間起日（當天起保），'YYYY-MM-DD' 文字；已賺保費自此日逐日攤提
+semantic_type: ymd_text

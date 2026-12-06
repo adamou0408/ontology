@@ -1,0 +1,11 @@
+id: ins_gender
+name: 被保險人性別
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:58+00:00'
+table: insureds
+column: 性別
+meaning: 男／女；法人為空
+codeset: gender_code

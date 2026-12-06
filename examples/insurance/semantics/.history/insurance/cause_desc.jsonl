@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:04+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cause_desc", "name": "出險原因說明", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:04+00:00"}], "table": "loss_causes", "column": "cause_desc", "meaning": "出險原因中文說明"}}

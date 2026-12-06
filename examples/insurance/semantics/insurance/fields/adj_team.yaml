@@ -1,0 +1,12 @@
+id: adj_team
+name: 理賠科別
+status: draft
+aliases:
+- 理賠科
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:05+00:00'
+table: adjusters
+column: team_nm
+meaning: 車險理賠科／財產理賠科

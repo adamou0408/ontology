@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:07+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "hdr_loss_city", "name": "出險縣市", "status": "draft", "aliases": ["事故縣市"], "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:07+00:00"}], "table": "claims_header", "column": "loss_city", "meaning": "事故發生縣市"}}

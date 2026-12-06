@@ -1,0 +1,11 @@
+id: ins_name
+name: 被保險人姓名
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:57+00:00'
+table: insureds
+column: 姓名
+meaning: 被保險人姓名或法人名稱（個資）
+sensitivity: pii

@@ -1,0 +1,13 @@
+id: agent_id
+name: 業務員代號
+status: draft
+aliases:
+- 業務員編號
+- agent id
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+examples:
+- A001
+- B012

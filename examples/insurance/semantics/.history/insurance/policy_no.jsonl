@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:34:54+00:00", "by": "builder", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "policy_no", "name": "保單號碼", "status": "draft", "aliases": ["保單號", "policy number"], "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:34:54+00:00"}], "examples": ["MV2025000001", "FR2026000123"]}}

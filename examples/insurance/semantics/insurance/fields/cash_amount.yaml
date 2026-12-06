@@ -1,0 +1,10 @@
+id: cash_amount
+name: 收付金額
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:02+00:00'
+table: premium_cash
+column: 收付金額
+meaning: 實收（正）或退費（負）金額；不是簽單保費、不乘承保比例

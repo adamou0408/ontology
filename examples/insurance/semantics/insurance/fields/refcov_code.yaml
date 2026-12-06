@@ -1,0 +1,12 @@
+id: refcov_code
+name: 理賠險種參照.cov_cd
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:03+00:00'
+table: claim_coverages
+column: cov_cd
+meaning: 險種代碼（主鍵），與保單系統險種代碼相同
+semantic_type: coverage_code
+codeset: coverage_code_set
