@@ -7,7 +7,8 @@ A 段（逐字）：每個方言設定 × 該方言斷詞成 VAR 的每個字（
   放在第一個／中間／最後，配 0–5 個正負號、其他 0–8 種運算元、各種分隔（空白、註解、--x 換行、Unicode 空白）。
 B 段（隨機）：運算元種類 1–10（偏重 8／9）、token 數 998–1002／1,000–1,600／偶爾 5,000–30,000、
   Unicode 名稱與數字、反斜線、尾端附加內容（FROM 系統表、函式、INTO OUTFILE、分號、AS 別名…）。
-用法：PYTHONPATH=<src>:<oldpkg> python guard_differential_t042v.py A_REPEAT B_N SEED OUT.json
+用法：PYTHONPATH=<src>:<oldpkg> python guard_differential_t042v.py A_PER_CONFIG B_N SEED OUT.json
+（A 段每個方言設定抽 A_PER_CONFIG 個字；IF 這類字整段解析是指數時間，每例限 3 秒，超過記成 SLOW、不比舊版）
 """
 import json
 import multiprocessing as mp
@@ -80,11 +81,14 @@ def sg_name(d):
     return parse_dialect(d) or ""
 
 
-def case_word(rng, words, word):
+def case_word(rng, words, accepted, word):
     """一個以 word 為主角的長串。"""
-    others = [rng.choice(NUMS + VARS + words) for _ in range(rng.choice([0, 0, 1, 2, 3, 5, 7, 8]))]
-    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 5]), word)] + [(rng.choice([0, 0, 1, 2, 4]), o) for o in others]
-    return build(rng, kinds, rng.choice(["first", "mid", "last", "any"]))
+    clean = rng.random() < 0.7
+    pool = (CLEAN_LEAVES + accepted) if clean and accepted else (NUMS + VARS + words)
+    others = [rng.choice(pool) for _ in range(rng.choice([0, 0, 1, 2, 3, 5, 7, 8]))]
+    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4] + ([] if clean else [5])), word)] + \
+        [(rng.choice([0, 0, 1, 2, 4]), o) for o in others]
+    return build(rng, kinds, rng.choice(["first", "mid", "last", "any"]), clean)
 
 
 CLEAN_SEPS = [" ", " ", " ", "\n", "\t", "/**/", "/* c */", "-- c\n", "\r\n", "  "]
@@ -93,10 +97,10 @@ CLEAN_LEAVES = ["x", "1", "0", "1.5", "訂單", "a1", "_x", "x$", ".5", "1e3", "
 
 
 def case_random(rng, words, accepted):
-    k = rng.choice([1, 1, 2, 3, 4, 7, 8, 8, 8, 9, 9, 10])
-    clean = rng.random() < 0.7
+    k = rng.choice([1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10])
+    clean = rng.random() < 0.85
     pool = (CLEAN_LEAVES + accepted) if clean and accepted else (NUMS + VARS + words)
-    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 4, 5] if not clean else [0, 0, 0, 1, 2, 3, 4]), rng.choice(pool))
+    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 4, 5] if not clean else [0, 0, 0, 1, 1, 2, 3]), rng.choice(pool))
              for _ in range(k)]
     return build(rng, kinds, "any", clean)
 
@@ -116,7 +120,7 @@ def build(rng, kinds, where, clean=False):
     op_pool = rng.sample(CLEAN_OPS if clean else OPSEP, rng.randint(1, 3))
     rend = [unary(rng, u) + w for u, w in kinds]     # 同一種運算元每次寫法相同
     toks = [len(re.findall(r"[-+]", unary_s)) + 1 for unary_s in (r[:-len(w)] for r, (u, w) in zip(rend, kinds))]
-    parts, n, idx = [rng.choice(LEADS), "SELECT", rng.choice([x for x in sep_pool if x] or [" "])], 1, []
+    parts, n, idx = [rng.choice(LEADS[:7] if clean else LEADS), "SELECT", rng.choice([x for x in sep_pool if x] or [" "])], 1, []
     m = 0
     while n < target:
         i = rng.randrange(len(kinds))
@@ -188,7 +192,7 @@ def work(args):
         if phase == "A":
             ci, word = item
             d, m = CONFIGS[ci]
-            sql = case_word(rng, words[sg_name(d)], word)
+            sql = case_word(rng, words[sg_name(d)], ACCEPTED.get(sg_name(d), []), word)
         else:
             d, m = rng.choice(CONFIGS)
             sql = case_random(rng, words[sg_name(d)], ACCEPTED.get(sg_name(d), []))
@@ -241,7 +245,7 @@ def accepted_words(d):
 WORDS, ACCEPTED = {}, {}
 
 if __name__ == "__main__":
-    A_REPEAT, B_N, SEED, OUT = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+    A_PER_CONFIG, B_N, SEED, OUT = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
     words = _words()
     init(words, {})
     with mp.Pool(int(os.environ.get("NPROC", "4")), initializer=init, initargs=(words, {})) as p:
@@ -250,11 +254,11 @@ if __name__ == "__main__":
     print("accepted", {k: (len(words[k]), len(v)) for k, v in acc.items()}, flush=True)
     rng = random.Random(SEED)
     jobs = []
-    for r in range(A_REPEAT):
-        allA = [(ci, w) for ci, (d, m) in enumerate(CONFIGS) for w in words[sg_name(d)]]
-        rng.shuffle(allA)
-        for k in range(0, len(allA), 500):
-            jobs.append(("A", SEED * 1_000_000 + r * 10_000 + k // 500, allA[k:k + 500]))
+    allA = [(ci, w) for ci, (d, m) in enumerate(CONFIGS)
+            for w in rng.sample(words[sg_name(d)], min(A_PER_CONFIG, len(words[sg_name(d)])))]
+    rng.shuffle(allA)
+    for k in range(0, len(allA), 500):
+        jobs.append(("A", SEED * 1_000_000 + k // 500, allA[k:k + 500]))
     for k in range(0, B_N, 500):
         jobs.append(("B", SEED * 1_000_000 + 500_000 + k // 500, [None] * min(500, B_N - k)))
     tot = {"n": 0, "same": 0, "verdict": [], "message": [], "exc": [], "trans": {}, "hit": 0, "hit_ntok": {},

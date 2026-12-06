@@ -127,7 +127,8 @@ def oracle_scan(sql, bs, ansi):
                         continue
                     break
                 j += 1
-            out.append(" " + sql[i + 1:j] + " ")
+            # 引號識別字裡的點不是限定名稱的點（"information_schema.表" 是一個名稱），換成底線
+            out.append(" " + sql[i + 1:j].replace(".", "_") + " ")
             i = j + 1
         elif c == "#" or (sql.startswith("--", i) and (i + 2 >= n or ord(sql[i + 2]) <= 32 or sql[i + 2] == "\x7f")):
             j = sql.find("\n", i)
@@ -272,7 +273,8 @@ def work(args):
                     alt = run_one(new, sql, d, m)
                 finally:
                     new._ALL_READINGS = saved
-                c = "T39V-1:新讀法先命中" if alt == a else "X:其他訊息改變"
+                c = ("T39V-1:新讀法先命中" if alt == a else
+                     "T-039 訊息裡顯示的名稱不同（判定相同）" if T039_MSG in a[1] and T039_MSG in b[1] else "X:其他訊息改變")
             bucket, ex = "msg", "msg_ex"
         c = f"{c}|{src}"
         out[bucket][c] = out[bucket].get(c, 0) + 1
