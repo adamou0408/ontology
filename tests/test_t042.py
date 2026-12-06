@@ -142,15 +142,7 @@ def test_short_chain_parses_as_before(full_parses):
 
 # ====================================================================== 4. 計時（中位數）
 
-@pytest.fixture
-def frozen_heap():
-    """量之前把行程裡既有的物件凍結（gc.freeze），老年代回收不掃它們，耗時不隨前面跑過多少測試而變；量完一定解凍（T-054 T47V-3）。"""
-    gc.collect()
-    gc.freeze()
-    try:
-        yield
-    finally:
-        gc.unfreeze()
+from conftest import frozen_heap  # noqa: E402,F401  T-057：搬到 tests/conftest.py
 
 
 @pytest.mark.parametrize("dialect,mode", [("mysql", ""), ("mysql", None)])
