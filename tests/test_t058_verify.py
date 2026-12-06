@@ -307,3 +307,15 @@ def test_t58v6_sql_uses_param_unbounded():
         report(lambda: sql_uses_param("SELECT " + " - ".join(["IF"] * 24) + " FROM t", "postgresql", "as_of"))
     """)
     assert t <= LIMIT, (t, v)
+
+
+# ====================================================================== T58V-7：上限隨 token 數放大（實作者已記為剩餘風險）
+
+@pytest.mark.xfail(strict=True, reason="T58V-7：上限＝token×5＋2 萬，前面墊便宜 token 就能把指數寫法的預算放大到約 5 秒")
+@pytest.mark.parametrize("dialect", ["mysql", "oracle"])
+def test_t58v7_padded_budget(dialect):
+    """SELECT 1,1,…（約 9.9 萬字元）, JOIN START ×40：mysql 4.96 秒、oracle 5.02 秒 CPU 後才以「太複雜」拒絕。"""
+    tail = "JOIN START " * 40
+    sql = "SELECT " + "1," * ((99_000 - len(tail)) // 2) + tail
+    t, v = _guard_cpu(sql, dialect)
+    assert t <= LIMIT, (t, v)
