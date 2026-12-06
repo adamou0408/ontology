@@ -23,6 +23,9 @@ from semantic_mcp.sources import clear_privilege_guards
 from test_governance import QUESTIONS, gov, setup
 from test_store import write
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 # ====================================================================== T-044
 
 
@@ -154,7 +157,7 @@ def test_t44v3_reordered_within_tolerance_not_called_identical():
 OK = {"status": "approved"}
 META = {"definition": "d", "not_": ["x"], "examples": [{"question": "q", "correct": "c"}], **OK}
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "v4446_verify"
+PG_DB = f"v4446_verify{_SFX}"
 
 SQ = {"agt": "業務員", "ins": "被保險人", "pol": "保單", "aid": "業務員代號", "iid": "證號", "pid": "保單號碼",
       "name": "姓名", "region": "區域", "amt": "保費"}

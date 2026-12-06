@@ -24,12 +24,15 @@ from semantic_mcp.masking import (_conn_ids, clear_search_path_cache, connection
 from semantic_mcp.server import Tools
 from test_store import write
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 ROOT = Path(__file__).resolve().parents[1]
 OK = {"status": "approved"}
 ENVS = ("T070V_A", "T070V_B", "T070V_C", "T070V_D")
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-DB, DB2 = "t070v_main", "t070v_other"
-R = "t070v_r:r"
+DB, DB2 = f"t070v_main{_SFX}", f"t070v_other{_SFX}"
+R = f"t070v_r{_SFX}:r"
 _PYLIB = Path("/tmp/claude-0/s/631035345649/scratchpad/t064/pylib")
 if _PYLIB.is_dir() and str(_PYLIB) not in sys.path:
     sys.path.append(str(_PYLIB))
@@ -354,19 +357,19 @@ def _cleanup_pg():
 @pytest.fixture(scope="module")
 def pg():
     _DBS.extend([DB, DB2])
-    _ROLES.append("t070v_r")
+    _ROLES.append(f"t070v_r{_SFX}")
     _admin(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", f"DROP DATABASE IF EXISTS {DB2} WITH (FORCE)",
            f"CREATE DATABASE {DB}", f"CREATE DATABASE {DB2}",
-           "DROP ROLE IF EXISTS t070v_r", "CREATE ROLE t070v_r LOGIN PASSWORD 'r'")
+           f"DROP ROLE IF EXISTS t070v_r{_SFX}", f"CREATE ROLE t070v_r{_SFX} LOGIN PASSWORD 'r'")
     for d in (DB, DB2):
         _admin("create table ins(id text, nm text)", "insert into ins values ('1', 'WangT070V')",
-               "grant select on all tables in schema public to t070v_r", db=d)
+               f"grant select on all tables in schema public to t070v_r{_SFX}", db=d)
     return f"postgresql://{R}@localhost/{DB}"
 
 
 def _pg_forms(tmp_path, db=DB):
     svc = tmp_path / "pg_service_ok.conf"
-    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser=t070v_r\npassword=r\n")
+    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser=t070v_r{_SFX}\npassword=r\n")
     return {
         "plain": f"postgresql://{R}@localhost/{db}",
         "ipv4_port": f"postgresql://{R}@127.0.0.1:5432/{db}",

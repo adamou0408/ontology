@@ -23,6 +23,9 @@ from test_t043 import INFORCE, META, OK, _db
 from test_t048 import _gov_pkg, _metric
 from test_t053 import CAL, ENDO, _pkg, _q3, _sqlite
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 ROOT = Path(__file__).resolve().parent.parent
 INF = f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"
 SNAPAB = """
@@ -196,7 +199,7 @@ def test_ascii_not_silently_wrong(tmp_path, dev, name, sql, good, want):
 # ---------------------------------------------------------------------- PG（自建資料庫，只動自己的）
 
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "t056v_verify"
+PG_DB = f"t056v_verify{_SFX}"
 
 
 @pytest.fixture(scope="module")

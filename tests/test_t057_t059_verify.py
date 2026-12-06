@@ -28,6 +28,9 @@ from semantic_mcp.evaluation import _expect_same, expect_problem
 from test_store import write
 from test_t043 import META, OK
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 ROOT = Path(__file__).resolve().parent.parent
 _FREEZE_BASE = gc.get_freeze_count()   # 匯入（收集）時的凍結數
 
@@ -253,7 +256,7 @@ PG_DB_SQL = [
     "create table s5759.保單 as select * from public.保單",
 ]
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "t057_t059_verify"
+PG_DB = f"t057_t059_verify{_SFX}"
 
 # 語意包設定：(time_field 的實體表, keys, 時間欄, outputs 的值欄, aggregate, value_column)
 CFG = {

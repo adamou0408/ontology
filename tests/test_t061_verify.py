@@ -20,6 +20,9 @@ from test_store import write
 from test_t044_t046_verify import COMMON_SQL, OK, PG, PG_ONLY, SQ, SQLITE_ONLY, _fmt, _pkg, _sqlite_db
 from test_t060_verify import INS_SQL, _ins_store, ins  # noqa: F401  （ins 是 module scope fixture）
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
 SECRETS = ["周俊翰zq", "林雅婷zq", "王小明zq", "Chouzq", "Linzq", "Wangzq"]
 _DBS: list[str] = []
@@ -75,10 +78,10 @@ def _pg_db(name: str) -> str:
     """自己的庫，資料同 test_t044_t046_verify（業務員 Chouzq／Linzq、被保險人 Wangzq）；角色 t061v_r（非 superuser）可讀。"""
     _DBS.append(name)
     _admin(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", f"CREATE DATABASE {name}")
-    if "t061v_r" not in _ROLES:
-        _ROLES.extend(["t061v_r", "t061v_n"])
-        _admin("DROP ROLE IF EXISTS t061v_r", "CREATE ROLE t061v_r LOGIN PASSWORD 'r'",
-               "DROP ROLE IF EXISTS t061v_n", "CREATE ROLE t061v_n NOLOGIN PASSWORD 'n'")
+    if f"t061v_r{_SFX}" not in _ROLES:
+        _ROLES.extend([f"t061v_r{_SFX}", f"t061v_n{_SFX}"])
+        _admin(f"DROP ROLE IF EXISTS t061v_r{_SFX}", f"CREATE ROLE t061v_r{_SFX} LOGIN PASSWORD 'r'",
+               f"DROP ROLE IF EXISTS t061v_n{_SFX}", f"CREATE ROLE t061v_n{_SFX} NOLOGIN PASSWORD 'n'")
     n = PG
     _admin(f"create table {n['agt']}({n['aid']} text, {n['name']} text, {n['region']} text)",
            f"insert into {n['agt']} values ('A1','Chouzq','N'),('A2','Linzq','S')",
@@ -86,13 +89,13 @@ def _pg_db(name: str) -> str:
            f"insert into {n['ins']} values ('I1','Wangzq')",
            f"create table {n['pol']}({n['pid']} text, {n['aid']} text, {n['amt']} numeric)",
            f"insert into {n['pol']} values ('P1','A1',100),('P2','A1',50),('P3','A2',70)",
-           "grant select on all tables in schema public to t061v_r", db=name)
+           f"grant select on all tables in schema public to t061v_r{_SFX}", db=name)
     return f"postgresql://dev:dev@localhost/{name}"
 
 
 @pytest.fixture(scope="module")
 def pg_url():
-    return _pg_db("t061v_main")
+    return _pg_db(f"t061v_main{_SFX}")
 
 
 def _add_db2(root, url2, dialect, n, **src_extra):
@@ -138,7 +141,7 @@ def _sqlite_two(tmp_path, how="hardlink"):
     return _add_db2(root, u2, "sqlite", SQ), root
 
 
-def _pg_two(tmp_path, pg_url, url2="postgresql://t061v_r:r@localhost/t061v_main"):
+def _pg_two(tmp_path, pg_url, url2=f"postgresql://t061v_r{_SFX}:r@localhost/t061v_main{_SFX}"):
     root = tmp_path / "sem"
     _pkg(root, pg_url, "postgresql", PG)
     return _add_db2(root, url2, "postgresql", PG), root
@@ -259,13 +262,13 @@ def test_default_sqlite_variants_merged(tmp_path, monkeypatch, how, mode):
 def test_default_pg_variants_merged(tmp_path, monkeypatch, pg_url, how):
     """db（宣告 被保險人.姓名 pii）的連線寫法 vs db2：只要同庫或判斷不了，從 db2 讀都要遮。"""
     conf = tmp_path / "svc.conf"
-    conf.write_text("[t061v]\nhost=localhost\nport=5432\ndbname=t061v_main\nuser=t061v_r\npassword=r\n")
+    conf.write_text(f"[t061v]\nhost=localhost\nport=5432\ndbname=t061v_main{_SFX}\nuser=t061v_r{_SFX}\npassword=r\n")
     monkeypatch.setenv("PGSERVICEFILE", str(conf))
-    db_url = {"unreachable_port": "postgresql://dev:dev@localhost:1/t061v_main?connect_timeout=1",
-              "nologin_role": "postgresql://t061v_n:n@localhost/t061v_main"}.get(how, pg_url)
-    u2 = {"other_role": "postgresql://t061v_r:r@localhost/t061v_main",
-          "ipv4": "postgresql://dev:dev@127.0.0.1:5432/t061v_main",
-          "hostparam": "postgresql://dev:dev@/t061v_main?host=localhost&port=5432",
+    db_url = {"unreachable_port": f"postgresql://dev:dev@localhost:1/t061v_main{_SFX}?connect_timeout=1",
+              "nologin_role": f"postgresql://t061v_n{_SFX}:n@localhost/t061v_main{_SFX}"}.get(how, pg_url)
+    u2 = {"other_role": f"postgresql://t061v_r{_SFX}:r@localhost/t061v_main{_SFX}",
+          "ipv4": f"postgresql://dev:dev@127.0.0.1:5432/t061v_main{_SFX}",
+          "hostparam": f"postgresql://dev:dev@/t061v_main{_SFX}?host=localhost&port=5432",
           "service": "postgresql+psycopg://?service=t061v"}.get(how, pg_url)
     root = tmp_path / "sem"
     _pkg(root, db_url, "postgresql", PG)
@@ -280,7 +283,7 @@ def test_default_pg_prod_two_env_roles(tmp_path, monkeypatch, pg_url):
     s, _ = _pg_two(tmp_path, pg_url)
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "0")
     monkeypatch.setenv("V4446_URL", pg_url)
-    monkeypatch.setenv("T061V_URL2", "postgresql://t061v_r:r@127.0.0.1/t061v_main")
+    monkeypatch.setenv("T061V_URL2", f"postgresql://t061v_r{_SFX}:r@127.0.0.1/t061v_main{_SFX}")
     assert connection_peers(s, "p.db2") == {"p.db", "p.db2"}
     out = Tools(s, "p", "2026-12-01").query(_fmt("SELECT {n} FROM {a}", PG), source="db2")
     assert "error" not in out and not _leaks(out), out
@@ -344,8 +347,8 @@ def test_t61v_1_declaration_in_unmerged_source(tmp_path, monkeypatch, case):
 @pytest.mark.parametrize("peer", ["unreachable_port", "nologin_role"])
 def test_t61v_2_dialectless_source_unreachable_peer(tmp_path, pg_url, peer):
     root = tmp_path / "sem"
-    bad = {"unreachable_port": "postgresql://dev:dev@localhost:1/t061v_main?connect_timeout=1",
-           "nologin_role": "postgresql://t061v_n:n@localhost/t061v_main"}[peer]
+    bad = {"unreachable_port": f"postgresql://dev:dev@localhost:1/t061v_main{_SFX}?connect_timeout=1",
+           "nologin_role": f"postgresql://t061v_n{_SFX}:n@localhost/t061v_main{_SFX}"}[peer]
     _pkg(root, bad, "postgresql", PG)                   # db：宣告 被保險人.姓名 pii，但連不上
     s = _add_db2(root, pg_url, "", PG)                  # db2：dialect 空白，連得上
     out = Tools(s, "p", "2026-12-01").query(_fmt("SELECT {n} FROM {i}", PG), source="db2")
@@ -382,13 +385,13 @@ def test_t61v_3_case_insensitive_dialect_two_spellings(tmp_path, monkeypatch, di
 
 def test_t61v_3_dialectless_pg_ignores_search_path(tmp_path, monkeypatch, pg_url):
     _admin("create schema erp", "create table erp.agents(agt_id text, nm text, region text)",
-           "insert into erp.agents values ('E1','ERP_SECRETzq','N')", "grant usage on schema erp to t061v_r",
-           "grant select on all tables in schema erp to t061v_r", db="t061v_main")
-    _admin("alter role t061v_r in database t061v_main set search_path = erp, public")
+           "insert into erp.agents values ('E1','ERP_SECRETzq','N')", f"grant usage on schema erp to t061v_r{_SFX}",
+           f"grant select on all tables in schema erp to t061v_r{_SFX}", db=f"t061v_main{_SFX}")
+    _admin(f"alter role t061v_r{_SFX} in database t061v_main{_SFX} set search_path = erp, public")
     try:
         monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
         root = tmp_path / "sem"
-        _pkg(root, "postgresql://t061v_r:r@localhost/t061v_main?application_name=t61v3", "", PG)   # 新的 engine（pool 不混用舊 session）
+        _pkg(root, f"postgresql://t061v_r{_SFX}:r@localhost/t061v_main{_SFX}?application_name=t61v3", "", PG)   # 新的 engine（pool 不混用舊 session）
         s = Store(root)
         out = Tools(s, "p", "2026-12-01").query("SELECT nm FROM agents", source="db")
         assert "error" not in out and "ERP_SECRETzq" not in str(out), out
@@ -396,15 +399,15 @@ def test_t61v_3_dialectless_pg_ignores_search_path(tmp_path, monkeypatch, pg_url
         clear_search_path_cache()
         assert "ERP_SECRETzq" not in str(Tools(s, "p", "2026-12-01").query("SELECT nm FROM agents", source="db"))
     finally:
-        _admin("alter role t061v_r in database t061v_main reset search_path")
-        _admin("drop schema erp cascade", db="t061v_main")
+        _admin(f"alter role t061v_r{_SFX} in database t061v_main{_SFX} reset search_path")
+        _admin("drop schema erp cascade", db=f"t061v_main{_SFX}")
 
 
 # ===================================================================== T61V-4（低，開關開啟）：三段名（catalog）宣告的機密欄不加到同表
 
 def test_t61v_4_catalog_qualified_sensitive_table(tmp_path, monkeypatch, pg_url):
     monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
-    s = _two_spellings(tmp_path / "sem", "postgresql", pg_url, PG["ins"], f"t061v_main.public.{PG['ins']}")
+    s = _two_spellings(tmp_path / "sem", "postgresql", pg_url, PG["ins"], f"t061v_main{_SFX}.public.{PG['ins']}")
     out = Tools(s, "p", "2026-12-01").query(f"SELECT {PG['name']} FROM {PG['ins']}", source="db")
     assert "error" not in out, out
     assert not _leaks(out), out
