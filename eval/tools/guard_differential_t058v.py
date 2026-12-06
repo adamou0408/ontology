@@ -231,7 +231,7 @@ def case(seed: int, i: int):
 def worker(src: str, seed: int, start: int, end: int, out: str, idx: list[int] | None = None) -> None:
     sys.path.insert(0, src)
     from semantic_mcp import sources
-    from semantic_mcp.sources import RejectedSQL, guard
+    from semantic_mcp.sources import RejectedSQL, _guard_local as guard
     used: list = []
     if hasattr(sources, "_share_budget"):
         orig = sources._share_budget

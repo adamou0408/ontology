@@ -22,3 +22,25 @@
 - [ ] fly check --fast 綠
 
 ## 結果
+狀態：待驗收（執行者：T-089 implementer agent；驗收者須另派）
+
+**改動**
+- 新增 `eval/tools/guard_differential_common.py`：`local_guard(mod)`（有 `_guard_local` 用它；T-071 前的版本沒有，退回當時本地的 `guard()`）、`selfcheck(old, new, spec)` 哨兵（舊版須放行、新版須拒絕，否則 RuntimeError）。內建哨兵 t087（23 位數×450）、t082（欄位 x×450）；換版本對用環境變數 `GUARD_DIFF_SENTINEL`（內建名或整句 SQL）。
+- `guard_differential.py`、`_t037`、`_t039` 的 main 啟動即做哨兵檢查；t037 經 `local_guard` 呼叫。其餘 `_t038v／_t039v／_t042v／_t042v_b／_t047v／_t058v` 的 `.guard(` 改成 `._guard_local`（沒有加哨兵，因為它們各自綁特定版本對；舊於 T-071 的版本對會 AttributeError 大聲失敗，不會變假 0）。
+- `.flywheel/local/skills/project-rules/SKILL.md` 規則 2 加註。（`.claude/skills/flyl-project-rules` 是 sync 產物，不在允許路徑，沒改，下次 sync 會帶上。）
+- `tests/test_t089.py`（8 例）：哨兵新舊不同回 PASS／REJ、相同版本報錯、t082 內建與自訂句、`guard()` 陷阱對照（舊版 guard() 拒絕＝差分變 0）、相同版本 200 句 0 差異、工具原始碼不得直接呼叫 `.guard`、端到端：`semantic_mcp_old` 是同份程式時 t037 工具非 0 退出並印「自我檢查失敗」。
+
+**重跑差分**（40000 句 t037 語料＋3000 句長串語料；結果同寫入 T-082、T-087 卡）
+| 對 | t037 40000 | 長串 3000 |
+| --- | --- | --- |
+| T-082：536e651→deffbb4 | 0 改變 | PASS→REJ 72、REJ→PASS 0，全 mysql 系、超過 200 層 |
+| T-087：511fa46→119f444 | 0 改變 | PASS→REJ 26、REJ→PASS 0，全 mysql 系、含 >18 位整數 |
+
+**檢查**
+- load：0.71（跑 test_t089 時）；差分 1.2
+- test_t089：8 passed；fly check --fast：通過（2 秒）；未跑完整 fly check（只動 eval/tools、tests、skill 文字，不碰 src）
+- 改動檔案：eval/tools/guard_differential*.py（含新 common）、tests/test_t089.py、.flywheel/local/skills/project-rules/SKILL.md、T-082／T-087／T-089 卡（皆在允許路徑內：是）
+- merge：rc=0（Already up to date，含 T-089 卡），衝突檔：無；未改 eval/questions.yaml
+- 規則 1–11 例外：無（worktree 的 `.venv` 是未追蹤 symlink，不提交）
+
+**資產**：tests/test_t089.py、`guard_differential_common.py`；scratch `T-089-implementer/extract.py`（git archive 抽新舊版成 semantic_mcp_old／semantic_mcp）與 `diffchain.py`（長串語料差分）。

@@ -13,7 +13,7 @@ description: 在這個專案擔任 implementer、verifier 或任何被派工的�
 | # | 規則 | 怎麼確認自己有做到 |
 | --- | --- | --- |
 | 1 | **寫的人不驗收**。implementer 不能當同一張卡的 verifier；verifier 不改任何檔案 | 任務單「執行者」與「驗收者」是不同 session／agent |
-| 2 | **guard 改動要差分**：動到 SQL 守門（guard）或遮罩的程式，要用舊版與新版對同一批輸入跑差分，列出 REJ→PASS、PASS→REJ 並逐類解釋 | 工具範本 `eval/tools/guard_differential*.py`；舊版快照用 `git show <commit>:<path>` 現抽，不用 scratchpad 舊檔 |
+| 2 | **guard 改動要差分**：動到 SQL 守門（guard）或遮罩的程式，要用舊版與新版對同一批輸入跑差分，列出 REJ→PASS、PASS→REJ 並逐類解釋 | 工具範本 `eval/tools/guard_differential*.py`；舊版快照用 `git show <commit>:<path>` 現抽，不用 scratchpad 舊檔；**差分一律呼叫 `_guard_local`，不要呼叫 `guard()`**（T-071 起 guard() 轉給只載得到新版的工作程序，新舊都會變新版、差分恆為 0；T-089）。工具啟動時用 `guard_differential_common.selfcheck` 的哨兵確認兩版確實不同 |
 | 3 | **計時與 fly check 以 load < 6 為準**。紅燈先看 `uptime`；load 高時記錄 load、等降下來或單跑重跑該測試；計時測試量 `time.thread_time` | 結果段寫 `uptime` 與哪一次執行為準（D-105） |
 | 4 | **PG 測試名稱隔離**（T-079）：測試建的資料庫／schema／表名要帶唯一字尾，不和其他同時跑的 session 撞 | grep 自己新增的測試，沒有寫死的共用名稱 |
 | 5 | **共用 PG `erp_mock`、`saas_mock` 只讀**；要重建先查 `pg_stat_activity` 沒人連線 | 沒有對這兩庫的 DROP／INSERT／UPDATE |
