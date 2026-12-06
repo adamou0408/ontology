@@ -151,6 +151,9 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         return _guard(sql, dialect, sql_mode)
     except RejectedSQL:
         raise
+    except _ParseBudgetExceeded as e:
+        _drop_frames(e, outer)
+        raise RejectedSQL("查詢太複雜（解析時要反覆往回重試），無法在時限內檢查，拒絕執行；請簡化查詢") from e
     except RecursionError as e:
         _drop_frames(e, outer)
         raise RejectedSQL("查詢巢狀太深，無法檢查，拒絕執行") from e
@@ -615,6 +618,67 @@ _LOCK_WORDS = ("FOR UPDATE", "FOR SHARE", "LOCK IN SHARE MODE")
 _MSSQL_LOCK_HINTS = {"UPDLOCK", "XLOCK", "TABLOCK", "TABLOCKX", "HOLDLOCK", "SERIALIZABLE", "REPEATABLEREAD"}
 
 
+# T-058 T42V-1：sqlglot 是遞迴下降、會往回退的解析器。IF（可當函式也可當名稱）這類字連成的短串，每個字都先試一種讀法、
+# 失敗再退回，時間隨長度指數成長（SELECT IF - IF - … 26 個就要數分鐘）。guard 在 server 的 worker thread 裡同步執行，
+# 不能沒有時限：整段解析時數解析器移動 token 位置（_advance，前進與退回都算）的次數，超過「token 數的倍數＋常數」
+# 就拒絕（fail closed）。不認特定寫法，任何往回退造成的超量都擋（IF 之外還有 x JOIN y, x JOIN y, …、JOIN START …、
+# STRUCT ( STRUCT ( …、MySQL 的 BINARY(BINARY(…）。正常查詢每個 token 約 1–2 次、短查詢最多幾百次；
+# 上限每個 token 5 次＋2 萬次。倍數越大，長查詢裡能藏的回退越多（10 萬字元的最壞情況見 docs/performance.md）
+_PARSE_STEPS_PER_TOKEN = 5
+_PARSE_STEPS_BASE = 20_000
+
+
+class _ParseBudgetExceeded(Exception):
+    """整段解析的步數超過上限（不是 ValueError／ParseError：sqlglot 內部會攔那兩種往回退）。"""
+
+
+@lru_cache(maxsize=None)
+def _step_limited(cls):
+    """cls 的子類別：每次 _advance 從共用的剩餘步數扣一，扣完丟 _ParseBudgetExceeded（T-058）。
+    剩餘步數放在方言物件上（t058_left，一個元素的 list）：解析器建立時拿走，連同解析器裡面另外拿著的解析器
+    （athena 把 parse 轉給內部的 trino／hive 解析器）一起換成有上限的類別、共用同一份。
+    hint 這類由 dialect.parser() 另外建立的解析器也走這裡，扣同一份。"""
+    if getattr(cls, "t058_limited", False):
+        return cls
+
+    base_advance = cls._advance   # 每個 token 都會呼叫：不經 super() 查找（10 萬字元的查詢要呼叫 10 萬次以上）
+
+    class Limited(cls):
+        t058_limited = True
+        t058_left = None
+
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            left = getattr(self.dialect, "t058_left", None)
+            if left is not None:
+                _share_budget(self, left)
+
+        def _advance(self, times=1):
+            left = self.t058_left
+            if left is not None:
+                left[0] -= 1
+                if left[0] < 0:
+                    raise _ParseBudgetExceeded("parse step budget exceeded")
+            base_advance(self, times)
+    Limited.__name__ = Limited.__qualname__ = f"StepLimited{cls.__name__}"
+    return Limited
+
+
+def _share_budget(parser, left: list) -> None:
+    """parser 和它屬性裡的解析器（遞迴）都換成有上限的類別，共用 left。"""
+    from sqlglot.parser import Parser
+    todo, seen = [parser], set()
+    while todo:
+        p = todo.pop()
+        if id(p) in seen:
+            continue
+        seen.add(id(p))
+        if not getattr(type(p), "t058_limited", False):
+            p.__class__ = _step_limited(type(p))
+        p.t058_left = left
+        todo.extend(v for v in vars(p).values() if isinstance(v, Parser))
+
+
 # T-042：「SELECT 運算元 ± 運算元 ± …」的長串（例如 MySQL 讀成 1 - -x - -x … 的 SELECT 1 --x\n×25000）
 # 語法樹只會有 Select、加減、負號、欄位、常數，guard 一定放行；10 萬字元時建語法樹（10 萬個節點）要 0.4 秒以上，
 # 加上建立期間的循環 GC。這種斷詞結果先在 token 上認出來，每種不同的運算元各用真的解析器解析一小段確認形狀，
@@ -632,8 +696,10 @@ def _backtrack_parser(cls):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
             self.t042_back = 0
+            self.t042_steps = 0
 
         def _advance(self, times=1):
+            self.t042_steps += 1
             if -times > self.t042_back:
                 self.t042_back = -times
             super()._advance(times)
@@ -685,7 +751,10 @@ def _plain_chain(toks, dia) -> bool:
                 stmts = [s for s in parser.parse(mini, "") if s is not None]
             except Exception:  # noqa: BLE001  解析不了就照原本整段解析（會拒絕）
                 return False
-            if parser.t042_back > len(unit) + 1 or len(stmts) != 1 or not isinstance(stmts[0], exp.Select) or \
+            # 追蹤要真的生效：athena 這類把 parse 轉給內部另一個解析器物件的方言，這裡的 _advance 不會被呼叫，
+            # t042_back 永遠是 0，看不出往回退；至少要走過每個 token 才算數，否則照原本整段解析（T-058 T42V-2）
+            if parser.t042_steps < len(mini) or parser.t042_back > len(unit) + 1 or len(stmts) != 1 or \
+                    not isinstance(stmts[0], exp.Select) or \
                     len(stmts[0].expressions) != 1:
                 return False
             # 形狀要是左結合的 ((u a u) b u)，三個 u 都不含加減
@@ -831,6 +900,9 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
     if not deferred and _plain_chain(toks, dia):
         return body                       # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
+    # 整段解析有步數上限（T-058）：dia 是這次呼叫自己的方言物件，改它的 parser_class 不影響別人
+    dia.t058_left = [_PARSE_STEPS_PER_TOKEN * len(toks) + _PARSE_STEPS_BASE]
+    dia.parser_class = _step_limited(type(dia).parser_class)
     # 解析時沿用同一次斷詞：同一段 SQL 在一次 guard 裡只斷詞一次（T-038）
     stmts = [s for s in sqlglot.parse(probe, read=dia) if s is not None]
     if len(stmts) != 1:
