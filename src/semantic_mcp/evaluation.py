@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from datetime import date, datetime
 from decimal import Decimal
@@ -149,16 +150,27 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
     return True
 
 
+_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+
+
 def _num(v):
     """字串裡的數字轉成數字（'81931.00' → 81931.0）；不是數字就原樣回傳（去頭尾空白）。"""
     if isinstance(v, bool) or v is None:
         return v
     if isinstance(v, (int, float)):
         return v
+    t = str(v).strip()
+    # 逗號只在千分位位置正確時才拿掉（'1,234'、'1,234,567.8'）；'12,5'（小數逗號）、'1,2,3,4' 當文字；底線不接受（T50V-1）
+    if "," in t:
+        if not _THOUSANDS.match(t):
+            return t
+        t = t.replace(",", "")
+    if "_" in t or not t.isascii():
+        return t
     try:
-        return float(str(v).strip().replace(",", ""))
+        return float(t)
     except ValueError:
-        return str(v).strip()
+        return t
 
 
 def _raw(v):
@@ -194,6 +206,23 @@ def _fmt(vals: list) -> str:
     return " / ".join(str(int(v)) if isinstance(v, float) and v.is_integer() else str(v) for v in vals)
 
 
+def _all_rows_matched(wrows: list, gold: list[tuple]) -> bool:
+    """expect 的每一列各配一列 gold（一對一）；最大二分配對（增廣路徑），容差內多列都配得上時不會因配對順序誤判（T50V-2）。"""
+    ok = [[all(_expect_same(a, b) for a, b in zip(w, g)) for g in gold] for w in wrows]
+    owner: dict[int, int] = {}
+
+    def place(i: int, seen: set) -> bool:
+        for j, fit in enumerate(ok[i]):
+            if fit and j not in seen:
+                seen.add(j)
+                if j not in owner or place(owner[j], seen):
+                    owner[j] = i
+                    return True
+        return False
+
+    return all(place(i, set()) for i in range(len(wrows)))
+
+
 def expect_problem(expect, gold: list[tuple]) -> str | None:
     """gold 結果與題目的 expect 不符時回傳說明（T-044）；相符回傳 None。數字比對用 same()（相對 0.5%）。
     gold 依列攤平成一串值後依序比對；多列結果的順序不固定，依序比不上時再以「列」為單位不計列序比對：
@@ -205,14 +234,7 @@ def expect_problem(expect, gold: list[tuple]) -> str | None:
             return None
         width = len(gold[0]) if gold else 0
         if len(gold) > 1 and width and all(len(r) == width for r in gold):
-            left = list(gold)
-            for k in range(0, len(want), width):
-                w = want[k:k + width]
-                i = next((i for i, g in enumerate(left) if all(_expect_same(a, b) for a, b in zip(w, g))), None)
-                if i is None:
-                    break
-                left.pop(i)
-            else:
+            if _all_rows_matched([want[k:k + width] for k in range(0, len(want), width)], gold):
                 return None
     return (f"gold 結果 {_fmt(got)} 與題目的 expect {_fmt(want)} 不符"
             "（題目或語意過時？請以正式口徑核對後更新其中一方）")

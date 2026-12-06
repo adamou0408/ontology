@@ -5,7 +5,7 @@
 3. T-054：serve 只凍結一次、在跑服務之前、不開多 worker／reload；凍結後重新載入語意不留凍結的循環垃圾；
    guard 不呼叫任何 gc 函式；呼叫端在 except／finally／__exit__／巢狀 except 裡呼叫 guard，呼叫端 frame 不動；
    日誌（logging.exception）仍看得到解析失敗的原因鏈；隨機的斷詞失敗＋危險命中在 GC 關著時不殘留 token
-xfail(strict=True)：T50V-1、T50V-2（修好後會 XPASS 轉紅，請一併拿掉標記）
+T50V-1、T50V-2 已於 T-057 修好，xfail 標記已移除
 """
 import gc
 import io
@@ -136,15 +136,11 @@ def test_t050_discrimination_random_never_reports_gap_above_tolerance():
             assert float(m.group(1)) <= 0.5, (gold, naive)
 
 
-@pytest.mark.xfail(strict=True, reason="T50V-1：gold 是數字時 _num 把所有逗號拿掉、也接受底線，'12,34'、'1,2,3,4'、'1_234' 都等於 1234；"
-                                       "'12,5'（小數逗號的寫法，本意 12.5）對 gold 125 判綠")
 @pytest.mark.parametrize("expect", ["12,34", "1,2,3,4", "1_234", "123,4"])
 def test_t50v1_misplaced_thousands_separator_red(expect):
     assert _red(expect, [(1234,)])
 
 
-@pytest.mark.xfail(strict=True, reason="T50V-2：多列 expect 以第一個配得上的列貪婪配對；容差內兩列都配得上時可能誤判紅"
-                                       "（match() 同樣是貪婪，屬既有行為，方向是 fail closed）")
 def test_t50v2_greedy_row_assignment_false_red():
     # 100.3↔100.6（0.3%）、100↔100 是合法配對；貪婪先把 100.3 配給 100，剩下 100 對 100.6（0.6%）配不上
     assert not _red("100.3 / 100", [(100,), (100.6,)])
