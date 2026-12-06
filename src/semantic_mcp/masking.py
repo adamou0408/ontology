@@ -31,7 +31,7 @@ from urllib.parse import unquote
 import sqlglot
 from sqlglot import exp
 
-from .sources import _PARAM, db_identity, dev_mode, parse_dialect, search_schemas, url_for
+from .sources import _PARAM, db_identity, dev_mode, identity_timeout_s, parse_dialect, search_schemas, url_for
 
 MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位遮罩（D-034）；server／compute 都從這裡取
 
@@ -318,16 +318,25 @@ _ID_CACHE: dict[str, tuple[float, str | None]] = {}
 
 def _live_id(url: str) -> str | None:
     """連線實際連到的庫（sources.db_identity：PG、MySQL／MariaDB、SQL Server），快取 SEARCH_PATH_TTL 秒；
-    連不上、角色不合格、查詢失敗、其他方言回 None。只能對伺服器本來就會連的連線呼叫（見 _conn_ids，T-070）。"""
+    連不上、角色不合格、查詢失敗、其他方言回 None。只能對伺服器本來就會連的連線呼叫（見 _conn_ids，T-070）。
+    T-083（T70V-4）：在背景執行緒查，最多等 connect＋read 逾時（各 identity_timeout_s）再加 1 秒；逾時＝身分未知
+    （回 None 並快取），一個不回應的伺服器不會卡住其他 Source 的查詢（驅動自己沒有逾時的也一樣）。"""
     now = time.monotonic()
     with _SP_LOCK:
         hit = _ID_CACHE.get(url)
     if hit is not None and now - hit[0] < SEARCH_PATH_TTL:
         return hit[1]
-    try:
-        val = db_identity(url)
-    except Exception:  # noqa: BLE001
-        val = None
+    box: dict[str, str | None] = {}
+
+    def work() -> None:
+        try:
+            box["v"] = db_identity(url)
+        except Exception:  # noqa: BLE001
+            box["v"] = None
+    th = threading.Thread(target=work, name="semantic-db-identity", daemon=True)
+    th.start()
+    th.join(2 * identity_timeout_s() + 1)
+    val = box.get("v")
     with _SP_LOCK:
         _ID_CACHE[url] = (now, val)
     return val
@@ -355,6 +364,12 @@ def _sqlite_id(url: str, base: Path | None) -> str:
 _UNKNOWN = "?"     # 「可能是這個後端的任何一個庫」：正式連線的 PG 連不上時（T60V-4：判斷不了 → 當成可能相同、多遮）
 _LIVE_BACKENDS = {"postgresql", "mysql", "mssql"}   # 會實際連線查身分的後端（T-070 O-1：MySQL、SQL Server 也查）
 _UNIDENTIFIED = "!"   # MySQL／SQL Server 正式連線查不到身分（只照字串比對）：fly check 警告用的標記，不參與比對
+_FOLD_DB = {"mysql", "mssql"}   # 庫名比對不分大小寫的後端（身分查詢也回小寫）
+
+
+def _db_key(backend: str, db: str) -> str:
+    """寬規則的「後端-db:庫名」鍵（T-070）。"""
+    return f"{backend}-db:{db.lower() if backend in _FOLD_DB else db}"
 
 
 def _url_ids(url: str, base: Path | None, live: bool = False, wide: bool = False) -> set[str]:
@@ -370,14 +385,25 @@ def _url_ids(url: str, base: Path | None, live: bool = False, wide: bool = False
     n = normalize_url(u, base)
     backend = n.split("://", 1)[0] if "://" in n else None
     offline = {n}
-    if wide and backend and (db := n.rsplit("/", 1)[-1]):
-        offline.add(f"{backend}-db:{db}")
+    if wide and backend:
+        server, _, db = n.split("://", 1)[1].rpartition("/")
+        # 庫名看不出來（PG service、MySQL ?database=、SQL Server DSN／odbc_connect…）：寬規則當成同後端任一庫，多遮（T-083 T70V-1b）
+        offline.add(_db_key(backend, db) if db else _UNKNOWN + backend)
+        if backend == "mysql":                    # MySQL／MariaDB 帳號可跨庫讀：寬規則以伺服器為單位（T-083 T70V-3）
+            offline.add(f"mysql-srv:{server}")
     if not live or backend not in _LIVE_BACKENDS:
         return offline
     lid = _live_id(u)
     if lid:
         out = {lid}
-    elif backend == "postgresql":
+        if wide:
+            body = lid.split(":", 1)[1]
+            out |= {x for x in offline if not x.startswith(_UNKNOWN)}
+            out.add(_db_key(backend, body.rsplit("|", 1)[-1]))     # 身分裡的庫名（T-083 T70V-1a）
+            if backend == "mysql":
+                out.add("mysql-srv:" + "|".join(body.split("|", 2)[:2]))   # @@hostname|@@port
+        return out
+    if backend == "postgresql":
         out = {_UNKNOWN + "postgresql"}            # 連不上：可能是任何一個 PG 庫（T63V-2：只限正式連線）
     else:
         out = {n, _UNIDENTIFIED + backend}         # MySQL／SQL Server 查不到：照字串比對，check 警告（O-1）
@@ -406,7 +432,9 @@ def _conn_ids(store, source_full: str, wide: bool = False) -> set[str]:
                 ids |= _url_ids(os.environ[env], None, live, wide)
     dev = getattr(src, "dev_url", None)
     if dev and (wide or dev_mode()):
-        ids |= _url_ids(dev, store.root.parent, live and dev_mode(), wide)
+        # 開發環境只對 url_for 實際會用的 dev_url 查身分：url_env 有設就不用 dev_url（T-083 T70V-2）
+        used = dev_mode() and not (getattr(src, "url_env", None) and os.environ.get(src.url_env))
+        ids |= _url_ids(dev, store.root.parent, live and used, wide)
     return ids
 
 
@@ -433,8 +461,8 @@ def _backends(store, f: str, ids: set[str]) -> set[str]:
             out.add(x[len(_UNIDENTIFIED):])
         elif x.startswith("sqlite"):
             out.add("sqlite")
-        elif x.split(":", 1)[0].endswith("-db"):
-            out.add(x.split("-db:", 1)[0])
+        elif x.split(":", 1)[0].endswith(("-db", "-srv")):
+            out.add(x.split(":", 1)[0].rsplit("-", 1)[0])
         elif "://" in x:
             out.add(x.split("://", 1)[0])
     return out
