@@ -58,6 +58,12 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
 但那是應用層的縱深防禦，擋不住所有繞法（例如 WHERE 條件逐步試值、以唯一鍵 GROUP BY 再 SUM）。
 真正的防線是資料庫權限：**每個部門一個角色、一個 server 行程**，對該部門不該看的欄位不授權。
 
+應用層遮罩的兩個部署注意（T-060）：
+- PostgreSQL 的依表精確遮罩只在登入角色的 search_path 解析結果只有 `public` 時，才把沒寫 schema 的表名當成 public 的表。
+  若依 PG 文件建議為每個角色建同名 schema、或 `ALTER ROLE … SET search_path` 指到別的 schema，未限定表名一律多遮
+  （名稱層級）；伺服器每 30 秒重查一次 `current_schemas(false)`，所以剛建好的同名 schema 最多 30 秒後才生效。
+- 同一個實體資料庫不要註冊成多個 Source；若有，遮罩會合併（任一個 Source 宣告機密，其他 Source 也遮），`fly check` 會警告。
+
 ```sql
 -- 每個部門一個登入角色（以業務部為例），繼承共用的唯讀設定
 CREATE ROLE semantic_sales LOGIN PASSWORD '***' NOSUPERUSER NOCREATEDB NOCREATEROLE;

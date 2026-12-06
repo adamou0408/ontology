@@ -201,8 +201,8 @@ def test_compute_metric_output_traced(sqlite_pkg):
 
 
 def test_default_is_name_level(sqlite_pkg, monkeypatch):
-    """沒開 SEMANTIC_MASK_PRECISE 時維持 D-099（test_t046 的期望）。"""
-    monkeypatch.delenv("SEMANTIC_MASK_PRECISE")
+    """SEMANTIC_MASK_PRECISE=0 時維持 D-099（test_t046 的期望；T-055 起預設開啟，要明確關閉）。"""
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")
     s, _, n = sqlite_pkg
     q = Tools(s, "p", "2026-12-01").query(f"SELECT {n['name']} FROM {n['agt']}", source="db")
     assert q["masked"] == [n["name"]]

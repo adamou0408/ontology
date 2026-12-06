@@ -162,9 +162,10 @@ def main(root: Path, eval_file: Path | None) -> int:
     for p in problems:
         print("✗", p)
     from .compute import snapshot_cross_warnings   # 存量算法宣告與推斷不同（T-053）
+    from .masking import shared_connection_warnings   # 多個 Source 連到同一個實體資料庫：遮罩已合併（T-051）
     shown = {str(m) for m in missing}   # 已當錯誤印出的不再印成 warning
     for w in [*[w for w in store.warnings() if str(w) not in shown], *draft_rule_problems(store),
-              *date_literal_warnings(store), *snapshot_cross_warnings(store)]:
+              *date_literal_warnings(store), *snapshot_cross_warnings(store), *shared_connection_warnings(store)]:
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}

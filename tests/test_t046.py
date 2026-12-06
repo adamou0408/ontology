@@ -141,8 +141,10 @@ def pg_pkg(tmp_path, pg_url):
 
 
 @pytest.mark.parametrize("pkg", ["sqlite_pkg", "pg_pkg"])
-def test_same_name_column_masked_on_all_paths(request, pkg):
-    """被保險人.姓名 標 pii → 業務員.姓名（internal）在 get、query、compute、profile 一律遮（T-046 重現情境）。"""
+def test_same_name_column_masked_on_all_paths(request, pkg, monkeypatch):
+    """被保險人.姓名 標 pii → 業務員.姓名（internal）在 get、query、compute、profile 一律遮（T-046 重現情境）。
+    T-055 起依表精確遮罩預設開啟；名稱層級（D-099）要 SEMANTIC_MASK_PRECISE=0。"""
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")
     s, root, n = request.getfixturevalue(pkg)
     r = _three_paths(s, root, n)
     assert (r["get"], r["query"], r["compute"], r["profile"]) == (True, True, True, True), r
@@ -152,6 +154,19 @@ def test_same_name_column_masked_on_all_paths(request, pkg):
     assert "p.ins_name" in r["_g"]["mask_note"]                   # get 說明依據
     assert [row[1] for row in r["_c"]["rows"]] and all(isinstance(row[1], (int, float)) or row[1] != MASK
                                                         for row in r["_c"]["rows"])   # 彙總值不遮
+
+
+@pytest.mark.parametrize("pkg", ["sqlite_pkg", "pg_pkg"])
+def test_precise_default_agent_name_plain_on_all_paths(request, pkg, monkeypatch):
+    """T-055：預設（依表精確遮罩）業務員.姓名 在 get、query、compute、profile 都是明文；被保險人.姓名 照遮。"""
+    monkeypatch.delenv("SEMANTIC_MASK_PRECISE", raising=False)
+    s, root, n = request.getfixturevalue(pkg)
+    r = _three_paths(s, root, n)
+    assert (r["get"], r["query"], r["compute"], r["profile"]) == (False, False, False, False), r
+    assert all(row[1] != MASK for row in r["_q"]["rows"]) and all(row[0] != MASK for row in r["_c"]["rows"])
+    assert field_mask(s, "p.ins_name")["basis"] == "declared"
+    q = Tools(s, "p", "2026-12-01").query(f"SELECT {n['name']} FROM {n['ins']}", source="db")
+    assert q["masked"] == [n["name"]] and all(row[0] == MASK for row in q["rows"]), q
 
 
 @pytest.mark.parametrize("pkg", ["sqlite_pkg", "pg_pkg"])
@@ -168,7 +183,8 @@ def test_no_declaration_no_mask_on_all_paths(request, pkg):
     assert r["_region_plain"]
 
 
-def test_field_mask_is_the_single_source(sqlite_pkg):
+def test_field_mask_is_the_single_source(sqlite_pkg, monkeypatch):
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")   # 名稱層級（D-099）；T-055 起預設是依表精確遮罩
     s, _, n = sqlite_pkg
     assert field_mask(s, "p.ins_name") == {"masked": True, "basis": "declared", "declared_by": "p.ins_name"}
     assert field_mask(s, "p.agt_name") == {"masked": True, "basis": "same_column_name", "declared_by": "p.ins_name"}
@@ -177,8 +193,9 @@ def test_field_mask_is_the_single_source(sqlite_pkg):
     assert Tools(s, "p", "2026-12-01").sensitive_columns("p.db") == sensitive_names(s, "p.db")
 
 
-def test_cannot_filter_by_same_name_column(sqlite_pkg):
-    """遮罩的維度不能當篩選（V-04）：撞名而遮的欄位同樣不能用來逐值試探。"""
+def test_cannot_filter_by_same_name_column(sqlite_pkg, monkeypatch):
+    """遮罩的維度不能當篩選（V-04）：撞名而遮的欄位同樣不能用來逐值試探（名稱層級，SEMANTIC_MASK_PRECISE=0）。"""
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")
     s, _, _ = sqlite_pkg
     out = Computer(s, "p", today="2026-12-01").compute("premium", filters={"agt_name": "周俊翰"})
     assert "error" in out, out

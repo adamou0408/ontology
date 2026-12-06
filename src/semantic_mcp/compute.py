@@ -972,7 +972,8 @@ class Computer:
             from .server import masked_columns   # 避免循環匯入
             sel = self._selects(mi.full, mi.obj.sql, mi.dialect)
             sens = self._sensitive_physical(mi.source)
-            tables = declared_tables(self.store, mi.source) if sens and precise_enabled() else None   # T-049
+            tables = (declared_tables(self.store, mi.source, [mi.url]) if sens and precise_enabled()   # T-049
+                      else None)   # 指標 SQL 在受控計算連線跑：那個角色的 search_path 也要確認（T-060）
             mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel, tables)} if sens else set()
         return mi.leaky
 
