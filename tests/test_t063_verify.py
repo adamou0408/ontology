@@ -23,9 +23,12 @@ from semantic_mcp.sources import clear_privilege_guards
 from test_store import write
 from test_t044_t046_verify import OK, PG, SQ, _fmt, _pkg, _sqlite_db
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-DB = "t063v_main"
-R_URL = f"postgresql://t063v_r:r@localhost/{DB}"          # 非 superuser（正式環境的 pg_identity 不接受 superuser）
+DB = f"t063v_main{_SFX}"
+R_URL = f"postgresql://t063v_r{_SFX}:r@localhost/{DB}"          # 非 superuser（正式環境的 pg_identity 不接受 superuser）
 SECRETS = ["周俊翰zq", "林雅婷zq", "王小明zq", "Chouzq", "Linzq", "Wangzq", "ERP_SECRETzq"]
 _DBS: list[str] = []
 _ROLES: list[str] = []
@@ -78,10 +81,10 @@ def _cleanup_pg():
 def pg_url():
     """自己的庫：業務員 Chouzq／Linzq、被保險人 Wangzq；另有 schema erp.agents（ERP_SECRETzq）。t063v_r 可讀。"""
     _DBS.append(DB)
-    _ROLES.extend(["t063v_r", "t063v_n"])
+    _ROLES.extend([f"t063v_r{_SFX}", f"t063v_n{_SFX}"])
     _admin(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", f"CREATE DATABASE {DB}",
-           "DROP ROLE IF EXISTS t063v_r", "CREATE ROLE t063v_r LOGIN PASSWORD 'r'",
-           "DROP ROLE IF EXISTS t063v_n", "CREATE ROLE t063v_n NOLOGIN PASSWORD 'n'")
+           f"DROP ROLE IF EXISTS t063v_r{_SFX}", f"CREATE ROLE t063v_r{_SFX} LOGIN PASSWORD 'r'",
+           f"DROP ROLE IF EXISTS t063v_n{_SFX}", f"CREATE ROLE t063v_n{_SFX} NOLOGIN PASSWORD 'n'")
     n = PG
     _admin(f"create table {n['agt']}({n['aid']} text, {n['name']} text, {n['region']} text)",
            f"insert into {n['agt']} values ('A1','Chouzq','N'),('A2','Linzq','S')",
@@ -89,10 +92,10 @@ def pg_url():
            f"insert into {n['ins']} values ('I1','Wangzq')",
            f"create table {n['pol']}({n['pid']} text, {n['aid']} text, {n['amt']} numeric)",
            f"insert into {n['pol']} values ('P1','A1',100),('P2','A1',50),('P3','A2',70)",
-           "grant select on all tables in schema public to t063v_r",
+           f"grant select on all tables in schema public to t063v_r{_SFX}",
            "create schema erp", "create table erp.agents(agt_id text, nm text, region text)",
-           "insert into erp.agents values ('E1','ERP_SECRETzq','N')", "grant usage on schema erp to t063v_r",
-           "grant select on all tables in schema erp to t063v_r", db=DB)
+           "insert into erp.agents values ('E1','ERP_SECRETzq','N')", f"grant usage on schema erp to t063v_r{_SFX}",
+           f"grant select on all tables in schema erp to t063v_r{_SFX}", db=DB)
     return f"postgresql://dev:dev@localhost/{DB}"
 
 
@@ -185,7 +188,7 @@ def test_default_sqlite_declaration_elsewhere_all_paths(tmp_path, monkeypatch, s
 # ===================================================================== 預設：T61V-2 變體（PG 連不上當成可能相同；後端看網址）
 
 _UNREACH = {"port": f"postgresql://dev:dev@localhost:1/{DB}?connect_timeout=1",
-            "nologin": f"postgresql://t063v_n:n@localhost/{DB}",
+            "nologin": f"postgresql://t063v_n{_SFX}:n@localhost/{DB}",
             "psycopg_port": f"postgresql+psycopg://dev:dev@localhost:1/{DB}?connect_timeout=1"}
 
 
@@ -325,11 +328,11 @@ def test_precise_certain_sqlite_still_precise(tmp_path, monkeypatch, case):
 def test_precise_pg_search_path_variants(tmp_path, monkeypatch, pg_url, dialect, scheme):
     """T61V-3 變體：角色 search_path = erp, public，只宣告 public 的 agents（nm 不機密）。dialect 空白／別名／大小寫、
     或和網址不一致：`SELECT nm FROM agents` 讀 erp.agents，都不能有明文。"""
-    _admin(f"alter role t063v_r in database {DB} set search_path = erp, public")
+    _admin(f"alter role t063v_r{_SFX} in database {DB} set search_path = erp, public")
     try:
         monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
         root = tmp_path / "sem"
-        url = f"{scheme}://t063v_r:r@localhost/{DB}?application_name=t063v_sp"     # 新 session 才吃到 search_path
+        url = f"{scheme}://t063v_r{_SFX}:r@localhost/{DB}?application_name=t063v_sp"     # 新 session 才吃到 search_path
         _pkg(root, url, dialect, PG)
         s = _store(root)
         t = Tools(s, "p", "2026-12-01")
@@ -339,7 +342,7 @@ def test_precise_pg_search_path_variants(tmp_path, monkeypatch, pg_url, dialect,
         pr = Governance(root, "p", user="alice").profile("db", "agents")
         assert "error" not in pr and not _leaks(pr), pr
     finally:
-        _admin(f"alter role t063v_r in database {DB} reset search_path")
+        _admin(f"alter role t063v_r{_SFX} in database {DB} reset search_path")
 
 
 @pytest.mark.parametrize("phys", [f"{DB}.public.insureds", f"{DB}.public.INSUREDS", f'"{DB}"."public"."insureds"',

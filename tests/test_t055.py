@@ -13,7 +13,10 @@ from semantic_mcp.sources import Tables
 from sqlglot import exp
 from test_t046 import PG_ADMIN, PG_NAMES, _package
 
-PG_DB = "t055_case"   # 本測試自己的資料庫
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
+PG_DB = f"t055_case{_SFX}"   # 本測試自己的資料庫
 AG, INS = ("", "ag"), ("", "ins")
 TABLES = {AG: {}, INS: {"nm": "p.ins_nm"}}   # ag.nm 不機密、ins.nm 機密
 

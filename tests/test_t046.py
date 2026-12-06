@@ -16,10 +16,13 @@ from semantic_mcp.server import Tools
 from semantic_mcp.sources import clear_privilege_guards
 from test_store import write
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 OK = {"status": "approved"}
 META = {"definition": "d", "not_": ["x"], "examples": [{"question": "q", "correct": "c"}], **OK}
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "t046_mask"
+PG_DB = f"t046_mask{_SFX}"
 
 
 @pytest.fixture(autouse=True)

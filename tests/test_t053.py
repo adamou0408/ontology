@@ -16,6 +16,9 @@ from test_store import write
 from test_t043 import INFORCE, META, OK, POLICY, _db
 from test_t048 import CAL, _gov_pkg, _metric
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 J = "p.簽單日 <= c.簽單日 AND (p.終止日 IS NULL OR p.終止日 > c.簽單日)"
 SNAP = """
     create table 月快照(簽單日 text, 保單號碼 text);
@@ -23,7 +26,7 @@ SNAP = """
                              ('2026-09-30','P1'),('2026-09-30','P3');
 """
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "t053_snapshot"
+PG_DB = f"t053_snapshot{_SFX}"
 
 
 @pytest.fixture
