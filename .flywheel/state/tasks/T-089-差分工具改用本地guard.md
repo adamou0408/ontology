@@ -44,3 +44,9 @@
 - 規則 1–11 例外：無（worktree 的 `.venv` 是未追蹤 symlink，不提交）
 
 **資產**：tests/test_t089.py、`guard_differential_common.py`；scratch `T-089-implementer/extract.py`（git archive 抽新舊版成 semantic_mcp_old／semantic_mcp）與 `diffchain.py`（長串語料差分）。
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS WITH ISSUES
+
+- 511fa46→119f444 自跑 t037 4000 句：哨兵通過、0 翻轉；同版當新舊 → 退出碼 1「自我檢查失敗」；test_t089 8 passed；範圍在允許路徑
+- T89V-1（中→lead 判低）更正：「T-071 前的版本會大聲失敗」只對有哨兵的 t037、t039、guard_differential.py 成立；t038v、t039v、t042v、t042v_b、t047v 的 run_one 會把 AttributeError 吞成 EXC。這五支綁特定舊版本對、不再用於新差分 → 不改程式，規則：**新的 guard 差分一律用有哨兵的 t037／guard_differential.py**（記入 KNOWHOW）
+- T89V-2（低）.claude/skills 待下次 fly sync
