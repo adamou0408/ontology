@@ -1,0 +1,61 @@
+id: net_paid_losses
+name: 淨已付賠款
+status: approved
+aliases:
+- 淨賠款
+- 淨已付
+- net paid losses
+- 已付賠款淨額
+provenance:
+- source: conversation
+  by: expert
+  at: '2026-12-06T02:49:49+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §3
+source: claims
+definition: 期間淨已付賠款＝期間內 LOS 賠款給付（依付款日）－ 期間內實收（rcv_sts=RCV）的追償與殘值（依收回日）。不含理賠費用 EXP、不含
+  PND 進行中與 CXL 取消的追償；排除測試案與重複報案。理賠系統金額已是本公司份額，不再乘共保比例。輸出欄 component 可拆已付賠款／追償殘值收回（負）。（專家新增
+  2026-12-06，公司口徑 16）
+not_:
+- 已付賠款（未扣追償殘值）
+- 含理賠費用 EXP
+- 扣掉 PND／CXL 的追償登錄金額
+- 依事故日歸屬
+sql: 'SELECT p.pay_dt AS doc_date, p.clm_no AS clm_no, ''已付賠款'' AS component, p.pay_amt
+  AS value
+
+  FROM clm_pay p JOIN clm_hdr h ON h.clm_no = p.clm_no
+
+  WHERE p.pay_typ = ''LOS'' AND h.tst_flg = ''N'' AND h.dup_of_clm IS NULL
+
+  UNION ALL
+
+  SELECT r.rcv_dt, r.clm_no, ''追償殘值收回'', -r.rcv_amt
+
+  FROM clm_rcv r JOIN clm_hdr h ON h.clm_no = r.clm_no
+
+  WHERE r.rcv_sts = ''RCV'' AND h.tst_flg = ''N'' AND h.dup_of_clm IS NULL'
+time_field: pay_date
+outputs:
+- column: doc_date
+  type: pg_date
+  description: 付款日／收回日／準備異動日
+- column: clm_no
+  type: claim_no
+  description: 理賠案號 → 理賠案件主檔（險種、出險原因、巨災、理賠人員、出險縣市）
+- column: component
+  description: 組成項目
+- column: value
+uses:
+- claims_header
+- exclude_test_claims
+- exclude_duplicate_claims
+- claim_payments
+- losses_exclude_expenses
+- claim_recoveries
+- recoveries_received_only
+examples:
+- question: 今年淨已付賠款多少？
+  correct: compute(net_paid_losses, period=2026)
+  wrong: SUM(pay_amt) 全部 − SUM(rcv_amt) 全部

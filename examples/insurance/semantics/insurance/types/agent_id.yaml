@@ -1,6 +1,6 @@
 id: agent_id
 name: 業務員代號
-status: draft
+status: approved
 aliases:
 - 業務員編號
 - agent id

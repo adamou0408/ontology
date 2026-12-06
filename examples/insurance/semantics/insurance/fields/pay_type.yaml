@@ -1,6 +1,6 @@
 id: pay_type
 name: 付款類別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

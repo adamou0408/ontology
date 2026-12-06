@@ -101,14 +101,14 @@ questions:
     WITH pieces AS (
       SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
              CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
-             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             CAST(substr(p.生效日, 1, 4) AS INTEGER) AS uw_year,
              c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
       FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
       WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
       UNION ALL
       SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
              CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
-             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             CAST(substr(p.生效日, 1, 4) AS INTEGER),
              e.批改保費 * p.本公司承保比例 / 100.0
       FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
       WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
@@ -146,7 +146,6 @@ questions:
            CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, 1 AS value
     FROM 保單 p
     WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
-      AND NOT (p.退保日 IS NOT NULL AND p.退保日 = p.生效日)
     ) z WHERE doc_date >= '2025-01-01' AND doc_date < '2026-01-01' AND business_type = '新契約'
   naive: SELECT COUNT(*) FROM 保單 WHERE 簽單日 >= '2025-01-01' AND 簽單日 < '2026-01-01'
 - id: B07

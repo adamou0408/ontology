@@ -1,6 +1,6 @@
 id: hdr_status
 name: 理賠案件狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

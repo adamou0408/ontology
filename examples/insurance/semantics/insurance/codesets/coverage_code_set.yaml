@@ -1,6 +1,6 @@
 id: coverage_code_set
 name: 險種代碼表
-status: draft
+status: approved
 aliases:
 - 險種別代碼
 description: 核心保單系統與理賠系統共用的險種代碼（手冊 §1）。

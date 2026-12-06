@@ -1,6 +1,6 @@
 id: pol_no
 name: 保單主檔.保單號碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

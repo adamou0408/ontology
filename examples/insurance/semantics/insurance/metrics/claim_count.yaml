@@ -1,8 +1,7 @@
 id: claim_count
 name: 出險件數
-status: draft
+status: approved
 aliases:
-- 理賠件數
 - 賠案件數
 - 出險數
 - claim count
@@ -16,7 +15,8 @@ basis:
   section: §3
   quote: 撤案：客戶報案後撤回（clm_sts = 'WD'），不計入出險件數，但算在理賠受理（報案）件數裡。
 source: claims
-definition: 依事故日（事故年度）計的理賠案件數，不含撤案（WD）、測試案與重複報案；含不賠結案（NIL）與處理中。
+definition: 依事故日（事故年度）計的理賠案件數，不含撤案（WD）、測試案與重複報案；含不賠結案（NIL）與處理中。 口語「理賠件數」有歧義：問受理量（含撤案、依報案日）用
+  reported_claims；問出險頻率（依事故日、不含撤案）用本指標，看不出來時先確認。（專家二審 2026-12-06）
 not_:
 - 報案件數（含撤案）
 - 依報案日歸屬

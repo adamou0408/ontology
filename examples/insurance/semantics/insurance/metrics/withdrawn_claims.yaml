@@ -1,6 +1,6 @@
 id: withdrawn_claims
 name: 撤案件數
-status: draft
+status: approved
 aliases:
 - 撤回件數
 - withdrawn claims
@@ -13,9 +13,14 @@ basis:
   section: §3
 source: claims
 definition: 依報案日計的撤案（clm_sts='WD'）件數，排除測試案與重複報案。撤案率＝compute(withdrawn_claims, ratio_to=reported_claims)。
+  本指標依「報案日」歸期（看某期報案後來被撤了多少）。問「某月撤了幾件」（撤案動作發生在該月）要依撤案日另算：撤案的 cls_dt 就是撤案日，例如 SELECT
+  COUNT(*) FROM clm_hdr WHERE clm_sts = 'WD' AND tst_flg = 'N' AND dup_of_clm IS NULL
+  AND cls_dt >= DATE '2026-11-01' AND cls_dt < DATE '2026-12-01'（2026-11 依撤案日 11 件；依報案日只有
+  2 件）。（專家二審 2026-12-06）
 not_:
 - 撤案率本身（要除以報案件數）
 - 依結案日歸屬
+- 某月撤了幾件（依撤案日 cls_dt 計，見定義的 SQL）
 sql: 'SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, 1 AS value
 
   FROM clm_hdr h

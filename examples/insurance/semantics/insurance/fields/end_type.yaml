@@ -1,6 +1,6 @@
 id: end_type
 name: 批改類別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

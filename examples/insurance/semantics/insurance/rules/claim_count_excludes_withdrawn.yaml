@@ -1,6 +1,6 @@
 id: claim_count_excludes_withdrawn
 name: 出險件數不含撤案
-status: draft
+status: approved
 aliases:
 - 撤案不計出險
 provenance:

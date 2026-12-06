@@ -1,0 +1,395 @@
+context: 今天是 2026-12-01（SEMANTIC_TODAY）。資料擷取到 2026-11-30。「今年」＝2026、「去年」＝2025。
+package: insurance
+note: 領域專家（精算／理賠資料負責人）出的驗收題（T-040）；gold 依公司正式口徑，naive 是常見的錯誤讀法。每題標 source：policy＝核心保單系統（SQLite），claims＝理賠系統（PostgreSQL）。expect 是用 MCP query 實際執行 gold 得到的值，並用 compute 交叉核對。跨系統的損失率不能寫成單一 SQL，未出題（分子、分母分別由 E10、E03、E13 等題保護）。
+questions:
+- id: E01
+  source: policy
+  uses:
+  - written_premium
+  - voluntary_auto
+  question: 2026 年 1–11 月任意車險（不含強制險 CA01）的簽單保費是多少元（本公司部分，含批改）？【回答一個整數】
+  expect: '329552181'
+  gold: |-
+    SELECT ROUND(SUM(z.value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    SELECT x.簽單日 AS doc_date, x.policy_no, x.coverage_code, x.business_type, x.entry_kind, x.premium AS value
+    FROM pieces x
+    ) z JOIN 險種 k ON k.險種代碼 = z.coverage_code
+    WHERE z.doc_date BETWEEN '2026-01-01' AND '2026-11-30' AND k.商品別 = '車險' AND k.強制險註記 = 'N'
+  naive: |-
+    SELECT SUM(c.簽單保費) FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+    WHERE p.簽單日 BETWEEN '2026-01-01' AND '2026-11-30' AND c.險種代碼 LIKE 'CA%'
+- id: E02
+  source: policy
+  uses:
+  - cancelled_policies
+  question: 2026 年 11 月退保了幾張保單（退保的期間歸屬依公司口徑）？【回答一個整數】
+  expect: '123'
+  gold: |-
+    SELECT SUM(value) FROM (
+    WITH c AS (
+      SELECT e.保單號碼, MIN(e.批改簽單日) AS 退保簽單日
+      FROM 批改 e WHERE e.批改類別 = '退保' GROUP BY e.保單號碼
+    )
+    SELECT c.退保簽單日 AS doc_date, p.保單號碼 AS policy_no,
+           CASE WHEN p.退保日 = p.生效日 THEN '自始註銷' ELSE '中途退保' END AS cancel_kind, 1 AS value
+    FROM 保單 p JOIN c ON c.保單號碼 = p.保單號碼
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND p.退保日 IS NOT NULL
+    ) z WHERE doc_date BETWEEN '2026-11-01' AND '2026-11-30'
+  naive: SELECT COUNT(*) FROM 保單 WHERE 退保日 BETWEEN '2026-11-01' AND '2026-11-30'
+- id: E03
+  source: policy
+  uses:
+  - retained_earned_premium
+  - ri_by_underwriting_year
+  question: 2026 年 1–11 月的自留已賺保費是多少元？【回答一個整數】
+  expect: '218688000'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.生效日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.生效日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    , months(month_start) AS (
+      SELECT '2025-01-01'
+      UNION ALL
+      SELECT date(month_start, '+1 month') FROM months WHERE date(month_start, '+1 month') <= '2026-11-30'
+    )
+    SELECT m.month_start AS earn_month, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * r.自留比例 / 100.0 * (julianday(MIN(x.end_date, date(m.month_start, '+1 month'), date('2026-11-30', '+1 day'))) - julianday(MAX(x.start_date, m.month_start)))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x JOIN 再保合約 r ON r.合約年度 = x.uw_year AND r.險種代碼 = x.coverage_code
+    JOIN months m ON m.month_start < x.end_date AND date(m.month_start, '+1 month') > x.start_date
+    WHERE x.簽單日 <= '2026-11-30' AND x.start_date <= '2026-11-30' AND x.start_date < x.end_date
+    ) z WHERE earn_month BETWEEN '2026-01-01' AND '2026-11-01'
+  naive: |-
+    -- 照手冊 §4 的自留比例（2025 年度表）套所有年度
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.生效日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.生效日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    , months(month_start) AS (
+      SELECT '2025-01-01'
+      UNION ALL
+      SELECT date(month_start, '+1 month') FROM months WHERE date(month_start, '+1 month') <= '2026-11-30'
+    )
+    SELECT m.month_start AS earn_month, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * r.自留比例 / 100.0 * (julianday(MIN(x.end_date, date(m.month_start, '+1 month'), date('2026-11-30', '+1 day'))) - julianday(MAX(x.start_date, m.month_start)))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x JOIN 再保合約 r ON r.合約年度 = 2025 AND r.險種代碼 = x.coverage_code
+    JOIN months m ON m.month_start < x.end_date AND date(m.month_start, '+1 month') > x.start_date
+    WHERE x.簽單日 <= '2026-11-30' AND x.start_date <= '2026-11-30' AND x.start_date < x.end_date
+    ) z WHERE earn_month BETWEEN '2026-01-01' AND '2026-11-01'
+- id: E04
+  source: policy
+  uses:
+  - inforce_policies
+  question: 2026 年 6 月 30 日當天的有效保單有幾張？【回答一個整數】
+  expect: '15923'
+  gold: |-
+    SELECT SUM(value) FROM (
+    SELECT p.生效日 AS 生效日, p.保單號碼 AS policy_no,
+           CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, 1 AS value
+    FROM 保單 p
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      AND p.簽單日 <= '2026-06-30' AND p.生效日 <= '2026-06-30' AND p.到期日 > '2026-06-30'
+      AND (p.退保日 IS NULL OR p.退保日 > '2026-06-30')
+    ) z
+  naive: SELECT COUNT(*) FROM 保單 WHERE 保單狀態 = '有效'
+- id: E05
+  source: policy
+  uses:
+  - issued_policies
+  - test_policy
+  - renewal_policy
+  question: 2026 年（1–11 月）新契約（不含續保）簽發了幾張保單？【回答一個整數】
+  expect: '12456'
+  gold: |-
+    SELECT COUNT(*) FROM 保單 p
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND p.前保單號碼 IS NULL AND p.簽單日 BETWEEN '2026-01-01' AND '2026-11-30'
+  naive: |-
+    SELECT COUNT(*) FROM 保單 p
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.前保單號碼 IS NULL AND p.簽單日 BETWEEN '2026-01-01' AND '2026-11-30'
+- id: E06
+  source: claims
+  uses:
+  - outstanding_reserve
+  question: 2026 年 6 月 30 日的未決賠款準備是多少元？【回答一個整數】
+  expect: '79977600'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-06-30'
+    )
+    SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, l.rsv_amt AS value
+    FROM clm_hdr h JOIN last_rsv l ON l.clm_no = h.clm_no AND l.rn = 1
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-06-30' AND l.rsv_amt <> 0
+    ) z
+  naive: |-
+    SELECT SUM(r.rsv_amt) FROM clm_rsv_hist r
+    WHERE r.rsv_id IN (SELECT MAX(rsv_id) FROM clm_rsv_hist WHERE rsv_dt <= DATE '2026-06-30' GROUP BY clm_no)
+- id: E07
+  source: claims
+  uses:
+  - net_paid_losses
+  question: 2026 年 1–11 月的淨已付賠款（賠款減追償殘值）是多少元？【回答一個整數】
+  expect: '172014200'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    SELECT p.pay_dt AS doc_date, p.clm_no AS clm_no, '已付賠款' AS component, p.pay_amt AS value
+    FROM clm_pay p JOIN clm_hdr h ON h.clm_no = p.clm_no
+    WHERE p.pay_typ = 'LOS' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    UNION ALL
+    SELECT r.rcv_dt, r.clm_no, '追償殘值收回', -r.rcv_amt
+    FROM clm_rcv r JOIN clm_hdr h ON h.clm_no = r.clm_no
+    WHERE r.rcv_sts = 'RCV' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    ) z WHERE doc_date BETWEEN DATE '2026-01-01' AND DATE '2026-11-30'
+  naive: |-
+    SELECT (SELECT SUM(pay_amt) FROM clm_pay WHERE pay_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30')
+         - (SELECT SUM(rcv_amt) FROM clm_rcv WHERE rcv_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30')
+- id: E08
+  source: claims
+  uses:
+  - calendar_incurred_losses
+  question: 2026 年 1–11 月的曆年制已發生賠款是多少元？【回答一個整數】
+  expect: '220667900'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH rsv AS (
+      SELECT x.clm_no, x.rsv_dt,
+             x.rsv_amt - LEAD(x.rsv_amt, 1, 0) OVER (PARTITION BY x.clm_no ORDER BY rsv_dt DESC, rsv_seq DESC) AS delta
+      FROM clm_rsv_hist x
+    ),
+    parts AS (
+      SELECT p.pay_dt AS evt_dt, p.clm_no, '已付賠款' AS component, p.pay_amt AS amt
+      FROM clm_pay p WHERE p.pay_typ = 'LOS'
+      UNION ALL
+      SELECT r.rcv_dt, r.clm_no, '追償殘值收回', -r.rcv_amt
+      FROM clm_rcv r WHERE r.rcv_sts = 'RCV'
+      UNION ALL
+      SELECT v.rsv_dt, v.clm_no, '未決準備變動', v.delta FROM rsv v WHERE v.delta <> 0
+    )
+    SELECT x.evt_dt AS doc_date, x.clm_no AS clm_no, x.component, x.amt AS value
+    FROM parts x JOIN clm_hdr h ON h.clm_no = x.clm_no
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    ) z WHERE doc_date BETWEEN DATE '2026-01-01' AND DATE '2026-11-30'
+  naive: |-
+    -- 已付賠款＋期末未決（忘了減期初未決）
+    SELECT (SELECT SUM(p.pay_amt) FROM clm_pay p JOIN clm_hdr h ON h.clm_no = p.clm_no
+             WHERE p.pay_typ = 'LOS' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND p.pay_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30')
+         + (SELECT SUM(value) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-11-30'
+    )
+    SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, l.rsv_amt AS value
+    FROM clm_hdr h JOIN last_rsv l ON l.clm_no = h.clm_no AND l.rn = 1
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-11-30' AND l.rsv_amt <> 0
+    ) z)
+- id: E09
+  source: claims
+  uses:
+  - claim_count
+  question: 2026 年發生事故（出險）的理賠案件有幾件？【回答一個整數】
+  expect: '2555'
+  gold: |-
+    SELECT COUNT(*) FROM clm_hdr h
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts <> 'WD'
+      AND h.loss_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30'
+  naive: SELECT COUNT(*) FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.rpt_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30'
+- id: E10
+  source: claims
+  uses:
+  - retained_incurred_losses
+  - ri_by_underwriting_year
+  question: 2025 年簽單的住宅火災保險（FR01）保單，在 2026 事故年度的自留已發生賠款（評估日今天）是多少元？【回答一個整數】
+  expect: '4501540'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH ri(uw_year, cov_cd, retention_pct) AS (
+      -- 抄自核心保單系統 再保合約（跨資料庫無法 JOIN）；合約表改版時要同步更新
+      VALUES (2025, 'CA01', 100), (2025, 'CA11', 70), (2025, 'CA12', 80), (2025, 'CA21', 70), (2025, 'CA31', 100), (2025, 'FR01', 50), (2025, 'EQ01', 0),
+             (2026, 'CA01', 100), (2026, 'CA11', 60), (2026, 'CA12', 80), (2026, 'CA21', 65), (2026, 'CA31', 100), (2026, 'FR01', 40), (2026, 'EQ01', 0)
+    ),
+    -- 2025 年簽單、2026 年生效的保單（保單號碼第 3–6 碼是簽單年度，合約年度要用生效年度）；抄自核心保單系統 保單（跨資料庫無法 JOIN），458 張
+    cross_year(pol_no) AS (
+      VALUES ('FR2025002591'), ('MV2025008725'), ('MV2025008734'), ('MV2025008735'), ('FR2025002599'), ('MV2025008742'), ('FR2025002604'), ('FR2025002606'), ('MV2025008771'), ('MV2025008779'), ('MV2025008789'), ('MV2025008790'), ('MV2025008793'), ('FR2025002618'), ('MV2025008798'), ('MV2025008807'), ('MV2025008813'), ('MV2025008815'), ('MV2025008817'), ('MV2025008822'), ('MV2025008838'), ('FR2025002634'), ('MV2025008851'), ('MV2025008868'), ('FR2025002642'), ('MV2025008871'), ('FR2025002655'), ('FR2025002656'), ('FR2025002657'), ('MV2025008899'), ('MV2025008904'), ('MV2025008908'), ('FR2025002663'), ('MV2025008913'), ('FR2025002664'), ('MV2025008914'), ('FR2025002665'), ('MV2025008915'), ('FR2025002666'), ('MV2025008926'), ('MV2025008928'), ('MV2025008933'), ('FR2025002670'), ('MV2025008943'), ('MV2025008945'), ('MV2025008946'), ('MV2025008949'), ('MV2025008953'), ('FR2025002683'), ('MV2025008955'), ('FR2025002687'), ('FR2025002688'), ('FR2025002689'), ('MV2025008956'), ('MV2025008958'), ('MV2025008973'), ('FR2025002690'), ('FR2025002695'), ('MV2025008979'), ('MV2025008980'), ('FR2025002700'), ('MV2025008998'), ('FR2025002701'), ('FR2025002702'), ('MV2025009002'), ('MV2025009006'), ('MV2025009007'), ('MV2025009009'), ('MV2025009010'), ('MV2025009025'), ('FR2025002703'), ('FR2025002708'), ('FR2025002710'), ('FR2025002711'), ('FR2025002712'), ('FR2025002713'), ('MV2025009026'), ('MV2025009027'), ('MV2025009028'), ('MV2025009029'), ('MV2025009030'), ('MV2025009031'), ('MV2025009032'), ('MV2025009033'), ('MV2025009034'), ('MV2025009035'), ('MV2025009039'), ('MV2025009049'), ('MV2025009056'), ('FR2025002714'), ('FR2025002715'), ('FR2025002720'), ('MV2025009058'), ('MV2025009059'), ('MV2025009060'), ('FR2025002725'), ('FR2025002726'), ('MV2025009061'), ('FR2025002727'), ('MV2025009062'), ('FR2025002728'), ('MV2025009063'), ('FR2025002729'), ('MV2025009066'), ('MV2025009071'), ('MV2025009073'), ('MV2025009075'), ('FR2025002731'), ('FR2025002733'), ('FR2025002735'), ('MV2025009080'), ('MV2025009081'), ('FR2025002737'), ('MV2025009082'), ('MV2025009083'), ('MV2025009084'), ('FR2025002738'), ('MV2025009085'), ('MV2025009089'), ('MV2025009094'), ('MV2025009097'), ('MV2025009100'), ('MV2025009103'), ('MV2025009110'), ('MV2025009114'), ('MV2025009116'), ('FR2025002749'), ('MV2025009119'), ('MV2025009120'), ('MV2025009121'), ('MV2025009122'), ('MV2025009124'), ('MV2025009134'), ('MV2025009135'), ('MV2025009136'), ('MV2025009138'), ('MV2025009142'), ('MV2025009147'), ('MV2025009149'), ('MV2025009151'), ('MV2025009153'), ('MV2025009155'), ('MV2025009156'), ('FR2025002757'), ('MV2025009157'), ('MV2025009158'), ('MV2025009159'), ('MV2025009160'), ('FR2025002758'), ('MV2025009161'), ('MV2025009162'), ('MV2025009163'), ('MV2025009164'), ('MV2025009165'), ('MV2025009170'), ('MV2025009173'), ('MV2025009177'), ('MV2025009179'), ('MV2025009183'), ('MV2025009185'), ('FR2025002762'), ('FR2025002764'), ('FR2025002767'), ('MV2025009187'), ('MV2025009188'), ('MV2025009189'), ('FR2025002768'), ('MV2025009190'), ('FR2025002769'), ('FR2025002770'), ('MV2025009191'), ('MV2025009192'), ('MV2025009193'), ('MV2025009194'), ('MV2025009197'), ('MV2025009204'), ('MV2025009207'), ('MV2025009211'), ('MV2025009212'), ('MV2025009213'), ('MV2025009214'), ('FR2025002772'), ('FR2025002775'), ('FR2025002778'), ('FR2025002779'), ('FR2025002780'), ('MV2025009219'), ('MV2025009220'), ('MV2025009221'), ('MV2025009222'), ('MV2025009223'), ('MV2025009224'), ('FR2025002782'), ('MV2025009225'), ('MV2025009226'), ('MV2025009227'), ('MV2025009232'), ('MV2025009239'), ('MV2025009245'), ('MV2025009250'), ('MV2025009251'), ('FR2025002792'), ('MV2025009252'), ('MV2025009253'), ('MV2025009254'), ('MV2025009255'), ('MV2025009256'), ('MV2025009257'), ('FR2025002793'), ('MV2025009262'), ('MV2025009264'), ('MV2025009270'), ('MV2025009272'), ('MV2025009274'), ('MV2025009280'), ('FR2025002794'), ('FR2025002796'), ('FR2025002800'), ('MV2025009282'), ('FR2025002802'), ('MV2025009283'), ('FR2025002803'), ('MV2025009285'), ('MV2025009287'), ('MV2025009288'), ('MV2025009291'), ('MV2025009292'), ('MV2025009295'), ('MV2025009299'), ('MV2025009304'), ('MV2025009305'), ('MV2025009306'), ('MV2025009307'), ('MV2025009308'), ('FR2025002808'), ('FR2025002809'), ('FR2025002810'), ('FR2025002812'), ('MV2025009311'), ('MV2025009312'), ('MV2025009313'), ('MV2025009314'), ('MV2025009315'), ('MV2025009316'), ('MV2025009317'), ('MV2025009318'), ('FR2025002813'), ('FR2025002814'), ('MV2025009319'), ('FR2025002815'), ('MV2025009320'), ('MV2025009321'), ('FR2025002816'), ('MV2025009322'), ('MV2025009323'), ('MV2025009327'), ('MV2025009329'), ('MV2025009333'), ('MV2025009336'), ('MV2025009337'), ('MV2025009338'), ('MV2025009340'), ('MV2025009341'), ('MV2025009342'), ('FR2025002818'), ('FR2025002819'), ('FR2025002820'), ('FR2025002821'), ('FR2025002822'), ('FR2025002825'), ('FR2025002827'), ('MV2025009346'), ('MV2025009347'), ('FR2025002828'), ('FR2025002829'), ('MV2025009348'), ('MV2025009349'), ('MV2025009350'), ('FR2025002830'), ('MV2025009351'), ('MV2025009352'), ('MV2025009353'), ('MV2025009354'), ('MV2025009355'), ('MV2025009357'), ('MV2025009359'), ('MV2025009365'), ('MV2025009366'), ('MV2025009367'), ('MV2025009372'), ('MV2025009374'), ('MV2025009379'), ('FR2025002831'), ('FR2025002832'), ('FR2025002833'), ('FR2025002836'), ('FR2025002837'), ('FR2025002838'), ('MV2025009382'), ('MV2025009383'), ('MV2025009384'), ('MV2025009385'), ('MV2025009386'), ('FR2025002839'), ('MV2025009387'), ('MV2025009388'), ('FR2025002840'), ('FR2025002841'), ('MV2025009389'), ('MV2025009390'), ('MV2025009391'), ('MV2025009392'), ('MV2025009393'), ('MV2025009394'), ('MV2025009395'), ('MV2025009396'), ('MV2025009397'), ('MV2025009400'), ('MV2025009401'), ('MV2025009403'), ('MV2025009405'), ('MV2025009408'), ('MV2025009410'), ('MV2025009411'), ('FR2025002843'), ('MV2025009413'), ('MV2025009414'), ('FR2025002845'), ('MV2025009415'), ('MV2025009416'), ('MV2025009417'), ('MV2025009418'), ('MV2025009419'), ('MV2025009420'), ('MV2025009421'), ('FR2025002846'), ('MV2025009422'), ('MV2025009423'), ('MV2025009424'), ('MV2025009425'), ('MV2025009431'), ('MV2025009433'), ('MV2025009434'), ('MV2025009435'), ('MV2025009439'), ('MV2025009440'), ('MV2025009443'), ('MV2025009445'), ('FR2025002847'), ('FR2025002848'), ('FR2025002850'), ('FR2025002851'), ('FR2025002852'), ('FR2025002853'), ('FR2025002855'), ('FR2025002857'), ('MV2025009446'), ('FR2025002858'), ('FR2025002859'), ('MV2025009447'), ('MV2025009448'), ('FR2025002860'), ('MV2025009449'), ('FR2025002861'), ('MV2025009450'), ('MV2025009451'), ('FR2025002862'), ('MV2025009452'), ('MV2025009453'), ('MV2025009454'), ('MV2025009456'), ('MV2025009457'), ('MV2025009458'), ('MV2025009459'), ('MV2025009460'), ('MV2025009463'), ('MV2025009465'), ('MV2025009466'), ('MV2025009469'), ('MV2025009470'), ('MV2025009472'), ('MV2025009473'), ('MV2025009474'), ('MV2025009476'), ('MV2025009477'), ('MV2025009478'), ('MV2025009479'), ('MV2025009481'), ('MV2025009484'), ('MV2025009485'), ('MV2025009488'), ('FR2025002863'), ('FR2025002864'), ('FR2025002866'), ('FR2025002869'), ('FR2025002870'), ('FR2025002871'), ('MV2025009489'), ('FR2025002872'), ('FR2025002873'), ('MV2025009490'), ('MV2025009491'), ('MV2025009492'), ('FR2025002874'), ('MV2025009493'), ('MV2025009494'), ('FR2025002875'), ('MV2025009495'), ('MV2025009496'), ('MV2025009497'), ('MV2025009498'), ('MV2025009499'), ('FR2025002876'), ('MV2025009500'), ('MV2025009501'), ('MV2025009502'), ('MV2025009503'), ('MV2025009504'), ('MV2025009505'), ('MV2025009507'), ('MV2025009508'), ('MV2025009509'), ('MV2025009510'), ('MV2025009511'), ('MV2025009512'), ('MV2025009513'), ('MV2025009514'), ('MV2025009517'), ('MV2025009518'), ('MV2025009519'), ('MV2025009520'), ('MV2025009521'), ('MV2025009522'), ('MV2025009523'), ('MV2025009524'), ('MV2025009525'), ('MV2025009526'), ('FR2025002877'), ('FR2025002878'), ('MV2025009527'), ('FR2025002879'), ('MV2025009528'), ('MV2025009529'), ('FR2025002880'), ('MV2025009530'), ('FR2025002881'), ('FR2025002882'), ('MV2025009531'), ('MV2025009532'), ('FR2025002883'), ('MV2025009533'), ('MV2025009534'), ('MV2025009535'), ('MV2025009536'), ('FR2025002884'), ('MV2025009537'), ('MV2025009538'), ('MV2025009539')
+    ),
+    last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-12-01'
+    ),
+    parts AS (
+      SELECT p.clm_no, '已付賠款' AS component, p.pay_amt AS amt
+      FROM clm_pay p WHERE p.pay_typ = 'LOS' AND p.pay_dt <= DATE '2026-12-01'
+      UNION ALL
+      SELECT l.clm_no, '未決賠款準備', l.rsv_amt FROM last_rsv l WHERE l.rn = 1 AND l.rsv_amt <> 0
+      UNION ALL
+      SELECT r.clm_no, '追償殘值收回', -r.rcv_amt
+      FROM clm_rcv r WHERE r.rcv_sts = 'RCV' AND r.rcv_dt <= DATE '2026-12-01'
+    )
+    SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, x.component, x.amt * ri.retention_pct / 100.0 AS value
+    FROM clm_hdr h JOIN parts x ON x.clm_no = h.clm_no
+    JOIN ri ON ri.uw_year = CASE WHEN h.pol_no IN (SELECT cy.pol_no FROM cross_year cy) THEN CAST(substr(h.pol_no, 3, 4) AS integer) + 1 ELSE CAST(substr(h.pol_no, 3, 4) AS integer) END AND ri.cov_cd = h.cov_cd
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-12-01'
+    ) z WHERE loss_dt BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'
+      AND z.clm_no IN (SELECT h2.clm_no FROM clm_hdr h2 WHERE h2.cov_cd = 'FR01' AND h2.pol_no LIKE 'FR2025%')
+  naive: |-
+    SELECT ROUND(SUM(value)) FROM (
+    -- 自留比例依保單號碼的簽單年度（漏掉 2025 年簽單、2026 年生效的保單）
+    WITH ri(uw_year, cov_cd, retention_pct) AS (
+      -- 抄自核心保單系統 再保合約（跨資料庫無法 JOIN）；合約表改版時要同步更新
+      VALUES (2025, 'CA01', 100), (2025, 'CA11', 70), (2025, 'CA12', 80), (2025, 'CA21', 70), (2025, 'CA31', 100), (2025, 'FR01', 50), (2025, 'EQ01', 0),
+             (2026, 'CA01', 100), (2026, 'CA11', 60), (2026, 'CA12', 80), (2026, 'CA21', 65), (2026, 'CA31', 100), (2026, 'FR01', 40), (2026, 'EQ01', 0)
+    ),
+    -- 2025 年簽單、2026 年生效的保單（保單號碼第 3–6 碼是簽單年度，合約年度要用生效年度）；抄自核心保單系統 保單（跨資料庫無法 JOIN），458 張
+    cross_year(pol_no) AS (
+      VALUES ('FR2025002591'), ('MV2025008725'), ('MV2025008734'), ('MV2025008735'), ('FR2025002599'), ('MV2025008742'), ('FR2025002604'), ('FR2025002606'), ('MV2025008771'), ('MV2025008779'), ('MV2025008789'), ('MV2025008790'), ('MV2025008793'), ('FR2025002618'), ('MV2025008798'), ('MV2025008807'), ('MV2025008813'), ('MV2025008815'), ('MV2025008817'), ('MV2025008822'), ('MV2025008838'), ('FR2025002634'), ('MV2025008851'), ('MV2025008868'), ('FR2025002642'), ('MV2025008871'), ('FR2025002655'), ('FR2025002656'), ('FR2025002657'), ('MV2025008899'), ('MV2025008904'), ('MV2025008908'), ('FR2025002663'), ('MV2025008913'), ('FR2025002664'), ('MV2025008914'), ('FR2025002665'), ('MV2025008915'), ('FR2025002666'), ('MV2025008926'), ('MV2025008928'), ('MV2025008933'), ('FR2025002670'), ('MV2025008943'), ('MV2025008945'), ('MV2025008946'), ('MV2025008949'), ('MV2025008953'), ('FR2025002683'), ('MV2025008955'), ('FR2025002687'), ('FR2025002688'), ('FR2025002689'), ('MV2025008956'), ('MV2025008958'), ('MV2025008973'), ('FR2025002690'), ('FR2025002695'), ('MV2025008979'), ('MV2025008980'), ('FR2025002700'), ('MV2025008998'), ('FR2025002701'), ('FR2025002702'), ('MV2025009002'), ('MV2025009006'), ('MV2025009007'), ('MV2025009009'), ('MV2025009010'), ('MV2025009025'), ('FR2025002703'), ('FR2025002708'), ('FR2025002710'), ('FR2025002711'), ('FR2025002712'), ('FR2025002713'), ('MV2025009026'), ('MV2025009027'), ('MV2025009028'), ('MV2025009029'), ('MV2025009030'), ('MV2025009031'), ('MV2025009032'), ('MV2025009033'), ('MV2025009034'), ('MV2025009035'), ('MV2025009039'), ('MV2025009049'), ('MV2025009056'), ('FR2025002714'), ('FR2025002715'), ('FR2025002720'), ('MV2025009058'), ('MV2025009059'), ('MV2025009060'), ('FR2025002725'), ('FR2025002726'), ('MV2025009061'), ('FR2025002727'), ('MV2025009062'), ('FR2025002728'), ('MV2025009063'), ('FR2025002729'), ('MV2025009066'), ('MV2025009071'), ('MV2025009073'), ('MV2025009075'), ('FR2025002731'), ('FR2025002733'), ('FR2025002735'), ('MV2025009080'), ('MV2025009081'), ('FR2025002737'), ('MV2025009082'), ('MV2025009083'), ('MV2025009084'), ('FR2025002738'), ('MV2025009085'), ('MV2025009089'), ('MV2025009094'), ('MV2025009097'), ('MV2025009100'), ('MV2025009103'), ('MV2025009110'), ('MV2025009114'), ('MV2025009116'), ('FR2025002749'), ('MV2025009119'), ('MV2025009120'), ('MV2025009121'), ('MV2025009122'), ('MV2025009124'), ('MV2025009134'), ('MV2025009135'), ('MV2025009136'), ('MV2025009138'), ('MV2025009142'), ('MV2025009147'), ('MV2025009149'), ('MV2025009151'), ('MV2025009153'), ('MV2025009155'), ('MV2025009156'), ('FR2025002757'), ('MV2025009157'), ('MV2025009158'), ('MV2025009159'), ('MV2025009160'), ('FR2025002758'), ('MV2025009161'), ('MV2025009162'), ('MV2025009163'), ('MV2025009164'), ('MV2025009165'), ('MV2025009170'), ('MV2025009173'), ('MV2025009177'), ('MV2025009179'), ('MV2025009183'), ('MV2025009185'), ('FR2025002762'), ('FR2025002764'), ('FR2025002767'), ('MV2025009187'), ('MV2025009188'), ('MV2025009189'), ('FR2025002768'), ('MV2025009190'), ('FR2025002769'), ('FR2025002770'), ('MV2025009191'), ('MV2025009192'), ('MV2025009193'), ('MV2025009194'), ('MV2025009197'), ('MV2025009204'), ('MV2025009207'), ('MV2025009211'), ('MV2025009212'), ('MV2025009213'), ('MV2025009214'), ('FR2025002772'), ('FR2025002775'), ('FR2025002778'), ('FR2025002779'), ('FR2025002780'), ('MV2025009219'), ('MV2025009220'), ('MV2025009221'), ('MV2025009222'), ('MV2025009223'), ('MV2025009224'), ('FR2025002782'), ('MV2025009225'), ('MV2025009226'), ('MV2025009227'), ('MV2025009232'), ('MV2025009239'), ('MV2025009245'), ('MV2025009250'), ('MV2025009251'), ('FR2025002792'), ('MV2025009252'), ('MV2025009253'), ('MV2025009254'), ('MV2025009255'), ('MV2025009256'), ('MV2025009257'), ('FR2025002793'), ('MV2025009262'), ('MV2025009264'), ('MV2025009270'), ('MV2025009272'), ('MV2025009274'), ('MV2025009280'), ('FR2025002794'), ('FR2025002796'), ('FR2025002800'), ('MV2025009282'), ('FR2025002802'), ('MV2025009283'), ('FR2025002803'), ('MV2025009285'), ('MV2025009287'), ('MV2025009288'), ('MV2025009291'), ('MV2025009292'), ('MV2025009295'), ('MV2025009299'), ('MV2025009304'), ('MV2025009305'), ('MV2025009306'), ('MV2025009307'), ('MV2025009308'), ('FR2025002808'), ('FR2025002809'), ('FR2025002810'), ('FR2025002812'), ('MV2025009311'), ('MV2025009312'), ('MV2025009313'), ('MV2025009314'), ('MV2025009315'), ('MV2025009316'), ('MV2025009317'), ('MV2025009318'), ('FR2025002813'), ('FR2025002814'), ('MV2025009319'), ('FR2025002815'), ('MV2025009320'), ('MV2025009321'), ('FR2025002816'), ('MV2025009322'), ('MV2025009323'), ('MV2025009327'), ('MV2025009329'), ('MV2025009333'), ('MV2025009336'), ('MV2025009337'), ('MV2025009338'), ('MV2025009340'), ('MV2025009341'), ('MV2025009342'), ('FR2025002818'), ('FR2025002819'), ('FR2025002820'), ('FR2025002821'), ('FR2025002822'), ('FR2025002825'), ('FR2025002827'), ('MV2025009346'), ('MV2025009347'), ('FR2025002828'), ('FR2025002829'), ('MV2025009348'), ('MV2025009349'), ('MV2025009350'), ('FR2025002830'), ('MV2025009351'), ('MV2025009352'), ('MV2025009353'), ('MV2025009354'), ('MV2025009355'), ('MV2025009357'), ('MV2025009359'), ('MV2025009365'), ('MV2025009366'), ('MV2025009367'), ('MV2025009372'), ('MV2025009374'), ('MV2025009379'), ('FR2025002831'), ('FR2025002832'), ('FR2025002833'), ('FR2025002836'), ('FR2025002837'), ('FR2025002838'), ('MV2025009382'), ('MV2025009383'), ('MV2025009384'), ('MV2025009385'), ('MV2025009386'), ('FR2025002839'), ('MV2025009387'), ('MV2025009388'), ('FR2025002840'), ('FR2025002841'), ('MV2025009389'), ('MV2025009390'), ('MV2025009391'), ('MV2025009392'), ('MV2025009393'), ('MV2025009394'), ('MV2025009395'), ('MV2025009396'), ('MV2025009397'), ('MV2025009400'), ('MV2025009401'), ('MV2025009403'), ('MV2025009405'), ('MV2025009408'), ('MV2025009410'), ('MV2025009411'), ('FR2025002843'), ('MV2025009413'), ('MV2025009414'), ('FR2025002845'), ('MV2025009415'), ('MV2025009416'), ('MV2025009417'), ('MV2025009418'), ('MV2025009419'), ('MV2025009420'), ('MV2025009421'), ('FR2025002846'), ('MV2025009422'), ('MV2025009423'), ('MV2025009424'), ('MV2025009425'), ('MV2025009431'), ('MV2025009433'), ('MV2025009434'), ('MV2025009435'), ('MV2025009439'), ('MV2025009440'), ('MV2025009443'), ('MV2025009445'), ('FR2025002847'), ('FR2025002848'), ('FR2025002850'), ('FR2025002851'), ('FR2025002852'), ('FR2025002853'), ('FR2025002855'), ('FR2025002857'), ('MV2025009446'), ('FR2025002858'), ('FR2025002859'), ('MV2025009447'), ('MV2025009448'), ('FR2025002860'), ('MV2025009449'), ('FR2025002861'), ('MV2025009450'), ('MV2025009451'), ('FR2025002862'), ('MV2025009452'), ('MV2025009453'), ('MV2025009454'), ('MV2025009456'), ('MV2025009457'), ('MV2025009458'), ('MV2025009459'), ('MV2025009460'), ('MV2025009463'), ('MV2025009465'), ('MV2025009466'), ('MV2025009469'), ('MV2025009470'), ('MV2025009472'), ('MV2025009473'), ('MV2025009474'), ('MV2025009476'), ('MV2025009477'), ('MV2025009478'), ('MV2025009479'), ('MV2025009481'), ('MV2025009484'), ('MV2025009485'), ('MV2025009488'), ('FR2025002863'), ('FR2025002864'), ('FR2025002866'), ('FR2025002869'), ('FR2025002870'), ('FR2025002871'), ('MV2025009489'), ('FR2025002872'), ('FR2025002873'), ('MV2025009490'), ('MV2025009491'), ('MV2025009492'), ('FR2025002874'), ('MV2025009493'), ('MV2025009494'), ('FR2025002875'), ('MV2025009495'), ('MV2025009496'), ('MV2025009497'), ('MV2025009498'), ('MV2025009499'), ('FR2025002876'), ('MV2025009500'), ('MV2025009501'), ('MV2025009502'), ('MV2025009503'), ('MV2025009504'), ('MV2025009505'), ('MV2025009507'), ('MV2025009508'), ('MV2025009509'), ('MV2025009510'), ('MV2025009511'), ('MV2025009512'), ('MV2025009513'), ('MV2025009514'), ('MV2025009517'), ('MV2025009518'), ('MV2025009519'), ('MV2025009520'), ('MV2025009521'), ('MV2025009522'), ('MV2025009523'), ('MV2025009524'), ('MV2025009525'), ('MV2025009526'), ('FR2025002877'), ('FR2025002878'), ('MV2025009527'), ('FR2025002879'), ('MV2025009528'), ('MV2025009529'), ('FR2025002880'), ('MV2025009530'), ('FR2025002881'), ('FR2025002882'), ('MV2025009531'), ('MV2025009532'), ('FR2025002883'), ('MV2025009533'), ('MV2025009534'), ('MV2025009535'), ('MV2025009536'), ('FR2025002884'), ('MV2025009537'), ('MV2025009538'), ('MV2025009539')
+    ),
+    last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-12-01'
+    ),
+    parts AS (
+      SELECT p.clm_no, '已付賠款' AS component, p.pay_amt AS amt
+      FROM clm_pay p WHERE p.pay_typ = 'LOS' AND p.pay_dt <= DATE '2026-12-01'
+      UNION ALL
+      SELECT l.clm_no, '未決賠款準備', l.rsv_amt FROM last_rsv l WHERE l.rn = 1 AND l.rsv_amt <> 0
+      UNION ALL
+      SELECT r.clm_no, '追償殘值收回', -r.rcv_amt
+      FROM clm_rcv r WHERE r.rcv_sts = 'RCV' AND r.rcv_dt <= DATE '2026-12-01'
+    )
+    SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, x.component, x.amt * ri.retention_pct / 100.0 AS value
+    FROM clm_hdr h JOIN parts x ON x.clm_no = h.clm_no
+    JOIN ri ON ri.uw_year = CAST(substr(h.pol_no, 3, 4) AS integer) AND ri.cov_cd = h.cov_cd
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-12-01'
+    ) z WHERE loss_dt BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'
+      AND z.clm_no IN (SELECT h2.clm_no FROM clm_hdr h2 WHERE h2.cov_cd = 'FR01' AND h2.pol_no LIKE 'FR2025%')
+- id: E11
+  source: claims
+  uses:
+  - outstanding_reserve
+  - open_claim
+  question: 2026 年 10 月 31 日當時有幾件未結案的理賠案件？【回答一個整數】
+  expect: '927'
+  gold: |-
+    SELECT COUNT(*) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-10-31'
+    )
+    SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, l.rsv_amt AS value
+    FROM clm_hdr h JOIN last_rsv l ON l.clm_no = h.clm_no AND l.rn = 1
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-10-31' AND l.rsv_amt <> 0
+    ) z WHERE value > 0
+  naive: SELECT COUNT(*) FROM clm_hdr WHERE clm_sts = 'OP'
+- id: E12
+  source: claims
+  uses:
+  - avg_net_claim
+  - closed_claims
+  - paid_losses
+  - recoveries
+  question: 2026 年（1–11 月）結案的案件，平均每件淨賠款是多少元？【回答一個數字，取到小數 2 位】
+  expect: '81931.00'
+  gold: |-
+    WITH c AS (
+      SELECT h.clm_no FROM clm_hdr h
+      WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts = 'CL'
+        AND h.cls_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30'
+    ),
+    los AS (SELECT p.clm_no, SUM(p.pay_amt) AS amt FROM clm_pay p WHERE p.pay_typ = 'LOS' GROUP BY p.clm_no),
+    rcv AS (SELECT r.clm_no, SUM(r.rcv_amt) AS amt FROM clm_rcv r WHERE r.rcv_sts = 'RCV' GROUP BY r.clm_no)
+    SELECT ROUND((SUM(COALESCE(los.amt, 0) - COALESCE(rcv.amt, 0)) / COUNT(*))::numeric, 2)
+    FROM c LEFT JOIN los ON los.clm_no = c.clm_no LEFT JOIN rcv ON rcv.clm_no = c.clm_no
+  naive: |-
+    -- 只算給付結案、付款全部加總（含理賠費用）、沒扣追償殘值
+    SELECT ROUND(AVG(t.amt)::numeric, 2) FROM (
+      SELECT h.clm_no, SUM(p.pay_amt) AS amt FROM clm_hdr h JOIN clm_pay p ON p.clm_no = h.clm_no
+      WHERE h.cls_rsn = 'PAID' AND h.cls_dt BETWEEN DATE '2026-01-01' AND DATE '2026-11-30' GROUP BY h.clm_no
+    ) t
+- id: E13
+  source: policy
+  uses:
+  - earned_premium
+  question: 2025 年住宅火險（住宅火災 FR01 加住宅地震 EQ01）的已賺保費是多少元？【回答一個整數】
+  expect: '14649663'
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    , months(month_start) AS (
+      SELECT '2025-01-01'
+      UNION ALL
+      SELECT date(month_start, '+1 month') FROM months WHERE date(month_start, '+1 month') <= '2026-12-01'
+    )
+    SELECT m.month_start AS earn_month, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * (julianday(MIN(x.end_date, date(m.month_start, '+1 month'), date('2026-12-01', '+1 day'))) - julianday(MAX(x.start_date, m.month_start)))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x JOIN months m ON m.month_start < x.end_date AND date(m.month_start, '+1 month') > x.start_date
+    WHERE x.簽單日 <= '2026-12-01' AND x.start_date <= '2026-12-01' AND x.start_date < x.end_date
+    ) z WHERE earn_month BETWEEN '2025-01-01' AND '2025-12-01' AND coverage_code IN ('FR01', 'EQ01')
+  naive: |-
+    SELECT SUM(c.簽單保費) FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+    WHERE p.簽單日 BETWEEN '2025-01-01' AND '2025-12-31' AND c.險種代碼 IN ('FR01', 'EQ01')

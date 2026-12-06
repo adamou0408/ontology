@@ -1,6 +1,6 @@
 id: cat_name
 name: 巨災事件名稱
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

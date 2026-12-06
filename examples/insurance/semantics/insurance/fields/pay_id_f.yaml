@@ -1,6 +1,6 @@
 id: pay_id_f
 name: 理賠付款.pay_id
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: claim_cause_link
 name: 理賠案件 → 出險原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: end_effective_date
 name: 批改生效日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

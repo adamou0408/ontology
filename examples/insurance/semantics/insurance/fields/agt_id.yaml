@@ -1,6 +1,6 @@
 id: agt_id
 name: 業務員主檔.業務員代號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

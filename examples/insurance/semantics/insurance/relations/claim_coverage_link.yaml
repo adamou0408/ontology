@@ -1,6 +1,6 @@
 id: claim_coverage_link
 name: 理賠案件 → 險種主檔（跨系統）
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

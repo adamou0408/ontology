@@ -1,6 +1,6 @@
 id: ins_gender
 name: 被保險人性別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

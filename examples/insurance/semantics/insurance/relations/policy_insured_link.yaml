@@ -1,6 +1,6 @@
 id: policy_insured_link
 name: 保單 → 被保險人
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

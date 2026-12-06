@@ -1,6 +1,6 @@
 id: hdr_close_reason
 name: 結案原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

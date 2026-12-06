@@ -1,6 +1,6 @@
 id: closed_claims
 name: 結案件數
-status: draft
+status: approved
 aliases:
 - 已結案件數
 - closed claims

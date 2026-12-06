@@ -1,6 +1,6 @@
 id: pol_plate_no
 name: 車牌號碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

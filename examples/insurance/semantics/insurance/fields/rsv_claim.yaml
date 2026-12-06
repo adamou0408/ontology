@@ -1,6 +1,6 @@
 id: rsv_claim
 name: 準備歷程的理賠案號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

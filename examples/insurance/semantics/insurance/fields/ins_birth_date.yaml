@@ -1,6 +1,6 @@
 id: ins_birth_date
 name: 被保險人出生日期
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

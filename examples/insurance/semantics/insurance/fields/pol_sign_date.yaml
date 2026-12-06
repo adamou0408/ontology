@@ -1,6 +1,6 @@
 id: pol_sign_date
 name: 保單簽單日
-status: draft
+status: approved
 aliases:
 - 出單日
 provenance:

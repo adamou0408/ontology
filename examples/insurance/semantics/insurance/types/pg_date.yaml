@@ -1,6 +1,6 @@
 id: pg_date
 name: 日期（資料庫 date）
-status: draft
+status: approved
 aliases:
 - 理賠系統日期
 provenance:

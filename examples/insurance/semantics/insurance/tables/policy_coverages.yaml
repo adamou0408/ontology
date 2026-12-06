@@ -1,6 +1,6 @@
 id: policy_coverages
 name: 保單險種明細
-status: draft
+status: approved
 aliases:
 - 保單險種表
 description: 簽單保費是 100% 全額保費；共保保單要乘本公司承保比例才是本公司部分。

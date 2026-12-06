@@ -1,6 +1,6 @@
 id: exclude_duplicate_claims
 name: 排除重複報案
-status: draft
+status: approved
 aliases:
 - 重複報案不算
 provenance:

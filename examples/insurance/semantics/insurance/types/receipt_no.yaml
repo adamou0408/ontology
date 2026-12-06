@@ -1,6 +1,6 @@
 id: receipt_no
 name: 收款單號
-status: draft
+status: approved
 aliases:
 - 收付單號
 - receipt number

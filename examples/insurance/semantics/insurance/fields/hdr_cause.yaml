@@ -1,6 +1,6 @@
 id: hdr_cause
 name: 理賠案件出險原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

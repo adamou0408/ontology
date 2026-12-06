@@ -1,6 +1,6 @@
 id: adj_name
 name: 理賠人員姓名
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

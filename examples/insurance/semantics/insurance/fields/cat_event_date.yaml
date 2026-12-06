@@ -1,6 +1,6 @@
 id: cat_event_date
 name: 巨災事件日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

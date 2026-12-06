@@ -1,6 +1,6 @@
 id: hdr_clm_no
 name: 理賠案件.clm_no
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

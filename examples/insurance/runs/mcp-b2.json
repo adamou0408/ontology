@@ -1,0 +1,142 @@
+[
+ {
+  "id": "I21",
+  "answer": [
+   [
+    "住火",
+    11989926
+   ],
+   [
+    "車險",
+    85490696
+   ]
+  ],
+  "sql": "compute(insurance.earned_premium, period=2026Q3, group_by=[cov_product_line])",
+  "note": "已賺保費（逐日攤提、本公司部分、排除測試件）。商品別用險種主檔商品別；改用保單商品別結果相同。"
+ },
+ {
+  "id": "I22",
+  "answer": [
+   [
+    "CA01",
+    6499700
+   ],
+   [
+    "CA11",
+    13232400
+   ],
+   [
+    "CA12",
+    1029000
+   ],
+   [
+    "CA21",
+    33448100
+   ],
+   [
+    "CA31",
+    2480500
+   ],
+   [
+    "EQ01",
+    18009900
+   ],
+   [
+    "FR01",
+    4570700
+   ]
+  ],
+  "sql": "compute(insurance.outstanding_reserve, period=20260531, group_by=[hdr_cov_cd])",
+  "note": "未決賠款準備存量，基準日 2026-05-31，每案取該日以前最後一筆（rsv_dt、rsv_seq），排除測試與重複報案。「結帳」語意層沒有定義（沒有入帳日或關帳日的概念），就當成 5/31 的快照。合計 79,270,300。"
+ },
+ {
+  "id": "I23",
+  "answer": [
+   [
+    66.39
+   ]
+  ],
+  "sql": "compute(insurance.calendar_incurred_losses, period=20260101..20261130, group_by=[hdr_lob_cd]) 取 MV=186,601,700；compute(insurance.earned_premium, period=20260101..20261130, group_by=[cov_product_line]) 取 車險=281,049,922.85；相除",
+  "note": "曆年制：淨已付（LOS−已收回追償殘值）＋11/30 未決−2025/12/31 未決。車險含強制險 CA01（題目說車險，不是任意車險）。理賠端用 lob_cd=MV，保費端用險種商品別＝車險。"
+ },
+ {
+  "id": "I24",
+  "answer": [
+   [
+    7777696,
+    0
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=2025, filters={coverage_code:[EQ01]})；compute(insurance.retained_written_premium, period=2025, filters={coverage_code:[EQ01]})",
+  "note": "「賣出」解讀為 2025 年簽單（依簽單日，含批改、乘本公司承保比例、排除測試件）。EQ01 全數分給住宅地震保險基金，自留比例 0，自留保費是 0。"
+ },
+ {
+  "id": "I25",
+  "answer": [
+   [
+    70
+   ]
+  ],
+  "sql": "query(claims): SELECT count(*) FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt BETWEEN '2026-01-01' AND '2026-11-30' AND h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31'",
+  "note": "報案件數口徑（含撤案 7 件；排除測試案與重複報案 4 件）。如果不含撤案是 63 件。compute 不能同時依報案日分期又篩事故日區間，所以改用 query。"
+ },
+ {
+  "id": "I26",
+  "answer": [
+   [
+    "直營",
+    23662420
+   ],
+   [
+    "經代",
+    21661600
+   ],
+   [
+    "銀行保代",
+    14056920
+   ]
+  ],
+  "sql": "compute(insurance.retained_incurred_losses, period=2025, filters={hdr_lob_cd:[MV]}, group_by=[hdr_pol_no])（945 張保單，合計 59,380,940）；再 query(policy): SELECT p.保單號碼, a.通路 FROM 保單 p JOIN 業務員 a ON a.業務員代號 = p.業務員代號 WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND p.保單號碼 IN (...945 張)，在本機依保單號碼對照後加總",
+  "note": "「淨已發生賠款」依語意層同義詞對到 retained_incurred_losses（自留，依保單生效年度對應合約比例）。事故年度 2025、車險 MV（含 CA01）、評估日：compute 用 2026-12-01（傳 as_of=2026-11-30 沒有效果），資料擷取到 11/30，結果應該一樣。如果「淨」只是指扣掉追償殘值的毛額：直營 30,582,100、經代 28,491,600、銀行保代 18,088,300（合計 77,162,000）。通路在保單系統、理賠在理賠系統，compute 不能跨系統，要分兩段做。"
+ },
+ {
+  "id": "I27",
+  "answer": [
+   [
+    -16700094
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=20260101..20261130, group_by=[entry_kind]) 取 批改",
+  "note": "簽單保費中的批改部分（加保、減保、退保；更正保費 0），依批改簽單日歸期，乘本公司承保比例，排除測試件。"
+ },
+ {
+  "id": "I28",
+  "answer": [
+   [
+    15
+   ]
+  ],
+  "sql": "query(claims): SELECT count(*) FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts='WD' AND h.cls_dt BETWEEN '2026-10-01' AND '2026-10-31'",
+  "note": "依撤案發生日（cls_dt；跟準備歷程 chg_rsn='撤案' 在 10 月的 15 案一致）。語意層的 withdrawn_claims 依報案日歸期：compute(withdrawn_claims, period=202610)=7（10 月報案、目前已撤案）。題目問「10 月份撤銷的」，所以用撤案日；這題不確定。"
+ },
+ {
+  "id": "I29",
+  "answer": [
+   [
+    52260
+   ]
+  ],
+  "sql": "query(claims): WITH c AS (SELECT h.clm_no FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts = 'CL' AND h.cls_rsn IN ('PAID','NIL') AND h.cls_dt BETWEEN '2026-01-01' AND '2026-11-30' AND h.cov_cd IN ('CA11','CA12')), pay AS (SELECT clm_no, SUM(pay_amt) amt FROM clm_pay p WHERE p.pay_typ = 'LOS' AND p.pay_dt <= '2026-11-30' GROUP BY clm_no), rcv AS (SELECT clm_no, SUM(rcv_amt) amt FROM clm_rcv r WHERE r.rcv_sts = 'RCV' AND r.rcv_dt <= '2026-11-30' GROUP BY clm_no) SELECT COUNT(*), SUM(COALESCE(pay.amt,0)-COALESCE(rcv.amt,0))/COUNT(*) FROM c LEFT JOIN pay ... LEFT JOIN rcv ...",
+  "note": "avg_net_claim 口徑：分母是結案件數 1,320（含 NIL 零結，不含撤案、重複報案、測試案；跟 compute(closed_claims) 一致）；分子是累計 LOS 78,105,200 減已收回追償殘值 9,122,000，等於 68,983,200。"
+ },
+ {
+  "id": "I30",
+  "answer": [
+   [
+    57.36
+   ]
+  ],
+  "sql": "compute(insurance.incurred_losses, period=2025, filters={hdr_cov_cd:[CA01]})=7,138,200 ÷ compute(insurance.earned_premium, period=2025, filters={coverage_code:[CA01]})=12,444,864.45",
+  "note": "事故年度損失率：2025 事故年度已發生（已付 LOS＋現時未決−已收回追償殘值，評估日今天）÷ 2025 曆年已賺保費。毛額，不是自留。"
+ }
+]

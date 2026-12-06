@@ -1,6 +1,6 @@
 id: claim_cat_link
 name: 理賠案件 → 巨災事件
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

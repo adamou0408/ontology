@@ -1,6 +1,6 @@
 id: refcov_code
 name: 理賠險種參照.cov_cd
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

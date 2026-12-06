@@ -1,6 +1,6 @@
 id: close_reason_code
 name: 結案原因代碼
-status: draft
+status: approved
 description: clm_hdr.cls_rsn。
 provenance:
 - source: conversation

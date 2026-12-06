@@ -1,0 +1,298 @@
+[
+ {
+  "id": "I01",
+  "answer": [
+   [
+    32460128
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=202610)",
+  "note": "簽單保費＝險種簽單保費依簽單日＋批改保費依批改簽單日，乘本公司承保比例，排除測試件。"
+ },
+ {
+  "id": "I02",
+  "answer": [
+   [
+    "車險",
+    114488866
+   ],
+   [
+    "住火",
+    14649663
+   ]
+  ],
+  "sql": "compute(insurance.earned_premium, period=2025, group_by=[cov_product_line])",
+  "note": "已賺保費逐日攤提，基準日 2026-12-01；商品別依險種主檔商品別（住火含 EQ01 地震基本險）。"
+ },
+ {
+  "id": "I03",
+  "answer": [
+   [
+    "直營",
+    172467584
+   ],
+   [
+    "經代",
+    162331210
+   ],
+   [
+    "銀行保代",
+    91336850
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=20260101..20261130, group_by=[agt_channel])",
+  "note": "通路依保單業務員的業務員主檔通路。"
+ },
+ {
+  "id": "I04",
+  "answer": [
+   [
+    142,
+    1787994
+   ]
+  ],
+  "sql": "compute(insurance.cancelled_policies, period=202610)；退費金額 query(policy): WITH c AS (SELECT e.保單號碼, MIN(e.批改簽單日) AS d FROM 批改 e WHERE e.批改類別 = '退保' GROUP BY e.保單號碼) SELECT COUNT(DISTINCT p.保單號碼) AS n, SUM(e.批改保費 * p.本公司承保比例 / 100.0) AS amt FROM c JOIN 保單 p ON p.保單號碼 = c.保單號碼 JOIN 批改 e ON e.保單號碼 = p.保單號碼 AND e.批改類別 = '退保' WHERE c.d >= '2026-10-01' AND c.d < '2026-11-01' AND p.退保日 IS NOT NULL AND p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'",
+  "note": "退保件數依退保批改的批改簽單日歸期（非保單.退保日）；退費＝這 142 張保單的退保批改保費 × 本公司承保比例，取正數。若改用『批改簽單日在 10 月的所有退保批改』結果相同（142 張、1,787,993.7 元）。"
+ },
+ {
+  "id": "I05",
+  "answer": [
+   [
+    19824
+   ]
+  ],
+  "sql": "compute(insurance.inforce_policies, period=20261130)",
+  "note": "有效＝簽單日、生效日 ≤ 11/30 < 到期日且未於 11/30 前退保，排除測試件；不用保單狀態欄。"
+ },
+ {
+  "id": "I06",
+  "answer": [
+   [
+    164576500
+   ]
+  ],
+  "sql": "compute(insurance.retained_written_premium, period=20260101..20261130, filters={coverage_code:[CA11,CA12]})",
+  "note": "自留比例依保單生效年度對應再保合約（2026：CA11 60%、CA12 80%）。"
+ },
+ {
+  "id": "I07",
+  "answer": [
+   [
+    "車體損失保險甲式",
+    175144190
+   ],
+   [
+    "車體損失保險乙式",
+    74604078
+   ],
+   [
+    "第三人責任保險",
+    63801799
+   ],
+   [
+    "汽車竊盜損失保險",
+    16002114
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=20260101..20261130, filters={cov_compulsory_flag:N, cov_product_line:車險}, group_by=[coverage_code,cov_name])",
+  "note": "任意車險＝CA11、CA12、CA21、CA31，不含強制險 CA01。"
+ },
+ {
+  "id": "I08",
+  "answer": [
+   [
+    2840,
+    95.7
+   ]
+  ],
+  "sql": "compute(insurance.issued_policies, period=20260101..20261130, filters={business_type:新契約, pol_product_line:住火})；附加率 query(policy): SELECT COUNT(*) AS n_new, SUM(CASE WHEN EXISTS (SELECT 1 FROM 保單險種 c WHERE c.保單號碼 = p.保單號碼 AND c.險種代碼 = 'EQ01') THEN 1 ELSE 0 END) AS n_eq, SUM(CASE WHEN EXISTS (SELECT 1 FROM 保單險種 c WHERE c.保單號碼 = p.保單號碼 AND c.險種代碼 = 'EQ01') OR EXISTS (SELECT 1 FROM 批改 e WHERE e.保單號碼 = p.保單號碼 AND e.險種代碼 = 'EQ01' AND e.批改類別 = '加保') THEN 1 ELSE 0 END) AS n_eq_incl_endorse FROM 保單 p WHERE p.商品別 = '住火' AND p.前保單號碼 IS NULL AND p.簽單日 >= '2026-01-01' AND p.簽單日 <= '2026-11-30' AND p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'",
+  "note": "新契約＝前保單號碼為空（含後來退保/自始註銷）；附加地震＝保單險種有 EQ01（2717 張）。算入批改加保 EQ01 結果相同。語意層沒有『地震附加率』指標，用 SQL。"
+ },
+ {
+  "id": "I09",
+  "answer": [
+   [
+    288
+   ]
+  ],
+  "sql": "compute(insurance.reported_claims, period=202610)",
+  "note": "受理＝報案件數，依報案日，含撤案，排除測試案與重複報案。"
+ },
+ {
+  "id": "I10",
+  "answer": [
+   [
+    "車險",
+    74998100
+   ],
+   [
+    "住火",
+    4825800
+   ]
+  ],
+  "sql": "compute(insurance.outstanding_reserve, period=202610, group_by=[hdr_lob_cd])",
+  "note": "10/31 每案最後一筆準備（rsv_dt、rsv_seq），排除測試與重複報案；依理賠險別 lob_cd 分。"
+ },
+ {
+  "id": "I11",
+  "answer": [
+   [
+    "CA01",
+    220
+   ],
+   [
+    "CA11",
+    434
+   ],
+   [
+    "CA12",
+    201
+   ],
+   [
+    "CA21",
+    241
+   ],
+   [
+    "CA31",
+    11
+   ],
+   [
+    "FR01",
+    73
+   ]
+  ],
+  "sql": "compute(insurance.claim_count, period=2025, group_by=[hdr_cov_cd])",
+  "note": "出險件數依事故日，不含撤案、測試案、重複報案；EQ01 無案件（0 件，未列）。"
+ },
+ {
+  "id": "I12",
+  "answer": [
+   [
+    "車險",
+    139635300
+   ],
+   [
+    "住火",
+    32378900
+   ]
+  ],
+  "sql": "compute(insurance.net_paid_losses, period=20260101..20261130, group_by=[hdr_lob_cd])",
+  "note": "淨已付＝LOS 賠款依付款日 − RCV 已收回追償殘值依收回日；不含理賠費用 EXP。"
+ },
+ {
+  "id": "I13",
+  "answer": [
+   [
+    "代位追償",
+    10552500
+   ],
+   [
+    "殘值",
+    4295100
+   ]
+  ],
+  "sql": "compute(insurance.recoveries, period=20260101..20261130, group_by=[recovery_type])",
+  "note": "只算 rcv_sts=RCV 已收回，依收回日；SUB＝代位追償、SAL＝殘值。"
+ },
+ {
+  "id": "I14",
+  "answer": [
+   [
+    "車險",
+    77162000
+   ],
+   [
+    "住火",
+    5916800
+   ]
+  ],
+  "sql": "compute(insurance.incurred_losses, period=2025, group_by=[hdr_lob_cd])",
+  "note": "採事故年度已發生賠款（已付 LOS＋評估日未決－已收回追償殘值），即『淨』＝扣追償殘值、未扣再保。compute 的評估日固定為 2026-12-01（as_of 參數被忽略），已以 query 確認 11/30 後無任何付款/準備/收回異動，等同截至 11/30。不確定：語意層把『淨已發生賠款』列為 retained_incurred_losses（自留）的同義詞；若題意是自留，答案為車險 59,380,940、住火 2,958,400。因 I16 題目明說損失率＝淨已發生賠款÷已賺保費（毛），I18 另以『自留淨已發生賠款』稱自留，故判斷此題為毛口徑。"
+ },
+ {
+  "id": "I15",
+  "answer": [
+   [
+    88.3
+   ]
+  ],
+  "sql": "compute(insurance.claim_cycle_days, period=20260101..20261130)",
+  "note": "依結案日歸期，cls_dt − rpt_dt 平均；只算 PAID、NIL 結案，排除撤案、重複報案註銷、測試案。語意層註記此口徑『待專家確認』。若含撤案會不同。"
+ },
+ {
+  "id": "I16",
+  "answer": [
+   [
+    68.62
+   ]
+  ],
+  "sql": "compute(insurance.incurred_losses, period=2025, filters={hdr_cov_cd:[CA11,CA12,CA21,CA31]}) = 70,023,800 ÷ compute(insurance.earned_premium, period=2025, filters={coverage_code:[CA11,CA12,CA21,CA31]}) = 102,044,001.78",
+  "note": "事故年度損失率，分子毛（扣追償殘值、不含 EXP），評估日 2026-12-01；任意車險不含 CA01。"
+ },
+ {
+  "id": "I17",
+  "answer": [
+   [
+    "直營",
+    1075
+   ],
+   [
+    "經代",
+    858
+   ],
+   [
+    "銀行保代",
+    481
+   ]
+  ],
+  "sql": "query(claims): SELECT h.pol_no, COUNT(*) FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts <> 'WD' AND h.lob_cd = 'MV' AND h.loss_dt BETWEEN 2026-01-01 AND 2026-11-30 GROUP BY h.pol_no（分 3 頁 LIMIT/OFFSET 取完 2206 張保單）→ query(policy): WITH cl(pol_no, n) AS (VALUES ('MV2025000347', 1), ('MV2025000369', 1), ('MV2025000485', 1), ('MV2025000562', 1), ('MV2025000580', 1), ('MV2025000597', 2), ('MV2025000652', 1), ('MV2025000698', 1), ('MV2025000704', 1), ('MV2025000711', 1), ('MV2025000716', 1), ('MV2025000738', 1), ('MV2025000789', 1 ...",
+  "note": "出險件數口徑（事故日、不含撤案/測試/重複），合計 2414＝compute(claim_count, 20260101..20261130, hdr_lob_cd=MV)。理賠與保單跨資料庫，compute 無法依業務員通路分組，改兩段 query 以保單號碼對照；全部保單都對得到。"
+ },
+ {
+  "id": "I18",
+  "answer": [
+   [
+    53.29
+   ]
+  ],
+  "sql": "compute(insurance.retained_incurred_losses, period=2025, group_by=[hdr_lob_cd]) FR=2,958,400 ÷ compute(insurance.retained_earned_premium, period=2025, group_by=[cov_product_line]) 住火=5,551,844.47",
+  "note": "自留比例依保單生效年度對應再保合約（2025 FR01 50%、EQ01 0%）；住火含 EQ01（自留 0）。"
+ },
+ {
+  "id": "I19",
+  "answer": [
+   [
+    766
+   ]
+  ],
+  "sql": "query(claims): SELECT COUNT(*) AS n FROM clm_hdr h WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-06-30' AND (h.cls_dt IS NULL OR h.cls_dt > DATE '2026-06-30')；交叉驗證: 6/30 最後一筆準備 >0 的案件數也是 766",
+  "note": "歷史時點未結＝報案日 ≤ 6/30 且（未結案或結案日 > 6/30），排除測試與重複報案；不能用現況 clm_sts。兩種口徑結果一致。"
+ },
+ {
+  "id": "I20",
+  "answer": [
+   [
+    "周俊翰",
+    46561382
+   ],
+   [
+    "彭晴家",
+    28143703
+   ],
+   [
+    "朱品宇",
+    20965607
+   ],
+   [
+    "魏明怡",
+    17766922
+   ],
+   [
+    "邱宇雅",
+    17409717
+   ]
+  ],
+  "sql": "compute(insurance.written_premium, period=20260101..20261130, group_by=[agt_id,agt_name], top=10)",
+  "note": "依保單業務員歸屬，排除測試件；業務員代號 A002、A009、B025、C001、A016。"
+ }
+]

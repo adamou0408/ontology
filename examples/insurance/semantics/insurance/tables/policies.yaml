@@ -1,6 +1,6 @@
 id: policies
 name: 保單主檔
-status: draft
+status: approved
 aliases:
 - 保單表
 description: 含測試件：業務員代號 TEST 開頭或建檔來源 UAT測試，報表一律排除。

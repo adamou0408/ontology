@@ -1,6 +1,6 @@
 id: open_claim
 name: 未結案件
-status: draft
+status: approved
 aliases:
 - 處理中案件
 - 未決案件

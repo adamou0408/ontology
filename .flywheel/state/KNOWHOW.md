@@ -55,3 +55,10 @@
 - 2026-12-06 雲端 session 各自一個容器：手動建的 PG mock（saas_mock、insure_claims）、.gitignore 的 sqlite 檔、/root 底下的秘密題目與計分程式，換 session 後都不在。產生器要能重跑（固定 seed）；秘密題目只存在原容器，需要秘密計分的工作要在原 session 做完再收線。
 
 - （2026-12-06 lead）新容器或 worktree 裡 fly check 紅「unable to open database file」或 saas「資料庫連不上」：mock 資料沒建。依序 `.venv/bin/python examples/clinic/mock/build_clinic.py examples/clinic/mock/data`、`examples/factory/mock/build_factory.py`、`examples/saas/mock/build_saas.py`（固定 seed，重建同一份）。worktree 沒 .venv，要 symlink 主 repo 的。
+
+## 2026-12-06 驗收全綠不代表題目還對：evaluate 只看 gold 可跑、含規則、與 naive 不同
+- 專家把 expect 改成 '1' 仍全綠；語意改版後 builder 題 gold 過時也不會紅。驗收報告要另外用評分腳本或 compute 對 gold 實算，不能只引用 evaluate 分數（T-044）。
+- 同義詞是審核盲點：專家改了口徑，卻沒看指標掛的別名（「淨已發生」掛在自留指標），作答者因此答錯。審核清單要包含別名。
+
+## 2026-12-06 src 修改前先拍語意包回歸快照
+- examples/insurance/tools/semantic_regress.py（任何語意包通用）：evaluate 各驗收題檔＋每個核可指標 ×（全部／各年／近 3 月）×（不分組／第一維度 top5）compute，存 JSON；`--compare` 列差異、有差異 exit 1。產險 252 個 compute、同版重跑 0 差異（可重現）。基準快照：examples/insurance/runs/regress-snapshot-eval_code8.json。

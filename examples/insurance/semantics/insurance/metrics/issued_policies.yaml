@@ -1,12 +1,9 @@
 id: issued_policies
 name: 簽發保單件數
-status: draft
+status: approved
 aliases:
 - 出單件數
-- 新單件數
-- 保單件數
 - policies issued
-- policy count
 provenance:
 - source: conversation
   by: builder
@@ -19,16 +16,18 @@ basis:
   section: §2
   quote: 生效日當天退保視為自始註銷，全額退還。
 source: policy
-definition: 依簽單日計的保單張數（一張保單算一件，不論幾個險種）。排除測試件與自始註銷（退保日＝生效日，全額退還、視同沒有成立）。新契約／續保用輸出欄
-  business_type 區分（前保單號碼有值＝續保；手冊 §5：續保不算新契約）。
+definition: 依簽單日計的保單張數（一張保單算一件，不論幾個險種），排除測試件。新契約＝前保單號碼為空；續保件不算新契約（手冊 §5）。後來退保（含自始註銷）的保單仍算簽發件數，退保另用
+  cancelled_policies 看。新契約／續保用輸出欄 business_type 區分。（專家審定 2026-12-06：公司口徑新契約只看前保單號碼，不排除自始註銷）
+  「新單件數」「新契約件數」＝本指標篩 business_type='新契約'（不含續保）；「保單件數」若問某日在保的張數請用 inforce_policies。（專家二審
+  2026-12-06）
 not_:
 - 保單險種的列數（一張保單多個險種）
 - 含續保的『新契約件數』
-- 含自始註銷或測試件
+- 含測試件（TEST 業務員或 UAT測試建檔）
+- 某日有效保單張數（inforce_policies）
 sql: "SELECT p.簽單日 AS doc_date, p.保單號碼 AS policy_no,\n       CASE WHEN p.前保單號碼 IS\
   \ NULL THEN '新契約' ELSE '續保' END AS business_type, 1 AS value\nFROM 保單 p\nWHERE p.業務員代號\
-  \ NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'\n  AND NOT (p.退保日 IS NOT NULL AND p.退保日\
-  \ = p.生效日)"
+  \ NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'"
 time_field: pol_sign_date
 outputs:
 - column: doc_date

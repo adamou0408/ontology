@@ -1,6 +1,6 @@
 id: reported_claims
 name: 報案件數
-status: draft
+status: approved
 aliases:
 - 受理件數
 - 理賠受理件數

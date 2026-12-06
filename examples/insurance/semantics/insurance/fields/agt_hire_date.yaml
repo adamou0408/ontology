@@ -1,6 +1,6 @@
 id: agt_hire_date
 name: 業務員到職日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

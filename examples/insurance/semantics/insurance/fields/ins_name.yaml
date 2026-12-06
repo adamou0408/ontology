@@ -1,6 +1,6 @@
 id: ins_name
 name: 被保險人姓名
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

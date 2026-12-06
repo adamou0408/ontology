@@ -1,6 +1,6 @@
 id: hdr_pol_no
 name: 理賠案件的保單號碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

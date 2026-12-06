@@ -1,6 +1,6 @@
 id: exclude_test_policies
 name: 排除測試保單
-status: draft
+status: approved
 aliases:
 - 排除測試件
 - 測試資料不算

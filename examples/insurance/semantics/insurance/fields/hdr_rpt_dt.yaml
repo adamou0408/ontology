@@ -1,6 +1,6 @@
 id: hdr_rpt_dt
 name: 報案日
-status: draft
+status: approved
 aliases:
 - 受理日
 provenance:

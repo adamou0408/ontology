@@ -1,6 +1,6 @@
 id: ymd_text
 name: 日期（YYYY-MM-DD 文字）
-status: draft
+status: approved
 aliases:
 - 西元日期字串
 provenance:

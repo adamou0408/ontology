@@ -1,6 +1,6 @@
 id: cession_method_code
 name: 分出方式代碼
-status: draft
+status: approved
 description: 再保合約的分出方式。
 provenance:
 - source: conversation

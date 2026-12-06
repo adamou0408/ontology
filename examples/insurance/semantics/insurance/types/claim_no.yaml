@@ -1,6 +1,6 @@
 id: claim_no
 name: 理賠案號
-status: draft
+status: approved
 aliases:
 - 賠案號碼
 - claim number

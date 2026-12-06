@@ -1,6 +1,6 @@
 id: test_policy
 name: 測試保單
-status: draft
+status: approved
 aliases:
 - 測試件
 - UAT 測試件

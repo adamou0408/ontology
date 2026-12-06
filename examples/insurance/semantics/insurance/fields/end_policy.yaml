@@ -1,6 +1,6 @@
 id: end_policy
 name: 批改的保單號碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

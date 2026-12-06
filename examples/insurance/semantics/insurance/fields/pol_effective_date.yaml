@@ -1,6 +1,6 @@
 id: pol_effective_date
 name: 保單生效日
-status: draft
+status: approved
 aliases:
 - 起保日
 provenance:
