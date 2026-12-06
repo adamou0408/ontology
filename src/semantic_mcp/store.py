@@ -404,6 +404,35 @@ def norm_sql(sql: str, dialect: str | None = None) -> str:
     return _norm_one(sql, "sqlite" if dialect == "sqlite" else "std")
 
 
+def sql_uses_param(sql: str, dialect: str | None, name: str) -> bool | None:
+    """SQL 的語法樹裡有沒有綁定參數 :name（字串常數、註解裡的 ':name'、:name_x 都不算，T43V-4）；解析不了回傳 None。"""
+    import sqlglot
+    from sqlglot import exp
+
+    from .sources import parse_dialect
+    try:
+        tree = sqlglot.parse_one((sql or "").strip().rstrip(";"), read=parse_dialect(dialect))
+    except Exception:  # noqa: BLE001
+        return None
+    return any(isinstance(n, exp.Placeholder) and n.name == name for n in tree.walk())
+
+
+def snapshot_mode_problems(obj, dialect: str | None) -> list[str]:
+    """指標 snapshot_mode 宣告的自相矛盾（T-043；T-048 T43V-5 起存檔、載入時就檢查，不等到 compute）。
+    時間欄要從 outputs 推（compute 才知道），這裡只查不必連線、不必推時間欄就能確定的錯。"""
+    mode = getattr(obj, "snapshot_mode", "") or ""
+    if getattr(obj, "kind", "") != "metric" or not mode:
+        return []
+    out = []
+    if obj.additivity != "snapshot":
+        out.append(f"宣告了 snapshot_mode（{mode}），additivity 要是 snapshot（現在是 {obj.additivity}）")
+    if obj.snapshot_field and mode != "last":
+        out.append(f"宣告了 snapshot_field（實體快照表），snapshot_mode 只能是 last（現在是 {mode}）")
+    if mode == "as_of" and obj.sql and sql_uses_param(obj.sql, dialect, "as_of") is False:
+        out.append("snapshot_mode 是 as_of，但 sql 沒有用到 :as_of 參數（字串、註解裡的不算），算不到期末的存量")
+    return out
+
+
 class Store:
     def __init__(self, root: Path | str, overrides: dict[str, dict | None] | None = None):
         """overrides：以「語意包/資料夾/id.yaml」為鍵，用給定內容取代（None 代表刪除）磁碟上的檔案，
@@ -599,6 +628,7 @@ class Store:
                 self.problems.append(Problem(f"語意包 {pkg}（{layer} 層）", f"「{term}」同時是 {names} 的名稱或同義詞（H-002 R6）"))
         self._check_replacements()
         self._check_rule_coverage()
+        self._check_snapshot_modes()
         self._check_assets()
 
     def _check_status(self, full: str, obj: Semantic, where: str):
@@ -657,6 +687,12 @@ class Store:
                 if frags and self.rule_binds_sql(full, rfull) and not any(norm_sql(f, d) in norm_sql(sql, d) for sql, d in execs for f in frags):
                     self.problems.append(Problem(self._where(full),
                                                  f"受規則 {rfull} 約束，但 SQL 裡沒有它要求的條件（{' 或 '.join(self.objects[rfull].sql_any)}）"))
+
+    def _check_snapshot_modes(self):
+        """snapshot_mode 宣告錯誤（T43V-5）：載入時出 warning（fly check 看得到）；propose／update／approve 時當錯誤擋下。"""
+        for full, obj in self.objects.items():
+            for msg in snapshot_mode_problems(obj, self.dialect_of(full)):
+                self.problems.append(Problem(self._where(full), msg, "warning"))
 
     def _physical_name(self, table_full: str) -> str:
         """表的實體名（小寫、去掉 schema 與引號），規則覆蓋比對用。"""

@@ -28,6 +28,8 @@ flowchart LR
 
 **這個設計的代價要知道：** 放行 `fly` 等於放行 `project.json` 裡寫的所有指令。所以修改 `project.json` 被設成每次詢問。確認時請看清楚新增的指令是什麼。不要把部署、刪除資料這類指令放進 `commands`。
 
+這個詢問只攔得住編輯工具。agent 若能不經詢問執行任意 shell 指令（例如 `echo >`、`sed -i`、`python -c`），就能改掉 `project.json` 再用 `fly run` 執行，繞過確認；`commands` 會以 shell 直接執行，沒有其他檢查。所以 `fly` 放行之後，**不要再預先放行能寫檔的通用指令**，並在提交前用 `git diff .flywheel/project.json` 看一眼。
+
 ## 安裝時加入的規則（Claude Code）
 
 `fly install` 會把下列規則加進 `.claude/settings.json`，已經存在的不重複加；卸載時只移除它加入的。
@@ -38,7 +40,7 @@ flowchart LR
 | 詢問 | 修改 `.flywheel/project.json`；`git push` |
 | 拒絕 | 讀取 `.env`、`.env.*`；`git push --force`；`git reset --hard` |
 
-不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。
+不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。這兩個選項會記在 `manifest.json`，之後的 `fly sync` 沿用；已經加過的規則或 hook 會被移除。
 
 規則的寫法會隨工具版本調整。安裝後若仍被頻繁詢問，用工具內建的權限管理畫面查看實際生效的規則，並對照官方文件：https://code.claude.com/docs/en/permissions
 

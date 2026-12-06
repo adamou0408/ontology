@@ -47,7 +47,7 @@ from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
                       sample_sql, url_for)
-from .store import Problem, Store, norm_sql, pick_package, source_dialect
+from .store import Problem, Store, norm_sql, pick_package, snapshot_mode_problems, source_dialect
 
 HISTORY = ".history"
 DRAFTS = ".drafts"
@@ -498,6 +498,9 @@ class Governance:
         cand = Store(self.root, overrides)
         before = {str(p) for p in self.store.errors()}
         new = [str(p) for p in cand.errors() if str(p) not in before]
+        # snapshot_mode 的宣告錯誤（載入時只是 warning）：存檔的物件本身有就擋下，不等到 compute 才失敗（T43V-5）
+        new += [f"{f}：{m}" for f in sorted(focus & set(cand.objects))
+                for m in snapshot_mode_problems(cand.objects[f], cand.dialect_of(f))]
         if not new:
             new += [str(p) for p in check_sql(cand, only=focus & set(cand.objects))]
         return cand, new
@@ -814,11 +817,17 @@ class Governance:
             return {"error": f"找不到驗收題 {self.eval_file}"}
         from .evaluation import check_questions
         cache: dict = {}     # gold 只查一次：check_questions 查過的結果給 score 用（R-08）
+        expect_bad: dict = {}   # T-044：gold 與 expect 不符的題目判紅
         try:
-            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache)
+            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache,
+                                          failing=expect_bad)
         except Exception as e:  # noqa: BLE001
             return {"error": f"驗收題無法執行：{safe_error(e)}"}
         sc = self.score(self.store, gold_cache=cache)
+        for qid, msgs in expect_bad.items():
+            if qid in sc:
+                sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
+                sc[qid]["ok"] = False
         ok = sum(1 for r in sc.values() if r["ok"])
         return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,

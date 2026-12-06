@@ -96,6 +96,18 @@ codeset: confirm_code
 ```
 
 - `sensitivity: confidential`／`pii`：query、fanout、profile 結果遮罩，資料庫也要 REVOKE（docs/deploy.md 1.1）。
+  **遮罩判斷只有一個來源**（`masking.field_mask`，T-046）：query、fanout、compute 的維度、profile 樣本值、`get`
+  都用它，同一個欄位在每條路徑的結果一樣。規則（宣告優先、寧可多遮）：
+  1. 欄位自己宣告 `confidential`／`pii` → 遮。
+  2. **同一個 Source 裡實體欄名相同**（不分大小寫）的欄位，只要其中一個宣告機密／個資，其他同名欄位也遮。
+     原因：query 的遮罩在 SQL 名稱層級判斷，分不出結果欄來自哪張表；為了不讓 compute／profile 以明文洩漏 query 遮掉的值，
+     各路徑都照名稱層級遮。例：產險包 `被保險人.姓名` 標 `pii`，`業務員.姓名`（internal）在 query、compute
+     `group_by: [agt_name]`、profile 都回 `***`，也不能當 compute 篩選條件。
+  3. 沒有依欄名字面（「姓名」「phone」…）猜的啟發式：沒有任何同名欄位宣告機密就不遮。
+
+  依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
+  被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
+  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view）。
 - `grain: row`（可省略）：每列幾乎唯一的欄位（單號、序號、流水號）。指標 SQL 讀到機密欄位時，business 角色不能依它分組或篩選
   （否則一組一列，等於看到明細值；D-065）。表的主鍵欄（`keys`）不用寫，自動算細粒度。
 
@@ -174,10 +186,16 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
   - **明確宣告算法 `snapshot_mode`**（T-043，建議存量型都寫）：`as_of`＝時間欄是事件日、SQL 用 `:as_of` 算期末存量
     （期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，只取期間內最後一個。
-    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE、`AS` 改名都追），
-    追到 time_field 的實體欄就是事件日；**推斷不到**（UNION 各分支不一致、欄位來源追不到、SQL 解析不了）時拒絕並請你寫
-    `snapshot_mode`，不會靜默改成「只取最後一個快照日」。回應的 `applied` 會寫「存量算法：… 用 as_of（依 sql 推斷）」
-    或「（snapshot_mode 宣告）」。`as_of` 要 SQL 有 `:as_of`；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。
+    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE（依所在範圍）、`AS` 改名都追），
+    追到 time_field 的**表＋欄**就是事件日；只有常數、`generate_series` 等函式表、`VALUES` 產生的值，
+    以及同一個 Source 裡宣告成實體快照表（複合主鍵含該欄，例如 `keys: [snap, cust]`）的欄，才當成快照日。
+    **推斷不到**時拒絕並請你寫 `snapshot_mode`，不會靜默改成「只取最後一個快照日」或「依期間篩事件日」：UNION 各分支
+    不一致、欄位來源追不到、SQL 解析不了；時間欄是 time_field 以外的實體欄（例如批改生效日、終止日）；時間欄是別的實體表的
+    同名欄而且 time_field 的表也在同一層 FROM／JOIN（例如日曆表 `dim_date.date` JOIN 事實表 `fact.date`）（T-048）。
+    UNION 各支是平行的事件表（保單.簽單日 UNION 團險.簽單日）仍推斷為事件日。回應的 `applied` 會寫「存量算法：… 用 as_of
+    （依 sql 推斷）」或「（snapshot_mode 宣告）」。`as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x`
+    都不算）；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。這三條宣告錯誤在 propose／update／approve
+    時就擋下，`fly check` 列為 warning（T-048）。
     ```yaml
     additivity: snapshot
     time_field: 保單_簽單日
@@ -214,11 +232,12 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
 - compute 只 JOIN 與指標**同一個 Source** 的表（T-017）：別的資料庫的欄位不會出現在 `list_dimensions`，
   要求時回錯誤。跨系統的問題分兩次 compute（各自依共同的鍵分組，例如客戶代號）再對照；`ratio_to` 也要同一個 Source。
   `ratio_to` 指到別的 Source（例如損失率＝理賠系統的已發生賠款 ÷ 保單系統的已賺保費）時，compute 回錯誤並給兩步算法：
-  同一個 `period`、`group_by`、`filters` 各算一次分子、分母，再依分組值對齊相除；錯誤回應的 `two_step`、`shared_dimensions`
-  列出兩個指標與兩邊都有的維度（T-043）。
+  同一個 `period`、`group_by`、`filters` 各算一次分子、分母，再依分組值對齊相除；錯誤回應的 `two_step`（每一步的
+  metric、period、group_by、filters）、`shared_dimensions`（兩邊都有的維度）照著呼叫即可（T-043）。分母到不了的
+  group_by／filters 不會放進第二步，錯誤訊息改說「分母整體一個數」或改用共同維度（T-048）。
   跨系統的關聯照實宣告 `n-1` 即可，compute 不會沿它走。
 - 機密／個資（`confidential`／`pii`）欄位：當維度時值遮罩成 `***`，不能當篩選條件；指標值即使源自機密欄位，
-  彙總後照常提供（D-034）。
+  彙總後照常提供（D-034）。與 query 同一個判斷：同 Source 同實體欄名有欄位宣告機密時也算（見上方 `sensitivity`，T-046）。
 - `compare` 搭配時間分組時，比較期的桶位依順序對齊本期（回應的 `compare_buckets` 列出對應）；兩期桶位數不同就拒絕。
 - 代碼欄位的篩選值（`=`、`!=`、`in`、`not_in`）要是代碼、代碼名稱或同義詞，對不到會回錯誤並列出可用代碼。
 
@@ -348,7 +367,12 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   gold: |                         # 依 core 語意寫的標準答案
     WITH rev AS (...) SELECT SUM(v) FROM rev WHERE d >= '20261101' AND d < '20261201'
   naive: SELECT SUM(tc029) FROM coptc WHERE ...   # 只看欄位名的直覺寫法；check 確認兩者結果不同
+  expect: '1234567'               # 可選：gold 應得的值；多個值用「 / 」分隔（依欄、列順序）
 ```
+
+- 有 `expect` 時，`evaluate`／`check` 比對 gold 的結果（數字容許相對 0.5%）；不符時該題紅、`gold_ok` 為 false。
+  語意改了口徑而題目沒跟上（或反過來）時，靠這一條發現；請以正式口徑核對後更新其中一方，不要放寬。
+- gold 與 naive 差距落在 0.5% 容差內也算沒有鑑別力，訊息會寫出差距（例：「差距 0.24% 小於容差 0.5%」）。
 
 多個 Source 的語意包：每一題可以各自寫 `source`（與 `package`），覆蓋題目檔最上層的設定；
 題目檔有多個 Source 可選、某一題又沒寫時，只有那一題回錯誤（evaluate／check 列出題號），核可則 fail closed。

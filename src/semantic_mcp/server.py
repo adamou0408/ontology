@@ -84,7 +84,7 @@ def compact_json(v: Any) -> str:
 
 # ------------------------------------------------------------ 敏感欄位遮罩（T-010 R-03，D-034；規則在 masking.py）
 
-from .masking import masked_columns  # noqa: E402,F401  （test_query_safety 從這裡匯入）
+from .masking import field_mask, mask_note, masked_columns, sensitive_names  # noqa: E402,F401  （test_query_safety 從這裡匯入）
 
 
 
@@ -238,15 +238,8 @@ class Tools:
         return full, url_for(self._obj(full), self.store.root.parent)
 
     def sensitive_columns(self, source_full: str) -> dict[str, str]:
-        """這個 Source 底下要遮罩的欄位：{實體欄名小寫: 欄位全名}（sensitivity 是 confidential 或 pii）。"""
-        out = {}
-        for ffull, f in self.store.of_kind("field").items():
-            if f.sensitivity not in MASKED_SENSITIVITY:
-                continue
-            t = self._resolve(f.table, ffull)
-            if t and t in self.store.objects and self._resolve(self._obj(t).source, t) == source_full:
-                out[f.column.lower()] = ffull
-        return out
+        """這個 Source 底下要遮罩的欄位：{實體欄名小寫: 欄位全名}（sensitivity 是 confidential 或 pii；規則在 masking.py，T-046）。"""
+        return sensitive_names(self.store, source_full)
 
     def mask(self, sql: str, source_full: str, cols: list[str], rows: list[list]) -> tuple[list[list], list[str]]:
         """把敏感欄位的值換成 ***；回傳 (列, 被遮罩的欄位名)。"""
@@ -348,6 +341,10 @@ class Tools:
             data["value"] = next((v.model_dump(mode="json") for v in obj.values if v.code == code), None)
         if obj.kind == "field":
             data["physical"] = self._physical(full)
+            m = field_mask(self.store, full)   # query／compute／profile 是否遮罩它的值（T-046：三條路徑同一個判斷）
+            if m:
+                data["masked"] = True
+                data["mask_note"] = mask_note(self.store, full)
         if detail != "full":
             data = {k: v for k, v in data.items() if k != "provenance" and v not in ("", [], {}, None)}
             data["status"] = obj.status
@@ -473,6 +470,12 @@ class Tools:
         if masked:
             out["masked"] = masked
             out["note"] = f"欄位 {'、'.join(masked)} 是機密／個資，值以 {MASK} 遮罩；彙總（SUM、AVG、COUNT）可以查"
+            sens = self.sensitive_columns(src)   # 依據：哪個欄位宣告機密（名稱層級，同 Source 同名欄一起遮，T-046）
+            basis = {c: sens[c.lower()] for c in masked if c.lower() in sens}
+            if basis:
+                out["mask_basis"] = basis
+                out["note"] += ("；遮罩依實體欄名判斷：同一個 Source 裡只要有一個同名欄位標機密／個資，"
+                                "query、compute 維度、profile 樣本值都遮（見 mask_basis）")
         return out
 
     # ------------------------------------------------------------ describe_source
@@ -496,6 +499,11 @@ class Tools:
             d["codes"] = codes
         if f.sensitivity != "internal":
             d["sensitivity"] = f.sensitivity
+        m = field_mask(self.store, ffull)
+        if m:
+            d["masked"] = True
+            if m["basis"] != "declared":
+                d["mask_note"] = mask_note(self.store, ffull)
         return d
 
     def describe_source(self, source: str | None = None, table: str | None = None) -> dict:

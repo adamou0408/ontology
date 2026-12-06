@@ -8,6 +8,7 @@ questions:
   - billing
   question: accounts 資料表一共有幾列？【回答一個數字】
   gold: SELECT COUNT(*) FROM accounts
+  naive: SELECT COUNT(*) FROM accounts WHERE NOT is_test   # 題目問實體列數；套用「排除測試帳號」是讀錯題（T-044 補 naive）
 - id: B02
   uses:
   - mrr
