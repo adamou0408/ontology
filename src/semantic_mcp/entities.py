@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from .meta import Example, Ref, Semantic, Sensitivity, content_hash, entity, executable, gap
 
@@ -98,6 +98,29 @@ class Output(BaseModel):
     description: str = ""
 
 
+class Shift(BaseModel):
+    """衍生指標的項取哪一期（T-081-3）：只能寫一個鍵，值 -60～-1（驗證在 derived.py）。"""
+    model_config = ConfigDict(extra="forbid")
+    years: StrictInt | None = None
+    quarters: StrictInt | None = None
+    months: StrictInt | None = None
+
+
+class Term(BaseModel):
+    """衍生指標的一個項：一個已核可指標＋期間位移（不寫＝本期）。"""
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    metric: Ref["metric"]
+    shift: Shift | None = None
+
+
+class Derived(BaseModel):
+    """衍生指標（T-081-3）：用哪幾個指標（terms）、怎麼加減乘除（formula）；伺服器組 SQL，不寫 sql。"""
+    model_config = ConfigDict(extra="forbid")
+    terms: list[Term]
+    formula: str
+
+
 @entity("metric", accepts_rules=True)
 class Metric(Semantic):
     """可計算的指標。sql 回傳「每筆貢獻一列」的明細，彙總方式寫在 aggregate。"""
@@ -123,6 +146,8 @@ class Metric(Semantic):
     # event＝依期間篩事件日（目前的餘額）；last＝時間欄是快照日，只取期間內最後一個。存量型必填（D-104、T-053；
     # 寫了 snapshot_field 等於 last）：沒寫時 compute 拒絕、propose／update／approve 擋下，附上從 sql 推斷的建議（只當建議）
     snapshot_mode: Literal["", "as_of", "event", "last"] = ""
+    # 衍生指標（T-081-3）：寫了就不寫 sql（核可前也不要求 sql），格式規則見 derived.py
+    derived: Derived | None = None
     uses: list[Ref["*"]] = []
     examples: list[Example] = gap("正反例")
 
