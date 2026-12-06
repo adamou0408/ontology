@@ -184,7 +184,6 @@ def test_strict_scan_alone_catches_unicode_dash(monkeypatch, mode, sql):
     assert _rejected(sql, "mysql", mode)
 
 
-@pytest.mark.xfail(strict=True, reason="T33V-2：讀法已知時 strict 掃描新增誤擋（sys 別名、outfile／processlist 欄名、反引號識別字內容）")
 @pytest.mark.parametrize("sql", [
     "SELECT sys.name FROM systems sys",
     "SELECT s.outfile FROM t s",
@@ -245,7 +244,6 @@ def test_large_adversarial_inputs_fast(name, dialect, mode):
     assert _secs(LARGE[name], dialect, mode) < 3
 
 
-@pytest.mark.xfail(strict=True, reason="T33V-1：函式字串參數的 _SQL_TEXT 正規式（^\\s*\\(*\\s*）遇到長串空白是平方時間")
 @pytest.mark.parametrize("dialect", ["postgresql", "mysql"])
 def test_t33v1_sql_text_regex_quadratic(dialect):
     sql = "SELECT a FROM t WHERE x = concat('" + " " * 12_000 + "x')"    # 12k 約 3.7 秒；99k 推估約 4 分鐘
@@ -291,7 +289,6 @@ def test_mssql_hint_names_not_blocked(dialect, sql):
     assert not _rejected(sql, dialect)
 
 
-@pytest.mark.xfail(strict=True, reason="T33V-3：方言不明時 t x (UPDLOCK)、OPTION (TABLE HINT(t, UPDLOCK)) 被解析成別名欄位清單，T-033 後不再擋")
 @pytest.mark.parametrize("sql", ["SELECT a FROM t x (UPDLOCK)", "SELECT a FROM t OPTION (TABLE HINT(t, UPDLOCK))"])
 def test_t33v3_unknown_dialect_alias_column_hint(sql):
     assert _rejected(sql, None)

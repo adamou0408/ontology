@@ -23,6 +23,7 @@ pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒�
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import re
@@ -76,7 +77,9 @@ _DENY_MYSQL_SCHEMAS = {"mysql", "performance_schema", "sys"}
 _DENY_QUALIFIED = {("information_schema", "processlist")}
 # 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
 # 關鍵字後面要接著內容（空白、括號或 * 之後還有字）才算一段查詢；只有 'select' 一個字是權限名稱（T-015 I-9）
-_SQL_TEXT = re.compile(r"^\s*\(*\s*(select|with|values|table|explain|declare|execute)\b(?=[\s(*]+\S)", re.I)
+# 線性時間（T-034 T33V-1）：開頭的空白與左括號一個量詞吃完且不回溯（舊寫法 ^\s*\(*\s* 在全空白字串上是平方時間）；
+# 後面的 (?=[\s(*]+\S) 改寫成等價的「一個空白／括號／星號，之後跳過空白還有字」
+_SQL_TEXT = re.compile(r"^[\s(]*+(select|with|values|table|explain|declare|execute)\b(?=[\s(*]\s*+\S)", re.I)
 # 權限名稱清單（has_table_privilege(t, 'SELECT, INSERT WITH GRANT OPTION') 的第二個參數）不是 SQL
 _PRIV_LIST = re.compile(r"^\s*(?:(?:select|insert|update|delete|truncate|references|trigger|usage|execute|create|connect|"
                         r"temporary|temp|maintain|set|alter system|member|usage)(?:\s+with\s+(?:grant|admin)\s+option)?"
@@ -184,12 +187,13 @@ def _dash_non_ascii(sql: str, i: int) -> bool:
 
 
 def _mysql_scan(sql: str, backslash: bool, ansi: bool = False,
-                keep_comments: bool = True) -> tuple[str, list[str], bool, int]:
+                keep_comments: bool = True, same_len: bool = False) -> tuple[str, list[str], bool, int]:
     """照一種 MySQL 字串讀法掃描（T-032 T31V-1）。回傳 (字串外的部分, /*+ … */ 提示內容, 字串都有收尾, 位置)。
     字串換成 ''；識別字（反引號，ANSI_QUOTES 時含雙引號）留內容；/* */ 換成空白；
     -- ／# 註解的內容原樣保留（危險字照樣找得到；keep_comments=False 時換成空白），但註解裡的引號不開字串。
     有字串沒收尾時，這種讀法在伺服器上是語法錯誤、什麼都不會執行，第三個值回 False。
-    第四個值：字串、識別字、註解外第一個「-- 後接非 ASCII 字元」的位置，沒有回 -1（T-033 T32V-1）。"""
+    第四個值：字串、識別字、註解外第一個「-- 後接非 ASCII 字元」的位置，沒有回 -1（T-033 T32V-1）。
+    same_len=True 時輸出和輸入一樣長、位置對得上：字串整段、引號、/* */、（不保留的）註解都換成等長的空白（T-034 T33V-2）。"""
     out, hints, i, n, dash = [], [], 0, len(sql), -1
     while i < n:
         c = sql[i]
@@ -210,18 +214,22 @@ def _mysql_scan(sql: str, backslash: bool, ansi: bool = False,
                     j += 1
             if not closed:
                 return "".join(out), hints, False, dash
-            out.append(f" {sql[i + 1:j]} " if ident else " '' ")
+            if same_len:
+                out.append(f" {sql[i + 1:j]} " if ident else " " * (j + 1 - i))
+            else:
+                out.append(f" {sql[i + 1:j]} " if ident else " '' ")
             i = j + 1
         elif sql.startswith("/*", i):
             j = sql.find("*/", i + 2)
             if sql.startswith("/*+", i):
                 hints.append(sql[i + 3:n if j < 0 else j])
-            out.append(" ")
-            i = n if j < 0 else j + 2
+            end = n if j < 0 else j + 2
+            out.append(" " * (end - i) if same_len else " ")
+            i = end
         elif _is_mysql_comment(sql, i):
             j = sql.find("\n", i)
             j = n if j < 0 else j
-            out.append(sql[i:j] if keep_comments else " ")
+            out.append(sql[i:j] if keep_comments else " " * ((j - i) if same_len else 1))
             i = j
         else:
             if dash < 0 and c == "-" and _dash_non_ascii(sql, i):
@@ -249,11 +257,11 @@ _RISKY_CALL_PHRASES = re.compile(r"\b(?:outfile|dumpfile|for\s+update|for\s+shar
 _WORD = re.compile(r"[A-Za-z_][\w$]*")
 
 
-def _calls_paren(code: str, i: int, newlines: list[int], memo: dict[int, bool]) -> bool:
-    """從 code[i] 起，略過空白與 # ／-- 到行尾的註解之後，是不是左括號（函式呼叫）。
+def _calls_paren(code: str, i: int, newlines: list[int], memo: dict[int, int]) -> int:
+    """從 code[i] 起，略過空白與 # ／-- 到行尾的註解之後，是不是左括號（函式呼叫）：是的話回左括號的位置，不是回 -1。
     走過的位置記在 memo，換行位置用二分搜尋：整段 code 合計是線性時間（T-033 T32V-2，取代會回溯的 _CALL_GAP 正規式）。"""
     from bisect import bisect_left
-    n, path, res = len(code), [], False
+    n, path, res = len(code), [], -1
     while True:
         if i in memo:
             res = memo[i]
@@ -264,15 +272,34 @@ def _calls_paren(code: str, i: int, newlines: list[int], memo: dict[int, bool]) 
         if i < n and (code[i] == "#" or code.startswith("--", i)):
             k = bisect_left(newlines, i)
             if k == len(newlines):
-                res = False             # 註解到結尾，後面沒有左括號
+                res = -1                # 註解到結尾，後面沒有左括號
                 break
             i = newlines[k] + 1
             continue
-        res = i < n and code[i] == "("
+        res = i if i < n and code[i] == "(" else -1
         break
     for p in path:
         memo[p] = res
     return res
+
+
+def _risky_hits(code: str, strict: bool = True, calls_only: bool = False):
+    """_risky_words 的每一個命中：(字, 位置清單)。位置清單是這個命中在 code 裡的字元位置
+    （片語：每個非空白字元；函式呼叫：名稱的每個字元與左括號）。依序產生，線性時間（T-034 T33V-2）。"""
+    for m in (_RISKY_PHRASES if strict else _RISKY_CALL_PHRASES).finditer(code):
+        yield " ".join(m.group(0).split()), [k for k in range(m.start(), m.end()) if not code[k].isspace()]
+    if strict and not calls_only:
+        for w in _WORD.finditer(code):
+            if w.group(0).lower() in _DENY_FUNCS:
+                yield w.group(0), list(range(w.start(), w.end()))
+        return
+    newlines = [k for k, ch in enumerate(code) if ch == "\n"]
+    memo: dict[int, int] = {}
+    for w in _WORD.finditer(code):
+        if w.group(0).lower() in _DENY_FUNCS:
+            paren = _calls_paren(code, w.end(), newlines, memo)
+            if paren >= 0:
+                yield w.group(0), [*range(w.start(), w.end()), paren]
 
 
 def _risky_words(code: str, strict: bool = True, calls_only: bool = False) -> str:
@@ -280,15 +307,45 @@ def _risky_words(code: str, strict: bool = True, calls_only: bool = False) -> st
     strict=False 時只看 _RISKY_CALL_PHRASES 與 _DENY_FUNCS 的函式呼叫（T-032）。
     calls_only=True 時 _DENY_FUNCS 也只看函式呼叫（名稱後面接左括號），不看單獨的名稱（欄名 sleep 不算；T-033）。
     線性時間（T-033 T32V-2）。"""
-    m = (_RISKY_PHRASES if strict else _RISKY_CALL_PHRASES).search(code)
-    if m:
-        return " ".join(m.group(0).split())
-    if strict and not calls_only:
-        return next((w for w in _WORD.findall(code) if w.lower() in _DENY_FUNCS), "")
-    newlines = [k for k, ch in enumerate(code) if ch == "\n"]
-    memo: dict[int, bool] = {}
-    return next((w.group(0) for w in _WORD.finditer(code)
-                 if w.group(0).lower() in _DENY_FUNCS and _calls_paren(code, w.end(), newlines, memo)), "")
+    return next((w for w, _ in _risky_hits(code, strict, calls_only)), "")
+
+
+# sqlglot 的字串類 token：伺服器當程式碼、sqlglot 當字串的地方，AST 檢查看不到（T-034 T33V-2）
+_STRING_TOKENS = {"STRING", "NATIONAL_STRING", "RAW_STRING", "BIT_STRING", "HEX_STRING", "BYTE_STRING",
+                  "HEREDOC_STRING", "UNICODE_STRING"}
+
+
+def _unseen_risky(body: str, backslash: bool, ansi: bool, read) -> str:
+    """讀法已知時的 strict 掃描（T-033 B1）：照伺服器的註解規則掃描，找危險寫法，
+    但只算 sqlglot 沒有當成程式碼看到的命中（T-034 T33V-2）。sqlglot 也當成程式碼（非字串 token）的地方，
+    下面的 AST 檢查（系統表、列鎖、函式、INTO OUTFILE）照伺服器同一種讀法判斷，不必在這裡重複；
+    重複判斷會把別名 sys.name、欄名 s.outfile、識別字 `for update` 誤當成系統表或關鍵字。
+    函式呼叫要名稱和左括號都被 sqlglot 看到、而且中間沒有別的 token，才算看到。斷詞失敗時全部都算（fail closed）。"""
+    from bisect import bisect_right
+    code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True)[0]
+    hits = _risky_hits(code, strict=True, calls_only=True)
+    first = next(hits, None)
+    if first is None:
+        return ""                        # 沒有命中就不必再斷詞（長查詢上省一次 sqlglot 斷詞）
+    try:
+        toks = sqlglot.tokenize(body, read=read)
+    except Exception:  # noqa: BLE001
+        toks = []
+    starts = [t.start for t in toks]
+
+    def tok(k: int) -> int:
+        """位置 k 落在哪個 token 裡（全部 token 的索引）；不在 token 裡或在字串 token 裡回 -1。"""
+        j = bisect_right(starts, k) - 1
+        ok = j >= 0 and k <= toks[j].end and toks[j].token_type.name not in _STRING_TOKENS
+        return j if ok else -1
+
+    for word, pos in itertools.chain([first], hits):
+        idx = [tok(k) for k in pos]
+        if any(j < 0 for j in idx):
+            return word
+        if word.lower() in _DENY_FUNCS and idx[-1] != idx[-2] + 1:
+            return word                  # 名稱和左括號之間 sqlglot 還看到別的 token：伺服器的呼叫 sqlglot 沒看成呼叫
+    return ""
 
 
 def _mssql_lock_hint(node: exp.Expression, canon: str | None) -> str:
@@ -299,6 +356,16 @@ def _mssql_lock_hint(node: exp.Expression, canon: str | None) -> str:
         items = node.expressions
     elif isinstance(node, exp.Table) and canon in ("mssql", None) and isinstance(node.this, exp.Anonymous):
         items = node.this.expressions
+    elif canon in ("mssql", None) and isinstance(node, exp.TableAlias) and isinstance(node.parent, exp.Table):
+        # 方言不明時 t x (UPDLOCK) 被解析成別名 x 的欄位清單，OPTION (TABLE HINT(t, UPDLOCK)) 被解析成
+        # 別名 OPTION、欄位 TABLE 型別 HINT(t, UPDLOCK)：看欄位名稱與型別參數（T-034 T33V-3）。
+        # mssql 的 t AS x (HOLDLOCK)、t x (NOLOCK, XLOCK) 也是這樣解析；T-SQL 的實體表別名不能帶欄位清單，一起看
+        items = []
+        for col in node.columns:
+            items.append(col.this if isinstance(col, exp.ColumnDef) else col)
+            kind = col.args.get("kind") if isinstance(col, exp.ColumnDef) else None
+            if isinstance(kind, exp.DataType):
+                items += [p.this if isinstance(p, exp.DataTypeParam) else p for p in kind.expressions]
     else:
         return ""
     return next((v.name.upper() for v in items
@@ -335,7 +402,7 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             if known:
                 # 讀法已知時也用和 MySQL 一樣的註解規則再掃一次（註解內容不看）：sqlglot 斷詞和伺服器不同時，
                 # 被 sqlglot 當註解、伺服器會執行的危險寫法在這裡找得到（T-033 T32V-1）
-                bad = _risky_words(_mysql_scan(body, bs, ansi, keep_comments=False)[0], strict=True, calls_only=True)
+                bad = _unseen_risky(body, bs, ansi, read)
                 if bad:
                     raise RejectedSQL(f"照伺服器的讀法（sql_mode），字串與註解外有 {bad}，拒絕執行")
             if any(_TIMEOUT_HINT.search(h) for h in hints):

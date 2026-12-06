@@ -175,7 +175,8 @@ _CMP = r"(?:<>|<=|>=|=|<|>)"
 def _norm_one(sql: str, mode: str) -> str:
     s = _scan(sql, "pg" if mode == "pg" else "std", mark_idents=True)
     s = " ".join(s.lower().split())
-    s = re.sub(r"\s*(<>|!=|<=|>=|=|<|>)\s*", r" \1 ", s)          # tg023='Y' 與 tg023 = 'Y' 視為相同
+    s = re.sub(r" ?(<>|!=|<=|>=|=|<|>) ?", r" \1 ", s)            # tg023='Y' 與 tg023 = 'Y' 視為相同
+    # 上一行空白已合併成單一空格，用 " ?" 與原本的 \s* 等價；\s* 在長串空白上是平方時間（T-034 順手掃描）
     s = s.replace("!=", "<>")
     if mode == "sqlite":
         # SQLite 把找不到欄位的 "X" 當字串：比較運算子後面、IN (…) 清單裡的 "X" 與 'X' 等價（T-021）
@@ -299,23 +300,56 @@ def sql_comments_ambiguous(sql: str, dialect: str | None) -> bool:
 
 
 
-_NAME_PART = re.compile(r'"((?:[^"]|"")*)"|\[((?:[^\]]|\]\])*)\]|`((?:[^`]|``)*)`|([^."\[`]+)')
+_NAME_QUOTES = {'"': '"', "[": "]", "`": "`"}
+
+
+def _name_parts(physical: str):
+    r"""physical 的各段，依序產生 (引號種類或 "", 內容)。和舊的正規式
+    "((?:[^"]|"")*)"|\[((?:[^\]]|\]\])*)\]|`((?:[^`]|``)*)`|([^."\[`]+) 的 finditer 結果相同，但是線性時間：
+    沒收尾的 [ 之後再出現的 [ 不必重掃到結尾（T-034 T33V-1 順手掃描；舊寫法在一長串 [ 上是平方時間）。"""
+    n, i, unclosed = len(physical), 0, set()
+    while i < n:
+        c = physical[i]
+        if c in _NAME_QUOTES:
+            close = _NAME_QUOTES[c]
+            end, pair, j = -1, -1, i + 1
+            if close not in unclosed:
+                while j < n:
+                    if physical[j] == close:
+                        if j + 1 < n and physical[j + 1] == close:
+                            pair = j
+                            j += 2
+                            continue
+                        end = j
+                        break
+                    j += 1
+                if end < 0:
+                    end = pair           # 正規式回溯：最後一組成對的收尾字元，前一個當收尾
+            if end < 0:
+                unclosed.add(close)      # 後面沒有收尾字元：之後同種引號開頭都不會收尾
+                i += 1
+                continue
+            yield c, physical[i + 1:end]
+            i = end + 1
+        elif c == ".":
+            i += 1
+        else:
+            j = i
+            while j < n and physical[j] not in '."[`':
+                j += 1
+            yield "", physical[i:j]
+            i = j
 
 
 def physical_table_name(physical: str) -> str:
     """physical（可帶 schema、資料庫，各段可加 ""、[..]、`` 引號）的最後一段，小寫、去掉引號。
     引號裡的點是名稱的一部分：'"erp.ch_dan"' → 'erp.ch_dan'（T-031 T30V-3）。"""
     last = ""
-    for m in _NAME_PART.finditer(physical or ""):
-        dq, br, bt, plain = m.groups()
-        if dq is not None:
-            last = dq.replace('""', '"')
-        elif br is not None:
-            last = br.replace("]]", "]")
-        elif bt is not None:
-            last = bt.replace("``", "`")
-        elif plain.strip():
-            last = plain.strip()
+    for q, part in _name_parts(physical or ""):
+        if q:
+            last = part.replace(_NAME_QUOTES[q] * 2, _NAME_QUOTES[q])
+        elif part.strip():
+            last = part.strip()
     return last.lower()
 
 
