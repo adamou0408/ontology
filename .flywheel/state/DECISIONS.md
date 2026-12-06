@@ -200,3 +200,4 @@
 | D-193 | 2026-12-06 | B | 合併 T-081-3A（衍生指標格式與驗證，自寫四則解析器，66 測試，完整 fly check 綠 12043 passed）；entities.py 越界追認（規格指定）；OQ：context 簡報顯示公式與項併入 3B（允許 server.py），shift:{} 維持擋下 |
 | D-194 | 2026-12-06 | B | T-081-3A 驗收 PASS WITH ISSUES；T813AV-1 公式數字只收 ASCII 0-9，併入 T-081-3B（同一檔 derived.py，避免兩張卡改同檔） |
 | D-195 | 2026-12-06 | B | 合併 T-090 第 1、3 步：list_dimensions 受限身分不列遮罩維度（與 compute 同一判斷）；26 種條件推論寫法以 xfail 記錄。修法選擇（a–d）與 SQLite 個資啟動政策依使用者「還沒決定的事情問flywheel」交 flywheel 決定；PG REVOKE 擋住條件推論的推論交驗收者實測 |
+| D-196 | 2026-12-06 | B | 合併 T-081-7A（evaluate 執行題目 compute 並與 gold 比對 0.5%，口徑錯從綠變紅；完整 fly check 綠 11990 passed）。approve 比對留給 7B（呼叫 evaluation.compute_check）；compute 未知鍵判題目錯誤接受（比靜默放過安全） |
