@@ -187,6 +187,8 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_EVAL` | 驗收題檔路徑（approve、evaluate 用） | 預設 `<語意目錄上一層>/eval/questions.yaml` |
 | `SEMANTIC_EVAL_MAX_ROWS` | 驗收題比對時一段 SQL 最多取幾列 | 預設 100000 |
 | `SEMANTIC_CATALOG_MAX` | context 的「指標與業務用語目錄」超過這麼多個時只列名稱（T-014） | 預設 150 |
+| `SEMANTIC_COMPUTE_CACHE_TTL_S` | compute 結果快取的存活秒數（T-066；只在記憶體，不寫硬碟；只快取 compute，不快取 query）。key 含呼叫者的整筆授權設定（名稱、role、tools、各包權限、到期日）、細粒度限制、基準日、參數與語意版本，不同身分不共用；核可、停用、刪除、還原、語意重新載入時整包清掉；資料庫資料變動只靠 TTL 到期 | 預設 300；`0`＝關閉 |
+| `SEMANTIC_COMPUTE_CACHE_MAX` | compute 結果快取最多幾筆（LRU，超過擠掉最久沒用的） | 預設 1000 |
 | `SEMANTIC_FEEDBACK_MAX_LINES` | 未命中問句紀錄 `<語意目錄>/.feedback/unmatched.jsonl` 超過這麼多行就輪替成 `unmatched.jsonl.1`（只留一份舊檔） | 預設 5000 |
 
 未命中問句紀錄（T-009／T-014）存的是使用者問句**原文**，可能含人名、客戶名等個資：`.feedback/` 權限只給 server 帳號與資料部門；
@@ -359,6 +361,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
   `unauthenticated`（HTTP 401：沒帶、帶錯、已撤銷或過期的 token；`tool` 是 `(http)`，`args` 記來源 IP、方法、路徑，不記 token）、
   `config_error`（授權設定檔有錯而沿用上一版，或檔案不見／讀不到而全部停權；`tool` 是 `(auth)`）。
 - `args` 裡的字串（SQL、提案內容）超過 2000 字截斷。
+- `cache`：compute 命中結果快取時為 `"hit"`（T-066；沒命中不寫這欄）。命中照樣記一行、照樣檢查身分與權限。
 - 只增不改；用 logrotate（`copytruncate`）輪替並納入備份。寫入失敗不擋查詢，但會把該筆印到 stderr。
 
 **保存與個資（T-022）**：稽核紀錄的 `args` 有完整 SQL、context 的問句、propose 的內容，可能含人名、客戶名、身分證字號等個資，

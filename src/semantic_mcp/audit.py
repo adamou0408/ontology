@@ -3,7 +3,7 @@
 每個工具呼叫寫一行 JSON 到 SEMANTIC_AUDIT_LOG（預設 <專案根>/.audit/audit.jsonl，專案根＝語意目錄的上一層；
 不放在語意目錄裡，因為語意目錄的指紋一變就會重新載入）。只增不改；欄位：
   ts（ISO 時間）、user、tool、args（字串超過 2000 字截斷）、status（ok／error／denied／exception）、
-  rows（回傳列數，有的話）、ms（耗時毫秒）、error（錯誤訊息前 500 字，有的話）。
+  rows（回傳列數，有的話）、ms（耗時毫秒）、error（錯誤訊息前 500 字，有的話）、cache（compute 命中快取時為 hit，T-066）。
 """
 from __future__ import annotations
 
@@ -63,11 +63,13 @@ class AuditLog:
             pass
 
     def write(self, *, user: str | None, tool: str, args: dict, status: str, rows: int | None, ms: float,
-              error: str | None = None):
+              error: str | None = None, cache: str | None = None):
         rec = {"ts": datetime.now().astimezone().isoformat(timespec="milliseconds"), "user": user, "tool": tool,
                "args": clip(args), "status": status, "rows": rows, "ms": round(ms, 1)}
         if error:
             rec["error"] = str(error)[:MAX_ERR]
+        if cache:
+            rec["cache"] = cache        # T-066：compute 命中快取時為 "hit"
         line = json.dumps(rec, ensure_ascii=False, default=str) + "\n"
         try:
             with self._lock:
