@@ -1,6 +1,6 @@
 id: s_shipment
 name: 出貨單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

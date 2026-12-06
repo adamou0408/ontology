@@ -1,6 +1,6 @@
 id: post_status
 name: 傳票過帳狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: crm_lead
 name: 名單
-status: draft
+status: approved
 aliases:
 - 潛在名單
 provenance:

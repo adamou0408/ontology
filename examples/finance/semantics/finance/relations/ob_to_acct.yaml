@@ -1,6 +1,6 @@
 id: ob_to_acct
 name: 期初餘額 → 科目
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

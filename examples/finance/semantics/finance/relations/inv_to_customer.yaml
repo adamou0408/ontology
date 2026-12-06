@@ -1,6 +1,6 @@
 id: inv_to_customer
 name: 發票 → 客戶
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

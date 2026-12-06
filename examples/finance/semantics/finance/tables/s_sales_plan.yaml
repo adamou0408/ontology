@@ -1,6 +1,6 @@
 id: s_sales_plan
 name: 銷售計畫
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

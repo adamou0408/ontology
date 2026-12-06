@@ -1,6 +1,6 @@
 id: pp_item
 name: 價格料號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

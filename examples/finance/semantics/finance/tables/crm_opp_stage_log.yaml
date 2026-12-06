@@ -1,6 +1,6 @@
 id: crm_opp_stage_log
 name: 商機階段紀錄
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

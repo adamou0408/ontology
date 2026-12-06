@@ -1,6 +1,6 @@
 id: acct_active
 name: 科目啟用
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

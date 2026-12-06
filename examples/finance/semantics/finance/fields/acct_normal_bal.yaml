@@ -1,6 +1,6 @@
 id: acct_normal_bal
 name: 正常餘額方向
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

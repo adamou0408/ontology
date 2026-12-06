@@ -1,6 +1,6 @@
 id: opp_to_customer
 name: 商機 → 客戶
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

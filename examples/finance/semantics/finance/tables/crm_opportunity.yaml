@@ -1,6 +1,6 @@
 id: crm_opportunity
 name: 商機
-status: draft
+status: approved
 aliases:
 - CRM 商機
 provenance:

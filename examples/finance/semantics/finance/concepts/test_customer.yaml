@@ -1,6 +1,6 @@
 id: test_customer
 name: 測試客戶
-status: draft
+status: approved
 aliases:
 - 驗收用客戶
 provenance:

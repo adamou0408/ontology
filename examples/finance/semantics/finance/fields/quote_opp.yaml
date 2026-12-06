@@ -1,6 +1,6 @@
 id: quote_opp
 name: 報價商機
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

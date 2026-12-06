@@ -1,6 +1,6 @@
 id: opp_account
 name: 商機客戶
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: div_stock_per_share
 name: 每股股票股利
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

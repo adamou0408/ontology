@@ -1,6 +1,6 @@
 id: opp_closed_count
 name: 結案商機數
-status: draft
+status: approved
 aliases:
 - 已結案商機數
 - 贏單率分母

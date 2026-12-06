@@ -1,6 +1,6 @@
 id: opp_loss_reason
 name: 輸單原因
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

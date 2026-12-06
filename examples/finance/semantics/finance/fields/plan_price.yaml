@@ -1,6 +1,6 @@
 id: plan_price
 name: 計畫單價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

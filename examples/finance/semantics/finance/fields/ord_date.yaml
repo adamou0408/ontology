@@ -1,6 +1,6 @@
 id: ord_date
 name: 訂單日期
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

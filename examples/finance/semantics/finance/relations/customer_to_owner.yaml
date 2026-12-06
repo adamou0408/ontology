@@ -1,6 +1,6 @@
 id: customer_to_owner
 name: 客戶 → 負責業務
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

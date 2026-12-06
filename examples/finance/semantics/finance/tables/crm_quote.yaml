@@ -1,6 +1,6 @@
 id: crm_quote
 name: 報價單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

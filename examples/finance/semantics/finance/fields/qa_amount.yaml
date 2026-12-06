@@ -1,6 +1,6 @@
 id: qa_amount
 name: 配額調整金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

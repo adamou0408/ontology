@@ -1,6 +1,6 @@
 id: lead_campaign
 name: 名單來源活動
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

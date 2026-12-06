@@ -1,6 +1,6 @@
 id: invl_price
 name: 發票明細單價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

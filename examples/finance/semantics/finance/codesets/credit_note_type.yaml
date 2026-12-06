@@ -1,6 +1,6 @@
 id: credit_note_type
 name: 折讓單類型
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

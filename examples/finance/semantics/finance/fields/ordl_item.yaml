@@ -1,6 +1,6 @@
 id: ordl_item
 name: 訂單明細料號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1
