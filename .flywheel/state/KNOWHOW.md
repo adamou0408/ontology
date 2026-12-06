@@ -69,3 +69,5 @@
 - T-043 把存量期末推斷由靜默改成拒絕後，產險 unearned_premium 立刻全部報錯；evaluate 卻仍全綠。這類修正上線前必須對所有語意包跑 semantic_regress，被拒的物件補宣告（snapshot_mode）再上線，並寫進升級說明。
 
 - （2026-12-06 lead）同時跑 5 個以上 agent 時 load 會到 12（4 核），fly check 的 wall-clock 計時測試會紅（T-047 合併後紅 3 例，單跑全綠）。判斷「是不是退步」先看 `uptime`；實作者的計時測試改量 thread_time（T-052）。
+
+- （2026-12-06 T-064）真 MySQL 8／MariaDB 10.11 可在容器裡跑：MariaDB 用 apt；MySQL 用 `apt-get download mysql-server-core-8.0` 再 `dpkg -x` 到 /opt。啟動腳本在 scratch t064/run/（start.sh、start_maria.sh），pymysql 在 t064/pylib（沒裝進 .venv，所以 fly check 的真伺服器測試會 skip）。注意 /usr/sbin/policy-rc.d 被改成 `exit 101`（避免 apt 自動啟動服務）。用完記得停：`mysqladmin -h127.0.0.1 -P3308 -uroot shutdown`、`kill $(cat <scratch>/t064/run/my8.pid)`。
