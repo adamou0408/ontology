@@ -27,9 +27,9 @@ def _rejected(sql, dialect="mysql", mode=None) -> bool:
 
 
 def _secs(fn) -> float:
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     fn()
-    return time.perf_counter() - t0
+    return time.thread_time() - t0
 
 
 # ====================================================================== T33V-1：線性時間

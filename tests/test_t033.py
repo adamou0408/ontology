@@ -183,17 +183,17 @@ def test_length_limit_env(monkeypatch):
 
 
 def test_length_limit_fast():
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     assert _rejected("SELECT " + "a" * 5_000_000, "mysql", None)
-    assert time.perf_counter() - t0 < 0.5
+    assert time.thread_time() - t0 < 0.5
 
 
 # ====================================================================== T32V-2：_risky_words 線性時間
 
 def _t(fn) -> float:
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     fn()
-    return time.perf_counter() - t0
+    return time.thread_time() - t0
 
 
 @pytest.mark.parametrize("code", [

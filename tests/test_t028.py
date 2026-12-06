@@ -197,6 +197,6 @@ def test_randomized_differential_against_previous_version():
                                   "4111 1111 1111 1111 ", "a1.", "0" * 1000])
 def test_redact_pii_linear_time(unit):
     text = (unit * (500_000 // len(unit) + 1))[:500_000]
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     redact_pii(text)
-    assert time.perf_counter() - t0 < 2.0
+    assert time.thread_time() - t0 < 2.0

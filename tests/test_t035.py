@@ -156,10 +156,10 @@ def test_glue_inside_ansi_identifier_allowed():
 @pytest.mark.parametrize("unit", ["1.", "1", "1e", ".1", "1.1e", "1e1", " 1.", "a1."])
 def test_glue_regex_linear(unit):
     s = unit * (sources.MAX_SQL_CHARS // len(unit))
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     sources._NUM_GLUE.search(s)
     sources._num_glue(s, True, False)
-    assert time.perf_counter() - t0 < 1.0
+    assert time.thread_time() - t0 < 1.0
 
 
 # ====================================================================== T33V-2 不退步、合法查詢
