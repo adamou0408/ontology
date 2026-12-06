@@ -157,3 +157,5 @@
 | D-150 | 2026-12-06 | A | 使用者：模擬角色固定成 skill／agent（T-080）：flywheel profile core→full（裝 implementer／verifier 等）；新增 5 個 local skill（domain-designer、baseline-answerer、analyst-builder、domain-expert、mcp-answerer）含能看／不能看／產出；專案規則寫給 implementer／verifier；用 T-077 試跑 |
 | D-151 | 2026-12-06 | B | T-080：local skill 索引放 .flywheel/local/skills/INDEX.md（AGENTS.md 與 README 是 kit 檔）；kit agent 無法本地覆寫，專案規則寫成 flyl-project-rules，派工時要明說先讀；analyst 角色不能用寫入工具，模擬 analyst 改用 tools 白名單（讀取＋propose＋update），T-077 試跑確認 |
 | D-152 | 2026-12-06 | B | T-074 模擬 analyst 只經 MCP 建成 58/58 比率（A 25／B 19／C 14）、9 個銷售 KPI，不確定清單 22 題；卡點彙整成 T-081（analyst 不能 propose、跨 Source 換算、指標不能重用指標、analyst 不能提驗收題與試算草稿、collect 讀不到表格與批次上限） |
+| D-153 | 2026-12-06 | B | 合併 T-076（saas 8 指標＋2 概念改用 :as_of，經治理 update＋approve）；保留 8fdf32c：T65V-1 改成「事件類 12 月真值為 0，空值或 0 都算過；期初類不得為空」，因原 xfail 期望與真值矛盾。觀察「整月無事件回空值而非 0」記入 T-081 |
+| D-154 | 2026-12-06 | B | 合併 T-069（移除 D-149 兩句放行例、MySQL 方言修正）；T69-1 DECIMAL 欄位長串讓 MariaDB 當機 → 開 T-082，欄位計入 200 層上限、只留純整數常數串，改 T-042／T-069 的放行期望（可用性優先） |

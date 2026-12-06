@@ -107,3 +107,5 @@
 | 2026-12-06 | T-072（回答固定附出處） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1ca7c8c；資產：citation.py、tests/test_t072.py 12 例 |
 | 2026-12-06 | T-080（角色 skill 化） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 5374acd；profile full；6 個 local skill（含 project-rules）；注意 fly sync 會把 git push 加回 ask，需手動移除 |
 | 2026-12-06 | T-074 analyst 建置 | analyst-builder | full | strong | 雲端 | L | 0 | 0 | 0 | 2a69b47；363 物件、58/58；資產：eval/runs/2026-12-06-finance-analyst-build.md |
+| 2026-12-06 | T-076 saas now()→as_of | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 3798918、8fdf32c；資產：tests/test_t076.py（34 例） |
+| 2026-12-06 | T-069 MySQL 修正（含 D-149 追加） | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 5e7e3d6；資產：tests/test_t069.py、scratchpad/t069/dec_col.py |
