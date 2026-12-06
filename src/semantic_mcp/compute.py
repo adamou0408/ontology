@@ -960,8 +960,43 @@ class Computer:
                 out.append(j)
         return out
 
+    def derived_term_infos(self, full: str) -> list[tuple[str, str, MetricInfo]]:
+        """衍生指標各項的（項名, 指標全名, MetricInfo）；項找不到、沒核可、不能算就丟 ComputeError（T813BV-2）。"""
+        obj = self._obj(full)
+        pkg = self.store.package_of(full)
+        out = []
+        for t in obj.derived.terms:
+            target = self.store.resolve(t.metric, pkg)
+            if not target or self.store.objects[target].kind != "metric":
+                raise ComputeError(f"項 {t.name} 的指標 {t.metric} 找不到", term=t.name)
+            try:
+                out.append((t.name, target, self.metric(target)))
+            except ComputeError as e:
+                raise ComputeError(f"項 {t.name}（{target}）：{e}", term=t.name, **e.extra) from e
+        return out
+
+    def _derived_dimensions(self, full: str) -> dict:
+        """衍生指標的 list_dimensions：各項共通（每個項都到得了）的維度，加上 period_grain 的時間維度（T813BV-2）。"""
+        obj = self._obj(full)
+        infos = self.derived_term_infos(full)
+        common = None
+        for _, _, mi in infos:
+            ids = {j["id"] for j in self._dim_list(mi) if j.get("kind") != "time"}
+            common = ids if common is None else common & ids
+        first = self._dim_list(infos[0][2])
+        dims = [{**j} for j in first if j["id"] in (common or set()) and j.get("kind") != "time"]
+        g = obj.period_grain
+        dims.insert(0, Dim(g, "time", grain=g, path=f"依 {g}（衍生指標逐{g}計算）").to_json())
+        return {"metric": full, "name": obj.name, "aggregate": "derived", "additivity": obj.additivity,
+                "period_grain": g, "terms": [{"name": n, "metric": t} for n, t, _ in infos],
+                "dimensions": dims,
+                "note": "只列每個項都到得了的維度；分組與篩選要每個項都到得了（DM-R9）"}
+
     def list_dimensions(self, metric: str) -> dict:
         try:
+            full = self.lookup(metric)
+            if getattr(self._obj(full), "derived", None) is not None:
+                return self._derived_dimensions(full)
             mi = self.metric(metric)
         except ComputeError as e:
             return {"error": str(e), **e.extra}
@@ -1804,8 +1839,8 @@ def compute_derived(cp, full: str, period, group_by, filters, order, top, ratio_
     一段 SQL 送到 Source。"""
     from itertools import product
 
-    from .derived import (_BUCKET_ZH, _KIND_ZH, _RATIO_ZH, BUCKET, MAX_CELLS, RESERVED, _add_months, _shift_months,
-                          _shift_text, _term_kind, _walk, parse_formula)
+    from .derived import (_BUCKET_ZH, _KIND_ZH, _RATIO_ZH, BUCKET, MAX_CELLS, RESERVED, TERM_NAME, _add_months,
+                          _shift_months, _shift_text, _term_kind, _walk, parse_formula)
     from .server import jsonable   # 避免循環匯入
     TIME_GRAINS = GRAINS
 
@@ -1832,6 +1867,14 @@ def compute_derived(cp, full: str, period, group_by, filters, order, top, ratio_
         raise ComputeError("order 只能是 desc（值大到小）、asc（值小到大）或不給（依維度排序）")
     if len(set(group_by)) != len(group_by):
         raise ComputeError(f"group_by 有重複的維度：{group_by}")
+    try:      # 語意檔被手改壞時也回 ComputeError，不丟未攔截例外（T813BV-1）
+        ftree = parse_formula(d.formula).tree
+    except FormulaError as e:
+        raise ComputeError(f"衍生指標 {full} 的公式不合規則：{e}") from e
+    bad = [t.name for t in d.terms if not TERM_NAME.fullmatch(t.name) or t.name in RESERVED]
+    if bad:
+        raise ComputeError(f"衍生指標 {full} 的項名 {bad} 不合規則（小寫英文字母開頭，只用小寫英數字與底線，最多 31 字，"
+                           "且不能是保留字）；請 update 修正", terms=bad)
     cur = parse_period(period)
     if not cur:
         raise ComputeError(f"衍生指標 {full} 逐{gzh}計算，要給 period（例如 period=\"2025\" 或 \"2024..2025\"）",
@@ -2000,7 +2043,10 @@ def compute_derived(cp, full: str, period, group_by, filters, order, top, ratio_
             s = exp.select(*[_col(c) for c in keycols]).from_(exp.Table(this=exp.to_identifier(f"t_{tn}")))
             keys = s if keys is None else exp.union(keys, s, distinct=True)
         ctes.append(("k", keys))
-        val = formula_sql(parse_formula(d.formula).tree, lambda n: _col(n, f"t_{n}"))
+        try:
+            val = formula_sql(ftree, lambda n: _col(n, f"t_{n}"))
+        except FormulaError as e:
+            raise ComputeError(f"衍生指標 {full} 的公式不合規則：{e}") from e
         if unfinished:
             val = exp.Case(ifs=[exp.If(this=exp.In(this=_col(BUCKET, "k"),
                                                    expressions=[exp.Literal.string(b) for b in unfinished]),
@@ -2050,7 +2096,7 @@ def compute_derived(cp, full: str, period, group_by, filters, order, top, ratio_
                     small_terms.append(tn)
 
     # ---- incomplete（DM-I5）：空值的每一列都說明原因
-    tree = parse_formula(d.formula).tree
+    tree = ftree
     incomplete: list[dict] = []
     for b in not_started:
         incomplete.append({"bucket": b, "reason": f"{b} 還沒開始（整段在今天 {today.isoformat()} 之後），不計算"})

@@ -144,6 +144,13 @@ def parse_formula(text: str) -> Formula:
 
 # ---------------------------------------------------------------- 格式驗證（propose／update／載入時）
 
+# 錯誤訊息與 guide(propose) 附的格式範例（T-081-3C；完整說明見 docs/semantic-guide.md「衍生指標」）
+FORMAT_EXAMPLE = ("additivity: per_period、period_grain: year（或 quarter／month）、不寫 sql；"
+                  "derived: {terms: [{name: rev, metric: revenue}, {name: ta, metric: total_assets}, "
+                  "{name: ta_prev, metric: total_assets, shift: {years: -1}}], "
+                  "formula: \"rev / ((ta + ta_prev) / 2)\"}")
+FORMAT_HINT = f"格式範例：{FORMAT_EXAMPLE}。完整寫法見 docs/semantic-guide.md「衍生指標」"
+
 def _shift_problems(name: str, shift, grain: str) -> list[str]:
     if shift is None:
         return []
@@ -220,7 +227,7 @@ def derived_problems(store, full: str) -> list[str]:
         if m.additivity == "per_period" and m.period_grain != obj.period_grain:
             out.append(f"項 {t.name} 的指標是{_GRAIN_ZH.get(m.period_grain, m.period_grain)}，"
                        f"衍生指標是{_GRAIN_ZH.get(obj.period_grain, obj.period_grain)}")
-    return out
+    return [out[0] + "。" + FORMAT_HINT, *out[1:]] if out else out
 
 
 def unapproved_terms(store, full: str, content: dict) -> list[str]:

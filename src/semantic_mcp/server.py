@@ -890,15 +890,18 @@ class Tools:
             c = Computer(self.store, self.package, self.today)
             out = c.list_dimensions(metric)
             if c.restricted and "dimensions" in out:
-                mi = c.metric(metric)
+                full = c.lookup(metric)
+                mis = ([m for _, _, m in c.derived_term_infos(full)]
+                       if getattr(c._obj(full), "derived", None) is not None else [c.metric(metric)])
                 hidden = set()
-                for ds in c.dimensions(mi).values():
-                    for d in ds:
-                        try:
-                            c._check_sensitive_dims(mi, [d])
-                            c._check_fine(mi, [d])
-                        except ComputeError:
-                            hidden.add(d.id)
+                for mi in mis:      # 衍生指標：任一項會拒絕的維度就不列（T813BV-2）
+                    for ds in c.dimensions(mi).values():
+                        for d in ds:
+                            try:
+                                c._check_sensitive_dims(mi, [d])
+                                c._check_fine(mi, [d])
+                            except ComputeError:
+                                hidden.add(d.id)
                 out["dimensions"] = [j for j in out["dimensions"] if j["id"] not in hidden]
             return out
         except RuntimeError as e:
