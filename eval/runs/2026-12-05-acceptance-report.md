@@ -70,7 +70,8 @@
 | T-031 | T30V-1～5＋MySQL 連線層 | PASS WITH ISSUES（連線層紮實；T31V-1 中：伺服器開 NO_BACKSLASH_ESCAPES 時危險函式可藏進字串；T31V-2：查詢提示可蓋掉語句時限） 已修（T-032：連線時讀 sql_mode）|
 | T-032 | T31V-1～4＋MSSQL 鎖提示 | PASS WITH ISSUES（窮舉 55 萬次無繞過；T32V-1 中：`--` 後接全形空白可藏 SLEEP；T32V-2：特定長 SQL 檢查耗時） 已修（T-033，加 SQL 長度上限）|
 | T-033 | T32V-1～3＋長度上限 | PASS WITH ISSUES（差分 135 萬次無繞過；T33V-1 中：全空白字串參數讓檢查變慢，可佔住 CPU） 已修（T-034）|
-| T-034 | T33V-1～3＋正規式掃描 | **FAIL**（T34V-1 高：本輪改法讓 MySQL 已知讀法下 `1.FROM t, mysql.user` 可讀系統表；資料庫權限仍是第二道防線） | T-035 修 |
+| T-034 | T33V-1～3＋正規式掃描 | **FAIL**（T34V-1 高：本輪改法讓 MySQL 已知讀法下 `1.FROM t, mysql.user` 可讀系統表；資料庫權限仍是第二道防線） 已修（T-035）|
+| T-035 | T34V-1 | PASS WITH ISSUES（正式路徑 20 種斷詞分歧×8 讀法、7 種別名詭計全擋；T35V-1 低：只影響離線檢查） | T-036 修，加 information_schema 敏感表 |
 
 接受的殘餘風險：受控計算擋不住「相鄰期間相減」這類差分推算（D-072）；最小分組以列數計，一個客戶有 3 行以上時仍會看到該客戶合計（D-074）。真正要保密的值靠資料庫 REVOKE＋不把讀機密欄位的指標開給業務角色。
 
@@ -81,7 +82,7 @@
 | 1 | 真實結構的機密／個資欄位分類（OQ-039），每個部門建資料庫角色、欄位層級 REVOKE；有讀機密欄位的指標（如 unshipped_amount）要設 `compute_url_env`（目前 mock 沒設，正式啟動會警告） | 你（資料負責人簽核） |
 | 2 | 在真實結構上達到準確度關卡（H-004：≥90%、連續兩週沒有新口徑錯誤）；需要真實結構（OQ-032 已答：第 3 週前提供） | 你 |
 | 3 | 確認 assumed 的 A 級決策與 open 的問題（§6） | 你 |
-| 4 | core 至少 3 位核可人（作者不能自核）、綁 127.0.0.1＋TLS 反向代理、開 `SEMANTIC_GIT_COMMIT=1`；建部門語意包（目前只有 core） | 部署的人 |
+| 4 | 用真的 MySQL／MariaDB 跑一次 guard 差分（eval/tools/guard_differential.py；本環境沒有 MySQL，目前的 MySQL 斷詞判斷是照官方詞法推理）；core 至少 3 位核可人（作者不能自核）、綁 127.0.0.1＋TLS 反向代理、開 `SEMANTIC_GIT_COMMIT=1`；建部門語意包（目前只有 core） | 部署的人 |
 | 5 | ~~最後一輪修正通過獨立驗收~~（T-027 已 PASS）；ERP 補驗收題（OQ-038）讓 trading_customer 等 6 個物件有護欄 | lead＋你 |
 
 ## 6. 要你確認的事
