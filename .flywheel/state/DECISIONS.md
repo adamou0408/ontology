@@ -137,3 +137,4 @@
 | D-130 | 2026-12-06 | A | 使用者：MCP 端效能先做「指標結果快取」（T-066）與「核可時 EXPLAIN 健檢＋索引建議清單」（T-067），排在目前修正（T-058 驗收、T-063、T-064、T-065）之後。界線：不在客戶資料庫建物件、不另存資料、不改口徑 |
 | D-131 | 2026-12-06 | B | T-063 合併：名稱層級（上線設定）合併用寬規則（含草稿、停用、正式環境比對 dev_url，多合併只多遮）；後端從 dialect＋實際連線判斷；精確模式只在 dialect 與網址一致且為 sqlite／PG 時啟用；三段名機密欄加到同表名每個 key。fly check 綠（load 5.7→6.8，高於門檻但無計時紅燈，最終 check 會在低負載重跑） |
 | D-132 | 2026-12-06 | B | T-065 合併：ar_balance／overdue_ar 依收款日回推期末（10/31 等於複核真值，目前值不變），ar_balance 宣告改 as_of；saas 6 個指標 now()→:as_of；semantic-guide event 說明修正。接受第二個 commit 改 test_t011_verify 手算 SQL 與 test_t053_verify 的遷移期望（它們釘住舊的錯誤口徑）。規則 as_of_current 與概念 ar_aging 的同類問題開 T-068 |
+| D-133 | 2026-12-06 | A（assumed，D-026） | T64-5：MySQL／MariaDB 的 @@ 系統變數與 information_schema 的變數／狀態表，預設由 guard 拒絕（與 PostgreSQL 擋 pg_settings 一致）；若使用者要開放再改。T-069 一併修 T64-1（MariaDB 長 DECIMAL 運算式當機，高）、T64-2～4、6 |
