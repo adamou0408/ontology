@@ -64,3 +64,4 @@
 | 2026-12-06 | T-043 獨立驗收 | verifier（舊 session 派） | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES：T43V-1/2 中（存量推斷仍可靜默錯：非 time_field 事件日欄、同名日曆表），3–8 低；fly check 綠 8444 passed；資產：tests/test_t043_verify.py 42 例（10 xfail strict） |
 | 2026-12-06 | T-044（evaluate 核對 expect、鑑別力訊息） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | expect 不符判紅、容差內訊息寫差距；factory／saas builder B01 補 naive；資產：tests/test_t044.py 8 例 |
 | 2026-12-06 | T-046（遮罩一致） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | bd245a7；masking.field_mask 單一來源；資產：tests/test_t046.py 6 例 |
+| 2026-12-06 | T-048（T43V-1～6） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | ac6962a；16 個存量指標推斷不變；資產：tests/test_t048.py 24 例 |

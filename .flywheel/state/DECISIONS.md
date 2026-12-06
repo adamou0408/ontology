@@ -104,3 +104,4 @@
 | D-097 | 2026-12-06 | B | T-043：norm_sql 去別名改 Unicode 識別字（含中文、引號、方括號）；Metric 新增選填 snapshot_mode（as_of／event／last），未宣告時追溯推斷，推斷不到就拒絕（不再靜默改模式）；ratio_to 跨 Source 只清楚報錯＋兩步算法提示，真跨 Source 相除另議（要重做遮罩／最小分組等關卡） |
 | D-098 | 2026-12-06 | B | T-044：evaluate 核對題目 expect（容差 0.5%，多值依序再不計順序），不符則紅；容差內鑑別力訊息改寫；缺 naive 不再假報 SQL 錯誤。1b（compute 結果對 gold）未做：需在題目格式加選填 compute 欄位，列入 T-045 後續。factory／saas B01 補 naive |
 | D-099 | 2026-12-06 | B | T-046：遮罩判斷 query／fanout、compute、profile、get 共用 masking.field_mask；規則＝自身宣告機密，或同 Source 有同名實體欄宣告機密就遮（fail closed，無欄名字面啟發式）。取代 T24V-3「同名欄不多標」的意圖（測試只驗內部函式仍過）。代價：產險 業務員.姓名 在 compute 也被遮；改成依表精確遮罩（query 結果欄追到來源表）另開 T-049 |
+| D-100 | 2026-12-06 | B | T-048：存量推斷比對 time_field 的表＋欄（對到別的實體欄就拒絕並請宣告 snapshot_mode）；同層有 time_field 表時同名欄拒絕、平行事件表 UNION 維持 event；CTE 依範圍；:as_of 依參數節點；snapshot_mode 宣告錯誤在 propose／update／approve 擋、載入時只警告（與 T-043 既有測試一致，T43V-5 的 xfail 保留為已知限制）。16 個既有存量指標推斷不變 |
