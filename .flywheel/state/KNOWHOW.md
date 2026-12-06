@@ -67,3 +67,5 @@
 
 ## 2026-12-06 「靜默改拒絕」的修正要附遷移步驟
 - T-043 把存量期末推斷由靜默改成拒絕後，產險 unearned_premium 立刻全部報錯；evaluate 卻仍全綠。這類修正上線前必須對所有語意包跑 semantic_regress，被拒的物件補宣告（snapshot_mode）再上線，並寫進升級說明。
+
+- （2026-12-06 lead）同時跑 5 個以上 agent 時 load 會到 12（4 核），fly check 的 wall-clock 計時測試會紅（T-047 合併後紅 3 例，單跑全綠）。判斷「是不是退步」先看 `uptime`；實作者的計時測試改量 thread_time（T-052）。
