@@ -641,7 +641,8 @@ class Store:
                 self.refs.setdefault(full, []).append((path, target, kind))
                 self.used_by.setdefault(target, []).append((full, path))
             self._check_status(full, obj, where)
-            owner_terms = {norm_term(t) for t in obj.terms if t.strip()}
+            # 驗收題不進任何同義詞層（DQ-R5，T-081-4）：名稱可與指標相同，也不會被 search／context 比對到
+            owner_terms = set() if obj.kind == "question" else {norm_term(t) for t in obj.terms if t.strip()}
             for t in owner_terms:
                 self.terms.setdefault((pkg, obj.layer, t), set()).add(full)
             if obj.kind == "codeset":

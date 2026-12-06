@@ -25,6 +25,7 @@ from typing import Any
 from . import citation, matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
+from .auth import fine_grain_restricted
 from .compute import Computer
 from .sources import RejectedSQL, UnsafeRole, as_of_value, columns, dialect_of, parse_dialect, run, safe_error, url_for
 from .store import Store, norm_sql, pick_package, pick_source, source_dialect
@@ -254,8 +255,9 @@ class Tools:
         """模糊比對索引：已核可、看得到的物件；語意重新載入（store 換了）就重建。"""
         if getattr(self, "_idx_store", None) is not self.store:
             vis = set(self._visible())
-            self._idx = matching.Index({f: o for f, o in self.store.objects.items()
-                                        if o.status == "approved" and self.store.package_of(f) in vis})
+            self._idx = matching.Index({f: o for f, o in self.store.objects.items()   # 驗收題不進索引（DQ-R5）
+                                        if o.status == "approved" and self.store.package_of(f) in vis
+                                        and o.kind != "question"})
             self._idx_store = self.store
         return self._idx
 
@@ -292,7 +294,9 @@ class Tools:
                     for o in sorted(owners):
                         if o not in exact and o not in partial:
                             partial.append(o)
-            for full, obj in self.store.objects.items():  # id 與實體表名也可以找
+            for full, obj in self.store.objects.items():  # id 與實體表名也可以找；驗收題不回傳（DQ-R5）
+                if obj.kind == "question":
+                    continue
                 if self.store.package_of(full) in vis and full not in exact and full not in partial:
                     if t in {obj.id.lower(), full.lower(), str(getattr(obj, "physical", "")).lower()}:
                         exact.append(full)
@@ -322,6 +326,9 @@ class Tools:
         if not full:
             return {"error": f"沒有這個語意物件：{id}", "candidates": self.search(id)["candidates"]}
         obj = self._obj(full)
+        if obj.kind == "question" and fine_grain_restricted():
+            # 驗收題含標準答案：作答角色（business 等不能用 query 的身分）讀不到，避免量測污染（DQ-R5，T-081-4）
+            return {"error": f"{full} 是驗收題，你的角色不能讀取", "denied": True}
         data = obj.model_dump(mode="json", exclude_none=True)
         data = {"id": full, "kind": obj.kind, "status": obj.status, **{k: v for k, v in data.items() if k != "id"}}
         if code is not None and obj.kind == "codeset":
@@ -572,7 +579,7 @@ class Tools:
             if p in vis and len(t) >= 2:
                 cands.setdefault(t, set()).update(owners)
         for full, obj in self.store.objects.items():
-            if self.store.package_of(full) in vis:
+            if self.store.package_of(full) in vis and obj.kind != "question":   # 驗收題不比對（DQ-R5）
                 for t in {obj.id.lower(), str(getattr(obj, "physical", "") or "").lower()} - {""}:
                     cands.setdefault(t, set()).add(full)
         spans = {t: _spans(t, q) for t in cands}

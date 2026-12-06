@@ -48,8 +48,8 @@ from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
                       sample_sql, url_for)
 from .derived import unapproved_terms
-from .store import (SNAPSHOT_MODE_MISSING, Problem, Store, norm_sql, pick_package, snapshot_mode_problems,
-                    source_dialect)
+from .store import (SNAPSHOT_MODE_MISSING, Problem, Store, norm_sql, pick_package, pick_source,
+                    snapshot_mode_problems, source_dialect)
 
 HISTORY = ".history"
 DRAFTS = ".drafts"
@@ -554,6 +554,9 @@ class Governance:
         data.update(id=id, status="draft")
         if kind == "document":
             self._fill_doc_hash(package, data)
+        if kind == "question" and not data.get("source"):   # 省略 source：語意包只看得到一個 Source 時寫明它（T-081-4）
+            with contextlib.suppress(ValueError):
+                data["source"] = pick_source(self.store, package)
         data["provenance"] = [*(data.get("provenance") or []), {"source": source, "by": self.user, "at": _now()}]
         cand, errors = self._try({rel: data}, {full})
         if errors:
@@ -684,11 +687,30 @@ class Governance:
 
     # ------------------------------------------------------------ 驗收題（不需作答 agent）
 
-    def _questions(self) -> list[dict]:
+    def _file_data(self) -> dict:
+        """題目檔最上層（沒有題目檔回 {}；讀不了丟例外，由呼叫端回報）。"""
         if not self.eval_file.exists():
-            return []
+            return {}
         from .evaluation import load
-        return list((load(self.eval_file) or {}).get("questions") or [])
+        return load(self.eval_file) or {}
+
+    def _package_questions(self, status: str = "approved", file_qs: list[dict] | None = None) -> list[dict]:
+        """看得到的語意包裡、指定狀態的驗收題（T-081-4）；題號和題目檔撞的不算（題目檔為準，DQ-I4）。"""
+        from .evaluation import id_collisions, package_questions
+        qs = package_questions(self.store, self.store.visible(self.package), status)
+        clash = {f for f, _ in id_collisions(self.store, file_qs if file_qs is not None
+                                             else list(self._file_data().get("questions") or []))}
+        return [q for q in qs if q["id"] not in clash]
+
+    @staticmethod
+    def _qdata(q: dict, data: dict) -> dict:
+        """解析一題 Source 用的題目檔最上層：語意包題不套用題目檔的 package／source。"""
+        return {} if q.get("origin") == "package" else data
+
+    def _questions(self) -> list[dict]:
+        """核可關卡與分數用的題目＝題目檔題 ∪ 可見語意包中已核可的題（DQ-I2）。"""
+        fq = list(self._file_data().get("questions") or [])
+        return [*fq, *self._package_questions(file_qs=fq)]
 
     def _eval_package(self, store: Store) -> str:
         """驗收題在哪個語意包解析 uses：題目檔的 package，沒寫就用這個 server 的語意包。"""
@@ -737,9 +759,9 @@ class Governance:
         SEMANTIC_APPROVE_EVAL=all 時回傳 None（全部重跑）。"""
         if os.environ.get(APPROVE_EVAL_ENV, "").strip().lower() == "all":
             return None
-        from .evaluation import load, question_target
+        from .evaluation import question_target
         try:
-            data = load(self.eval_file) or {}
+            data = self._file_data()
         except Exception:  # noqa: BLE001  讀不了的題目檔：全部重跑（由 score 回報）
             return None
         out: set[str] = set()
@@ -754,7 +776,7 @@ class Governance:
                     out.add(qid)
                 elif kind == "source":
                     try:
-                        if question_target(st, data, q, self.package)[1] == full:
+                        if question_target(st, self._qdata(q, data), q, self.package)[1] == full:
                             out.add(qid)
                     except ValueError:
                         out.add(qid)      # 決定不了 Source：保守起見重跑
@@ -766,8 +788,8 @@ class Governance:
         questions = [q for q in self._questions() if only is None or q.get("id", "?") in only]
         if not questions:
             return {}
-        from .evaluation import load, question_target, question_url, rows
-        data = load(self.eval_file)
+        from .evaluation import question_target, question_url, rows
+        data = self._file_data()
         gold_cache = {} if gold_cache is None else gold_cache
         file_to_full = {self._where(store, f): f for f in store.files}
         bad = {file_to_full.get(p.where, p.where) for p in [*store.errors(), *(sql_problems or [])]}
@@ -784,7 +806,7 @@ class Governance:
                 applied |= set(store.rules_for(o))
             applied = {r for r in applied if store.objects[r].sql_any}
             try:                       # gold 跑在哪種資料庫：規則比對依方言掃描（T-021）
-                gd = source_dialect(store.objects.get(question_target(store, data, q, self.package)[1]))
+                gd = source_dialect(store.objects.get(question_target(store, self._qdata(q, data), q, self.package)[1]))
             except Exception:  # noqa: BLE001  判斷不了：兩種解讀都要成立（norm_sql 的 fail closed）
                 gd = None
             g = norm_sql(q.get("gold") or "", gd)
@@ -796,7 +818,7 @@ class Governance:
             if baseline and qid in baseline:
                 reasons += [f"不再套用規則 {r}（標準答案需要它）" for r in sorted(set(baseline[qid]["rules"]) - applied)]
             try:                       # 每題在自己的 Source 上跑（T-012：題目可覆蓋 source／package）
-                url, url_error = question_url(store, data, q, self.package), None
+                url, url_error = question_url(store, self._qdata(q, data), q, self.package), None
             except (RuntimeError, ValueError) as e:
                 url, url_error = None, str(e)
             if url_error:
@@ -819,24 +841,37 @@ class Governance:
     @_fresh
     def evaluate(self) -> dict:
         """用目前語意跑驗收題：gold 檢查（check_questions）＋語意與標準答案的一致性分數。"""
-        if not self.eval_file.exists():
-            return {"error": f"找不到驗收題 {self.eval_file}"}
-        from .evaluation import check_questions
+        from .evaluation import check_question_list, check_questions, collision_message, package_questions
         cache: dict = {}     # gold 只查一次：check_questions 查過的結果給 score 用（R-08）
         expect_bad: dict = {}   # T-044：gold 與 expect 不符的題目判紅
         try:
-            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache,
-                                          failing=expect_bad)
+            file_qs = list(self._file_data().get("questions") or [])
+            pkg_qs = self._package_questions(file_qs=file_qs)      # T-081-4：核可的語意包題一起算分
+            drafts = package_questions(self.store, self.store.visible(self.package), "draft")
+            if not self.eval_file.exists() and not pkg_qs and not drafts:
+                return {"error": f"找不到驗收題 {self.eval_file}"}
+            problems, n_file = ([], 0) if not self.eval_file.exists() else \
+                check_questions(self.store, self.eval_file, self.package, gold_cache=cache, failing=expect_bad)
+            problems += check_question_list(self.store, {}, pkg_qs, self.package, gold_cache=cache,
+                                            failing=expect_bad)
         except Exception as e:  # noqa: BLE001
             return {"error": f"驗收題無法執行：{safe_error(e)}"}
+        n = n_file + len(pkg_qs)
+        file_ids = {str(q.get("id")) for q in file_qs if isinstance(q, dict)}
+        draft_questions = []        # DQ-R6：草稿題只預覽，不算分；SQL 走受限連線＋query 遮罩
+        for q in drafts:
+            res = self._restricted_check(self.store, q)
+            if (oid := q["id"].split(".", 1)[1]) in file_ids:
+                res = {**res, "would_pass": False, "reasons": [collision_message(oid), *res["reasons"]]}
+            draft_questions.append({"id": q["id"], **res})
         sc = self.score(self.store, gold_cache=cache)
         for qid, msgs in expect_bad.items():
             if qid in sc:
                 sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
                 sc[qid]["ok"] = False
         # T-081-7A：有作答呼叫（compute）的題目，實際執行並與 gold 比對（GC-R1、R5、R6）
-        from .evaluation import compute_check, load
-        data = load(self.eval_file) or {}
+        from .evaluation import compute_check
+        data = self._file_data()
         questions = self._questions()
         today = os.environ.get("SEMANTIC_TODAY") or None
         for q in questions:
@@ -845,7 +880,7 @@ class Governance:
                 continue
             if self._effective_uses(self.store, q)[1]:   # uses 有草稿／不存在：score 已列原因，只列一次
                 continue
-            msgs = [m for m in compute_check(self.store, data, q, self.package, cache, today)
+            msgs = [m for m in compute_check(self.store, self._qdata(q, data), q, self.package, cache, today)
                     if m not in sc[qid]["reasons"]]
             if msgs:
                 sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
@@ -853,10 +888,46 @@ class Governance:
         ok = sum(1 for r in sc.values() if r["ok"])
         mine = {f for f in self.store.objects if self.package is None or self.store.package_of(f) == self.package}
         perf = {"perf_warnings": w} if (w := self._perf(self.store, mine)) else {}   # T-067：只提示
-        return {**perf, "questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
+        return {**perf, "questions": n, "sources": {"file": n_file, "package": len(pkg_qs)},
+                "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,
                 "compute_checked": f"{sum(1 for q in questions if q.get('compute') is not None)}/{n}",
-                "failing": [{"id": k, "reasons": v["reasons"]} for k, v in sc.items() if not v["ok"]]}
+                "failing": [{"id": k, "reasons": v["reasons"]} for k, v in sc.items() if not v["ok"]],
+                "draft_questions": draft_questions}
+
+    def _restricted_check(self, store: Store, q: dict) -> dict:
+        """未核可題目的 gold／naive 走 query 同一條路（url_for 受限連線、guard、遮罩；DQ-R6）。"""
+        from .evaluation import draft_question_check, norm, question_target
+        from .server import MAX_QUERY_ROWS, Tools
+        try:
+            pkg, src = question_target(store, {}, q, self.package)
+        except ValueError as e:
+            return {"gold_ok": False, "would_pass": False, "reasons": [str(e)]}
+        tools = Tools(store, pkg, os.environ.get("SEMANTIC_TODAY") or None)
+
+        def run_sql(sql: str):
+            out = tools.query(sql, limit=MAX_QUERY_ROWS, source=src)
+            if out.get("error"):
+                return f"{str(out['error']).removeprefix('SQL 錯誤：')}（未核可的題目走受限連線，與 query 相同）"
+            if out.get("truncated") or out.get("rows_omitted"):
+                return f"結果超過 query 的列數或大小上限（{MAX_QUERY_ROWS} 列），請把題目的 SQL 先彙總"
+            return [tuple(norm(v) for v in r) for r in out["rows"]]
+        return draft_question_check(q, run_sql)
+
+    def _question_gate(self, cand: Store, full: str) -> list[str]:
+        """核可一題語意包題前確認它本身可信（DQ-R3、R4）：題號不撞題目檔、uses 解析得到、
+        gold 有結果、有鑑別力、expect 相符。回傳拒絕原因（空＝通過）。"""
+        from .evaluation import collision_message, question_dict
+        try:
+            file_ids = {str(q.get("id")) for q in self._file_data().get("questions") or [] if isinstance(q, dict)}
+        except Exception as e:  # noqa: BLE001
+            return [f"驗收題檔讀不了：{str(e).splitlines()[0]}"]
+        oid = self._split(full)[1]
+        if oid in file_ids:
+            return [collision_message(oid)]
+        q = question_dict(cand, full)
+        bad = [f"uses 指到不存在的語意「{u}」" for u in q["uses"] if not cand.resolve(u, q["package"])]
+        return bad + self._restricted_check(cand, q)["reasons"]
 
     @staticmethod
     def _perf(store: Store, only: set[str]) -> list[str]:
@@ -872,20 +943,21 @@ class Governance:
     def _eval_unavailable(self, approving: str | None = None) -> str | None:
         """驗收題跑不了的原因（沒有題目檔、沒有題目、Source 還沒核可、資料庫連不上）；跑得了回傳 None。核可時一律 fail closed。
         還沒核可的 Source 不連線（may_execute；T-019，與 query／compute 一致），正在核可的那一個（approving）除外。"""
-        if not self.eval_file.exists():
-            return f"找不到驗收題 {self.eval_file}，不能核可（核可前必須先跑驗收題）"
-        from .evaluation import load
         try:
-            data = load(self.eval_file) or {}
+            data = self._file_data()
         except Exception as e:  # noqa: BLE001
             return f"驗收題檔讀不了：{str(e).splitlines()[0]}"
-        if not data.get("questions"):
+        file_qs = list(data.get("questions") or [])
+        pkg_qs = self._package_questions(file_qs=file_qs)    # DQ-R7：題目檔不存在但有核可的語意包題也照常跑
+        if not file_qs and not pkg_qs:
+            if not self.eval_file.exists():
+                return f"找不到驗收題 {self.eval_file}，不能核可（核可前必須先跑驗收題）"
             return EMPTY_EVAL
         from .evaluation import question_target
         srcs: list[str] = []
-        for q in data["questions"]:
+        for q in [*file_qs, *pkg_qs]:
             try:
-                _, src = question_target(self.store, data, q, self.package)
+                _, src = question_target(self.store, self._qdata(q, data), q, self.package)
             except ValueError as e:
                 return f"驗收題 {q.get('id', '?')} 的 Source 無法決定，不能核可：{e}"
             if src not in srcs:
@@ -902,13 +974,11 @@ class Governance:
 
     def _no_questions(self) -> bool:
         """沒有題目檔，或題目檔讀得了但沒有題目（空白目錄起步時）。"""
-        if not self.eval_file.exists():
-            return True
-        from .evaluation import load
         try:
-            return not (load(self.eval_file) or {}).get("questions")
+            fq = list(self._file_data().get("questions") or [])
         except Exception:  # noqa: BLE001
             return False
+        return not fq and not self._package_questions(file_qs=fq)   # 核可的語意包題也算（DQ-R7）
 
     @staticmethod
     def _sql_value(store: Store, full: str):
@@ -1020,7 +1090,8 @@ class Governance:
             # 已生效物件的修改（例如換掉 Source 的 dev_url）一律要跑驗收題：題目檔路徑打錯不能變成後門（T12V-05）
             live = self.store.objects.get(full)
             is_new = live is None or live.status not in EFFECTIVE
-            if not (kind in STRUCTURAL_KINDS and is_new and self._no_questions()):
+            # 第一題語意包題（T-081-4）同理：沒有任何題目時也能核可，它自己的關卡見 _question_gate
+            if not ((kind in STRUCTURAL_KINDS or kind == "question") and is_new and self._no_questions()):
                 return {"ok": False, "id": full, "error": why}
         rel = self._rel(full, kind)
         final = rec.get("final_status", "approved")
@@ -1032,6 +1103,9 @@ class Governance:
         cand, errors = self._try({rel: content}, {full})
         if errors:
             return {"ok": False, "id": full, "errors": errors, "note": "核可後的語意驗證沒過，拒絕核可"}
+        if kind == "question" and content is not None and final == "approved" and \
+                (bad := self._question_gate(cand, full)):      # DQ-R3、R4（T-081-4）
+            return {"ok": False, "id": full, "reasons": bad, "error": f"驗收題 {full} 不能核可：{'；'.join(bad)}"}
         # 驗收題：有題目從對變錯就拒絕
         focus = {full} if kind != "source" else set(cand.objects)
         cache: dict = {}
@@ -1049,7 +1123,8 @@ class Governance:
                                                            rules=kind == "rule"),
                       "scope": "all" if scope is None else "affected",
                       "rerun": sorted(before)}
-        untested = {} if evaluation["affected"] else {"untested": True, "warning": UNTESTED.format(id=full)}
+        untested = {} if evaluation["affected"] or kind == "question" else \
+            {"untested": True, "warning": UNTESTED.format(id=full)}
         evaluation.update(untested)
         if (untested and content is not None and kind == "metric" and pkg_meta is not None and pkg_meta.require_eval):
             return {"ok": False, "id": full, "untested": True, "evaluation": evaluation,
