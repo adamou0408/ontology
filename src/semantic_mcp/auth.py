@@ -497,14 +497,20 @@ class ToolHook:
             user = self.identity()
             out = self.check(name, args, user)
             status = "denied" if out is not None else "ok"
+            mark: dict = {}
             if out is None:
+                from . import compute_cache
                 tok = _FINE_RESTRICTED.set(self._restricted(user))
+                ctok = compute_cache.set_caller(self._cache_caller(user))   # T-066：快取 key 的身分摘要
+                mtok = compute_cache.set_mark(mark)
                 try:
                     out = fn(*a, **kw)
                 except Exception as e:
                     self._log(user, name, args, "exception", None, t0, repr(e))
                     raise
                 finally:
+                    compute_cache.reset_mark(mtok)
+                    compute_cache.reset_caller(ctok)
                     _FINE_RESTRICTED.reset(tok)
                 out = self._filter(name, out, user)
                 if isinstance(out, dict) and (out.get("error") or out.get("ok") is False or out.get("errors")):
@@ -512,9 +518,17 @@ class ToolHook:
             err = None
             if isinstance(out, dict):
                 err = out.get("error") or ("; ".join(map(str, out["errors"]))[:500] if out.get("errors") else None)
-            self._log(user, name, args, status, out, t0, err)
+            self._log(user, name, args, status, out, t0, err, cache="hit" if mark.get("hit") else None)
             return out
         return wrapper
+
+    def _cache_caller(self, user_name: str | None) -> tuple:
+        """T-066：compute 快取 key 的身分摘要。HTTP：授權設定檔裡這個使用者的整筆設定（名稱、role、tools、
+        read／propose／approve、到期日）；stdio：SEMANTIC_USER（stdio 不分權限，一個行程一個人）。"""
+        from .compute_cache import user_summary
+        if self.table is None:
+            return ("stdio", user_name)
+        return ("http", user_name, user_summary(self.table.lookup(user_name)))
 
     def _restricted(self, user_name: str | None) -> bool:
         """D-065：HTTP 模式下不能用 query（自由 SQL）的身分（business、沒有 query 的 tools 白名單）受細粒度限制。"""
@@ -527,12 +541,13 @@ class ToolHook:
         self.audit.write(user=None, tool="(auth)", args={"file": str(self.table.path)}, status="config_error",
                          rows=None, ms=0.0, error=msg[:500])
 
-    def _log(self, user, tool, args, status, out, t0, error):
+    def _log(self, user, tool, args, status, out, t0, error, cache: str | None = None):
         if self.audit is None:
             return
         from .audit import row_count
+        extra = {"cache": cache} if cache else {}
         self.audit.write(user=user, tool=tool, args=args, status=status, rows=row_count(out),
-                         ms=(time.perf_counter() - t0) * 1000, error=error)
+                         ms=(time.perf_counter() - t0) * 1000, error=error, **extra)
 
 
 class AuthFailureLog:

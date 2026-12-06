@@ -268,8 +268,8 @@ def test_saas_flow_metrics_follow_as_of(saas):
         assert "error" not in r and r["rows"] and r["rows"][0][0] is not None, m
 
 
-@pytest.mark.xfail(strict=True, reason="T65V-2（T-068 範圍）：規則 as_of_current 與概念 ar_aging 仍是『已沖金額用現值』")
 def test_ar_rule_and_aging_follow_as_of():
+    """T65V-2：驗收當下規則 as_of_current 與概念 ar_aging 仍是舊口徑；T-068 已修，這裡鎖住修正。"""
     s = Store(CORE)
     rule = s.objects["core.as_of_current"]
     assert "ar_balance" not in (rule.applies_to or []) or "不還原歷史" not in rule.statement

@@ -93,14 +93,35 @@ from .masking import declared_tables, precise_dialect, precise_for, table_sensit
 from .sqltables import _real_table, cte_key  # noqa: E402,F401
 
 
+def _privileges_ok() -> bool:
+    """T-066：命中快取前也跑一次連線權限檢查（sources 的 privilege guard；不到期時不連線）。
+    任何受限連線目前 fail closed（讀得到機密欄位）就不用快取，改走一般路徑（照常回錯誤）。"""
+    from . import sources
+    for url in list(getattr(sources, "_GUARDS", {}) or {}):
+        sources.ensure_privileges(url)      # 沒過丟 SensitiveReadable → 視為不命中
+    return True
+
+
 class Tools:
     """MCP 讀取工具的邏輯。每個方法回傳 JSON 可序列化的 dict。"""
 
     def __init__(self, store: Store, package: str | None = None, today: str | None = None):
         """package 沒給時：環境變數 SEMANTIC_PACKAGE，再沒有就用唯一的語意包（多個時丟 ValueError）。"""
+        from .compute_cache import ComputeCache
+        self.compute_cache = ComputeCache()   # T-066：compute 結果快取（只在記憶體；Store 一換就清）
         self.store = store
         self.package = pick_package(store, package)
         self._today = today or None
+
+    @property
+    def store(self) -> Store:
+        return self._store
+
+    @store.setter
+    def store(self, value: Store) -> None:
+        """換 Store（核可、停用、刪除、還原、重新載入；governance.reload）時整包清掉 compute 快取（T-066）。"""
+        self._store = value
+        self.compute_cache.clear()
 
     @property
     def today(self) -> str:
@@ -826,11 +847,20 @@ class Tools:
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
         # 遮罩在 compute.py 依維度判斷（D-034；T-016 V-07：只遮維度欄，彙總後的指標值不遮）
-        try:
-            return Computer(self.store, self.package, self.today).compute(
-                metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
-        except RuntimeError as e:      # Source 沒有連線（url_for）等：回錯誤，不丟例外（T12V-08）
-            return {"error": safe_error(e)}
+        store, today = self.store, self.today      # 同一次呼叫用同一個 Store 與基準日（快取 key 也用它們）
+
+        def run_it() -> dict:
+            try:
+                return Computer(store, self.package, today).compute(
+                    metric, period, group_by, filters, order, top, ratio_to, compare, fill_zero, limit, via)
+            except RuntimeError as e:      # Source 沒有連線（url_for）等：回錯誤，不丟例外（T12V-08）
+                return {"error": safe_error(e)}
+
+        args = {"metric": metric, "period": period, "group_by": group_by, "filters": filters, "order": order,
+                "top": top, "ratio_to": ratio_to, "compare": compare, "fill_zero": fill_zero, "limit": limit,
+                "via": via}
+        k = self.compute_cache.key(self.package, today, args)   # 沒有身分脈絡（不是經 ToolHook）時為 None：不快取
+        return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok)
 
     def list_dimensions(self, metric: str) -> dict:
         try:

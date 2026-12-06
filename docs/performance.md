@@ -42,6 +42,18 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 
 上限的倍數越大，長查詢裡能藏的退回越多；調小會開始誤擋正常的長查詢（目前留 2.5 倍餘裕）。若要更緊，應另加 CPU 時間上限，而不是只調倍數。
 
+### compute 結果快取（T-066，2026-12-06）
+
+同一個人、同一組參數、同一個基準日、語意沒變時，第二次 compute 直接回第一次的結果（行程內記憶體 LRU＋TTL，
+`SEMANTIC_COMPUTE_CACHE_TTL_S` 預設 300 秒、`SEMANTIC_COMPUTE_CACHE_MAX` 預設 1000 筆；只快取 compute，不快取 query）。
+不同身分（名稱、role、tools、各包權限）不共用；核可、停用、還原、重新載入就整包清掉；資料庫的資料變動只靠 TTL 到期，
+所以 TTL 就是「最多看到幾秒前的數字」。命中前仍跑受限連線的權限檢查（fail closed 時不用快取）。
+
+| 量測（erp_mock PostgreSQL，SEMANTIC_TODAY=2026-12-01，load 約 11，同一指標同參數連問 10 次） | 關（TTL=0） | 開 |
+| --- | --- | --- |
+| revenue，period 2026，依月分組 | 1179 ms（第 1 次含建連線 900 ms） | 21 ms（第 1 次 19 ms，其後 9 次命中） |
+| ar_balance，不分組 | 393 ms | 29 ms（第 1 次 26 ms） |
+
 ## 上線前要做
 
 1. **建索引**（以鼎新為例；其他系統依同樣原則：以客戶、日期、來源單號查詢的欄位）：
@@ -60,11 +72,35 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 
    若函式池的 SQL 用「欄位相接」比對鍵值（`a || '-' || b IN :list`），一般索引用不上，需另建運算式索引，或把函式改寫成分欄比對。
 
+   這份清單也可以用 `python -m semantic_mcp perf-report` 依執行計畫自動產生（見下節）。
+
 2. **限制記憶體**：以 systemd `MemoryMax`（或容器記憶體上限）限制 server 行程，例如 2 GB。
 
 3. **連線數**：每個 server 行程一個連線池（預設 2＋溢出 3）。人數多時估算 `max_connections`，或在前面放 pgbouncer。
 
 4. **問題範圍**：全公司明細層級的 fanout 會碰到列數與時間上限；請 AI 先縮小到單一區域或期間，或先彙總。
+
+## 執行計畫健檢與建議索引（T-067）
+
+核可（approve）、`evaluate`、`check` 會對每段可執行的 SQL 取執行計畫，**只看計畫、不執行查詢、不建任何物件**：
+PostgreSQL 用 `EXPLAIN (FORMAT JSON)`（不加 ANALYZE），SQLite 用 `EXPLAIN QUERY PLAN`；其他方言跳過並說明。
+SQL 先經 guard（被拒絕的不會送去取計畫），在唯讀交易裡取計畫，結束一律 rollback。方言寫法只在 `sources.py`（`explain_plan`、`table_stats`）。
+
+警告條件（兩者都成立才警告）：
+
+1. 計畫裡整張掃描的表，估計列數 ≥ `SEMANTIC_PERF_MIN_ROWS`（預設 100,000）；或在巢狀迴圈內層／關聯子查詢裡整張掃描，
+   估計列數 ≥ `SEMANTIC_PERF_LOOP_MIN_ROWS`（預設 1,000）。列數估計：PG 用 `pg_class.reltuples`（沒 ANALYZE 過的表不判斷），
+   SQLite 用 `sqlite_stat1` 或 `max(rowid)`（都不掃表）
+2. 這張表有既有索引沒涵蓋的候選欄：WHERE／JOIN ON 裡和參數或別張表的欄比較的欄（等號在前、範圍在後，最多 4 欄），
+   以及指標輸出、compute 會拿來篩選的時間欄與鍵欄。和常數比的欄（狀態旗標）不列。既有索引第一欄已是候選的等號欄就算涵蓋
+
+欄位包在函式或運算裡（`to_date(x, …)`、`a || '-' || b IN :list`）一般索引用不上，另列附註。
+警告只是提示：核可結果不變，回應多一個 `perf_warnings`；`check` 印成 `!` 行。
+
+`python -m semantic_mcp perf-report [--semantics 目錄] [--min-rows N] [--loop-min-rows N]` 輸出全包的建議索引清單（Markdown），給 DBA 參考。
+mock 資料量小，要看候選清單時把門檻調低（例如 `--min-rows 1000`）。
+
+限制：只看語意層的 SQL 本身（compute 外包的篩選以「輸出欄」近似）；巢狀迴圈內層的候選欄包含該表所有 JOIN 鍵，不分是哪一側驅動。
 
 ## 驗收檢查（`check`）
 

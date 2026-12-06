@@ -141,3 +141,10 @@
 | D-134 | 2026-12-06 | B | T-068 合併：規則 as_of_current 改寫（applies_to 拿掉 ar_balance、說明應收類依收款日回推）；概念 ar_aging 依收款日回推並限結帳日 ≤ 基準日（10/31 合計＝ar_balance 78,175,634.25，手算一致；目前值不變）。ar_aging 無驗收題，補題需動受保護的 eval/questions.yaml，併入 OQ-038 等使用者 |
 | D-135 | 2026-12-06 | B | T-063 驗收 PASS WITH ISSUES：上線設定無漏遮，但 T63V-1（正式環境會實際連線 dev_url 與草稿 Source，形同可讓伺服器連任意主機，並拖慢查詢）上線前必修 → T-070；O-1（MySQL／SQL Server 同庫不同主機名不合併）一起修 |
 | D-136 | 2026-12-06 | B | T-058 驗收 FAIL（步數上限擋不住 7 類 DoS，含放行後的重新解析與遮罩名稱層級）。改結構性上限：所有 SQL 分析經共用入口在工作行程池跑，每請求總時限 3 秒、逾時殺行程並 fail closed；另加單一 token 長度上限，並直接修三處平方／指數演算法（T-071） |
+| D-137 | 2026-12-06 | A | 使用者：回答一定附上指標、期間、規則的固定格式（T-072：compute 回應加 server 產生的 citation／citation_text，instructions 要求用戶端原樣附上）；排在 T-066 之後 |
+| D-138 | 2026-12-06 | A | 使用者：上手指南改由 AI 聊天室透過 MCP 對話引導（T-073：guide 工具依角色與可見語意包產生下一步與實例問題、記住進度、instructions 要求新手先呼叫 guide）；文件只當備份；排在 T-072 之後 |
+| D-139 | 2026-12-06 | B | T-066 合併：compute 結果快取（記憶體 LRU＋TTL 300 秒、1,000 筆）；key 含語意世代、呼叫者整筆授權摘要（同 role 不同人也不共用）、基準日、參數；換 Store 即清空；命中前仍做權限檢查；稽核記 cache: hit。量測 revenue 1,179→21 ms、ar_balance 393→29 ms |
+| D-140 | 2026-12-06 | B | T-067 合併：核可／evaluate 時取執行計畫（PG EXPLAIN 不加 ANALYZE、SQLite EXPLAIN QUERY PLAN，唯讀、先過 guard），大表整張掃描且有未涵蓋候選欄才警告（perf_warnings，不影響核可）；新增 perf-report 產出建議索引清單 |
+| D-141 | 2026-12-06 | A | 使用者要求加強財務與銷售：開第六領域 T-074（總帳財報 PG＋銷售 CRM SQLite，35 個月，80 題：財務比率、銷售 KPI、教科書應用），照 T-040 角色隔離流程；58 項公式清單待 OQ-041，先用預設 |
+| D-142 | 2026-12-06 | A | 使用者：要能解釋數據並拒答範圍外問題 → T-075：explain 工具做規則式差異拆解（貢獻、分子分母、期初增減），不推測原因；instructions 規定推測要標示；語意包加 scope；範圍外（預測、外部資訊、隱私推論、決策、繞權限）婉拒並轉介；排在 T-073 之後 |
+| D-143 | 2026-12-06 | A | 使用者：T-074 建置者改為模擬 analyst 拿 JCIC 58 項文件、只透過 MCP（collect／profile／query／propose）建語意，steward 另行核可；量測 58 項覆蓋率與卡點，回饋 T-073 引導 |
