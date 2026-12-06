@@ -8,6 +8,7 @@
 兩種模式啟動前都檢查：語意包要存在（SEMANTIC_PACKAGE 不明確或不存在就拒絕）、語意不能有錯誤、
 稽核紀錄寫得進去、每個已核可 Source 在正式環境有連線環境變數且資料庫帳號不是 superuser（T-010c）、
 正式環境的資料庫帳號讀不到語意裡標成 confidential／pii 的欄位（T-019；SEMANTIC_ALLOW_SENSITIVE_READ=1 明確放行），
+正式環境的 SQLite Source（沒有欄位權限）不能有已生效的 confidential／pii 欄位（D-199；同一個變數明確放行），
 Source 另設 compute_url_env 時 compute 角色讀得到已核可指標用到的機密欄位（D-065，兩者分開驗）；
 不通過就印出原因並以結束碼 2 結束，不帶病上線。
 啟動後受限連線的機密欄位權限在連線重建時與每 SEMANTIC_PRIV_RECHECK_MIN 分鐘重查（T-022 N-4，sources._PrivGuard）。
@@ -127,13 +128,19 @@ def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple
     return [f for f in fields if f in used]
 
 
+def _is_sqlite(url: str) -> bool:
+    """連線字串是 SQLite（sqlite://、sqlite+驅動://）；只看字串，不連線。"""
+    return url.split(":", 1)[0].partition("+")[0].lower() == "sqlite"
+
+
 def check_sensitive_reads(tools) -> list[str]:
     """正式環境（SEMANTIC_ALLOW_DEV_URL 不是 1）啟動檢查（T-019；D-058 依 D-065 改版），兩個角色分開驗：
     1. 受限角色（url_env；query／fanout／profile 用）對語意裡標成 confidential／pii 的欄位不可有 SELECT 權
        （真正的防線在資料庫，應用層遮罩只是縱深防禦，D-034）；SEMANTIC_ALLOW_SENSITIVE_READ=1 時只警告。
     2. Source 寫了 compute_url_env 時，compute 角色要讀得到已核可指標用到的機密欄位（讀不到 compute 會失敗）；
        沒寫 compute_url_env 而指標用到受限角色讀不到的機密欄位時只警告（那些指標的 compute 會失敗）。
-    回傳不能啟動的原因。資料庫沒有欄位權限（SQLite）或連不上只警告。開發模式略過，並在 stderr 寫明。"""
+    3. SQLite（沒有欄位權限）有已生效的機密／個資欄位 → 不能啟動（D-199）；SEMANTIC_ALLOW_SENSITIVE_READ=1 時只警告。
+    回傳不能啟動的原因。其他不支援欄位權限檢查的方言或連不上只警告。開發模式略過，並在 stderr 寫明。"""
     from .sources import compute_url_for, dev_mode, safe_error, sensitive_problems, unreadable_columns, url_for
     from .store import visible_sources
     if dev_mode():
@@ -156,8 +163,19 @@ def check_sensitive_reads(tools) -> list[str]:
             print(f"警告：Source {full} 現在連不上，沒有檢查機密欄位的資料庫權限（{safe_error(e)}）；"
                   "第一次查詢前會再檢查", file=sys.stderr)
             continue
+        if hit is None and _is_sqlite(url):   # SQLite 沒有欄位權限，正式模式拒絕（D-199）
+            listed = "、".join(f"{t}.{c}（{ff}）" for t, c, ff in fields)
+            if allow:
+                print(f"警告：Source {full} 是 SQLite（沒有欄位權限），語意宣告了機密／個資欄位 {listed}；"
+                      "SEMANTIC_ALLOW_SENSITIVE_READ=1 已明確放行，只剩應用層遮罩（遮罩只遮輸出值，"
+                      "放在條件裡仍可推論，D-198）", file=sys.stderr)
+            else:
+                bad.append(f"{full}：SQLite 沒有欄位權限，語意宣告了機密／個資欄位 {listed}，正式模式拒絕啟動"
+                           "（遮罩只遮輸出值，放在條件、分組、排序裡仍可推論；D-199）；請改用 PostgreSQL 並設欄位級權限"
+                           "（docs/deploy.md 1.1），確定要放行請設 SEMANTIC_ALLOW_SENSITIVE_READ=1")
+            continue
         if hit is None:
-            print(f"警告：Source {full} 的資料庫沒有欄位權限（例如 SQLite），機密／個資欄位只靠應用層遮罩；"
+            print(f"警告：Source {full} 的資料庫沒有欄位權限（或不支援檢查），機密／個資欄位只靠應用層遮罩；"
                   "正式環境請用 PostgreSQL 並 REVOKE（docs/deploy.md 1.1）", file=sys.stderr)
             continue
         if hit:

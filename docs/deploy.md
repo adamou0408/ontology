@@ -67,6 +67,32 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
 
 ### 1.1 機密與個資欄位：在資料庫擋（R-03、R-19）
 
+**應用層遮罩只遮「輸出值」（D-198）。** 機密／個資欄位出現在查詢結果的欄位裡會變成 `***`；但它放在條件、關聯、
+分組、排序、彙總裡比對時，結果的筆數、彙總、順序仍會透露它的值。實測過會透露的寫法（T-090，以業務員姓名為例）：
+
+| 寫法 | 透露什麼 |
+| --- | --- |
+| `WHERE 姓名 = '某人'`、`LIKE '張%'`、`IN`、`EXISTS`、子查詢 | 這個人在不在、姓氏分布 |
+| `WHERE 姓名 <= '某值'`（範圍比較） | 可逐字二分猜出全名 |
+| `JOIN … ON … AND 姓名 = '某人'` 再 `COUNT`／`SUM`；CTE 內比對 | 這個人的業績、筆數 |
+| `SUM(CASE WHEN 姓名 = '某人' THEN 1 END)`（彙總裡比對） | 同上（不在 WHERE 也會漏） |
+| `GROUP BY 編號, 姓名 HAVING 姓名 = …` | 名字對應到哪個編號 |
+| `ORDER BY 姓名`、`GROUP BY 姓名` 只輸出別的欄 | 名字的排序、各組的值與組數 |
+| `WHERE 姓名 IS NULL` | 有沒有填 |
+
+單價、成本這類 `confidential` 欄位同樣可以用範圍條件逐步逼近。**擋這些靠資料庫欄位級權限**，前提缺一不可：
+
+1. 受限角色（`url_env`）對含機密欄位的表**不可有整表 SELECT**：先 `REVOKE SELECT ON 表` 收回整表權限，再
+   `GRANT SELECT (非機密欄…) ON 表`。只對單一欄 `REVOKE SELECT (欄)` 抵銷不了整表 GRANT（見下方範例）。
+2. 受限角色**不可讀任何含機密欄位的 view**：view 以擁有者的權限讀底表，會繞過欄位權限；含機密欄位的
+   materialized view、複本表、匯出表也一樣。應用層也擋不住：query 不限只查語意宣告過的表，view 把機密欄改名
+   帶出時（例：`SELECT amt AS money`）名稱對不上，不會被遮（T-091 實測）。
+3. 不可給 `pg_read_all_data` 等內建角色（6.2 節的「不可給」欄）。
+
+前提成立時，上表的寫法在 PostgreSQL 都會變成「權限不足」：驗收者實測 WHERE、JOIN、子查詢、HAVING、CTE、CASE、
+ORDER BY、GROUP BY、COUNT(DISTINCT)、USING、整列參照、錯誤訊息、`pg_stats` 全部被資料庫擋下（T-090 驗收）。
+SQLite 沒有欄位權限，所以正式模式不接受 SQLite Source 宣告機密欄位（見下方「啟動時檢查」，D-199）。
+
 語意層會把 `sensitivity: confidential`／`pii` 欄位在 query、fanout、profile 的結果裡遮罩成 `***`（D-034），
 但那是應用層的縱深防禦，擋不住所有繞法（例如 WHERE 條件逐步試值、以唯一鍵 GROUP BY 再 SUM）。
 真正的防線是資料庫權限：**每個部門一個角色、一個 server 行程**，對該部門不該看的欄位不授權。
@@ -118,7 +144,9 @@ GRANT SELECT (td001, td002, td003, td004, td008, td009) ON coptd TO semantic_sal
   檢查對象是已核可與已停用（deprecated）的欄位；停用只代表語意不再用它，資料庫欄位仍機密。只有草稿不檢查（T-025）。
   讀得到就**拒絕啟動**（結束碼 2）並列出 `表.欄（欄位全名）`。表名不分大小寫、可帶 schema（`public.coptd`）；
   資料庫裡找不到語意寫的表或欄（大小寫、schema 對不上）時**無法確認**，同樣拒絕啟動（T-021）。確定要放行（例如過渡期）設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`，
-  會在 stderr 警告。SQLite 沒有欄位權限，只警告（SQLite 只給開發用）；資料庫暫時連不上也只警告。
+  會在 stderr 警告。SQLite 沒有欄位權限：正式模式下 SQLite Source 有已核可或停用的 `confidential`／`pii` 欄位就
+  **拒絕啟動**（D-199），列出 Source 與欄位；確定要放行同樣設 `SEMANTIC_ALLOW_SENSITIVE_READ=1`（stderr 警告；
+  放行後條件推論沒有任何防線，見本節開頭）。沒有機密欄位的 SQLite Source 照常啟動。資料庫暫時連不上只警告。
 - **啟動後持續檢查（T-022）**：同一個檢查在每條受限連線**重建時**（資料庫重啟、斷線後重連）的第一次查詢前，以及每
   `SEMANTIC_PRIV_RECHECK_MIN` 分鐘（預設 10；0＝只在重建時）重跑；欄位清單每次重算，啟動後才核可的 `sensitivity` 也算。
   讀得到就 **fail closed**：query／fanout／profile 回錯誤「讀得到機密／個資欄位」，直到 REVOKE 修好（之後每次查詢前都重查，修好就自動恢復）。
@@ -188,7 +216,7 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | 各 Source 的 `url_env` | 連線字串；變數名稱寫在語意包的 Source 裡（本 repo 的範例是 `ERP_PG_URL`，Source `erp_pg`） | 必填，用上面的唯讀帳號 |
 | `SEMANTIC_ALLOW_DEV_URL` | `1` 時才使用語意檔裡的 dev_url；**預設 0**（T-010c R-04）。正式環境已核可 Source 的 `url_env` 沒設就拒絕啟動 | 不設（語意檔人人可提案修改，連線不能由它決定）；開發與測試設 1 |
 | 各 Source 的 `compute_url_env` | 受控計算（compute）與驗收（approve／evaluate）用的連線字串（1.2 節，D-065、D-069）；沒寫或沒設就用 `url_env` | 指標要用機密欄位時才設 |
-| `SEMANTIC_ALLOW_SENSITIVE_READ` | `1` 時資料庫帳號讀得到機密／個資欄位也照樣啟動（stderr 警告；1.1 節，T-019） | **不設**；REVOKE 做完之前的過渡期才用 |
+| `SEMANTIC_ALLOW_SENSITIVE_READ` | `1` 時資料庫帳號讀得到機密／個資欄位也照樣啟動（stderr 警告；1.1 節，T-019）；正式模式的 SQLite Source 宣告了機密／個資欄位也照樣啟動（D-199） | **不設**；REVOKE 做完之前的過渡期才用；設了要記錄原因 |
 | `SEMANTIC_PRIV_RECHECK_MIN` | 啟動後每幾分鐘重查受限角色的機密欄位權限（連線重建時一定重查；1.1 節，T-022） | 預設 10；`0`＝只在連線重建時 |
 | `SEMANTIC_RATE_LIMIT_PER_MIN` | HTTP 模式每個 token 每分鐘最多幾次工具呼叫；超過回 `denied`、`rate_limited: true`（T-022） | 預設 120；`0`＝不限制 |
 | `SEMANTIC_ALLOW_SUPERUSER` | `1` 時允許 superuser／能讀寫伺服器檔案的資料庫帳號（只記警告） | **不設**；只給開發環境的 mock |
@@ -369,7 +397,8 @@ stdio 不檢查權限、身分照 `SEMANTIC_USER`（可自填），所以不可�
 - 稽核紀錄寫不進去；
 - 正式環境（`SEMANTIC_ALLOW_DEV_URL` 不是 1）已核可 Source 的 `url_env` 沒設；
 - 資料庫帳號是 superuser 或能讀寫伺服器檔案（`SEMANTIC_ALLOW_SUPERUSER=1` 才放行；資料庫暫時連不上只警告，第一次查詢時再檢查）；
-- 正式環境資料庫帳號讀得到 `confidential`／`pii` 欄位（1.1 節；`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行；SQLite 只警告）；
+- 正式環境資料庫帳號讀得到 `confidential`／`pii` 欄位（1.1 節；`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行）；
+- 正式環境的 SQLite Source 宣告了 `confidential`／`pii` 欄位（SQLite 沒有欄位權限，D-199；`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行）；
 - Source 寫了 `compute_url_env`：環境變數沒設，或計算角色讀不到已核可指標用到的機密欄位（1.2 節）；
 - HTTP 模式沒有 `SEMANTIC_AUTH_FILE`，或設定檔格式不對（缺 name、雜湊不是 64 字、名稱或 token 重複）。
 
@@ -411,6 +440,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 - [ ] `python3 .flywheel/bin/flywheel.py check` 綠燈
 - [ ] 用正式帳號跑 `query("SELECT pg_read_file('/etc/hostname')")` 應被拒絕；直接用 psql 以該帳號執行也應因權限失敗
 - [ ] 各部門角色對機密欄位 `SELECT` 應因權限失敗（第 1.1 節）；`query("SELECT <機密欄位> …")` 回 `***`
+- [ ] 受限角色對含機密欄位的表沒有整表 SELECT（`information_schema.table_privileges` 查不到該表的 SELECT），也讀不到任何含機密欄位的 view、materialized view、複本表（第 1.1 節前提 1、2）
+- [ ] 正式模式沒有 SQLite Source 宣告機密／個資欄位；若有，已明確設 `SEMANTIC_ALLOW_SENSITIVE_READ=1` 並記錄原因（第 1.1 節，D-199）
 - [ ] 沒設 `SEMANTIC_ALLOW_DEV_URL`、`SEMANTIC_ALLOW_SUPERUSER`
 - [ ] 驗收題在正式結構上重跑（第 3 週前提供結構匯出，OQ-032）
 - [ ] 以 `--http` 啟動；不帶 token 呼叫應得 401；唯讀 token 呼叫 propose 應被拒（`denied`）
@@ -441,11 +472,11 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 
 | 資料庫 | 最低權限 | 不可給 |
 | --- | --- | --- |
-| PostgreSQL 受限角色（每部門一個，`url_env`） | `LOGIN`、`default_transaction_read_only = on`、`statement_timeout`；`CONNECT` 資料庫、`USAGE` schema、`SELECT` 到欄位層級（機密欄位 REVOKE，第 1.1 節） | `SUPERUSER`、`CREATEDB`、`CREATEROLE`；`pg_read_all_data`、`pg_write_all_data`、`pg_monitor`、`pg_read_all_settings`、`pg_read_all_stats`、`pg_read_server_files`、`pg_write_server_files`、`pg_execute_server_program`（給了就拒絕啟動）；`ALTER DEFAULT PRIVILEGES … GRANT SELECT` |
+| PostgreSQL 受限角色（每部門一個，`url_env`） | `LOGIN`、`default_transaction_read_only = on`、`statement_timeout`；`CONNECT` 資料庫、`USAGE` schema、`SELECT` 到欄位層級（含機密欄位的表先收回整表 SELECT 再授權非機密欄，第 1.1 節） | 含機密欄位的表的整表 `SELECT`；含機密欄位的 view、materialized view、複本表；`SUPERUSER`、`CREATEDB`、`CREATEROLE`；`pg_read_all_data`、`pg_write_all_data`、`pg_monitor`、`pg_read_all_settings`、`pg_read_all_stats`、`pg_read_server_files`、`pg_write_server_files`、`pg_execute_server_program`（給了就拒絕啟動）；`ALTER DEFAULT PRIVILEGES … GRANT SELECT` |
 | PostgreSQL 計算角色（選配，`compute_url_env`，第 1.2 節） | 同上，另可讀「已核可指標用到的」機密欄位；只授權那些表 | 同上 |
 | MySQL／MariaDB | 只給 `SELECT`；設 `max_execution_time`（MariaDB `max_statement_time`） | `FILE`、`PROCESS`、`SUPER`；`mysql` 系統庫的任何權限 |
 | SQL Server | 只給讀取（SELECT） | 寫入、DDL、伺服器層級角色。細節尚未在正式環境驗證 |
-| SQLite | 只建議開發用；沒有欄位權限，啟動檢查只警告 | — |
+| SQLite | 只建議開發用；沒有欄位權限，正式模式宣告了機密／個資欄位就拒絕啟動（`SEMANTIC_ALLOW_SENSITIVE_READ=1` 才放行，D-199） | 機密／個資欄位 |
 
 - 每個部門用自己的角色，不共用：共用角色看得到彼此正在跑的 SQL。
 - 啟動後每 `SEMANTIC_PRIV_RECHECK_MIN` 分鐘（預設 10）與每次連線重建時重查；受限角色讀得到機密欄位就停用 query／fanout／profile（fail closed）。
@@ -455,7 +486,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 | 角色 | 能做什麼 | 給誰 |
 | --- | --- | --- |
 | `business` | 讀語意、compute、有 `target` 的 fanout；不含 query（自由 SQL）、profile、evaluate 與寫入 | 業務、主管（預設） |
-| `analyst` | 全部讀取工具，含 query、profile、evaluate、collect；不含寫入。query 結果的機密欄位遮罩，真正防線在資料庫權限 | 資料分析師 |
+| `analyst` | 全部讀取工具，含 query、profile、evaluate、collect；不含寫入。query 結果的機密欄位遮罩，真正防線在資料庫權限；遮罩只遮輸出值，把機密欄位放在條件、分組、排序裡推論值，同樣靠資料庫欄位級權限擋（1.1 節） | 資料分析師 |
 | `steward` | 全部工具；寫入仍受語意包的 `propose`／`approve` 名單限制，提案人不能核可自己的版本 | 資料部門的語意維護者 |
 
 每人一個 token；可再用 `packages`、`tools` 限定只看哪些語意包、只用哪些工具。
