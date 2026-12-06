@@ -15,6 +15,7 @@ import yaml
 from pydantic import ValidationError
 
 from . import entities  # noqa: F401  註冊所有 entity
+from .derived import derived_problems
 from .meta import (REGISTRY, Semantic, by_folder, iter_content_hashes, iter_executables, iter_gaps, iter_refs,
                    iter_sections, norm_term)
 
@@ -450,6 +451,12 @@ def snapshot_mode_problems(obj, dialect: str | None) -> list[str]:
     return out
 
 
+def _gaps(obj):
+    """核可前必填的空格；衍生指標不寫 sql，不要求 sql（DM-I1）。"""
+    exempt = {"sql"} if getattr(obj, "derived", None) is not None else set()
+    return [(p, label) for p, label in iter_gaps(obj) if p not in exempt]
+
+
 class Store:
     def __init__(self, root: Path | str, overrides: dict[str, dict | None] | None = None):
         """overrides：以「語意包/資料夾/id.yaml」為鍵，用給定內容取代（None 代表刪除）磁碟上的檔案，
@@ -646,13 +653,14 @@ class Store:
         self._check_replacements()
         self._check_rule_coverage()
         self._check_snapshot_modes()
+        self._check_derived()
         self._check_assets()
 
     def _check_status(self, full: str, obj: Semantic, where: str):
         if obj.status == "deprecated" and not (obj.replaced_by or "").strip():
             self.problems.append(Problem(where, "停用（deprecated）的物件要寫 replaced_by"))
         if obj.status == "approved":
-            for path, label in iter_gaps(obj):
+            for path, label in _gaps(obj):
                 self.problems.append(Problem(where, f"已核可但「{label}」（{path}）還是空的"))
 
     def _check_codeset(self, full: str, obj, pkg: str):
@@ -710,6 +718,12 @@ class Store:
         for full, obj in self.objects.items():
             for msg in snapshot_mode_problems(obj, self.dialect_of(full)):
                 self.problems.append(Problem(self._where(full), msg, "warning"))
+
+    def _check_derived(self):
+        """衍生指標的格式（T-081-3A）：載入時當錯誤（fly check 紅、propose／update 擋下）。"""
+        for full in self.objects:
+            for msg in derived_problems(self, full):
+                self.problems.append(Problem(self._where(full), msg))
 
     def _physical_name(self, table_full: str) -> str:
         """表的實體名（小寫、去掉 schema 與引號），規則覆蓋比對用。"""
@@ -853,7 +867,7 @@ class Store:
         out = []
         for full, obj in self.objects.items():
             if obj.status == "draft":
-                for path, label in iter_gaps(obj):
+                for path, label in _gaps(obj):
                     out.append(Problem(full, f"缺「{label}」（{path}）", "gap"))
         return out
 

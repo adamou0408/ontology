@@ -7,6 +7,8 @@
   SEMANTIC_TODAY    「今天」（YYYY-MM-DD；預設系統日期）
   SEMANTIC_USER     寫入與核可用的身分（T-006；沒有時拒絕所有寫入）
   SEMANTIC_EVAL     驗收題檔案（預設 <語意目錄>/../eval/questions.yaml）
+  SEMANTIC_ONBOARDING_DIR  上手引導的進度目錄（T-073；預設 <語意目錄>/../.onboarding，只記主題）
+  SEMANTIC_GUIDE_ROLE      stdio 示範用：guide 以哪個角色（business／analyst／steward）說明；不改實際權限，HTTP 模式不看
 各 Source 的正式連線字串一樣從環境變數讀（Source.url_env），沒有時用 dev_url。
 """
 from __future__ import annotations
@@ -41,7 +43,8 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 5. 答案裡說明走的是哪條路（compute 或 query）與採用的指標口徑。
 6. 回答用到 compute、query 或 fanout 回應的數字時，答案最後必須原樣附上該回應的 citation_text（逐字照貼，不改寫、不摘要、不翻譯）；數字照回應裡的值引用，不得改寫或自行換算後冒充原值。
 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
-不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
+不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。
+上手引導（T-073）：使用者是新手、問「怎麼用」「教我」「可以問什麼」，或連續答非所問時，先呼叫 guide()，照它回的 step 帶使用者做；一次只給一步，用 try_asking 裡他看得到的實際問題當例子，不要一次貼整份說明；他照做後再呼叫 guide() 拿下一步（進度伺服器會記住）。"""
 
 FREE_SQL = {"path": "free_sql", "hint": "若是指標問題（某指標、期間、分組、篩選、排名、比較）請改用 compute，SQL 由伺服器組"}
 
@@ -123,6 +126,7 @@ class Tools:
         """換 Store（核可、停用、刪除、還原、重新載入；governance.reload）時整包清掉 compute 快取（T-066）。"""
         self._store = value
         self.compute_cache.clear(bound=value)   # 新 Store 與新世代在同一把鎖內成對記下（T66V-1）
+        self.__dict__.pop("_guide_examples", None)   # T-073：上手引導的範例問題依語意內容產生，一起清
 
     @property
     def today(self) -> str:
@@ -1119,6 +1123,25 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
     for fn in (search, get, context, describe_source, query, list_functions, gaps, compute, list_dimensions):
         register(fn)
 
+    registered = {"search", "get", "context", "describe_source", "query", "list_functions", "gaps", "compute",
+                  "list_dimensions", "guide"}
+    if _fanout_mod is not None:
+        registered.add("fanout")
+    if gov is not None:
+        registered |= {f.__name__ for f in _governance_tools(gov)}
+
+    def guide(topic: str | None = None) -> dict:
+        """上手引導（新手、問「怎麼用」「教我」時先呼叫）：依你的角色與權限回傳下一步——現在能做什麼、建議先問的 3 個實際問題
+        （從你看得到的語意包產生、已確認算得出來）、做完會看到什麼、下一個主題。不給 topic＝接續上次的進度。
+        topic：start（開始）、ask（怎麼問）、read_answer（怎麼看出處）、explore（分析師：query／profile）、
+        gaps（分析師：找問不到的問題）、propose（寫語意草稿）、approve（維護者：核可）。只回說明，不回資料。"""
+        from . import onboarding
+        return onboarding.guide(tools, onboarding.caller_from(hook, gov, registered), topic)
+
+    if gov is not None:   # 正式 server（serve 一定有 gov）：引導要身分（進度）與治理工具清單；純讀取 server 不加
+        register(guide)
+        _register_prompts(server)
+
     if _fanout_mod is not None:
         def fanout(fn: str, inputs: dict[str, list], target: str | None = None, max_depth: int = 5,
                    max_rows: int = 100_000) -> dict:
@@ -1129,6 +1152,24 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
         for fn in _governance_tools(gov):
             register(fn)
     return server
+
+
+ONBOARDING_PROMPT = """我是第一次用這個資料助理。請先呼叫 guide() 看我的角色能做什麼，然後一次只帶我做一步：
+給我一個我看得到的實際問題讓我問，等我問完、看完答案，再呼叫 guide() 帶下一步。用口語說明，不要貼整份說明文件。"""
+
+
+def _register_prompts(server) -> None:
+    """MCP prompts（T-073）：用戶端選單上的「帶我上手」。SDK 沒有 prompts 時略過。"""
+    try:
+        from mcp.server.mcpserver.prompts import Prompt
+    except ImportError:   # pragma: no cover - 依 SDK 版本
+        return
+
+    def onboarding() -> str:
+        return ONBOARDING_PROMPT
+
+    server.add_prompt(Prompt.from_function(onboarding, name="onboarding", title="帶我上手",
+                                           description="第一次使用：依你的角色與權限，一步步帶你學會怎麼問、怎麼看出處"))
 
 
 def _governance_tools(gov) -> list:

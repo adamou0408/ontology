@@ -116,7 +116,9 @@ def test_role_tool_allowlists():
         assert biz.allows(t) and ana.allows(t) and stw.allows(t)
     for t in ("query", "profile", "propose", "update", "approve", "revert", "delete", "deprecate"):
         assert not biz.allows(t)
-    assert ana.allows("query") and ana.allows("profile") and ana.allows("evaluate") and not ana.allows("propose")
+    assert ana.allows("query") and ana.allows("profile") and ana.allows("evaluate")
+    assert ana.allows("propose") and ana.allows("update")                        # T-081-1：analyst 可以提案（草稿）
+    assert not any(ana.allows(t) for t in ("approve", "revert", "deprecate", "delete"))
     assert all(stw.allows(t) for t in ("query", "propose", "approve"))
     assert all(old.allows(t) for t in ("query", "propose", "approve"))       # 沒寫 role／tools：相容舊設定
     only = _u(role="steward", tools=("context", "compute"))

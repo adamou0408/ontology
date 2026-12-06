@@ -47,6 +47,7 @@ from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
                       sample_sql, url_for)
+from .derived import unapproved_terms
 from .store import (SNAPSHOT_MODE_MISSING, Problem, Store, norm_sql, pick_package, snapshot_mode_problems,
                     source_dialect)
 
@@ -991,6 +992,11 @@ class Governance:
                 return {"ok": False, "id": full, "stale": True,
                         "error": "已有新版本生效，這份草稿是建在舊版本上；請重新 update 後再核可"}
         kind = rec["kind"]
+        if kind == "metric" and rec.get("final_status", "approved") == "approved" and \
+                (bad := unapproved_terms(self.store, full, rec.get("content") or {})):
+            # DM-R10（T-081-3A）：衍生指標核可前，所有項的指標都要已核可
+            return {"ok": False, "id": full, "unapproved_terms": bad,
+                    "error": f"衍生指標 {full} 的項還有指標沒核可：{'；'.join(bad)}；請先核可這些指標"}
         if (why := self._eval_unavailable(full)):
             # 起步（T-012）：還沒有任何驗收題時，「新的」結構類物件（Source、表、欄位、型別、代碼表、關聯、文件）可以先核可，
             # 標 untested；指標、概念、規則、函式仍要有驗收題（fail closed）。

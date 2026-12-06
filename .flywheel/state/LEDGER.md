@@ -135,3 +135,12 @@
 | 2026-12-06 | T-079 PG 測試名稱隔離 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | 0af46f3；卡住一次（舊 t070）由 lead 停掉重跑 |
 | 2026-12-06 | T-088 作答 MCP haiku | mcp-answerer | full | haiku | 雲端 | S | 0 | 0 | 0 | 20 題，拒答／追問 4 題 |
 | 2026-12-06 | T-088 作答 DB-only haiku | baseline-answerer | full | haiku | 雲端 | S | 0 | 0 | 0 | 20 題，拒答／追問 2 題 |
+| 2026-12-06 | T-088 作答×4＋盲評×2 | answerer/judge | full | 混合 | 雲端 | M | 0 | 0 | 0 | 一致率 95%；資產：eval/runs/2026-12-06-capability.md、/root/finance_secret/capability/ |
+| 2026-12-06 | flywheel 代決 OQ-042～044、T-086 範圍 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-183～D-187；2 分、26 呼叫 |
+| 2026-12-06 | T-073 上手引導 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | e8d5954；資產：src/semantic_mcp/onboarding.py、tests/test_t073.py |
+| 2026-12-06 | T-081-1 analyst 可提案 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7aa2864；資產：tests/test_t081_1.py |
+| 2026-12-06 | T-073 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-073-verifier/ |
+| 2026-12-06 | T-081-1b | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 825446a；tests/test_t081_1b.py |
+| 2026-12-06 | T-081-1b 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS |
+| 2026-12-06 | T-081-3A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 12b927e；資產：src/semantic_mcp/derived.py、tests/test_t081_3a.py |
+| 2026-12-06 | T-081-3A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-081-3A-verifier/ |
