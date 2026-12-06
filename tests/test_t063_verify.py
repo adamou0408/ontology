@@ -391,7 +391,6 @@ def listener():
     srv.close()
 
 
-@pytest.mark.xfail(strict=True, reason="T63V-1：寬規則在正式環境實際連線到語意檔裡的 dev_url（含草稿 Source）")
 @pytest.mark.parametrize("status", ["draft", "approved"])
 def test_t63v_1_prod_connects_to_dev_url(tmp_path, monkeypatch, listener, status):
     """正式環境（SEMANTIC_ALLOW_DEV_URL=0）：語意檔裡的 dev_url 不能被伺服器連線（T-010 R-04、T-015 I-11）。

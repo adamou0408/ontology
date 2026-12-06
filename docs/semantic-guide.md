@@ -109,9 +109,16 @@ codeset: confirm_code
      所有 Source」合併判斷——任一個 Source 宣告機密／個資，從其他 Source 讀同一張表（或名稱層級的同名欄）也遮。
      同一個連線的判斷（T-061）：同一個連線環境變數，或實際連到的庫相同——SQLite 比檔案（裝置＋inode：相對路徑、symlink、
      hardlink、`?`／`#` 之後的參數、百分比編碼都算同一個）；PostgreSQL 連上後查伺服器啟動時間＋埠＋庫名
-     （service file、主機名稱、hostaddr、socket、帳號、驅動的寫法差異都不算），**連不上就當成可能和每個 PostgreSQL Source
-     同庫**（多遮；後端看實際網址，Source 沒寫 dialect 也算，T-063）；其他資料庫比正規化後的連線字串。
-     名稱層級（預設）用寬規則（T-063）：草稿、已停用的 Source 也一起合併，正式環境也比對 `dev_url`（多合併只會多遮）。
+     （service file、主機名稱、hostaddr、socket、帳號、驅動的寫法差異都不算），**正式連線連不上就當成可能和每個 PostgreSQL
+     Source 同庫**（多遮；後端看實際網址，Source 沒寫 dialect 也算，T-063）；MySQL／MariaDB 連上後查 `@@hostname`＋`@@port`＋
+     `DATABASE()`、SQL Server 查 `@@SERVERNAME`＋`DB_NAME()`（同一台伺服器用不同主機名寫也算同庫，T-070），查不到就照正規化後的
+     連線字串比對，`fly check` 會警告；其他資料庫比正規化後的連線字串。
+     **只有伺服器本來就會連的連線才實際連線查身分**（T-070）：已核可 Source 的連線環境變數，以及開發環境
+     （`SEMANTIC_ALLOW_DEV_URL=1`）已核可 Source 的 `dev_url`。草稿、已停用 Source 的連線設定，與正式環境的 `dev_url`，
+     一律**不連線**、只離線比對（SQLite 看檔案；其他看正規化連線字串與「同後端同庫名」）：語意檔誰都能提案修改，
+     不能讓它決定正式伺服器連到哪台主機（T-010 R-04、T-015 I-11）。所以「連不上＝可能任何一個庫」也只適用正式連線。
+     名稱層級（預設）用寬規則（T-063）：草稿、已停用的 Source 也一起合併，正式環境也（離線、不連線）比對 `dev_url`，
+     庫名相同就合併（多合併只會多遮）。
      精確遮罩的「同一張表同一欄」用嚴格規則：只合併已核可的 Source，正式環境不看 `dev_url`（草稿 Source 不會把兩群串在一起）。
      合併**只會多遮**：別的 Source 宣告的機密欄會加上，但別的 Source 宣告過的表不算本 Source 已宣告（精確遮罩時仍照名稱層級）。
      `fly check` 會對這種 Source 發警告。
