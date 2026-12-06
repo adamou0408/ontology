@@ -82,3 +82,4 @@
 | 2026-12-06 | T-042 獨立驗收 | verifier | full | strong | 雲端 | L | 0 | 0 | 0 | 74a110a；PASS WITH ISSUES（T42V-1 高 DoS）；差分 35 萬例；資產：eval/tools/guard_differential_t042v.py |
 | 2026-12-06 | T-056 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 7b4cfb7；PASS WITH ISSUES（17/20 建議錯）；fly check load 3.5 綠 |
 | 2026-12-06 | T-055 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | b21f5b6；PASS WITH ISSUES（T55V-1 中高）；fly check load 2–4.5 綠 |
+| 2026-12-06 | T-059（存量建議白名單） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | b075b6b＋4357465；16 個測試依 D-119 改期望；fly check load 1.6–2.5 綠（9,985 passed）；資產：tests/test_t059.py 164 例 |
