@@ -10,6 +10,12 @@ import pytest
 os.environ.setdefault("SEMANTIC_ALLOW_DEV_URL", "1")
 os.environ.setdefault("SEMANTIC_ALLOW_SUPERUSER", "1")
 
+# SQL 分析（T-071）：pytest 主行程裡在同行程執行（單元測試會 monkeypatch guard 的內部、數本行程的物件）。
+# 不用環境變數：測試開的子行程（MCP server、計時子行程）照上線預設在工作行程裡跑。tests/test_t071.py 另外測工作行程。
+from semantic_mcp import analysis as _analysis  # noqa: E402
+
+_analysis.set_inprocess(True)
+
 # ---- 計時測試用的 frozen_heap（T-057／T54V-1）
 _CLOCK = re.compile(r"\b(perf_counter|thread_time|process_time|monotonic)\b")
 
