@@ -59,3 +59,6 @@
 ## 2026-12-06 驗收全綠不代表題目還對：evaluate 只看 gold 可跑、含規則、與 naive 不同
 - 專家把 expect 改成 '1' 仍全綠；語意改版後 builder 題 gold 過時也不會紅。驗收報告要另外用評分腳本或 compute 對 gold 實算，不能只引用 evaluate 分數（T-044）。
 - 同義詞是審核盲點：專家改了口徑，卻沒看指標掛的別名（「淨已發生」掛在自留指標），作答者因此答錯。審核清單要包含別名。
+
+## 2026-12-06 src 修改前先拍語意包回歸快照
+- examples/insurance/tools/semantic_regress.py（任何語意包通用）：evaluate 各驗收題檔＋每個核可指標 ×（全部／各年／近 3 月）×（不分組／第一維度 top5）compute，存 JSON；`--compare` 列差異、有差異 exit 1。產險 252 個 compute、同版重跑 0 差異（可重現）。基準快照：examples/insurance/runs/regress-snapshot-eval_code8.json。
