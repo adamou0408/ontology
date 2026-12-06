@@ -167,3 +167,4 @@
 | D-160 | 2026-12-06 | B | T-082 OQ：T82-1 照實作者預設（test_t038 的 MySQL `--x` 負號欄位串移到拒絕清單；test_t042_verify 運算元換整數 1 保留 999／1000 token 邊界）；T82-2 接受（guard 實際在 sources.py） |
 | D-161 | 2026-12-06 | A（使用者授權） | 使用者：「授權你改財務 mock 的授權檔，讓專家修正並由 expert2 核可」。mock 授權檔 expert 加 propose:[finance]、新增 expert2（steward，只 approve）；finance package.yaml approvers 加 expert2。專家做 16 處修正，expert2 由另一個 agent 審核核可，之後重跑 MCP 作答 |
 | D-162 | 2026-12-06 | B | T-071 驗收 PASS WITH ISSUES（全 LOW）；T71V-1～4、INFO 與 T78V-3 合成 T-084 一次收尾，不擋上線 |
+| D-163 | 2026-12-06 | A（使用者同意） | 開 T-086 問題拆解與澄清：新增 plan 工具（規則算出候選指標、已填／缺的條件、預設值、追問句）＋回答前複述；用 3 種問法改寫驗收題量穩健度；排在 T-075 之後 |
