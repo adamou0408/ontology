@@ -52,6 +52,7 @@ outputs:
   description: 新契約／續保（前保單號碼有值＝續保）
 - column: value
 additivity: snapshot
+snapshot_mode: as_of
 uses:
 - policies
 - policy_coverages

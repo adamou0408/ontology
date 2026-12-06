@@ -64,3 +64,6 @@
 - examples/insurance/tools/semantic_regress.py（任何語意包通用）：evaluate 各驗收題檔＋每個核可指標 ×（全部／各年／近 3 月）×（不分組／第一維度 top5）compute，存 JSON；`--compare` 列差異、有差異 exit 1。產險 252 個 compute、同版重跑 0 差異（可重現）。基準快照：examples/insurance/runs/regress-snapshot-eval_code8.json。
 
 - （2026-12-06 T-042 實作者）.venv 是 editable 安裝主 repo 的 src；在 worktree 跑測試一定要設 `PYTHONPATH=$PWD/src`，否則測到主 repo 的程式。差分用的舊版快照要從指定 commit 現抽（git show），scratchpad 舊快照可能是更舊版本。
+
+## 2026-12-06 「靜默改拒絕」的修正要附遷移步驟
+- T-043 把存量期末推斷由靜默改成拒絕後，產險 unearned_premium 立刻全部報錯；evaluate 卻仍全綠。這類修正上線前必須對所有語意包跑 semantic_regress，被拒的物件補宣告（snapshot_mode）再上線，並寫進升級說明。
