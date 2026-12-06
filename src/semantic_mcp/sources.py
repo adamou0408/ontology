@@ -23,7 +23,6 @@ pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒�
 """
 from __future__ import annotations
 
-import gc
 import itertools
 import logging
 import os
@@ -31,6 +30,7 @@ import re
 import sqlite3
 import sys
 import threading
+import weakref
 from datetime import date, time as _dtime, timedelta as _timedelta
 import time
 from functools import lru_cache
@@ -146,8 +146,7 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         raise RejectedSQL(f"SQL 有 {len(sql):,} 字元，超過上限 {limit:,}（SEMANTIC_MAX_SQL_CHARS），拒絕執行；"
                           f"請縮短查詢（例如改用彙總、分批條件）")
     try:
-        with _gc_paused():
-            return _guard(sql, dialect, sql_mode)
+        return _guard(sql, dialect, sql_mode)
     except RejectedSQL:
         raise
     except RecursionError as e:
@@ -156,29 +155,11 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
 
 
-_GC_LOCK = threading.Lock()
+# T-041：guard 不再暫停 GC。T-038 用全行程計數暫停，server 的 worker thread 請求重疊時計數不歸零，
+# GC 一直關著、記憶體無上限成長（T38V-1），也會蓋掉別的執行緒在期間設定的 GC 狀態（T38V-2）。
+# 改成不讓 guard 自己產生循環（見 _guard 的 dia.tokenize），斷詞快取跟著方言物件由參照計數立即釋放；
+# 語法樹的 parent 循環照常交給 GC。計數保留為 0，給 T-038 驗收測試核對「沒有殘留的暫停」。
 _GC_STATE = {"depth": 0, "was_enabled": False}
-
-
-class _gc_paused:
-    """guard 期間暫停 Python 的循環垃圾回收（T-038）。10 萬字元的 SQL 會產生幾十萬個 token／語法樹節點，
-    建立途中反覆觸發的 GC 每次都要走過全部存活物件，佔 guard 時間的兩到四成而且忽快忽慢。
-    輸入有長度上限（SEMANTIC_MAX_SQL_CHARS），暫停期間多佔的記憶體有上限；離開時恢復原狀，不會回收的循環下次 GC 照樣回收。
-    多執行緒同時 guard 時用計數：第一個進來的記下原本是否開著，最後一個離開的恢復。"""
-
-    def __enter__(self):
-        with _GC_LOCK:
-            if _GC_STATE["depth"] == 0:
-                _GC_STATE["was_enabled"] = gc.isenabled()
-                gc.disable()
-            _GC_STATE["depth"] += 1
-
-    def __exit__(self, *exc):
-        with _GC_LOCK:
-            _GC_STATE["depth"] -= 1
-            if _GC_STATE["depth"] == 0 and _GC_STATE["was_enabled"]:
-                gc.enable()
-        return False
 
 
 # sql_mode 裡這些旗標不改變字串、註解怎麼斷（或只影響 NO_BACKSLASH_ESCAPES／ANSI_QUOTES，下面另外看）。
@@ -331,6 +312,29 @@ _TIMEOUT_HINT = re.compile(r"\b(?:max_execution_time|set_var)\b", re.I)
 _RISKY_PHRASES = re.compile(r"\b(?:outfile|dumpfile|processlist|performance_schema|for\s+update|for\s+share|"
                             r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;|"
                             r"\binformation_schema\s*\.\s*(?:" + "|".join(sorted(_DENY_MYSQL_INFO_TABLES)) + r")\b", re.I)
+
+
+# 讀法不明時，系統 schema 名稱（re.I 已把 ı／İ／ſ／K 當成同字，命中後再用 _mysql_fold 確認）後面 . 接的名稱（T-039 T37V-1）。
+# 名稱字元照 MySQL：ASCII 字母數字底線、$ 與 U+0080 以上；前面是名稱字元的不算（xmysql.a）。
+# 後半段放在 lookahead 裡，mysql.sys.名稱 的 sys 也會再比一次
+_SYS_SCHEMA_TAIL = re.compile(r"(?<![\w$\x80-\U0010FFFF])(information_schema|performance_schema|mysql|sys)"
+                              r"(?=(\s*\.\s*[\w$\x80-\U0010FFFF]*))", re.I)
+
+
+def _sys_schema_non_ascii(code: str, body: str | None = None, bare: str | None = None) -> str:
+    """code（字串與註解已換等長空白、識別字留內容的掃描結果）裡第一個「系統 schema . 含非 ASCII 的名稱」；沒有回空字串。
+    schema 先做 _mysql_fold 再比對；. 前後的空白與名稱有任何非 ASCII 字元都算（T-039 T37V-1）。
+    bare：同一種讀法、識別字也換成等長空白的掃描（和 body 一起給時）。schema 名稱和點在同一個引號識別字裡
+    （`information_schema.名稱` 是目前資料庫裡名為那串字的一般表，不是系統 schema）不算。"""
+    for m in _SYS_SCHEMA_TAIL.finditer(code):
+        if m.group(2).isascii() or _mysql_fold(m.group(1)) not in _MYSQL_SYSTEM_SCHEMAS:
+            continue
+        k, dot = m.start(), m.end(1) + m.group(2).index(".")
+        if bare is not None and body is not None and bare[k] == " " and bare[dot] == " " \
+                and not any(q in body[k:dot + 1] for q in "`\"'"):
+            continue
+        return m.group(1) + "." + m.group(2)[m.group(2).index(".") + 1:].strip()
+    return ""
 
 
 # 字串沒收尾的讀法（伺服器上是語法錯誤）只看明顯會執行的寫法：列鎖、寫檔、函式呼叫（名稱後面接左括號，中間可有空白或註解）。
@@ -627,7 +631,12 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     # INTO 檢查、解析都用這一份。解析透過 dia.tokenize 拿到同一份 token；斷詞失敗時每次都丟出同一個例外
     dia = sqlglot.Dialect.get_or_raise(read)     # 每次呼叫都是新的方言物件，下面改它的 tokenize 不影響別人
     memo: dict[str, object] = {}
-    plain_tokenize = dia.tokenize
+    # 不用 dia.tokenize（綁定方法會參照 dia，放回 dia 上就成了 dia→lambda→dia 的循環，連帶 memo 裡整份 token
+    # 只能等循環 GC 回收；T-041 T38V-1）。改用弱參照：guard 結束、dia 沒人用了就由參照計數立即釋放
+    dia_ref, cls_tokenize = weakref.ref(dia), type(dia).tokenize
+
+    def plain_tokenize(text, dialect=None):
+        return cls_tokenize(dia_ref(), text, dialect)
 
     def probe_tokens():
         if "toks" not in memo and "err" not in memo:
@@ -677,6 +686,16 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                 # MySQL 最外層 SELECT 的 /*+ MAX_EXECUTION_TIME(…) */、/*+ SET_VAR(max_execution_time=…) */
                 # 會蓋掉連線設的語句時限（T-032 T31V-2）
                 raise RejectedSQL("含會改語句時限的優化器提示 /*+ MAX_EXECUTION_TIME ／ SET_VAR */，拒絕執行")
+            if not known and "\\" in body and not body.isascii():
+                # 讀法不明時，sqlglot 讀成字串、這種讀法讀成程式碼的部分語法樹看不到，T-037 的「系統 schema 底下名稱含
+                # 非 ASCII 就拒絕」也沒套用到；只靠 _RISKY_PHRASES（re.I 不等於伺服器的折疊）。每種讀法的掃描結果裡
+                # 系統 schema 後面 . 接含非 ASCII 的名稱就拒絕（T-039 T37V-1）。字串邊界只有反斜線會讓讀法之間不同
+                # （和下面的 _risky_words 同一個條件），沒有反斜線時程式碼部分就是語法樹看到的部分；全是 ASCII 時不會有
+                idents = _mysql_scan(body, bs, ansi, keep_comments=False, same_len=True)[0]
+                bad = _sys_schema_non_ascii(idents, body, bare)
+                if bad:
+                    raise RejectedSQL(f"sql_mode 不明，照其中一種字串讀法，系統 schema 底下的名稱含非 ASCII 字元（{bad}），"
+                                      f"拒絕執行")
             if not known and "\\" in body:
                 # 讀法不明時，伺服器 sql_mode 含 NO_BACKSLASH_ESCAPES／ANSI_QUOTES 會讓反斜線不跳脫，字串在哪裡結束
                 # 跟 sqlglot 的讀法不同，SLEEP、INTO OUTFILE 可以藏在「字串」裡（T-031 T30V-2）。每種讀法下字串外

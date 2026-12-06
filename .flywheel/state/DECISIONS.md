@@ -96,3 +96,6 @@
 | D-089 | 2026-12-06 | B | T-036 執行者 B1～B5 採納（詳見任務單）：MySQL information_schema 12 張會洩漏別人連線／權限的表在 mysql／mariadb／方言不明時拒絕（PG／MSSQL 同名檢視只列自己看得到的，放行）；方言不明時 `--` 後不是 ASCII 空白就拒絕；`---` 換行放行。差分（對 T-035）20 萬例：REJ→PASS 0。 |
 | D-090 | 2026-12-06 | B | T-037 執行者 B1～B4 採納（詳見任務單）：NUL 在任何位置都拒絕；非 ASCII 系統表名規則與 MariaDB 折疊只用在 mysql／mariadb／方言不明；欄名只查三段名稱的 schema（中文一般欄不受影響）。差分 20 萬例 REJ→PASS 0。另：guard 效能測試 1 秒上限已接近（T-036 約 0.9 秒），T-037 加了 ASCII／無反斜線快捷路徑。 |
 | D-091 | 2026-12-06 | B | T-038 執行者 B1～B5 採納（詳見任務單）：guard 執行期間暫停 Python 循環 GC（計數器保證多執行緒安全）；parse 入口維持 sqlglot.parse；有 :param 時原文與替換版各 tokenize 一次；新參數用位置傳遞；快取的 tokenize 錯誤原樣重拋。100k 最慢 0.855→0.414 秒；差分 20 萬例判定 0 差異。再快要換掉 sqlglot 斷詞器，屬方向決策，暫不做。 |
+| D-092 | 2026-12-06 | B | T-041：guard 不再暫停 GC（撤回 D-091 的 GC 暫停），改以 weakref 打斷方言／tokenize 循環，token 由參照計數立即釋放；4 執行緒 20 秒 RSS 2,118→98MB。tests/test_t038_verify.py 兩例「guard 會暫停 GC」的期望改為 GC 不變（超出卡上允許範圍，交驗收者確認）。計時餘裕降到約 2%（最慢 0.98s／門檻 1.0）：不放寬驗收者門檻，另開 T-042 從解析成本找餘裕 |
+| D-093 | 2026-12-06 | B | T-039：讀法不明且有反斜線＋非 ASCII 時，各讀法掃描結果中系統 schema（折疊後）後接非 ASCII 名稱一律拒絕；點在同一引號內的名稱不算。差分 60 萬例 REJ→PASS 0、PASS→REJ 581 全屬此類。拿掉 test_t037_verify 對應 xfail |
+| D-094 | 2026-12-06 | B | 共用 PG 的 saas_mock 遺失（容器重建，原因未明），lead 以 examples/saas/mock/build_saas.py（固定 seed）重建；clinic／factory sqlite 也以 build 腳本重建。只讀規則指不改內容，重建同一份資料不違反 |
