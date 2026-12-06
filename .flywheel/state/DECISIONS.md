@@ -141,3 +141,4 @@
 | D-134 | 2026-12-06 | B | T-068 合併：規則 as_of_current 改寫（applies_to 拿掉 ar_balance、說明應收類依收款日回推）；概念 ar_aging 依收款日回推並限結帳日 ≤ 基準日（10/31 合計＝ar_balance 78,175,634.25，手算一致；目前值不變）。ar_aging 無驗收題，補題需動受保護的 eval/questions.yaml，併入 OQ-038 等使用者 |
 | D-135 | 2026-12-06 | B | T-063 驗收 PASS WITH ISSUES：上線設定無漏遮，但 T63V-1（正式環境會實際連線 dev_url 與草稿 Source，形同可讓伺服器連任意主機，並拖慢查詢）上線前必修 → T-070；O-1（MySQL／SQL Server 同庫不同主機名不合併）一起修 |
 | D-136 | 2026-12-06 | B | T-058 驗收 FAIL（步數上限擋不住 7 類 DoS，含放行後的重新解析與遮罩名稱層級）。改結構性上限：所有 SQL 分析經共用入口在工作行程池跑，每請求總時限 3 秒、逾時殺行程並 fail closed；另加單一 token 長度上限，並直接修三處平方／指數演算法（T-071） |
+| D-137 | 2026-12-06 | A | 使用者：回答一定附上指標、期間、規則的固定格式（T-072：compute 回應加 server 產生的 citation／citation_text，instructions 要求用戶端原樣附上）；排在 T-066 之後 |
