@@ -240,9 +240,10 @@ class Tools:
 
     def sensitive_columns(self, source_full: str, table: str | None = None) -> dict[str, str]:
         """這個 Source 底下要遮罩的欄位：{實體欄名小寫: 欄位全名}（sensitivity 是 confidential 或 pii；規則在 masking.py，T-046）。
-        給 table（實體表名）且開啟依表精確遮罩（T-049）、這張表有宣告時，只回這張表宣告機密的欄；否則名稱層級。"""
+        給 table（資料庫裡的實際表名，照原樣、等同加引號，T-055）且開啟依表精確遮罩（T-049）、這張表有宣告時，
+        只回這張表宣告機密的欄；否則名稱層級。"""
         if table and precise_enabled():
-            exact = table_sensitive(self.store, source_full, table)
+            exact = table_sensitive(self.store, source_full, table, actual=True)
             if exact is not None:
                 return exact
         return sensitive_names(self.store, source_full)

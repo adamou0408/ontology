@@ -197,20 +197,17 @@ XFAIL_SQL = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="T49V-1：PG CTE 名大小寫（加引號）比對錯，追到別的表而放行")
 def test_t49v_1_pg_quoted_cte_case(pg_pkg):
     s, _, _ = pg_pkg
     assert not _leaked(s, XFAIL_SQL["pg"][0], SECRET["pg"])
 
 
-@pytest.mark.xfail(strict=True, reason="T49V-1：非 ASCII 大小寫（sqlite／PG 只對 ASCII 折疊），CTE 比對用 Python lower")
 def test_t49v_1_non_ascii_cte_case():
     tables = {("", "ag"): {}, ("", "ä"): {"nm": "p.x"}}
     for d in ("sqlite", "postgres"):
         assert masked_columns("WITH Ä AS (SELECT nm FROM ag) SELECT nm FROM ä", d, {"nm"}, ["nm"], tables) == [0], d
 
 
-@pytest.mark.xfail(strict=True, reason="T49V-2：PG 非遞迴 WITH 前面的 CTE 引用後面的同名 CTE，實際讀實體表")
 def test_t49v_2_pg_forward_cte_reference(pg_pkg):
     s, _, _ = pg_pkg
     assert not _leaked(s, XFAIL_SQL["pg"][1], SECRET["pg"])
@@ -224,7 +221,6 @@ def test_t49v_2_sqlite_forward_reference_is_cte(sqlite_pkg):
     assert {r[0] for r in q["rows"]} == {"周俊翰", "林雅婷"}, q
 
 
-@pytest.mark.xfail(strict=True, reason="T49V-3：profile 傳實際大小寫表名（\"Agents\"），table_sensitive 轉小寫對到已宣告的 agents")
 def test_t49v_3_profile_real_case_table(pg_pkg):
     """PG 另有一張未宣告的 "Agents"（大小寫不同的另一張表）：不能套用 agents 的宣告（空）而放行 nm。"""
     s, _, _ = pg_pkg

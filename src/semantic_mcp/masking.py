@@ -56,16 +56,73 @@ def precise_enabled() -> bool:
     return os.environ.get(PRECISE_ENV, "0") == "1"
 
 
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_FOLDING = {"sqlite", "postgres"}   # 識別字大小寫規則確定的方言（T-055）；其他方言名字只能照原樣比
+
+
+def _fold(name: str) -> str:
+    """只把 ASCII 字母轉小寫（sqlite、PostgreSQL 的識別字規則；Python 的 lower() 會連 Ä→ä 一起轉，T49V-1）。"""
+    return name.translate(_ASCII_LOWER)
+
+
 def _ident(node, dialect: str | None) -> str:
-    """識別字比對用的正規化：sqlite 不分大小寫；PostgreSQL 未加引號轉小寫、加引號照原樣；其他方言照寫法原樣
-    （對不上就當成未宣告的表 → 名稱層級多遮，安全的一側）。"""
+    """識別字比對用的正規化：sqlite 只對 ASCII 不分大小寫；PostgreSQL 未加引號只把 ASCII 轉小寫、加引號照原樣；
+    其他方言照寫法原樣（對不上就當成未宣告的表 → 名稱層級多遮，安全的一側）。"""
     if node is None:
         return ""
     name = node.name if isinstance(node, exp.Identifier) else str(node)
     quoted = isinstance(node, exp.Identifier) and node.quoted
     if dialect == "sqlite" or (dialect == "postgres" and not quoted):
-        return name.lower()
+        return _fold(name)
     return name
+
+
+def _cte_ident(cte) -> exp.Identifier | None:
+    ta = cte.args.get("alias")
+    return ta.this if isinstance(ta, exp.TableAlias) and isinstance(ta.this, exp.Identifier) else None
+
+
+def _cte_scope(t: exp.Table, ctes: list, dialect: str | None):
+    """表參照 t 指到哪個 CTE（T-049；T-055 依方言改寫）：回傳 CTE；確定指實體表回 None；說不準丟 _Untraceable（呼叫端多遮）。
+    - 名字比對照方言識別字規則（T49V-1）：sqlite／PG 用 _ident（只折 ASCII、PG 加引號區分大小寫）；
+      其他方言有「不分大小寫相同、寫法不同」的 CTE 時說不準。
+    - 範圍（T49V-2）：要在祖先 WITH 裡。非 RECURSIVE 的 WITH 中引用自己或同層排在後面的 CTE：
+      sqlite 同層互相看得到（引用自己就是遞迴 → 說不準）；PG 看不到 → 指實體表；其他方言說不準。"""
+    if not isinstance(t.this, exp.Identifier):
+        return None
+    loose = [c for c in ctes if (c.alias_or_name or "").lower() == t.name.lower()]
+    if dialect in _FOLDING:
+        key = _ident(t.this, dialect)
+        same = [c for c in ctes if (i := _cte_ident(c)) is not None and _ident(i, dialect) == key]
+    else:
+        same = [c for c in loose if (c.alias_or_name or "") == t.name]
+        if len(same) != len(loose):
+            raise _Untraceable                    # 大小寫不同的 CTE 名：這個方言的規則不明
+    if not same:
+        return None
+    if len(same) != 1 or t.args.get("db"):
+        raise _Untraceable
+    cte = same[0]
+    w = cte.parent
+    if not isinstance(w, exp.With) or w.args.get("recursive"):
+        raise _Untraceable
+    order = list(w.expressions)
+    node = t
+    while node is not None:
+        here = next((k for k, c in enumerate(order) if node is c), None)
+        if here is not None:                      # 引用點在同一個 WITH 某個 CTE 的定義裡
+            there = order.index(cte)
+            if here > there:
+                return cte                        # 被引用的排在前面：各方言都看得到
+            if dialect == "sqlite" and here != there:
+                return cte                        # sqlite 同層互相看得到
+            if dialect == "postgres":
+                return None                       # PG：自己或排在後面的看不到 → 實體表
+            raise _Untraceable                    # sqlite 引用自己（遞迴）、其他方言：說不準
+        if node is w.parent:
+            return cte
+        node = node.parent
+    raise _Untraceable
 
 
 def _table_key(t, dialect: str | None) -> tuple[str, str] | None:
@@ -114,9 +171,15 @@ def declared_tables(store, source_full: str) -> dict[tuple[str, str], dict[str, 
     return out
 
 
-def table_sensitive(store, source_full: str, physical: str) -> dict[str, str] | None:
-    """profile 用：這張實體表要遮的欄 {實體欄名小寫: 宣告的欄位全名}；表沒宣告過回 None（呼叫端改用名稱層級）。"""
-    k = _physical_key(physical, _source_dialect(store, source_full))
+def table_sensitive(store, source_full: str, physical: str, actual: bool = False) -> dict[str, str] | None:
+    """profile 用：這張實體表要遮的欄 {實體欄名小寫: 宣告的欄位全名}；表沒宣告過回 None（呼叫端改用名稱層級）。
+    actual=True：physical 是資料庫裡的實際表名（照原樣，等同加引號；PG 的 "Agents" 不是 agents，T49V-3）；
+    否則照語意層 physical 的寫法解析。"""
+    d = _source_dialect(store, source_full)
+    if actual:
+        k = _table_key(exp.Table(this=exp.to_identifier(physical, quoted=True)), d)
+    else:
+        k = _physical_key(physical, d)
     return declared_tables(store, source_full).get(k) if k else None
 
 def _res(store, ref, from_full):
@@ -312,7 +375,7 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
         return list(range(len(result_cols)))
     if tree is None:
         return list(range(len(result_cols)))
-    named = _name_level(tree, sensitive, result_cols)
+    named = _name_level(tree, sensitive, result_cols, parse_dialect(dialect))
     if tables is None:
         return named
     out = set(named)
@@ -324,11 +387,22 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
     return sorted(out)
 
 
-def _name_level(tree, sensitive: set[str], result_cols: list[str]) -> list[int]:
+def _name_level(tree, sensitive: set[str], result_cols: list[str], dialect: str | None = None) -> list[int]:
     """名稱層級（D-034～D-099）的遮罩位置。"""
     _inline_named_windows(tree)
     cx = _Ctx({n.lower() for n in sensitive})
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(exp.CTE) if c.alias_or_name}
+    cte_list = list(tree.find_all(exp.CTE))
+
+    def cte_of(item):
+        """表參照指到的 CTE；確定指實體表回 None（T-055：大小寫、同層順序照方言規則，T49V-1／2）。
+        說不準（遞迴、同名多個…）時照舊（D-099）以名字對 CTE，但只限寫法完全相同；大小寫不同就當實體表（多遮）。
+        名稱層級對欄名本來就照名字遮，這裡只影響整列參照與 *。"""
+        try:
+            return _cte_scope(item, cte_list, dialect)
+        except _Untraceable:
+            c = ctes.get(item.name.lower())
+            return c if c is not None and c.alias_or_name == item.name else None
 
     def leaks(node, sel=None) -> bool:
         return _leaks(node, cx.names, cx.rels, True, cx.fnrels, sel is not None and id(sel) in cx.bare)
@@ -347,8 +421,8 @@ def _name_level(tree, sensitive: set[str], result_cols: list[str]) -> list[int]:
 
     def item_tainted(item) -> bool:
         if isinstance(item, exp.Table) and isinstance(item.this, exp.Identifier):
-            cte = ctes.get(item.name.lower())
-            return body_tainted(cte.this) if cte is not None and not item.db else True   # 實體表：不知道欄位，算
+            cte = None if item.db else cte_of(item)
+            return body_tainted(cte.this) if cte is not None else True   # 實體表：不知道欄位，算
         body = _query_body(item)
         if body is not None:
             return body_tainted(body)
@@ -516,21 +590,6 @@ class _Tracer:
         return [h for b in bs for h in self.projection(b, pos[0], depth + 1)]
 
     def _cte(self, t: exp.Table, sel):
-        """表參照指到 CTE 時回傳該 CTE；名字撞 CTE 但範圍不明（遞迴、在自己的定義裡、不在祖先 WITH、同名多個）丟 _Untraceable。"""
-        same = [c for c in self.ctes if (c.alias_or_name or "").lower() == t.name.lower()]
-        if not same:
-            return None
-        if len(same) != 1 or t.args.get("db"):
-            raise _Untraceable
-        cte = same[0]
-        w = cte.parent
-        if not isinstance(w, exp.With) or w.args.get("recursive"):
-            raise _Untraceable
-        node = sel
-        while node is not None:
-            if node is cte:                           # 在自己的定義裡：非遞迴時指實體表，各方言不一，不追
-                raise _Untraceable
-            if node is w.parent:
-                return cte
-            node = node.parent
-        raise _Untraceable
+        """表參照指到 CTE 時回傳該 CTE；確定指實體表回 None；範圍不明（遞迴、不在祖先 WITH、同名多個、
+        大小寫規則不明）丟 _Untraceable。規則在 _cte_scope（T-055）。"""
+        return _cte_scope(t, self.ctes, self.d)

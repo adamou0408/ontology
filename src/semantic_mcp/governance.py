@@ -1163,6 +1163,8 @@ class Governance:
         cols_all = physical.get(physical_name.lower())
         if cols_all is None:
             return {"error": f"資料庫裡沒有表「{table}」"}
+        if physical_name.lower() in getattr(physical, "clash", ()):   # T-055 T49V-3：不猜是哪一張，也不混在一起取樣
+            return {"error": f"資料庫裡有多張只差大小寫的表「{physical_name}」，profile 分不出是哪一張；請改用 query 指定"}
         names = {c.lower(): c for c, _ in cols_all}
         if columns:
             missing = [c for c in columns if c.lower() not in names]
@@ -1178,7 +1180,9 @@ class Governance:
             _, rs = run(url, sql)
         except Exception as e:  # noqa: BLE001
             return {"error": f"SQL 錯誤：{safe_error(e)}"}
-        sensitive = tools.sensitive_columns(src, physical_name)   # 機密／個資欄位不回傳值（R-03，D-034；依表 T-049）
+        # 機密／個資欄位不回傳值（R-03，D-034；依表 T-049）。physical_name 是資料庫裡的實際表名（上面取樣用的那張），
+        # 依實際名稱（等同加引號）對宣告，不再依未加引號的寫法轉小寫（T-055 T49V-3）
+        sensitive = tools.sensitive_columns(src, physical_name)
         fields = {}
         if sem_table is None:
             sem_table = next((f for f, t in self.store.of_kind("table").items()
