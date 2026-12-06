@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:14:25+00:00", "by": "lin_wanrong", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "quote_opp", "name": "報價 → 商機", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:14:25+00:00"}], "from_fields": ["cq_opp"], "to_fields": ["co_id"], "use_when": "報價屬於哪個商機"}}
