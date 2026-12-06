@@ -44,7 +44,8 @@ class Package:
 
 # PG lexer：識別字與 $tag$ 可用任何非 ASCII 字元（不只字母：全形數字、emoji、U+3000、・都算；T-024 T22V-5）
 _IDENT_CHAR = re.compile("[A-Za-z0-9_$\u0080-\U0010FFFF]")
-_SIMPLE_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+# 引號裡的「簡單名稱」：Unicode 識別字（中文、日文、全形字母都算；T-043），不含空白、運算子、引號，不會被當成條件
+_SIMPLE_IDENT = re.compile(r"[^\W\d][\w$]*")
 _DOLLAR_TAG = re.compile("\\$([A-Za-z_\u0080-\U0010FFFF][A-Za-z0-9_\u0080-\U0010FFFF]*)?\\$")
 _QMARK = "\x01"          # 雙引號識別字的暫時標記（norm_sql 用）
 _IMARK = "\x02"          # 反引號、[..] 識別字的暫時標記（norm_sql 用；SQLite 不會把它們當字串，T-030 T29V-2）
@@ -185,7 +186,14 @@ def _norm_one(sql: str, mode: str) -> str:
         s = re.sub(rf"\bin \(([^()]*)\)",
                    lambda m: "in (" + re.sub(rf"{q}([^{q}]*){q}", r"'\1'", m.group(1)) + ")", s)
     s = s.replace(_QMARK, "").replace(_IMARK, "")
-    return re.sub(r"\b[a-z_][a-z0-9_]*\.(?=[a-z_])", "", s)
+    s = s.replace(". qid_", ".qid_")   # 帶引號的複雜名稱（雜湊名稱前後有空白）前面的別名也要能去掉
+    # 去表別名（g.tg023 → tg023；p.本公司承保比例 → 本公司承保比例；"p"."欄"、[p].[欄] 同上）。
+    # 別名與欄名都用 Unicode 識別字規則（T-043）；字串常數裡的「a.b」不動。
+    return "".join(part if part.startswith("'") else _ALIAS_PREFIX.sub("", part) for part in _STRING_LIT.split(s))
+
+
+_STRING_LIT = re.compile(r"('(?:[^']|'')*'?)")
+_ALIAS_PREFIX = re.compile(r"(?<![\w$])[^\W\d][\w$]*\.(?=[^\W\d])")
 
 
 # MySQL 的 /*! … */ 與 MariaDB 的 /*M! … */ 都會執行（T-029 T28V-2）

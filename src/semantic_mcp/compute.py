@@ -104,6 +104,145 @@ def _and(conds: list[exp.Expression]) -> exp.Expression:
     return out
 
 
+# ------------------------------------------------------------ 存量型時間欄的來源（T-043）
+
+SNAPSHOT_MODES = {"as_of": "end", "event": "event", "last": "last"}   # Metric.snapshot_mode → 內部算法名稱
+
+
+def _cte_map(tree: exp.Expression) -> dict[str, tuple[exp.Expression, list[str]]]:
+    """CTE 名稱（小寫）→（查詢, 欄名清單；WITH m(d) AS … 的 (d)，沒寫是空的）。"""
+    out = {}
+    for c in tree.find_all(exp.CTE):
+        if c.alias_or_name:
+            alias = c.args.get("alias")
+            cols = [x.name.lower() for x in (alias.columns if alias is not None else [])]
+            out[c.alias_or_name.lower()] = (c.this, cols)
+    return out
+
+
+def _merge(results: list[bool | None]) -> bool | None:
+    """任一來源確定由實體欄算出 → True；全部確定不是 → False；其他（有追不到的）→ None。"""
+    if any(r is True for r in results):
+        return True
+    return False if results and all(r is False for r in results) else None
+
+
+_UNKNOWN = object()   # 產生資料的來源（generate_series 等函式表、VALUES）：它的欄不是實體欄
+
+
+def _sources(sel: exp.Select, ctes: dict) -> dict[str, object]:
+    """SELECT 的 FROM／JOIN 來源：別名（小寫）→ 實體表 None／（衍生查詢, 欄名清單）／_UNKNOWN（函式表、VALUES）。"""
+    out: dict[str, object] = {}
+    frm = sel.args.get("from") or sel.args.get("from_")
+    items = ([frm.this] if frm is not None else []) + [j.this for j in sel.args.get("joins") or []]
+    for it in items:
+        if isinstance(it, exp.Subquery):
+            alias = it.args.get("alias")
+            cols = [x.name.lower() for x in (alias.columns if alias is not None else [])]
+            out[(it.alias_or_name or "").lower()] = (it.this, cols)
+        elif isinstance(it, exp.Table) and isinstance(it.this, exp.Identifier):
+            q = ctes.get(it.name.lower()) if not it.args.get("db") else None
+            out[(it.alias_or_name or it.name).lower()] = q
+        else:
+            out[(getattr(it, "alias_or_name", "") or "").lower()] = _UNKNOWN
+    return out
+
+
+def _derived_from(q: exp.Expression, name: str, phys: str, ctes: dict, seen: frozenset = frozenset(),
+                  cols: list[str] | None = None) -> bool | None:
+    """查詢 q 的輸出欄 name 是否由實體欄 phys 算出：True／False／None（追不到）（T-043）。
+    頂層 UNION 的每個分支依位置追；欄位經子查詢、CTE（含 WITH m(d) 欄名清單、遞迴 CTE）、改名（AS）都往回追到實體表。"""
+    if len(seen) > 16:
+        return None
+    while isinstance(q, exp.Subquery):
+        q = q.this
+    key = name.lower()
+    if cols:
+        if key not in cols:
+            return None
+        return _at(q, cols.index(key), phys, ctes, seen)
+    first = q
+    while isinstance(first, exp.SetOperation):
+        first = first.left
+        while isinstance(first, exp.Subquery):
+            first = first.this
+    if not isinstance(first, exp.Select):
+        return None
+    names = [(e.alias_or_name or "").lower() for e in first.expressions]
+    if key in names:
+        return _at(q, names.index(key), phys, ctes, seen)
+    if isinstance(q, exp.Select) and any(isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star))
+                                         for e in q.expressions):
+        return _column_from(exp.column(name), q, phys, ctes, seen)   # SELECT *：照欄名到來源去找
+    return None
+
+
+def _at(q: exp.Expression, idx: int, phys: str, ctes: dict, seen: frozenset) -> bool | None:
+    """查詢 q 第 idx 個輸出欄的來源；UNION 各分支都要同一個結論，否則追不到（None）。"""
+    branches, stack = [], [q]
+    while stack:
+        n = stack.pop()
+        while isinstance(n, exp.Subquery):
+            n = n.this
+        if isinstance(n, exp.SetOperation):
+            stack += [n.right, n.left]
+        else:
+            branches.append(n)
+    out = []
+    for br in branches:
+        if not isinstance(br, exp.Select) or idx >= len(br.expressions):
+            return None
+        e = br.expressions[idx]
+        if isinstance(e, exp.Star) or (isinstance(e, exp.Column) and isinstance(e.this, exp.Star)):
+            return None
+        out.append(_expr_from(e, br, phys, ctes, seen))
+    return out[0] if out and len(set(out)) == 1 else None
+
+
+def _expr_from(e: exp.Expression, sel: exp.Select, phys: str, ctes: dict, seen: frozenset) -> bool | None:
+    cols = [c for c in e.find_all(exp.Column) if not isinstance(c.this, exp.Star)]
+    if not cols:
+        return False          # 常數、函式產生的日期（generate_series 等）：不是實體欄
+    return _merge([_column_from(c, sel, phys, ctes, seen) for c in cols])
+
+
+def _column_from(c: exp.Column, sel: exp.Select, phys: str, ctes: dict, seen: frozenset) -> bool | None:
+    srcs = _sources(sel, ctes)
+    name = c.name.lower()
+    if c.table:
+        t = c.table.lower()
+        if t not in srcs:
+            return None             # 外層查詢的欄位（相關子查詢）等：來源追不到
+        targets = [srcs[t]]
+    elif not srcs:
+        return None
+    elif len(srcs) == 1:
+        targets = list(srcs.values())
+    else:
+        # 多個來源、欄位沒寫別名：衍生來源有這欄就追它，否則是實體表的欄
+        derived = [v for v in srcs.values() if isinstance(v, tuple)]
+        hits = [v for v in derived if name in (v[1] or [x.lower() for x in v[0].named_selects])]
+        if hits:
+            targets = hits
+        elif any(v is _UNKNOWN for v in srcs.values()) or len(derived) == len(srcs):
+            return None
+        else:
+            targets = [None]
+    out: list[bool | None] = []
+    for v in targets:
+        if v is None:
+            out.append(name == phys)
+        elif v is _UNKNOWN:
+            out.append(False)        # 函式表、VALUES 產生的值（例如 generate_series 的月底）
+        else:
+            q, qcols = v
+            if id(q) in seen:
+                out.append(False)    # 遞迴 CTE 引用自己：不帶來新的來源
+            else:
+                out.append(_derived_from(q, c.name, phys, ctes, seen | {id(q)}, qcols))
+    return _merge(out)
+
+
 # ------------------------------------------------------------ 期間
 
 OPEN_START, OPEN_END = date(1, 1, 1), date(9999, 12, 31)   # 開放期間（'2026-11..'、'..2026-11'）的哨兵
@@ -303,6 +442,8 @@ class Computer:
             if tf and sf != tf:
                 raise ComputeError(f"指標 {full} 的 snapshot_field（{sf}）要與 time_field（{tf}）相同")
             tf = sf
+        if obj.snapshot_mode and obj.additivity != "snapshot":
+            raise ComputeError(f"指標 {full} 宣告了 snapshot_mode，additivity 要是 snapshot")
         tf_type = None
         fmt, base = "", "string"
         if tf:
@@ -430,19 +571,35 @@ class Computer:
         "event"＝時間欄是事件日但 sql 沒有 :as_of → 存量算不到期末，沿用「依期間篩事件日」（例如 ar_balance 的
                '..2026-10-31'＝10/31 以前結帳、目前仍未收），applied 註明不是期末存量；
         "last"＝時間欄不是 time_field 的實體欄（快照日，例如 generate_series 產生的月底）→ :as_of（有用到時）綁期末、
-               只取期間內最後一個快照日，不把多個快照相加。"""
+               只取期間內最後一個快照日，不把多個快照相加。
+        指標寫了 snapshot_mode（as_of／event／last）就照宣告（T-043）；沒寫時從 sql 推斷：沿輸出的時間欄往回追
+        （頂層 UNION 的每個分支、子查詢、CTE、改名都追），推斷不到（各分支不一致、解析不了、欄位來源不明）就拒絕，
+        不靜默換成「只取最後一個快照日」。"""
+        declared = getattr(mi.obj, "snapshot_mode", "") or ""
+        if declared:
+            mode = SNAPSHOT_MODES[declared]
+            if mi.obj.snapshot_field and mode != "last":
+                raise ComputeError(f"指標 {mi.full} 宣告了 snapshot_field（實體快照表），snapshot_mode 只能是 last")
+            if mode == "end" and ":as_of" not in (mi.obj.sql or ""):
+                raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 as_of，但 sql 沒有用到 :as_of，算不到期末的存量")
+            if mode != "last" and not mi.time_col:
+                raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 {declared}，但 sql 沒有時間欄")
+            return mode
         if not mi.time_col or mi.obj.snapshot_field:   # 宣告了實體快照表：時間欄就是快照日（T-022）
             return "last"
         tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
         phys = (self._obj(tf).column or "").lower() if tf else ""
+        hint = ("請在指標寫 snapshot_mode：as_of（時間欄是事件日、sql 用 :as_of 算期末存量）、"
+                "event（依期間篩事件日）或 last（時間欄是快照日，只取期間內最後一個）")
         try:
             tree = self._parse(mi.obj.sql, mi.dialect)
-        except Exception:  # noqa: BLE001  解析不了：當成快照日（只取最後一個，不會相加）
-            return "last"
-        event = False
-        for e in (tree.expressions if isinstance(tree, exp.Select) else []):
-            if e.alias_or_name == mi.time_col:
-                event = bool(phys) and any(c.name.lower() == phys for c in e.find_all(exp.Column))
+        except Exception as e:  # noqa: BLE001
+            raise ComputeError(f"指標 {mi.full} 是存量型，sql 解析不了，推斷不出時間欄是事件日還是快照日"
+                               f"（{str(e).splitlines()[0] if str(e) else type(e).__name__}）；{hint}") from e
+        event = _derived_from(tree, mi.time_col, phys, _cte_map(tree)) if phys else False
+        if event is None:
+            raise ComputeError(f"指標 {mi.full} 是存量型，推斷不出時間欄 {mi.time_col} 是不是由 time_field 的實體欄"
+                               f"（{phys}）算出（頂層 UNION 各分支不一致，或欄位來源追不到）；{hint}")
         if not event:
             return "last"
         # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
@@ -872,7 +1029,22 @@ class Computer:
         if ratio_to:
             mi2 = self.metric(ratio_to)
             if mi2.url != mi.url:
-                raise ComputeError(f"ratio_to 的指標 {mi2.full} 和 {mi.full} 不在同一個資料來源")
+                # 跨 Source 不能在資料庫裡相除（T-017 不跨庫 JOIN）：說清楚，並給兩步算法（T-043）
+                same = [d.id for d in dims]
+                shared = sorted(set(self.dimensions(mi)) & set(self.dimensions(mi2)) - set(GRAINS))
+                args = ", ".join(x for x in (f"period={period!r}" if period is not None else "",
+                                             f"group_by={same!r}" if same else "",
+                                             f"filters={filters!r}" if filters else "") if x)
+                raise ComputeError(
+                    f"ratio_to 的指標 {mi2.full}（Source {mi2.source}）和 {mi.full}（Source {mi.source}）不在同一個"
+                    "資料來源：compute 不跨資料庫相除，也不跨庫 JOIN。請分兩步算："
+                    f"(1) compute(metric={mi.full!r}{', ' + args if args else ''}) 取分子；"
+                    f"(2) compute(metric={mi2.full!r}{', ' + args if args else ''}) 取分母；"
+                    "兩次用同一個 period、group_by、filters，再依 group_by 的值對齊、分子 ÷ 分母（分母 0 或缺列時不算）。"
+                    "回答時寫明兩個數字各自的來源與期間。",
+                    numerator_source=mi.source, denominator_source=mi2.source,
+                    two_step=[{"metric": mi.full}, {"metric": mi2.full}],
+                    shared_dimensions=shared)
             if cur and not mi2.time_col:
                 raise ComputeError(mi2.problems[0])
             if cmp_p and mi2.obj.additivity == "snapshot":
@@ -1174,6 +1346,12 @@ class Computer:
             m_sql = (mi if full == mi.full else mi2).obj.sql or ""
             bind = ":as_of 綁期末；" if ":as_of" in m_sql else ""
             applied.append(f"存量：{full} 以 {period_end.isoformat()} 計（{bind}{how}）")
+        for full, mode in snap.items():   # 算法是宣告的還是推斷的，照實寫（T-043：不靜默換模式）
+            m_obj = (mi if full == mi.full else mi2).obj
+            name = {v: k for k, v in SNAPSHOT_MODES.items()}[mode]
+            why = ("snapshot_mode 宣告" if m_obj.snapshot_mode else "snapshot_field 宣告" if m_obj.snapshot_field
+                   else "依 sql 推斷；要固定請在指標寫 snapshot_mode")
+            applied.append(f"存量算法：{full} 用 {name}（{why}）")
 
         rule_ids: list[str] = []
         for full in [mi.full] + ([mi2.full] if mi2 else []):

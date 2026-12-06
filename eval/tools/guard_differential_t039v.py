@@ -45,8 +45,12 @@ FRAG = ["'", '"', "`", "\\", "\\\\", "\\'", "--", "-- ", "#", "/*", "*/", "\n", 
         "é", "ı", "\u00a0", "\u200b", "\u0301", "１", "FROM", "WHERE", "information_schema", "mysql", "sys", "."]
 
 
+ORIGIN = ["?"]   # 最近一次 gen 的來源（legit／hidden），分類用
+
+
 def gen(rng):
     r = rng.random()
+    ORIGIN[0] = "legit" if r < 0.30 else "hidden"
     if r < 0.30:
         s = rng.choice(LEGIT)
     else:
@@ -95,17 +99,21 @@ def classify(S, sql, d, m, msg):
     body = sql
     readings = list(dict.fromkeys((bs if "\\" in body else True, a if '"' in body else False) for bs, a in S._ALL_READINGS))
     ref = S._mysql_scan(body, True, False, keep_comments=True, same_len=True)[0]  # sqlglot 預設讀法
+    found = []
     for bs, a in readings:
         idents = S._mysql_scan(body, bs, a, keep_comments=False, same_len=True)[0]
         bare = S._mysql_scan(body, bs, a, keep_comments=False, same_len=True, keep_idents=False)[0]
         closed = S._mysql_scan(body, bs, a)[2]
         for mm in S._SYS_SCHEMA_TAIL.finditer(idents):
-            hit = S._sys_schema_non_ascii(idents[mm.start():], body[mm.start():], bare[mm.start():])
-            if hit and S._sys_schema_non_ascii(idents[mm.start():mm.end(2)] + " ", body[mm.start():mm.end(2)] + " ",
-                                               bare[mm.start():mm.end(2)] + " "):
+            e = mm.end(2)
+            if S._sys_schema_non_ascii(idents[mm.start():e] + " ", body[mm.start():e] + " ", bare[mm.start():e] + " "):
                 k = mm.start()
-                where = "K" if ref[k] == body[k] else "S"   # sqlglot 讀法下該位置是程式碼（保留原字）或字串／註解（空白）
-                return f"{'A' if closed else 'B'}{where}:reading={int(bs)}{int(a)}"
+                # sqlglot 讀法下該位置是程式碼（保留原字）或字串／註解（空白）
+                found.append(("A" if closed else "B", "K" if ref[k] == body[k] else "S", f"{int(bs)}{int(a)}"))
+                break
+    if found:
+        best = min(found)        # 有任何收尾的讀法命中就算 A
+        return f"{best[0]}{best[1]}:reading={best[2]}:{ORIGIN[0]}"
     return "Z:分類器找不到命中"
 
 
@@ -114,7 +122,7 @@ def work(args):
     import semantic_mcp.sources as new
     import semantic_mcp_old.sources as old
     rng = random.Random(seed)
-    out = {"n": 0, "same": 0, "trans": {}, "p2r": {}, "p2r_ex": {}, "r2p": [], "msg": 0, "msg_ex": [], "exc": []}
+    out = {"n": 0, "same": 0, "trans": {}, "p2r": {}, "p2r_ex": {}, "r2p": [], "msg": 0, "msg_ex": [], "exc": [], "msg_kind": {}, "msg_other": []}
     for _ in range(n):
         sql = gen(rng)
         d, m = rng.choices(MODES, W_MODES)[0]
@@ -136,6 +144,10 @@ def work(args):
                 out["p2r_ex"][c].append([sql[:300], b[1][:160]])
         elif a[0] == b[0] == "REJ":
             out["msg"] += 1
+            mk = "new=T039" if "sql_mode 不明，照其中一種字串讀法，系統 schema" in b[1] else "new=其他"
+            out["msg_kind"][mk] = out["msg_kind"].get(mk, 0) + 1
+            if mk == "new=其他" and len(out["msg_other"]) < 20:
+                out["msg_other"].append([sql[:200], d, m, a[1][:120], b[1][:120]])
             if len(out["msg_ex"]) < 20:
                 out["msg_ex"].append([sql[:200], d, m, a[1][:120], b[1][:120]])
     return out
@@ -144,7 +156,7 @@ def work(args):
 if __name__ == "__main__":
     N, SEED, OUT = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
     chunks = [(SEED * 100_000 + i, 1000) for i in range(N // 1000)]
-    tot = {"n": 0, "same": 0, "trans": {}, "p2r": {}, "p2r_ex": {}, "r2p": [], "msg": 0, "msg_ex": [], "exc": []}
+    tot = {"n": 0, "same": 0, "trans": {}, "p2r": {}, "p2r_ex": {}, "r2p": [], "msg": 0, "msg_ex": [], "exc": [], "msg_kind": {}, "msg_other": []}
     with mp.Pool(4) as p:
         for r in p.imap_unordered(work, chunks):
             for k in ("n", "same", "msg"):
@@ -154,6 +166,9 @@ if __name__ == "__main__":
             tot["msg_ex"] = (tot["msg_ex"] + r["msg_ex"])[:40]
             for k, v in r["trans"].items():
                 tot["trans"][k] = tot["trans"].get(k, 0) + v
+            tot["msg_other"] = (tot["msg_other"] + r["msg_other"])[:40]
+            for k, v in r["msg_kind"].items():
+                tot["msg_kind"][k] = tot["msg_kind"].get(k, 0) + v
             for k, v in r["p2r"].items():
                 tot["p2r"][k] = tot["p2r"].get(k, 0) + v
             for k, v in r["p2r_ex"].items():
@@ -161,4 +176,4 @@ if __name__ == "__main__":
     json.dump(tot, open(OUT, "w"), ensure_ascii=False, indent=1)
     p2r = sum(tot["p2r"].values())
     print(f"n={tot['n']} same={tot['same']} REJ->PASS={len(tot['r2p'])} PASS->REJ={p2r} msgchg={tot['msg']} "
-          f"exc={len(tot['exc'])} trans={tot['trans']}")
+          f"exc={len(tot['exc'])} msg_kind={tot['msg_kind']} trans={tot['trans']}")

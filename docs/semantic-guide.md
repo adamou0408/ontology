@@ -172,6 +172,17 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     （與 `time_field` 相同；沒寫 `time_field` 時就當成時間欄）。給 period 時只取期間內最後一個快照日，多期不相加（T-022）。
     沒寫時，time_field 的實體欄若在表的**複合**主鍵裡（例如 `keys: [snap, cust]`）也推論為快照日；
     否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
+  - **明確宣告算法 `snapshot_mode`**（T-043，建議存量型都寫）：`as_of`＝時間欄是事件日、SQL 用 `:as_of` 算期末存量
+    （期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，只取期間內最後一個。
+    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE、`AS` 改名都追），
+    追到 time_field 的實體欄就是事件日；**推斷不到**（UNION 各分支不一致、欄位來源追不到、SQL 解析不了）時拒絕並請你寫
+    `snapshot_mode`，不會靜默改成「只取最後一個快照日」。回應的 `applied` 會寫「存量算法：… 用 as_of（依 sql 推斷）」
+    或「（snapshot_mode 宣告）」。`as_of` 要 SQL 有 `:as_of`；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。
+    ```yaml
+    additivity: snapshot
+    time_field: 保單_簽單日
+    snapshot_mode: as_of      # 頂層 UNION 兩種保單、時間欄改名，也照這個算
+    ```
   - 不給 period 時當成 `..今天`：只取今天以前的最後狀態，不把所有快照相加；整段在今天之後的 period 拒絕（T-022）。
     時間欄是事件日、SQL 沒有 `:as_of` 時，不給 period 算的是今天以前所有事件日的列（目前的存量），`applied` 照實寫。
   - 存量型指標**沒有可用的時間欄**（沒寫 `time_field`，或 `snapshot_field` 的欄沒在 SQL 輸出／outputs 宣告）：
@@ -202,6 +213,9 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
 - compute 只用核可的指標＋核可的 Source；全名參照（含 `ratio_to`）也受 `imports` 可見範圍限制。
 - compute 只 JOIN 與指標**同一個 Source** 的表（T-017）：別的資料庫的欄位不會出現在 `list_dimensions`，
   要求時回錯誤。跨系統的問題分兩次 compute（各自依共同的鍵分組，例如客戶代號）再對照；`ratio_to` 也要同一個 Source。
+  `ratio_to` 指到別的 Source（例如損失率＝理賠系統的已發生賠款 ÷ 保單系統的已賺保費）時，compute 回錯誤並給兩步算法：
+  同一個 `period`、`group_by`、`filters` 各算一次分子、分母，再依分組值對齊相除；錯誤回應的 `two_step`、`shared_dimensions`
+  列出兩個指標與兩邊都有的維度（T-043）。
   跨系統的關聯照實宣告 `n-1` 即可，compute 不會沿它走。
 - 機密／個資（`confidential`／`pii`）欄位：當維度時值遮罩成 `***`，不能當篩選條件；指標值即使源自機密欄位，
   彙總後照常提供（D-034）。
@@ -308,7 +322,8 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   其他方言（含沒寫 dialect）遇到這些寫法、兩種解讀不同時一律當成「條件缺少」。雙引號識別字（`AS "ok = 'Y'"`）不算條件。
   SQLite 的 Source：比較運算子後面、`IN (…)` 裡的 `"Y"` 與 `'Y'` 等價（SQLite 把找不到欄位的雙引號當字串）；
   再轉小寫、合併空白、統一運算子（`!=` 視同 `<>`），並去掉表別名（`c.ma017` → `ma017`）；
-  所以 `sql_any` 寫不帶別名的 `ma017 <> '3'` 即可。只有草稿以外、已核可的規則會套用。
+  別名與欄名照 Unicode 識別字認（T-043）：`p.本公司承保比例`、`"p"."本公司承保比例"`、`[p].[本公司承保比例]` 都等於
+  `本公司承保比例`；字串常數裡的 `a.b` 不動。所以 `sql_any` 寫不帶別名的 `ma017 <> '3'`、`建檔來源 <> 'UAT測試'` 即可。只有草稿以外、已核可的規則會套用。
 - 草稿規則也會先檢查（T-017）：`fly check` 與 propose／update 的 `warnings` 會列出「草稿規則核可後會約束、
   但 SQL 沒含它條件」的物件（含草稿指標），不必等核可；這只是提醒，核可後才變成錯誤。
 - 有例外的規則（例如 `exclude_affiliates`：問到關係企業本身時要算進去），例外寫在 `statement`；

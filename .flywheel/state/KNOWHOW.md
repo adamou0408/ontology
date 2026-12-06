@@ -62,3 +62,5 @@
 
 ## 2026-12-06 src 修改前先拍語意包回歸快照
 - examples/insurance/tools/semantic_regress.py（任何語意包通用）：evaluate 各驗收題檔＋每個核可指標 ×（全部／各年／近 3 月）×（不分組／第一維度 top5）compute，存 JSON；`--compare` 列差異、有差異 exit 1。產險 252 個 compute、同版重跑 0 差異（可重現）。基準快照：examples/insurance/runs/regress-snapshot-eval_code8.json。
+
+- （2026-12-06 T-042 實作者）.venv 是 editable 安裝主 repo 的 src；在 worktree 跑測試一定要設 `PYTHONPATH=$PWD/src`，否則測到主 repo 的程式。差分用的舊版快照要從指定 commit 現抽（git show），scratchpad 舊快照可能是更舊版本。
