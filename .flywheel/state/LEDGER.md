@@ -106,3 +106,4 @@
 | 2026-12-06 | T-066／T-067 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | a1d1a19；PASS WITH ISSUES（T66V-1、T66V-3 中） |
 | 2026-12-06 | T-072（回答固定附出處） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1ca7c8c；資產：citation.py、tests/test_t072.py 12 例 |
 | 2026-12-06 | T-080（角色 skill 化） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 5374acd；profile full；6 個 local skill（含 project-rules）；注意 fly sync 會把 git push 加回 ask，需手動移除 |
+| 2026-12-06 | T-074 analyst 建置 | analyst-builder | full | strong | 雲端 | L | 0 | 0 | 0 | 2a69b47；363 物件、58/58；資產：eval/runs/2026-12-06-finance-analyst-build.md |

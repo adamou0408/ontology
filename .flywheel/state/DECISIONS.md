@@ -156,3 +156,4 @@
 | D-149 | 2026-12-06 | B | T-069：系統 schema 函式一律拒絕（T64-2），允許從 t034_verify、t035、t035_verify 的放行清單拿掉 sys.version_major()、mysql.f(1) 兩句（其他不動）；DECIMAL 欄位長串是否讓 MariaDB 當機請實作者在真伺服器補測 |
 | D-150 | 2026-12-06 | A | 使用者：模擬角色固定成 skill／agent（T-080）：flywheel profile core→full（裝 implementer／verifier 等）；新增 5 個 local skill（domain-designer、baseline-answerer、analyst-builder、domain-expert、mcp-answerer）含能看／不能看／產出；專案規則寫給 implementer／verifier；用 T-077 試跑 |
 | D-151 | 2026-12-06 | B | T-080：local skill 索引放 .flywheel/local/skills/INDEX.md（AGENTS.md 與 README 是 kit 檔）；kit agent 無法本地覆寫，專案規則寫成 flyl-project-rules，派工時要明說先讀；analyst 角色不能用寫入工具，模擬 analyst 改用 tools 白名單（讀取＋propose＋update），T-077 試跑確認 |
+| D-152 | 2026-12-06 | B | T-074 模擬 analyst 只經 MCP 建成 58/58 比率（A 25／B 19／C 14）、9 個銷售 KPI，不確定清單 22 題；卡點彙整成 T-081（analyst 不能 propose、跨 Source 換算、指標不能重用指標、analyst 不能提驗收題與試算草稿、collect 讀不到表格與批次上限） |
