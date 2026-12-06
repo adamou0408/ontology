@@ -201,3 +201,4 @@
 | D-194 | 2026-12-06 | B | T-081-3A 驗收 PASS WITH ISSUES；T813AV-1 公式數字只收 ASCII 0-9，併入 T-081-3B（同一檔 derived.py，避免兩張卡改同檔） |
 | D-195 | 2026-12-06 | B | 合併 T-090 第 1、3 步：list_dimensions 受限身分不列遮罩維度（與 compute 同一判斷）；26 種條件推論寫法以 xfail 記錄。修法選擇（a–d）與 SQLite 個資啟動政策依使用者「還沒決定的事情問flywheel」交 flywheel 決定；PG REVOKE 擋住條件推論的推論交驗收者實測 |
 | D-196 | 2026-12-06 | B | 合併 T-081-7A（evaluate 執行題目 compute 並與 gold 比對 0.5%，口徑錯從綠變紅；完整 fly check 綠 11990 passed）。approve 比對留給 7B（呼叫 evaluation.compute_check）；compute 未知鍵判題目錯誤接受（比靜默放過安全） |
+| D-197 | 2026-12-06 | B | 回答使用者「哪些人員是哪些身分、何時設定」：身分寫在授權檔（token→名字→角色＋各語意包讀／提案／核可範圍），導入階段 1 設定；T-085 追加角色名冊關卡、whoami 工具、steward 名冊檢視與每季複核 |
