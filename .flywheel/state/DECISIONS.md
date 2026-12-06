@@ -102,3 +102,4 @@
 | D-095 | 2026-12-06 | B | 更正 D-094：saas_mock 不是遺失，是新 session 在另一個容器（雲端 session 各自一個容器），環境 setup script 只建 erp_mock；saas_mock、clinic／factory／insurance 的 mock 都要依產生器重建（固定 seed）。早上請使用者核准把四個 build 腳本加進環境 setup script |
 | D-096 | 2026-12-06 | B | T-042：guard 對「SELECT 接長串 +/- 運算元」（≥1,000 token、≤8 種運算元）以小段真解析確認形狀（左結合、只含負號／欄位／常數、回退 ≤1 運算元）後直接放行，不建整棵樹；任一不符走原路徑。不碰 GC。sql0 0.69→0.26 秒；差分 40 萬例差異 0 |
 | D-097 | 2026-12-06 | B | T-043：norm_sql 去別名改 Unicode 識別字（含中文、引號、方括號）；Metric 新增選填 snapshot_mode（as_of／event／last），未宣告時追溯推斷，推斷不到就拒絕（不再靜默改模式）；ratio_to 跨 Source 只清楚報錯＋兩步算法提示，真跨 Source 相除另議（要重做遮罩／最小分組等關卡） |
+| D-098 | 2026-12-06 | B | T-044：evaluate 核對題目 expect（容差 0.5%，多值依序再不計順序），不符則紅；容差內鑑別力訊息改寫；缺 naive 不再假報 SQL 錯誤。1b（compute 結果對 gold）未做：需在題目格式加選填 compute 欄位，列入 T-045 後續。factory／saas B01 補 naive |
