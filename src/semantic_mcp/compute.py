@@ -753,8 +753,13 @@ class Computer:
         return mode
 
     def _cross_check(self, mi: MetricInfo, declared: str) -> str:
-        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。只在建議確定時比對（D-117）。"""
-        return _cross_text(mi.full, declared, self.snapshot_suggestion(mi))
+        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。只在建議確定時比對（D-117）；
+        不確定時在 applied 說明沒有比對、數字照宣告（D-119）。"""
+        d = self.snapshot_suggestion(mi)
+        if d.get("uncertain"):
+            return (f"存量算法建議：{mi.full} 依 sql {UNCERTAIN}（{'；'.join(d['reasons'])}），不與宣告比對；"
+                    f"數字照宣告的 {declared} 算")
+        return _cross_text(mi.full, declared, d)
 
     def suggest_snapshot_mode(self, mi: MetricInfo) -> tuple[str | None, str]:
         """從 sql 推斷存量算法，只當建議（D-104）：回傳（as_of／event／last 或 None, 推斷不出或不確定的原因）。

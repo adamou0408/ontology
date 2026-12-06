@@ -143,17 +143,18 @@ def test_declared_matches_inference_no_warning(tmp_path, dev):
 
 
 def test_declared_differs_from_inference_warns_not_changes(tmp_path, dev, capsys):
-    """T48V-1 的 CTE 包日曆：推斷是 event（會算成 5），宣告 last → 2，並在 applied 與 check 警告。"""
+    """T48V-1 的 CTE 包日曆：推斷是 event（會算成 5），宣告 last → 2。D-117 起這個寫法不在白名單（時間欄來自別的實體表）
+    → 建議不確定、不做交叉比對（D-119）：applied 說明推斷不確定、數字照宣告；check 不出交叉警告。"""
     sql = f"WITH cal AS (SELECT 簽單日 FROM 曆) SELECT c.簽單日, p.保單號碼 FROM cal c JOIN 保單 p ON {J}"
     s = _sqlite(tmp_path, sql, snapshot_mode="last")
     q = _q3(s)
     assert q["rows"] == [[2]], q
-    assert any("交叉檢查" in a and "宣告 snapshot_mode: last" in a and "看起來像 event" in a for a in q["applied"])
+    assert any("推斷不確定" in a and "s.inforce" in a and "數字照宣告的 last 算" in a for a in q["applied"]), q["applied"]
+    assert not any("交叉檢查" in a or "看起來像" in a for a in q["applied"])
     assert any("存量算法：s.inforce 用 last（snapshot_mode 宣告）" in a for a in q["applied"])
-    ws = snapshot_cross_warnings(s)
-    assert len(ws) == 1 and "s.inforce" in ws[0] and "看起來像 event" in ws[0]
+    assert snapshot_cross_warnings(s) == []
     check_main(tmp_path / "sem", None)
-    assert "交叉檢查" in capsys.readouterr().out
+    assert "交叉檢查" not in capsys.readouterr().out
 
 
 def test_declared_unknown_inference_no_warning(tmp_path, dev):
@@ -272,7 +273,7 @@ def test_policy_script_unchanged():
     (f"WITH 有效 AS (SELECT 保.簽單日 AS d, 保.保單號碼 FROM 保單 保 WHERE {INFORCE}) SELECT x.d AS 簽單日, x.保單號碼 "
      "FROM 有效 x", "as_of"),
     (f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE} UNION ALL SELECT g.簽單日, g.保單號碼 FROM 團險 g "
-     f"WHERE {INFORCE.replace('簽單日', 'g.簽單日')}", "as_of"),
+     f"WHERE {INFORCE.replace('簽單日', 'g.簽單日')}", None),   # 頂層 UNION 另一張表：不在白名單 → 不確定（D-117、D-119）
     ("SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE p.保單號碼 <> ':as_of'", "event"),
     ("WITH m AS (SELECT '2026-08-31' AS d UNION ALL SELECT '2026-09-30') SELECT m.d AS 簽單日, p.保單號碼 FROM m "
      "JOIN 保單 p ON p.簽單日 <= m.d", "last"),
