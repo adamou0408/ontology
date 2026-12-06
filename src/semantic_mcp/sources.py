@@ -23,6 +23,7 @@ pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒�
 """
 from __future__ import annotations
 
+import gc
 import itertools
 import logging
 import os
@@ -145,7 +146,8 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         raise RejectedSQL(f"SQL 有 {len(sql):,} 字元，超過上限 {limit:,}（SEMANTIC_MAX_SQL_CHARS），拒絕執行；"
                           f"請縮短查詢（例如改用彙總、分批條件）")
     try:
-        return _guard(sql, dialect, sql_mode)
+        with _gc_paused():
+            return _guard(sql, dialect, sql_mode)
     except RejectedSQL:
         raise
     except RecursionError as e:
@@ -153,6 +155,30 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
     except Exception as e:  # noqa: BLE001  檢查不了就不執行（fail closed）
         raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
 
+
+_GC_LOCK = threading.Lock()
+_GC_STATE = {"depth": 0, "was_enabled": False}
+
+
+class _gc_paused:
+    """guard 期間暫停 Python 的循環垃圾回收（T-038）。10 萬字元的 SQL 會產生幾十萬個 token／語法樹節點，
+    建立途中反覆觸發的 GC 每次都要走過全部存活物件，佔 guard 時間的兩到四成而且忽快忽慢。
+    輸入有長度上限（SEMANTIC_MAX_SQL_CHARS），暫停期間多佔的記憶體有上限；離開時恢復原狀，不會回收的循環下次 GC 照樣回收。
+    多執行緒同時 guard 時用計數：第一個進來的記下原本是否開著，最後一個離開的恢復。"""
+
+    def __enter__(self):
+        with _GC_LOCK:
+            if _GC_STATE["depth"] == 0:
+                _GC_STATE["was_enabled"] = gc.isenabled()
+                gc.disable()
+            _GC_STATE["depth"] += 1
+
+    def __exit__(self, *exc):
+        with _GC_LOCK:
+            _GC_STATE["depth"] -= 1
+            if _GC_STATE["depth"] == 0 and _GC_STATE["was_enabled"]:
+                gc.enable()
+        return False
 
 
 # sql_mode 裡這些旗標不改變字串、註解怎麼斷（或只影響 NO_BACKSLASH_ESCAPES／ANSI_QUOTES，下面另外看）。
@@ -200,11 +226,12 @@ def _is_mysql_comment(sql: str, i: int) -> bool:
     return sql.startswith("--", i) and (i + 2 >= len(sql) or ord(sql[i + 2]) <= 32 or sql[i + 2] == "\x7f")
 
 
-def _dash_glued(body: str, backslash: bool, ansi: bool) -> int:
+def _dash_glued(body: str, backslash: bool, ansi: bool, code: str | None = None) -> int:
     """照一種 MySQL 讀法，字串、識別字、註解外第一個「-- 後面不是 ASCII 空白或控制字元」的位置；沒有回 -1（T-036 T35V-1）。
     MySQL 把 --x 讀成兩個減號（1 --x 是 1 - -x），sqlglot 的通用方言卻當註解。字串、識別字、註解先換成等長空白，
-    -- 後面的字元看原文（--'a' 的引號也算）。"""
-    code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
+    -- 後面的字元看原文（--'a' 的引號也算）。code：已經算好的同一種掃描（註解、識別字換空白，等長；T-038）。"""
+    if code is None:
+        code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
     i = code.find("--")
     while i >= 0:
         if not _is_mysql_comment(body, i):
@@ -218,6 +245,12 @@ def _dash_non_ascii(sql: str, i: int) -> bool:
     return sql.startswith("--", i) and i + 2 < len(sql) and ord(sql[i + 2]) > 127
 
 
+# 字串、識別字、註解、-- 都從這幾個字元開始；其他字元一整段一起抄（T-038：不必逐字元走 Python 迴圈）
+_SCAN_PLAIN = re.compile(r"[^'\"`/#-]+")
+# 字串／識別字裡要停下來看的字元：收尾的引號，以及（反斜線會跳脫時）反斜線
+_SCAN_STOP = {(q, esc): re.compile(re.escape(q) + (r"|\\" if esc else "")) for q in "'\"`" for esc in (True, False)}
+
+
 def _mysql_scan(sql: str, backslash: bool, ansi: bool = False,
                 keep_comments: bool = True, same_len: bool = False,
                 keep_idents: bool = True) -> tuple[str, list[str], bool, int]:
@@ -227,25 +260,37 @@ def _mysql_scan(sql: str, backslash: bool, ansi: bool = False,
     有字串沒收尾時，這種讀法在伺服器上是語法錯誤、什麼都不會執行，第三個值回 False。
     第四個值：字串、識別字、註解外第一個「-- 後接非 ASCII 字元」的位置，沒有回 -1（T-033 T32V-1）。
     same_len=True 時輸出和輸入一樣長、位置對得上：字串整段、引號、/* */、（不保留的）註解都換成等長的空白（T-034 T33V-2）。
-    keep_idents=False 時識別字整段（含引號）也換成空白（T-035 數字黏字檢查用）。"""
+    keep_idents=False 時識別字整段（含引號）也換成空白（T-035 數字黏字檢查用）。
+    不是引號、/、#、- 的字元一段一段整批抄（T-038；結果和逐字元掃描相同）。"""
     out, hints, i, n, dash = [], [], 0, len(sql), -1
+    plain = _SCAN_PLAIN.match
     while i < n:
+        m = plain(sql, i)
+        if m:
+            out.append(m.group())
+            i = m.end()
+            continue
         c = sql[i]
+        if c == "-" and not sql.startswith("--", i):
+            out.append(c)       # 單獨的減號：不是註解，也不是「-- 後接非 ASCII」
+            i += 1
+            continue
         if c in "'\"`":
             ident = c == "`" or (ansi and c == '"')
             esc = backslash and not ident
-            j, closed = i + 1, False
-            while j < n:
-                if esc and sql[j] == "\\":
+            j, closed, stop = i + 1, False, _SCAN_STOP[c, esc].search
+            while True:
+                m = stop(sql, j)        # 直接跳到下一個引號或反斜線（中間的字元不影響邊界）
+                if m is None:
+                    break
+                j = m.start()
+                if sql[j] == "\\":
                     j += 2
-                elif sql[j] == c:
-                    if j + 1 < n and sql[j + 1] == c:
-                        j += 2
-                    else:
-                        closed = True
-                        break
+                elif j + 1 < n and sql[j + 1] == c:
+                    j += 2
                 else:
-                    j += 1
+                    closed = True
+                    break
             if not closed:
                 return "".join(out), hints, False, dash
             if ident and not keep_idents:
@@ -357,20 +402,23 @@ def _unseen_risky(body: str, backslash: bool, ansi: bool, read) -> str:
     return _split_risky(body, backslash, ansi, read)[0]
 
 
-def _split_risky(body: str, backslash: bool, ansi: bool, read) -> tuple[str, list[tuple[str, list[int]]]]:
+def _split_risky(body: str, backslash: bool, ansi: bool, read, code: str | None = None,
+                 tokens=None) -> tuple[str, list[tuple[str, list[int]]]]:
     """讀法已知時的 strict 掃描（T-033 B1）：照伺服器的註解規則掃描，找危險寫法。
     回傳 (第一個 sqlglot 沒有當成程式碼看到的命中, sqlglot 看到的命中清單)。
     sqlglot 當成字串、註解或沒斷到的命中直接拒絕（T-034 T33V-2）；看到的命中交給 _ast_unexplained，
     要語法樹裡真的有對應的節點才算數（T-035 T34V-1：sqlglot 斷詞和伺服器不同時，看到的 token 可能被解析成別的東西）。
-    函式呼叫要名稱和左括號都被 sqlglot 看到、而且中間沒有別的 token；分號要被 sqlglot 斷成分號。斷詞失敗時全部都算（fail closed）。"""
+    函式呼叫要名稱和左括號都被 sqlglot 看到、而且中間沒有別的 token；分號要被 sqlglot 斷成分號。斷詞失敗時全部都算（fail closed）。
+    T-038：code 是已經算好的同一種掃描；tokens 是回傳 body 用 read 斷詞結果的函式（斷詞失敗時丟例外），guard 用它共用一次斷詞。"""
     from bisect import bisect_right
-    code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True)[0]
+    if code is None:
+        code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True)[0]
     hits = _risky_hits(code, strict=True, calls_only=True)
     first = next(hits, None)
     if first is None:
         return "", []                    # 沒有命中就不必再斷詞（長查詢上省一次 sqlglot 斷詞）
     try:
-        toks = sqlglot.tokenize(body, read=read)
+        toks = tokens() if tokens is not None else sqlglot.tokenize(body, read=read)
     except Exception:  # noqa: BLE001
         toks = []
     starts = [t.start for t in toks]
@@ -401,9 +449,11 @@ _NUM_GLUE = re.compile(r"(?<![\w$.])(?:\d++\.\d*+(?:[eE][+-]?\d++)?+|\.\d++(?:[e
                        r"(?=[A-Za-z_$\x80-\U0010FFFF])")
 
 
-def _num_glue(body: str, backslash: bool, ansi: bool) -> str:
-    """照一種 MySQL 讀法，字串、識別字、註解外第一個「數字黏識別字字元」的寫法；沒有回空字串（T-035）。"""
-    code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
+def _num_glue(body: str, backslash: bool, ansi: bool, code: str | None = None) -> str:
+    """照一種 MySQL 讀法，字串、識別字、註解外第一個「數字黏識別字字元」的寫法；沒有回空字串（T-035）。
+    code：已經算好的同一種掃描（和 _dash_glued 相同；T-038）。"""
+    if code is None:
+        code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
     m = _NUM_GLUE.search(code)
     return code[m.start():m.end() + 8].split()[0] if m else ""
 
@@ -551,55 +601,9 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     if mysqlish and mysql_exec_comment(body):
         # MySQL 會執行 /*! … */、/*M! … */ 的內容，sqlglot 卻當註解略過：內容不經檢查，一律拒絕（T-030）
         raise RejectedSQL("含 MySQL 可執行註解 /*! … */ 或 /*M! … */（裡面的 SQL 會被執行但不經唯讀檢查），拒絕執行")
-    if mysqlish:
-        known = mysql_reading(sql_mode) if canon == "mysql" else None
-        if known and known != _SQLGLOT_READING:
-            read = _reading_dialect(*known)   # 伺服器的讀法和 sqlglot 預設不同：用伺服器的讀法解析，下面的檢查都照它（T-032）
-        # 讀法不明時：沒有反斜線就不必分反斜線讀法、沒有雙引號就不必分 ANSI_QUOTES，掃描結果相同的讀法只掃一次（T-037）
-        readings = [known] if known else list(dict.fromkeys(
-            (bs if "\\" in body else True, ansi if '"' in body else False) for bs, ansi in _ALL_READINGS))
-        for bs, ansi in readings:
-            code, hints, closed, dash = _mysql_scan(body, bs, ansi)
-            if dash >= 0:
-                # MySQL 的 -- 後面要接 ASCII 空白或控制字元才是註解；接 U+00A0、U+3000 等不是註解（是兩個減號加識別字），
-                # sqlglot 卻當註解略過，後面的 SLEEP 會執行但不經檢查（T-033 T32V-1）。'-- 說明'（-- 後接一般空白）照常放行
-                raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著非 ASCII 字元"
-                                  f"（{body[dash + 2]!r}）：MySQL 不把它當註解，拒絕執行；註解請寫成「-- 說明」（-- 後加一般空白）")
-            if canon is None:
-                dash = _dash_glued(body, bs, ansi)
-                if dash >= 0:
-                    # 方言不明時 sqlglot 用通用方言，-- 後面不接空白也當註解；MySQL 讀成兩個減號，
-                    # 1 --x FROM mysql.user 的 FROM 子句檢查器看不到（T-036 T35V-1）。和 MySQL 的規則一致
-                    raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著 {body[dash + 2]!r}："
-                                      f"MySQL 不把它當註解、方言不明時無法確定怎麼讀，拒絕執行；"
-                                      f"註解請寫成「-- 說明」（-- 後加一般空白），減號請分開寫")
-            glue = _num_glue(body, bs, ansi)
-            if glue:
-                # 1.FROM、1e1FROM：MySQL 斷成數字加關鍵字，sqlglot 併成一個識別字，後面的 FROM 子句（系統表）
-                # 語法樹看不到（T-035 T34V-1）。數字和後面的字之間請加空白
-                raise RejectedSQL(f"數字後面直接黏著文字（{glue}）：MySQL 和檢查器斷詞不同，拒絕執行；"
-                                  f"請在數字和後面的字之間加空白")
-            if known:
-                # 讀法已知時也用和 MySQL 一樣的註解規則再掃一次（註解內容不看）：sqlglot 斷詞和伺服器不同時，
-                # 被 sqlglot 當註解、伺服器會執行的危險寫法在這裡找得到（T-033 T32V-1）；
-                # sqlglot 看得到的命中留到下面，要語法樹真的有對應節點才放行（T-035 T34V-1）
-                bad, deferred = _split_risky(body, bs, ansi, read)
-                if bad:
-                    raise RejectedSQL(f"照伺服器的讀法（sql_mode），字串與註解外有 {bad}，拒絕執行")
-            if any(_TIMEOUT_HINT.search(h) for h in hints):
-                # MySQL 最外層 SELECT 的 /*+ MAX_EXECUTION_TIME(…) */、/*+ SET_VAR(max_execution_time=…) */
-                # 會蓋掉連線設的語句時限（T-032 T31V-2）
-                raise RejectedSQL("含會改語句時限的優化器提示 /*+ MAX_EXECUTION_TIME ／ SET_VAR */，拒絕執行")
-            if not known and "\\" in body:
-                # 讀法不明時，伺服器 sql_mode 含 NO_BACKSLASH_ESCAPES／ANSI_QUOTES 會讓反斜線不跳脫，字串在哪裡結束
-                # 跟 sqlglot 的讀法不同，SLEEP、INTO OUTFILE 可以藏在「字串」裡（T-031 T30V-2）。每種讀法下字串外
-                # 都要看不到危險的字（函式、INTO OUTFILE、列鎖、系統表、分號），否則拒絕
-                # 這種讀法下有字串沒收尾時，伺服器會回語法錯誤、什麼都不執行；但掃描不一定和伺服器的斷詞完全一樣，
-                # 仍擋明顯會執行的寫法（函式呼叫、列鎖、寫檔），不擋常是字串內容的分號、系統表名（T-032 T31V-4）
-                bad = _risky_words(code, strict=closed)
-                if bad:
-                    raise RejectedSQL(f"字串裡的反斜線讓字串邊界依伺服器設定（NO_BACKSLASH_ESCAPES／ANSI_QUOTES）而不同，"
-                                      f"另一種讀法下字串外有 {bad}，拒絕執行；單引號請改用 '' 跳脫")
+    known = mysql_reading(sql_mode) if canon == "mysql" else None
+    if known and known != _SQLGLOT_READING:
+        read = _reading_dialect(*known)   # 伺服器的讀法和 sqlglot 預設不同：用伺服器的讀法解析，下面的檢查都照它（T-032）
     # :param 先換掉，讓解析器看得懂；記下換掉的位置，body 的位置才對得到語法樹的位置（T-035）
     shifts: list[tuple[int, int, int]] = []      # (body 起點, body 終點, 到這裡為止的長度差)
 
@@ -618,15 +622,78 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                 return -1
             d = delta
         return k + d
-    try:
-        toks = sqlglot.tokenize(probe, read=read)
-    except Exception:  # noqa: BLE001  斷詞失敗時下面的解析也會失敗並拒絕
-        toks = []
+
+    # 同一段 SQL 只斷詞一次（T-038）：probe 的斷詞結果記下來，讀法已知的 strict 掃描（body 和 probe 相同時）、
+    # INTO 檢查、解析都用這一份。解析透過 dia.tokenize 拿到同一份 token；斷詞失敗時每次都丟出同一個例外
+    dia = sqlglot.Dialect.get_or_raise(read)     # 每次呼叫都是新的方言物件，下面改它的 tokenize 不影響別人
+    memo: dict[str, object] = {}
+    plain_tokenize = dia.tokenize
+
+    def probe_tokens():
+        if "toks" not in memo and "err" not in memo:
+            try:
+                memo["toks"] = plain_tokenize(probe)
+            except Exception as e:  # noqa: BLE001  斷詞失敗時解析也會失敗並拒絕
+                memo["err"] = e
+        if "err" in memo:
+            raise memo["err"]
+        return memo["toks"]
+    dia.tokenize = lambda text, dialect=None: probe_tokens() if text is probe else plain_tokenize(text, dialect)
+    if mysqlish:
+        # 讀法不明時：沒有反斜線就不必分反斜線讀法、沒有雙引號就不必分 ANSI_QUOTES，掃描結果相同的讀法只掃一次（T-037）
+        readings = [known] if known else list(dict.fromkeys(
+            (bs if "\\" in body else True, ansi if '"' in body else False) for bs, ansi in _ALL_READINGS))
+        for bs, ansi in readings:
+            code, hints, closed, dash = _mysql_scan(body, bs, ansi)
+            # 註解與識別字都換成等長空白的掃描：_dash_glued 和 _num_glue 共用一次（T-038）
+            bare = _mysql_scan(body, bs, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
+            if dash >= 0:
+                # MySQL 的 -- 後面要接 ASCII 空白或控制字元才是註解；接 U+00A0、U+3000 等不是註解（是兩個減號加識別字），
+                # sqlglot 卻當註解略過，後面的 SLEEP 會執行但不經檢查（T-033 T32V-1）。'-- 說明'（-- 後接一般空白）照常放行
+                raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著非 ASCII 字元"
+                                  f"（{body[dash + 2]!r}）：MySQL 不把它當註解，拒絕執行；註解請寫成「-- 說明」（-- 後加一般空白）")
+            if canon is None:
+                dash = _dash_glued(body, bs, ansi, bare)
+                if dash >= 0:
+                    # 方言不明時 sqlglot 用通用方言，-- 後面不接空白也當註解；MySQL 讀成兩個減號，
+                    # 1 --x FROM mysql.user 的 FROM 子句檢查器看不到（T-036 T35V-1）。和 MySQL 的規則一致
+                    raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著 {body[dash + 2]!r}："
+                                      f"MySQL 不把它當註解、方言不明時無法確定怎麼讀，拒絕執行；"
+                                      f"註解請寫成「-- 說明」（-- 後加一般空白），減號請分開寫")
+            glue = _num_glue(body, bs, ansi, bare)
+            if glue:
+                # 1.FROM、1e1FROM：MySQL 斷成數字加關鍵字，sqlglot 併成一個識別字，後面的 FROM 子句（系統表）
+                # 語法樹看不到（T-035 T34V-1）。數字和後面的字之間請加空白
+                raise RejectedSQL(f"數字後面直接黏著文字（{glue}）：MySQL 和檢查器斷詞不同，拒絕執行；"
+                                  f"請在數字和後面的字之間加空白")
+            if known:
+                # 讀法已知時也用和 MySQL 一樣的註解規則再掃一次（註解內容不看）：sqlglot 斷詞和伺服器不同時，
+                # 被 sqlglot 當註解、伺服器會執行的危險寫法在這裡找得到（T-033 T32V-1）；
+                # sqlglot 看得到的命中留到下面，要語法樹真的有對應節點才放行（T-035 T34V-1）
+                bad, deferred = _split_risky(body, bs, ansi, read, None, probe_tokens if probe == body else None)
+                if bad:
+                    raise RejectedSQL(f"照伺服器的讀法（sql_mode），字串與註解外有 {bad}，拒絕執行")
+            if any(_TIMEOUT_HINT.search(h) for h in hints):
+                # MySQL 最外層 SELECT 的 /*+ MAX_EXECUTION_TIME(…) */、/*+ SET_VAR(max_execution_time=…) */
+                # 會蓋掉連線設的語句時限（T-032 T31V-2）
+                raise RejectedSQL("含會改語句時限的優化器提示 /*+ MAX_EXECUTION_TIME ／ SET_VAR */，拒絕執行")
+            if not known and "\\" in body:
+                # 讀法不明時，伺服器 sql_mode 含 NO_BACKSLASH_ESCAPES／ANSI_QUOTES 會讓反斜線不跳脫，字串在哪裡結束
+                # 跟 sqlglot 的讀法不同，SLEEP、INTO OUTFILE 可以藏在「字串」裡（T-031 T30V-2）。每種讀法下字串外
+                # 都要看不到危險的字（函式、INTO OUTFILE、列鎖、系統表、分號），否則拒絕
+                # 這種讀法下有字串沒收尾時，伺服器會回語法錯誤、什麼都不執行；但掃描不一定和伺服器的斷詞完全一樣，
+                # 仍擋明顯會執行的寫法（函式呼叫、列鎖、寫檔），不擋常是字串內容的分號、系統表名（T-032 T31V-4）
+                bad = _risky_words(code, strict=closed)
+                if bad:
+                    raise RejectedSQL(f"字串裡的反斜線讓字串邊界依伺服器設定（NO_BACKSLASH_ESCAPES／ANSI_QUOTES）而不同，"
+                                      f"另一種讀法下字串外有 {bad}，拒絕執行；單引號請改用 '' 跳脫")
+    toks = probe_tokens()                 # 斷詞失敗時丟出原本的例外（下面 guard 包成「無法解析」）
     for a, b in zip(toks, toks[1:]):
         # 只看 INTO 關鍵字：字串 'into' 後面接別名 outfile 不算（T-031 T30V-5）
         if a.token_type == TokenType.INTO and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
-    stmts = [s for s in sqlglot.parse(probe, read=read) if s is not None]
+    # 解析時沿用同一次斷詞：同一段 SQL 在一次 guard 裡只斷詞一次（T-038）
+    stmts = [s for s in sqlglot.parse(probe, read=dia) if s is not None]
     if len(stmts) != 1:
         raise RejectedSQL(f"只能有一段查詢，這裡有 {len(stmts)} 段")
     root = stmts[0]
@@ -640,7 +707,8 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             # FOR UPDATE／FOR SHARE／LOCK IN SHARE MODE 會拿列鎖直到交易結束（T-031）。
             # PostgreSQL 的唯讀交易本身就會拒絕（錯誤訊息帶 read-only），交給連線層
             raise RejectedSQL(f"查詢裡含有不允許的列鎖（{'／'.join(_LOCK_WORDS)}），會鎖住別人要用的資料")
-        hint = _mssql_lock_hint(node, canon)
+        # 只有表提示、表、表別名會有鎖提示（_mssql_lock_hint 對其他節點回空字串；先判斷型別省一次呼叫，T-038）
+        hint = _mssql_lock_hint(node, canon) if isinstance(node, (exp.WithTableHint, exp.Table, exp.TableAlias)) else ""
         if hint:
             raise RejectedSQL(f"查詢裡含有不允許的表提示 {hint}（會拿鎖或把鎖留到交易結束，鎖住別人要用的資料）")
         if isinstance(node, exp.Func):
