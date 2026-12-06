@@ -77,6 +77,18 @@ def timeout_s() -> float:
     return _env_float("SEMANTIC_ANALYZE_TIMEOUT_S", TIMEOUT_S)
 
 
+def total_wall_s() -> float:
+    """一次 call 的總 wall 上限（等空閒工作行程＋啟動／補行程＋分析）；預設 時限＋5 秒（SEMANTIC_ANALYZE_TOTAL_S）。"""
+    return _env_float("SEMANTIC_ANALYZE_TOTAL_S", timeout_s() + 5.0)
+
+
+def inprocess_warning() -> str | None:
+    """上線不該用 SEMANTIC_ANALYZE_INPROCESS=1（沒有時限）；設了就回警告文字。"""
+    if os.environ.get("SEMANTIC_ANALYZE_INPROCESS") == "1":
+        return "警告：SEMANTIC_ANALYZE_INPROCESS=1：SQL 分析在 server 行程內執行、沒有時限（T-071）；只供開發測試，上線請拿掉。"
+    return None
+
+
 def _workers() -> int:
     return max(1, int(_env_float("SEMANTIC_ANALYZE_WORKERS", min(4, os.cpu_count() or 1))))
 
@@ -168,7 +180,10 @@ def _worker_main(rfd: int, wfd: int) -> None:
         sqlglot.parse_one("SELECT a FROM t WHERE b = 1", read=d)
     gc.collect()
     gc.freeze()          # 啟動時的物件（sqlglot、方言、語意模組）不再被老年代回收掃（T-054）；分析本身不碰 GC
-    tx.send_bytes(pickle.dumps(("ready", os.getpid())))
+    try:
+        tx.send_bytes(pickle.dumps(("ready", os.getpid())))
+    except (BrokenPipeError, OSError):      # 主行程已走（或放棄這個工作行程）：靜靜結束，不印 traceback（T71V-2）
+        os._exit(0)
     while True:
         try:
             task, args, env = rx.recv()
@@ -276,8 +291,10 @@ class _Pool:
         self.starting = 0
         self.kills = 0
 
-    def acquire(self) -> _Worker:
+    def acquire(self, deadline: float | None = None) -> _Worker:
         end = time.monotonic() + WAIT_S
+        if deadline is not None:
+            end = min(end, deadline)
         with self.cv:
             # 沒有閒置的：有一個正在啟動（例如被殺後在背景補）就等它，否則還沒滿額才自己開一個
             while not self.idle and (self.count >= _workers() or self.starting):
@@ -376,13 +393,17 @@ def call(task: str, *args):
     if left <= 0:
         raise AnalysisTimeout(TOO_COMPLEX)
     env = {k: v for k, v in os.environ.items() if k.startswith("SEMANTIC_")}
-    w = _pool.acquire()
+    deadline = time.monotonic() + total_wall_s()        # 等工作行程＋啟動＋分析的總 wall 上限（T71V-4）
+    w = _pool.acquire(deadline)
+    if time.monotonic() >= deadline:                     # 等到或開好時已超過總上限：不分析，fail closed
+        _pool.release(w, True)
+        raise RejectedSQL("SQL 檢查的工作行程都在忙，請稍後再試")
     t0 = time.monotonic()
     ok = False
     try:
         try:
             w.tx.send((task, args, env))
-            if not w.rx.poll(left):
+            if not w.rx.poll(min(left, max(0.0, deadline - t0))):
                 raise AnalysisTimeout(TOO_COMPLEX)
             out = pickle.loads(w.rx.recv_bytes())
         except (EOFError, OSError, pickle.UnpicklingError) as e:

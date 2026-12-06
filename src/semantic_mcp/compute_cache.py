@@ -164,6 +164,7 @@ class ComputeCache:
         if k is None:
             return fn()
         owner = False
+        hit_bytes = None
         while True:
             with self._lock:
                 gen = self.generation
@@ -173,7 +174,7 @@ class ComputeCache:
                 val = self._get(k, gen)
                 if val is not None:
                     self.hits += 1
-                    hit = pickle.loads(val)
+                    hit_bytes = val          # 鎖內只取位元組，鎖外 loads（T78V-3）
                     break
                 ev = self._inflight.get((gen,) + k)
                 if ev is None:
@@ -184,6 +185,8 @@ class ComputeCache:
                     break
             if not ev.wait(WAIT_S):        # 有人在算同一個 key：等它算完再查一次
                 return fn()
+        if hit_bytes is not None:
+            hit = pickle.loads(hit_bytes)
         if not owner and hit is None:      # Store 已換掉（世代不符）：直接算，不碰快取
             return fn()
         if hit is not None:
