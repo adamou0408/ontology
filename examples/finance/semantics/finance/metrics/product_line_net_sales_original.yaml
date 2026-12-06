@@ -1,0 +1,62 @@
+id: product_line_net_sales_original
+name: 產品線銷貨淨額（原幣）
+status: draft
+aliases:
+- 產品線營收
+- 料號銷貨淨額
+provenance:
+- source: conversation
+  by: expert
+  at: '2026-12-06T13:31:39+00:00'
+source: sales_db
+definition: 產品線（料號）毛利分析的收入：發票明細金額扣退回（金額與數量），依發票日／退回日歸期；折讓不分攤到料號；排除測試客戶。原幣，美元依當月平均匯率換台幣（fx_usd_avg_rate，跨系統兩步）。毛利＝本指標（換台幣）－product_line_std_cost。
+not_:
+- 用訂單明細（含取消單）
+- 把折讓、年度折讓分攤到料號
+- 美元金額不換算直接加總
+sql: 'SELECT i.發票日期 AS doc_date, d.料號 AS item_no, p.產品線 AS product_line, i.幣別 AS currency,
+  d.數量 AS qty, d.金額 AS value
+
+  FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號
+
+  JOIN 產品 p ON p.料號 = d.料號 JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = CAST(substr(i.發票日期,
+  1, 4) AS INTEGER)
+
+  WHERE coalesce(c.統一編號, '''') <> ''00000000''
+
+  UNION ALL
+
+  SELECT n.折讓日期 AS doc_date, n.料號 AS item_no, p.產品線 AS product_line, i.幣別 AS currency,
+  -n.數量 AS qty, -n.未稅金額 AS value
+
+  FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號
+
+  JOIN 產品 p ON p.料號 = n.料號 JOIN 產品年度價格 k ON k.料號 = n.料號 AND k.年度 = CAST(substr(n.折讓日期,
+  1, 4) AS INTEGER)
+
+  WHERE coalesce(c.統一編號, '''') <> ''00000000'' AND n.類型 = ''退回'''
+time_field: inv_date
+outputs:
+- column: doc_date
+  type: text_date
+- column: item_no
+  type: item_no
+- column: product_line
+- column: currency
+  description: 原幣幣別 TWD／USD
+- column: qty
+  description: 淨數量（扣退回）
+- column: value
+uses:
+- s_invoice
+- s_invoice_line
+- s_credit_note
+- s_customer
+- s_product
+- s_product_price
+- exclude_test_customers
+examples:
+- question: 2025 年各產品線銷貨淨額？
+  correct: compute(product_line_net_sales_original, 2025, group_by=[product_line,
+    currency]) 再把美元換台幣
+  wrong: 訂單金額加總

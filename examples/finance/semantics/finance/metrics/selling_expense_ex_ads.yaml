@@ -2,7 +2,6 @@ id: selling_expense_ex_ads
 name: 推銷費用（不含廣告費）
 status: draft
 aliases:
-- CAC 分子
 - 推銷費用扣廣告費
 provenance:
 - source: conversation
@@ -13,9 +12,10 @@ basis:
   section: §5
   quote: '**客戶取得成本（CAC）**：當年度推銷費用－廣告費 ÷ 當年度新客戶數'
 source: fin_gl
-definition: 財報項目 6100 推銷費用扣除 612001 廣告費；客戶取得成本的分子。
+definition: 財報項目 6100 推銷費用扣除 612001 廣告費。注意：不是客戶取得成本（CAC）的分子；CAC 分子是廣告費本身（advertising_expense）。
 not_:
 - 含廣告費的推銷費用
+- 當作客戶取得成本的分子（CAC 用 advertising_expense）
 sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cp_id AS customer_id, l.dr_amt
   - l.cr_amt AS value
 

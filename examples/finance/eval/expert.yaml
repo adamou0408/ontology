@@ -99,7 +99,7 @@ questions:
     SELECT ROUND(CAST(-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.fs_cd IN ('2530', '2540', '2580', '2630', '2635', '2645')) / (-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND (f.sect = '權益' OR f.stmt = 'IS'))) AS numeric), 4)
   naive: |-
     SELECT ROUND(CAST((SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '非流動負債') / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '權益') AS numeric), 4)
-  note: 草稿 jcic_f4 漏 2645 存入保證金（修正被權限擋，見 expert-log 第 3 節）；本題保護正確口徑
+  note: T-074 修正：jcic_f4 補 2645 存入保證金
 - id: E10
   source: fin_gl
   uses:
@@ -217,6 +217,7 @@ questions:
 - id: E21
   source: fin_gl
   uses:
+  - advertising_expense
   - customer_acquisition_cost
   question: 2025 年度總帳「推銷費用－廣告費」（612001，含品牌廣告；客戶取得成本的分子）是多少元？【回答一個整數】
   expect: '27958000'
@@ -224,7 +225,7 @@ questions:
     SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no = '612001'))
   naive: |-
     SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.fs_cd = '6100' AND a.acct_no <> '612001' AND h.je_typ <> 'CLS'))
-  note: CAC 分子是廣告費 612001，不是「推銷費用扣廣告費」；草稿 customer_acquisition_cost／selling_expense_ex_ads 口徑相反（修正被權限擋）
+  note: CAC 分子是廣告費 612001，不是「推銷費用扣廣告費」（T-074 修正：新增 advertising_expense）
 - id: E22
   source: sales_db
   uses:
@@ -322,4 +323,40 @@ questions:
   naive: |-
     SELECT ROUND((SELECT SUM(i.未稅金額) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE c.負責業務 = 'S17' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%')
      - (SELECT SUM(n.未稅金額) FROM 折讓單 n JOIN 客戶 c ON c.客戶編號 = n.客戶編號 WHERE c.負責業務 = 'S17' AND c.交易幣別 = 'TWD' AND n.折讓日期 LIKE '2025%'))
-  note: 草稿 sales_net_by_salesperson 把年度折讓也扣給客戶目前負責業務（修正被權限擋）
+  note: T-074 修正：sales_net_by_salesperson 不再扣年度折讓
+- id: E30
+  source: fin_gl
+  uses:
+  - shares_outstanding
+  question: 2026 年 11 月底流通在外普通股股數是多少股（已發行減庫藏股）？【回答一個整數】
+  expect: '56300000'
+  gold: SELECT SUM(e.iss_chg - e.tsy_chg) FROM shr_evt e WHERE e.evt_dt <= DATE '2026-11-30'
+  naive: SELECT SUM(e.iss_chg) FROM shr_evt e WHERE e.evt_dt <= DATE '2026-11-30'
+- id: E31
+  source: sales_db
+  uses:
+  - product_line_net_sales_original
+  - exclude_test_customers
+  question: 2025 年精密軸承產品線的台幣銷貨淨額是多少元（發票明細扣退回；折讓不分攤；排除測試客戶）？【回答一個整數】
+  expect: '401067655'
+  gold: |-
+    SELECT ROUND((SELECT SUM(d.金額) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號 JOIN 產品 p ON p.料號 = d.料號
+    JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%' AND i.幣別 = 'TWD') - (SELECT coalesce(SUM(n.未稅金額), 0) FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號 JOIN 產品 p ON p.料號 = n.料號
+    JOIN 產品年度價格 k ON k.料號 = n.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND n.類型 = '退回' AND n.折讓日期 LIKE '2025%' AND i.幣別 = 'TWD'))
+  naive: SELECT ROUND(SUM(d.金額)) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 產品 p ON p.料號 = d.料號 WHERE p.產品線 = '精密軸承' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%'
+- id: E32
+  source: sales_db
+  uses:
+  - product_line_std_cost
+  - exclude_test_customers
+  question: 2025 年精密軸承產品線的標準成本是多少元（出貨數量扣退回數量 × 2025 年標準成本；排除測試客戶）？【回答一個整數】
+  expect: '273478839'
+  gold: |-
+    SELECT ROUND((SELECT SUM(d.數量 * k.標準成本) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號 JOIN 產品 p ON p.料號 = d.料號
+    JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%') - (SELECT coalesce(SUM(n.數量 * k.標準成本), 0) FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號 JOIN 產品 p ON p.料號 = n.料號
+    JOIN 產品年度價格 k ON k.料號 = n.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND n.類型 = '退回' AND n.折讓日期 LIKE '2025%'))
+  naive: SELECT ROUND(SUM(d.數量 * k.牌價)) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 產品 p ON p.料號 = d.料號 JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025 WHERE p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%'

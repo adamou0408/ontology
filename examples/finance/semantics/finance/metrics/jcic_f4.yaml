@@ -12,12 +12,13 @@ basis:
   section: §1
   quote: '| F4 | '
 source: fin_gl
-definition: 聯徵 58 項 F4：非流動金融負債／權益合計。年度比率：本期＝當年 12 月底（已年度結帳）、前期＝上年底（2024 的前期用 2023-12-31
-  期初餘額）；損益與現金流量為全年發生額（已過帳、排除結帳分錄）。非流動金融負債取：應付公司債 2530、長期借款 2540、租賃負債－非流動 2580、長期應付款－關係人
-  2630、特別股負債 2635；不含遞延所得稅負債、淨確定福利負債、存入保證金（待確認）。
+definition: 聯徵 58 項 F4：非流動金融負債／權益合計。非流動金融負債＝應付公司債 2530＋長期借款 2540＋租賃負債－非流動 2580＋長期應付款－關係人
+  2630＋特別股負債－非流動 2635＋存入保證金 2645；不含遞延所得稅負債 2570 與淨確定福利負債 2640（專家確認，T-074）。年度比率：本期＝當年
+  12 月底（已年度結帳）。
 not_:
+- 把全部非流動負債當分子（含遞延所得稅負債 2570、淨確定福利負債 2640）
+- 漏掉存入保證金 2645
 - 拿月中（非季底）資產負債表算
-- 用科目代號開頭數字分類（要看財報項目）
 sql: "WITH bal AS (\n  SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, 'tb' AS src,\
   \ t.acct_no, t.end_bal AS bal\n  FROM tb_month t WHERE t.prd LIKE '%12'\n  UNION\
   \ ALL\n  SELECT CAST(extract(year FROM o.bal_dt) AS int), 'open', o.acct_no, o.bal_amt\
@@ -56,23 +57,23 @@ sql: "WITH bal AS (\n  SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, 'tb' AS sr
   \ b.bal ELSE 0 END) AS lease_noncur,\n    -SUM(CASE WHEN a.fs_cd = '2630' THEN b.bal\
   \ ELSE 0 END) AS lt_payable_rel,\n    -SUM(CASE WHEN a.fs_cd = '2635' THEN b.bal\
   \ ELSE 0 END) AS pref_liab,\n    -SUM(CASE WHEN a.fs_cd IN ('2530', '2540', '2580',\
-  \ '2630', '2635') THEN b.bal ELSE 0 END) AS fin_liab_noncur\n  FROM bal b JOIN gl_acct\
-  \ a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd\n  GROUP BY b.fy\n\
-  ), yf AS (\n  SELECT x.fy,\n    -SUM(CASE WHEN a.fs_cd = '4000' THEN x.amt ELSE\
-  \ 0 END) AS revenue,\n    SUM(CASE WHEN a.fs_cd = '5000' THEN x.amt ELSE 0 END)\
-  \ AS op_cost,\n    SUM(CASE WHEN a.acct_no = '561001' THEN x.amt ELSE 0 END) AS\
-  \ constr_cost,\n    SUM(CASE WHEN f.sect = '營業費用' THEN x.amt ELSE 0 END) AS opex,\n\
-  \    SUM(CASE WHEN a.fs_cd = '7050' THEN x.amt ELSE 0 END) AS fin_cost,\n    -SUM(CASE\
-  \ WHEN f.stmt = 'IS' AND a.fs_cd <> '7950' THEN x.amt ELSE 0 END) AS pretax,\n \
-  \   -SUM(CASE WHEN f.stmt = 'IS' THEN x.amt ELSE 0 END) AS net_income,\n    -SUM(CASE\
-  \ WHEN a.acct_no = '701001' THEN x.amt ELSE 0 END) AS rent_income,\n    -SUM(CASE\
-  \ WHEN a.acct_no = '702401' THEN x.amt ELSE 0 END) AS ip_fv_gain,\n    SUM(CASE\
-  \ WHEN a.acct_no IN ('169001', '169002', '175601', '178101') THEN x.cr ELSE 0 END)\
-  \ AS da,\n    SUM(CASE WHEN x.cf_cd LIKE 'A%' THEN x.amt ELSE 0 END) AS cfo,\n \
-  \   -SUM(CASE WHEN x.cf_cd IN ('B010', 'B030') THEN x.amt ELSE 0 END) AS capex,\n\
-  \    -SUM(CASE WHEN x.cf_cd = 'C070' THEN x.amt ELSE 0 END) AS cash_div,\n    -SUM(CASE\
-  \ WHEN x.cf_cd = 'A140' THEN x.amt ELSE 0 END) AS int_paid,\n    -SUM(CASE WHEN\
-  \ x.cf_cd = 'A150' THEN x.amt ELSE 0 END) AS tax_paid\n  FROM fl x JOIN gl_acct\
+  \ '2630', '2635', '2645') THEN b.bal ELSE 0 END) AS fin_liab_noncur\n  FROM bal\
+  \ b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd\n\
+  \  GROUP BY b.fy\n), yf AS (\n  SELECT x.fy,\n    -SUM(CASE WHEN a.fs_cd = '4000'\
+  \ THEN x.amt ELSE 0 END) AS revenue,\n    SUM(CASE WHEN a.fs_cd = '5000' THEN x.amt\
+  \ ELSE 0 END) AS op_cost,\n    SUM(CASE WHEN a.acct_no = '561001' THEN x.amt ELSE\
+  \ 0 END) AS constr_cost,\n    SUM(CASE WHEN f.sect = '營業費用' THEN x.amt ELSE 0 END)\
+  \ AS opex,\n    SUM(CASE WHEN a.fs_cd = '7050' THEN x.amt ELSE 0 END) AS fin_cost,\n\
+  \    -SUM(CASE WHEN f.stmt = 'IS' AND a.fs_cd <> '7950' THEN x.amt ELSE 0 END) AS\
+  \ pretax,\n    -SUM(CASE WHEN f.stmt = 'IS' THEN x.amt ELSE 0 END) AS net_income,\n\
+  \    -SUM(CASE WHEN a.acct_no = '701001' THEN x.amt ELSE 0 END) AS rent_income,\n\
+  \    -SUM(CASE WHEN a.acct_no = '702401' THEN x.amt ELSE 0 END) AS ip_fv_gain,\n\
+  \    SUM(CASE WHEN a.acct_no IN ('169001', '169002', '175601', '178101') THEN x.cr\
+  \ ELSE 0 END) AS da,\n    SUM(CASE WHEN x.cf_cd LIKE 'A%' THEN x.amt ELSE 0 END)\
+  \ AS cfo,\n    -SUM(CASE WHEN x.cf_cd IN ('B010', 'B030') THEN x.amt ELSE 0 END)\
+  \ AS capex,\n    -SUM(CASE WHEN x.cf_cd = 'C070' THEN x.amt ELSE 0 END) AS cash_div,\n\
+  \    -SUM(CASE WHEN x.cf_cd = 'A140' THEN x.amt ELSE 0 END) AS int_paid,\n    -SUM(CASE\
+  \ WHEN x.cf_cd = 'A150' THEN x.amt ELSE 0 END) AS tax_paid\n  FROM fl x JOIN gl_acct\
   \ a ON a.acct_no = x.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd\n  GROUP BY x.fy\n\
   )\nSELECT make_date(c.fy, 12, 31) AS doc_date, c.fin_liab_noncur / NULLIF(c.equity,\
   \ 0) AS value\nFROM yb c JOIN yf r ON r.fy = c.fy LEFT JOIN yb p ON p.fy = c.fy\

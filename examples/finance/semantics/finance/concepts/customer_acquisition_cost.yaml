@@ -12,16 +12,15 @@ basis:
 - document: kpi_handbook
   section: §5
   quote: '**客戶取得成本（CAC）**：當年度推銷費用－廣告費 ÷ 當年度新客戶數'
-definition: 當年度（推銷費用－廣告費）÷ 當年度新客戶數。分子在總帳（selling_expense_ex_ads），分母在銷售系統（new_customers），跨系統：同一年度各算一次再相除（compute
-  的 ratio_to 會回兩步算法）。
+definition: 當年度廣告費（總帳科目 612001「推銷費用－廣告費」，含品牌廣告）÷ 當年度新客戶數（該年第一次開立發票的客戶，排除測試客戶）。分子在總帳（advertising_expense），分母在銷售系統（new_customers），跨系統：同一年度各算一次再相除。手冊「推銷費用－廣告費」是科目名稱，不是推銷費用扣廣告費（專家確認，T-074）。
 not_:
-- 含廣告費
-- 分母用客戶主檔建檔數
+- 推銷費用扣除廣告費當分子（selling_expense_ex_ads）
+- 分母用客戶主檔建檔數（含從未成交的潛在客戶）
 - crm_campaign 行銷活動成本 ÷ 名單數
 uses:
-- selling_expense_ex_ads
+- advertising_expense
 - new_customers
 examples:
 - question: 2025 年 CAC？
-  correct: compute(selling_expense_ex_ads, 2025) ÷ compute(new_customers, 2025)
-  wrong: 推銷費用全額 ÷ 建檔客戶數
+  correct: compute(advertising_expense, 2025) ÷ compute(new_customers, 2025)
+  wrong: 推銷費用扣廣告費 ÷ 建檔客戶數
