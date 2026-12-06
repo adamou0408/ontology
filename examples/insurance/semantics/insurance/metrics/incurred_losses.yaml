@@ -7,6 +7,9 @@ aliases:
 - incurred losses
 - incurred claims
 - accident year incurred
+- 淨已發生賠款
+- 事故年度淨已發生賠款
+- net incurred losses
 provenance:
 - source: conversation
   by: builder
@@ -20,12 +23,16 @@ basis:
   quote: 事故年度：依事故日歸屬年度。精算評估損失率、經營會議的「某年度損失率」都用事故年度。
 source: claims
 definition: 事故年度口徑：依事故日（loss_dt）歸屬期間，評估日為基準日（:as_of＝今天）。每案＝截至基準日的已付賠款（LOS，不含理賠費用）＋基準日的未決賠款準備（最後一筆）−
-  截至基準日已收回（RCV）的追償殘值。排除測試案與重複報案。輸出欄 component 可拆三項。損失率的分子（÷ 同期間已賺保費）。
+  截至基準日已收回（RCV）的追償殘值。排除測試案與重複報案。輸出欄 component 可拆三項。損失率的分子（÷ 同期間已賺保費）。 本指標就是公司口徑的「事故年度淨已發生賠款」（淨＝已扣實收追償殘值，未扣再保分出）。「淨」字有兩種意思：(a)
+  公司口徑（損失率、口徑 16–17）的「淨已發生賠款／淨賠款」＝扣除實收追償殘值、未扣再保分出的毛額，即 incurred_losses（事故年度）、calendar_incurred_losses（曆年制）、net_paid_losses（已付）；(b)
+  再保業界的 net＝扣除再保分出後的自留，即本系列 retained_*。問句只說「淨已發生賠款」時依 (a)；明確說自留、扣再保、net of reinsurance
+  才用 (b)。（專家二審 2026-12-06）
 not_:
 - 依付款日或報案日歸屬（曆年制）
 - 已付賠款＋所有準備歷程加總
 - 含理賠費用 EXP
 - 沒扣追償殘值或扣了 PND 進行中的追償
+- 自留已發生賠款（扣再保分出後，retained_incurred_losses）
 sql: "WITH last_rsv AS (\n  SELECT x.clm_no, x.rsv_amt,\n         ROW_NUMBER() OVER\
   \ (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn\n  FROM clm_rsv_hist\
   \ x\n  WHERE x.rsv_dt <= :as_of\n),\nparts AS (\n  SELECT p.clm_no, '已付賠款' AS component,\

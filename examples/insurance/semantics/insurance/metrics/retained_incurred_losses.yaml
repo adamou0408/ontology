@@ -2,9 +2,10 @@ id: retained_incurred_losses
 name: 自留已發生賠款
 status: approved
 aliases:
-- 淨已發生賠款
+- 自留已發生
+- 自留已發生損失
 - retained incurred losses
-- net incurred losses
+- incurred losses net of reinsurance
 provenance:
 - source: conversation
   by: builder
@@ -17,11 +18,14 @@ source: claims
 definition: 已發生賠款（incurred_losses 口徑）× 自留比例/100；自留比例依出險保單的「生效年度」（合約年度）與險種。理賠系統沒有保單生效日：保單號碼第
   3–6 碼是簽單年度，另把 2025 年簽單、2026 年生效的 458 張保單列在 SQL（cross_year）改用 2026 年度。比例與跨年保單清單都抄自核心保單系統（跨資料庫無法
   JOIN），合約表改版或出現跨年度生效的新保單（例如 2026 年 12 月簽、2027 年生效）時要同步更新。自留損失率＝本指標 ÷ retained_earned_premium。（專家審定
-  2026-12-06）
+  2026-12-06） 「淨」字有兩種意思：(a) 公司口徑（損失率、口徑 16–17）的「淨已發生賠款／淨賠款」＝扣除實收追償殘值、未扣再保分出的毛額，即 incurred_losses（事故年度）、calendar_incurred_losses（曆年制）、net_paid_losses（已付）；(b)
+  再保業界的 net＝扣除再保分出後的自留，即本系列 retained_*。問句只說「淨已發生賠款」時依 (a)；明確說自留、扣再保、net of reinsurance
+  才用 (b)。所以「淨已發生賠款」不是本指標的同義詞（專家二審 2026-12-06）。
 not_:
 - 毛已發生賠款
 - 用手冊 §4 的 2025 年比例
 - 依事故年度或保單簽單年度對應合約
+- 淨已發生賠款（公司口徑：扣追償殘值、未扣再保，請用 incurred_losses）
 sql: "WITH ri(uw_year, cov_cd, retention_pct) AS (\n  -- 抄自核心保單系統 再保合約（跨資料庫無法 JOIN）；合約表改版時要同步更新\n\
   \  VALUES (2025, 'CA01', 100), (2025, 'CA11', 70), (2025, 'CA12', 80), (2025, 'CA21',\
   \ 70), (2025, 'CA31', 100), (2025, 'FR01', 50), (2025, 'EQ01', 0),\n         (2026,\

@@ -106,3 +106,47 @@ E01、E02、E04、E05、E06、E08、E09、E13 另用 `compute` 算過，與 gold
 ## 7. 暫存檔
 
 `/tmp/claude-0/s/092506221805/scratchpad/ins_expert/`：`gen_upd.py`（修改 #1–#6）、`c_prop.json`（#7–#9）、`c_upd2.json`（#10）、`gen_expert.py`／`write_yaml.py`（產生 expert.yaml）、`client2.py`（可用 EVALF 指定驗收題檔的批次 client）。
+
+## 第二輪覆核（expert2）
+
+依 truth 口徑覆核作答者回報的 5 項語意問題。修改用 `SEMANTIC_USER=expert2` 經 MCP `update`，核可用 `expert3`（不由同一人核可）。update 呼叫共 7 次（其中 1 次因別名撞名被拒，重送後成功），propose 0 次，未超過 10 次上限。暫存檔在 `/tmp/claude-0/s/092506221805/scratchpad/ins_expert2/`。
+
+### 1. 判斷
+
+| 項 | 回報 | 判斷 | 處理 |
+| --- | --- | --- | --- |
+| 1 | 「淨已發生賠款」掛在 `retained_incurred_losses` | **成立**。口徑 17、19：損失率分子「淨已發生賠款」＝LOS＋未決−實收追償殘值（扣追償、未扣再保），就是 `incurred_losses`。英文 net incurred 一併照公司口徑移過去 | R2-1、R2-2；不需新指標（`incurred_losses` 已是這個口徑，曆年制有 `calendar_incurred_losses`） |
+| 2 | 合約年度說明寫「依簽單年度」 | **成立**，在欄位 `ri_year`（再保合約.合約年度）的 meaning；`ri_treaties` 表描述本身沒寫錯 | R2-3 |
+| 3 | B04、B06 gold 舊口徑 | **成立**，直接改 builder.yaml | 見 §3 |
+| 4 | 別名全面掃描 | 有問題者：`claim_count` 的「理賠件數」（報案 vs 出險歧義）；`issued_policies` 的「新單件數」（新單＝新契約，指標含續保）、「保單件數」「policy count」（易被當成有效件數）。其餘（已發生損失、未決賠款、保費收入、淨簽單／淨已賺保費＝再保後自留、退保件數等）無誤導，不改 | R2-4、R2-5 |
+| 5 | 撤案件數依報案日 | **成立**（指標依 rpt_dt）。2026-11 依撤案日（cls_dt）11 件，依報案日 2 件 | R2-6 |
+
+### 2. 修改清單
+
+| # | 動作 | 物件 | 內容 | 核可 |
+| --- | --- | --- | --- | --- |
+| R2-1 | update | `retained_incurred_losses` | 別名移除「淨已發生賠款」「net incurred losses」，改為 自留已發生／自留已發生損失／retained incurred losses／incurred losses net of reinsurance；definition 加「淨」的兩種意思；not_ 加「淨已發生賠款（公司口徑：扣追償殘值、未扣再保，請用 incurred_losses）」 | expert3（v5） |
+| R2-2 | update | `incurred_losses` | 別名加 淨已發生賠款／事故年度淨已發生賠款／net incurred losses；definition 註明本指標即公司口徑淨已發生賠款，並寫兩種「淨」；not_ 加「自留已發生賠款（retained_incurred_losses）」。第一次送出因 R2-1 尚未核可、別名撞名（H-002 R6）被拒，R2-1 核可後重送 | expert3（v4） |
+| R2-3 | update | `ri_year`（再保合約.合約年度） | meaning 改為依保單「生效日」所屬年度（不是簽單年度、批改日、事故日），2025 簽單 2026 生效用 2026 年度 | expert3（v4） |
+| R2-4 | update | `claim_count` | 移除別名「理賠件數」；definition 加歧義說明（受理量→reported_claims，出險頻率→本指標） | expert3（v4） |
+| R2-5 | update | `issued_policies` | 移除別名「新單件數」「保單件數」「policy count」；definition 加「新單／新契約件數＝business_type='新契約'」「某日在保用 inforce_policies」；not_ 加有效保單張數 | expert3（v5） |
+| R2-6 | update | `withdrawn_claims` | definition 加「某月撤了幾件」依撤案日 cls_dt 另算與 SQL 提示（`clm_sts='WD' AND tst_flg='N' AND dup_of_clm IS NULL AND cls_dt` 落在該月）；not_ 加同義說明 | expert3（v4） |
+
+核可後 `search("淨已發生賠款")`、`search("net incurred losses")` 都只精確對到 `incurred_losses`。`pending()` count = 0。
+
+### 3. builder.yaml gold 修正（直接編輯檔案，naive 不變）
+
+| 題 | 改動 | 舊值 | 新值（query 實算） | compute 對照 |
+| --- | --- | --- | --- | --- |
+| B04 2026-11 自留保費 | uw_year 由 `substr(p.簽單日,1,4)` 改 `substr(p.生效日,1,4)`（兩個分支） | 21,849,778 | **21,849,827** | retained_written_premium 202611＝21,849,826.835 |
+| B06 2025 新契約 | 刪除 `AND NOT (p.退保日 IS NOT NULL AND p.退保日 = p.生效日)` | 11,758 | **11,910** | issued_policies 2025、business_type=新契約＝11,910 |
+
+### 4. evaluate
+
+- `builder.yaml`：**16/16**、gold_ok、gold_problems 無。
+- `expert.yaml`：**13/13**、gold_ok、gold_problems 無。
+- 核可時的回歸：claim_count→B16 1/1、issued_policies→B06 1/1、withdrawn_claims→B11 1/1、incurred_losses→B09 B14 2/2；retained_incurred_losses、ri_year 無驗收題涵蓋（工具警告 untested）。
+
+### 5. 觀察
+
+- 別名撞名檢查（H-002 R6）比對的是**已核可版**，所以「把別名從 A 移到 B」必須先核可 A 的移除、再送 B 的新增，中間有一段時間該別名查不到任何物件。建議工具支援同一批次內的別名搬移。
