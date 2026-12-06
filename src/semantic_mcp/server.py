@@ -872,14 +872,23 @@ class Tools:
         return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok, generation=gen)
 
     def list_dimensions(self, metric: str) -> dict:
-        """受細粒度限制的身分（D-065）不列機密／個資維度（T-090）：compute 本來就不讓它依這些維度分組或篩選
-        （T-024、V-04），列出來只會讓 agent 以為可以用。判斷與 compute 同一個（Computer._sensitive）。"""
+        """受細粒度限制的身分（D-065）不列 compute 會拒絕的維度：機密／個資維度（T-090；T-024、V-04），以及指標讀到
+        機密欄位時的細粒度維度（grain: row／主鍵，D-065、D-200）。列出來只會讓 agent 以為可以用。
+        判斷與 compute 同一處（Computer._check_sensitive_dims、_check_fine，逐一維度、任一條路徑會被拒就不列）。"""
+        from .compute import ComputeError
         try:
             c = Computer(self.store, self.package, self.today)
             out = c.list_dimensions(metric)
             if c.restricted and "dimensions" in out:
                 mi = c.metric(metric)
-                hidden = {d.id for ds in c.dimensions(mi).values() for d in ds if c._sensitive(mi, d)}
+                hidden = set()
+                for ds in c.dimensions(mi).values():
+                    for d in ds:
+                        try:
+                            c._check_sensitive_dims(mi, [d])
+                            c._check_fine(mi, [d])
+                        except ComputeError:
+                            hidden.add(d.id)
                 out["dimensions"] = [j for j in out["dimensions"] if j["id"] not in hidden]
             return out
         except RuntimeError as e:
@@ -1091,7 +1100,8 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
 
     def query(sql: str, limit: int = 1000, source: str | None = None) -> dict:
         """唯讀執行一段 SELECT；回傳 columns、rows、row_count、truncated，以及可能漏掉規則的 warnings。
-        limit 最多 2000 列（SEMANTIC_MAX_QUERY_ROWS；超過會被夾住），回應太大時只回樣本並提示改寫成彙總；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。"""
+        limit 最多 2000 列（SEMANTIC_MAX_QUERY_ROWS；超過會被夾住），回應太大時只回樣本並提示改寫成彙總；source 沒給時用唯一的 Source，有多個時回錯誤並列出可選的。
+        機密／個資欄位的遮罩只遮輸出值；放在 WHERE、JOIN、GROUP BY、ORDER BY 等條件裡仍可推論，這部分的防線是資料庫欄位級權限。"""
         return tools.query(sql, limit, source)
 
     def list_functions(input_type: str | None = None) -> dict:

@@ -107,7 +107,7 @@ def _leaks(tools, src, form, world, real) -> tuple[bool, dict, dict]:
     return leaked, a, b
 
 
-LEAK = pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090：遮罩欄位當條件仍透露值（修法待 lead 決定 a–d）")
+LEAK = pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090 遮罩欄位當條件仍透露值；已知限制（D-198）：應用層遮罩只遮輸出值、不擋條件推論，防線是資料庫欄位級權限（docs/deploy.md 1.1）")
 CASES = [pytest.param(w, f, marks=LEAK, id=f"{w}-{f}") for w in ("finance", "clinic") for f in FORMS]
 
 
@@ -124,7 +124,7 @@ ORDER = {"finance": ("SELECT 業務員編號 FROM 業務員 ORDER BY {k}", "姓�
          "clinic": ("SELECT PTNO FROM PTMA WHERE PTFG <> 'T' ORDER BY {k} LIMIT 50", "PTNM", "PTNO")}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090：ORDER BY 遮罩欄位透露名字的排序")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090 ORDER BY 遮罩欄位透露名字的排序；已知限制（D-198）：應用層遮罩只遮輸出值、不擋條件推論，防線是資料庫欄位級權限（docs/deploy.md 1.1）")
 @pytest.mark.parametrize("world", ["finance", "clinic"])
 def test_order_by_masked_column_does_not_leak(world, request):
     tools, src, _ = request.getfixturevalue(world)
@@ -138,7 +138,7 @@ GROUP = {"finance": "SELECT s.姓名, COUNT(*) AS n FROM 訂單 o JOIN 業務員
          "clinic": "SELECT p.PTNM, COUNT(*) AS n FROM OPRG o JOIN PTMA p ON p.PTNO = o.PTNO GROUP BY p.PTNM"}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090：GROUP BY 遮罩欄位，標籤遮了，各組的值與組數仍回傳")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="T-090 GROUP BY 遮罩欄位，標籤遮了，各組的值與組數仍回傳；已知限制（D-198）：應用層遮罩只遮輸出值、不擋條件推論，防線是資料庫欄位級權限（docs/deploy.md 1.1）")
 @pytest.mark.parametrize("world", ["finance", "clinic"])
 def test_group_by_masked_column_rejected(world, request):
     tools, src, _ = request.getfixturevalue(world)
