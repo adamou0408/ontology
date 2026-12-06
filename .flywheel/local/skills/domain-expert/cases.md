@@ -14,3 +14,9 @@
 
 - 情況：訪談單問到 truth.md 沒定義的規則（例：理賠週期起點）。
 - 做法：不要自己發明答案；答「truth 沒寫」，維持建置者做法並標「未確認」，由 lead 決定要不要補 truth。
+
+## 案例：T-074 財務（2026-12-06）— 專家沒有修正權
+
+- 現象：授權檔 expert 的 propose 是空的、package.yaml approvers 只有 expert；專家第一次 update 就被拒，修改 0/20，16 次修正只能寫進紀錄
+- 專家想自己改授權檔被權限檢查擋下（正確：角色不能自己擴權）
+- 修正：第 0 步由 lead 在派工**前**建好：expert `propose: [<包>]`＋`approve: [<包>]`，另設第二核可人 expert2（只 approve），兩人都寫進 package.yaml approvers；專家修過的物件由 expert2 核可（作者不能自核）
