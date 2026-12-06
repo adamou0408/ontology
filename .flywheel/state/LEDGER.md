@@ -144,3 +144,4 @@
 | 2026-12-06 | T-081-1b 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS |
 | 2026-12-06 | T-081-3A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 12b927e；資產：src/semantic_mcp/derived.py、tests/test_t081_3a.py |
 | 2026-12-06 | T-081-3A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-081-3A-verifier/ |
+| 2026-12-06 | T-090 第 1、3 步 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 82a71f9；26 個洩漏重現 xfail、選項代價量測；資產：tests/test_t090.py、scratchpad/T-090-implementer/cost.py、diff_dims.py |

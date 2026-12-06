@@ -199,3 +199,4 @@
 | D-192 | 2026-12-06 | B | 資源整理：移除 41 個已合併且閒置的 agent worktree（1.2G→98M，保留 3 個進行中）；停掉 T-064 的 MySQL 8 與 MariaDB（目前沒有工作使用，要用時 scratchpad/t064/run/start.sh）；今天 LEDGER 99 列，強模型 84、sonnet 7、haiku 3——機械性工作（驗收重跑、小修）之後多用 sonnet |
 | D-193 | 2026-12-06 | B | 合併 T-081-3A（衍生指標格式與驗證，自寫四則解析器，66 測試，完整 fly check 綠 12043 passed）；entities.py 越界追認（規格指定）；OQ：context 簡報顯示公式與項併入 3B（允許 server.py），shift:{} 維持擋下 |
 | D-194 | 2026-12-06 | B | T-081-3A 驗收 PASS WITH ISSUES；T813AV-1 公式數字只收 ASCII 0-9，併入 T-081-3B（同一檔 derived.py，避免兩張卡改同檔） |
+| D-195 | 2026-12-06 | B | 合併 T-090 第 1、3 步：list_dimensions 受限身分不列遮罩維度（與 compute 同一判斷）；26 種條件推論寫法以 xfail 記錄。修法選擇（a–d）與 SQLite 個資啟動政策依使用者「還沒決定的事情問flywheel」交 flywheel 決定；PG REVOKE 擋住條件推論的推論交驗收者實測 |
