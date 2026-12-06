@@ -18,3 +18,7 @@
 - 測試：tests/test_t081_1*.py、test_t012*.py、test_http_auth*.py 共 85 passed；fly check --fast 通過。load 3.05。merge：已是最新（rc=0），無衝突
 - 新 OQ：T811V-2「analyst不含工具」缺空格。現有 tests/test_t081_1.py 第 69、72、79 行逐字比對現行訊息，修訊息會讓它們失敗，而該檔不在允許路徑，所以未修。建議預設：另派一張卡同時改訊息與那三行斷言
 - 備註：worktree 沒有 .venv，建了未追蹤的符號連結 .venv 以執行 fly（不提交）
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS
+
+- 繞過腳本重跑：四個工具全擋、三個使用者都有 config_warning；大小寫、空白、重複列、role 大小寫變形都無法繞過（role 載入時嚴格比對、工具以註冊名稱呼叫）；steward／business／無角色白名單行為不變；85 passed

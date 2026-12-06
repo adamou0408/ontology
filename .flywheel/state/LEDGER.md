@@ -141,3 +141,4 @@
 | 2026-12-06 | T-081-1 analyst 可提案 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7aa2864；資產：tests/test_t081_1.py |
 | 2026-12-06 | T-073 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-073-verifier/ |
 | 2026-12-06 | T-081-1b | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 825446a；tests/test_t081_1b.py |
+| 2026-12-06 | T-081-1b 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS |
