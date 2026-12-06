@@ -62,3 +62,4 @@
 | 2026-12-06 | T-043（產險發現的通用缺陷） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | e49d730；中文別名、snapshot_mode、跨 Source ratio_to 報錯；資產：tests/test_t043.py 22 例 |
 | 2026-12-06 | T-043 合併後回歸（五包） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | 1,446 個 compute；非預期差異 0；產險 unearned_premium 補 snapshot_mode；資產：examples/insurance/tools/semantic_regress.py、四包基準快照 |
 | 2026-12-06 | T-043 獨立驗收 | verifier（舊 session 派） | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES：T43V-1/2 中（存量推斷仍可靜默錯：非 time_field 事件日欄、同名日曆表），3–8 低；fly check 綠 8444 passed；資產：tests/test_t043_verify.py 42 例（10 xfail strict） |
+| 2026-12-06 | 舊 session 交接關閉 | lead（舊） | full | strong | 雲端 | S | 0 | 0 | 0 | T-044/T-046 後回歸：fly check 綠、四包 0 非預期差異；產險重答與 T-042 驗收 B 中止未完成，交新 session；資產：T-040 卡交接段 |
