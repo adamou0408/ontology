@@ -108,10 +108,6 @@ def _and(conds: list[exp.Expression]) -> exp.Expression:
 # ------------------------------------------------------------ 存量型時間欄的來源（T-043、T-048）
 
 SNAPSHOT_MODES = {"as_of": "end", "event": "event", "last": "last"}   # Metric.snapshot_mode → 內部算法名稱
-SNAPSHOT_HINT = ("snapshot_mode 可寫 as_of（時間欄是事件日、sql 用 :as_of 算期末存量）、"
-                 "event（依期間篩事件日，目前的餘額）或 last（時間欄是快照日，只取期間內最後一個）")
-
-
 SNAPSHOT_MODE_MEANINGS = {
     "as_of": "時間欄是事件日，sql 用 :as_of 篩出期末那天仍有效的對象（期末存量）",
     "event": "時間欄是事件日，依 period 篩事件日、取目前的狀態（不是期末那天的存量）",
@@ -120,22 +116,28 @@ SNAPSHOT_MODE_MEANINGS = {
 UNCERTAIN = "推斷不確定"
 
 
-def suggestion_tip(name: str | None, why: str) -> str:
-    """拒絕／擋下訊息裡的建議句（compute 與 governance 共用，T-056）。"""
-    if name:
-        return f"依 sql 看起來像 {name}，確認後請在指標寫 snapshot_mode: {name}"
-    if why.startswith(UNCERTAIN):
-        return f"依 sql {why}"
-    return f"依 sql 也推斷不出來（{why}）"
+SNAPSHOT_QUESTION = ("這張表一列代表一個事件（例如一筆交易、一次登記，發生後不再變），還是某天的狀態"
+                     "（例如每天或每月底記一次的餘額、名單）？是事件的話，sql 有沒有用 :as_of 篩出期末那天仍有效的對象"
+                     "（有＝as_of，沒有＝event）；是某天的狀態＝last")
+
+
+def no_suggestion_text(why: str = "") -> str:
+    """沒宣告 snapshot_mode 時的說明（compute 與 governance 共用）。D-122：不給任何單一建議、不顯示推斷值，
+    只列三種模式的意思與判斷問題，由人回答後宣告。why 只放「推斷不了／宣告本身有問題」的原因（例如 snapshot_field 指錯欄）。"""
+    out = ("系統不從 sql 推斷、也不給單一建議（D-122：從 sql 結構推取期末方式已多次被找到會算錯的寫法），請回答："
+           + SNAPSHOT_QUESTION + "。三種模式：" + "；".join(f"{k}＝{v}" for k, v in SNAPSHOT_MODE_MEANINGS.items())
+           + "。不確定時可以分別宣告後 compute，比對期末數字與手算是否相符")
+    return out + (f"（另外：{why}）" if why else "")
 
 
 def _cross_text(full: str, declared: str, d: dict) -> str:
-    """宣告與推斷值不同時的交叉警告：只在建議確定（白名單，D-117）時比對；推斷不出來、不確定都不警告。"""
-    name = d.get("mode")
+    """宣告與推斷不同時的交叉警告（D-122）：只在推斷確定（白名單，D-117）時比對；推斷不出來、不確定都不警告。
+    不顯示推斷值、不寫「建議改成 X」，只請人再確認。d 是內部推斷（_snapshot_inference），不是回應給人的建議。"""
+    name = d.get("inferred")
     if not name or name == declared or d.get("uncertain"):
         return ""
-    return (f"存量算法交叉檢查：{full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}；"
-            "以宣告為準，請確認宣告沒寫錯")
+    return (f"存量算法交叉檢查：{full} 宣告 snapshot_mode: {declared}，與依 sql 結構的推斷不一致；"
+            f"數字以宣告為準，請再確認：{SNAPSHOT_QUESTION}")
 
 
 _DEFAULT_SCHEMAS = {"public", "main", "dbo"}
@@ -726,11 +728,10 @@ class Computer:
         declared = getattr(mi.obj, "snapshot_mode", "") or ""
         if not declared and not mi.obj.snapshot_field:
             d = self.snapshot_suggestion(mi)
-            extra = ({"snapshot_mode_uncertain": True, "possible_snapshot_modes": d["options"]}
-                     if d["uncertain"] else {})
             raise ComputeError(f"指標 {mi.full} 是存量型（additivity: snapshot），沒有宣告 snapshot_mode；"
-                               f"存量算法以宣告為準、不靠推斷（D-104）。{suggestion_tip(d['mode'], d['why'])}；"
-                               f"{SNAPSHOT_HINT}", suggested_snapshot_mode=d["mode"], **extra)
+                               f"存量算法以宣告為準、不靠推斷（D-104）。{d['why']}",
+                               suggested_snapshot_mode=None, possible_snapshot_modes=d["options"],
+                               snapshot_question=SNAPSHOT_QUESTION)
         if not declared:   # 只宣告了實體快照表（snapshot_field）：時間欄就是快照日（T-022）
             # 也做交叉檢查（T53V-2）：推斷不看 snapshot_field，正確的快照表（複合主鍵含快照日）會推成 last，不誤報
             self._snap_cross[mi.full] = self._cross_check(mi, "last")
@@ -753,47 +754,44 @@ class Computer:
         return mode
 
     def _cross_check(self, mi: MetricInfo, declared: str) -> str:
-        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。只在建議確定時比對（D-117）；
-        不確定時在 applied 說明沒有比對、數字照宣告（D-119）。"""
-        d = self.snapshot_suggestion(mi)
+        """宣告與推斷不同時的警告文字（不改數字；推斷不出來或不確定時不警告，D-122）。推斷不確定時在 applied
+        說明沒有比對、數字照宣告（D-119；不顯示推斷值）。"""
+        d = self._snapshot_inference(mi)
         if d.get("uncertain"):
-            return (f"存量算法建議：{mi.full} 依 sql {UNCERTAIN}（{'；'.join(d['reasons'])}），不與宣告比對；"
+            return (f"存量算法推斷：{mi.full} 依 sql {UNCERTAIN}（{'；'.join(d['reasons'])}），不與宣告比對；"
                     f"數字照宣告的 {declared} 算")
         return _cross_text(mi.full, declared, d)
 
     def suggest_snapshot_mode(self, mi: MetricInfo) -> tuple[str | None, str]:
-        """從 sql 推斷存量算法，只當建議（D-104）：回傳（as_of／event／last 或 None, 推斷不出或不確定的原因）。
-        sql 有已知會推錯的結構時不給單一建議（None），原因以 UNCERTAIN 開頭，列出可能的模式（T-056）。"""
-        d = self.snapshot_suggestion(mi)
-        return (d["mode"], "") if d["mode"] else (None, d["why"])
+        """D-122：不再給單一建議，一律回傳（None, 三種模式的意思與判斷問題）。保留介面給舊呼叫。"""
+        return None, self.snapshot_suggestion(mi)["why"]
 
     def snapshot_suggestion(self, mi: MetricInfo) -> dict:
-        """建議的完整內容：mode（確定時才有）、inferred（推斷值，不論確不確定）、uncertain、reasons、options、why。
-        白名單（D-117、T-059）：只有已證明可靠的寫法給確定建議，其他一律「不確定」並列出三種模式的意思：
-        1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 sql（含 CTE、子查詢、LATERAL、UNION 分支）只出現一次
-           → 依 :as_of 有無給 as_of／event（表是複合主鍵、主鍵含這個日期欄時不算，見 3）
+        """回應給人的內容（D-122）：mode、inferred 一律 None（不給單一建議、不顯示推斷值）；options 是三種模式的意思，
+        question 是判斷問題，why 是完整說明（不推斷；指標本身載入出錯，例如 snapshot_field 指錯欄，由模組層的
+        snapshot_suggestion 附在最後）。
+        uncertain 恆為 True：系統不確定，由人回答。推斷只留在 _snapshot_inference，給交叉警告用。"""
+        return {"mode": None, "inferred": None, "uncertain": True, "reasons": [],
+                "options": dict(SNAPSHOT_MODE_MEANINGS), "question": SNAPSHOT_QUESTION, "why": no_suggestion_text()}
+
+    def _snapshot_inference(self, mi: MetricInfo) -> dict:
+        """內部推斷（只給交叉警告用，不放進回應）：inferred（as_of／event／last 或 None）、uncertain、reasons。
+        白名單（D-117、T-059）：只有下列寫法算「確定」，其他不確定（不確定就不做交叉比對）：
+        1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 sql 只出現一次 → 依 :as_of 有無給 as_of／event
         2. 時間欄完全不是實體欄（常數、generate_series 等函式表、VALUES）→ last
-        3. 宣告了 snapshot_field 的實體快照表（複合主鍵含這個日期欄，T-022），而且那張表只出現一次（其餘同 1）→ last；
-           沒宣告 snapshot_field 的複合主鍵表不確定（也可能是把事件日放進主鍵的事件表，T56V-3）。
-           snapshot_field 宣告在單欄主鍵的表上不算快照表，照規則 1 推斷，交叉檢查會提醒（T53V-2）
-        判斷只看語法樹結構（源頭種類、實體表出現次數），不看識別字文字。"""
+        3. 宣告了 snapshot_field 的實體快照表（複合主鍵含這個日期欄）只出現一次 → last
+        白名單仍有已知會推錯的寫法（view、累計視窗、未宣告的快照表、函式表讀事件表：T59V-1～4），所以它只用來提醒人再確認。
+        回傳 mode（推斷確定時才有）、inferred（推斷值，不論確不確定）、uncertain、reasons、why（推斷不出的原因）。"""
         try:
             internal, notes, misses = self._infer_snapshot_full(mi)
         except ComputeError as e:
-            return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "options": {}, "why": str(e)}
+            return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "why": str(e)}
         name = {v: k for k, v in SNAPSHOT_MODES.items()}[internal]
         if not misses:
-            return {"mode": name, "inferred": name, "uncertain": False, "reasons": [], "options": {}, "why": ""}
+            return {"mode": name, "inferred": name, "uncertain": False, "reasons": [], "why": ""}
         reasons = list(dict.fromkeys(misses + notes))
-        options = dict(SNAPSHOT_MODE_MEANINGS)
-        why = (f"{UNCERTAIN}（{'；'.join(reasons)}）。依 sql 的推斷是 {name}，但這個寫法不在已證明可靠的範圍"
-               "（時間欄只取自 time_field 的表且那張表在 sql 只出現一次；或時間欄是常數、generate_series、VALUES；"
-               "或宣告了 snapshot_field 的快照表只出現一次），不能直接照用；可能的模式："
-               + "；".join(f"{k}＝{v}" for k, v in options.items())
-               + "。自我 JOIN 若只是取別的欄位（例如前約）、或 UNION 的是平行的事件表，多半是 as_of／event；"
-               "時間欄是日曆、月底或快照表的日期則是 last。請依指標的實際語意選一個宣告"
-               "（可以分別宣告後 compute，比對期末數字與手算是否相符）")
-        return {"mode": None, "inferred": name, "uncertain": True, "reasons": reasons, "options": options, "why": why}
+        return {"mode": None, "inferred": name, "uncertain": True, "reasons": reasons,
+                "why": f"{UNCERTAIN}（{'；'.join(reasons)}）"}
 
     def _infer_snapshot_mode(self, mi: MetricInfo) -> str:
         return self._infer_snapshot_full(mi)[0]
@@ -1750,25 +1748,28 @@ def jsonable_params(params: dict) -> dict:
 
 
 def snapshot_suggestion(store, full: str, today: str | None = None) -> dict:
-    """草稿或核可的存量指標：建議的完整內容（見 Computer.snapshot_suggestion；遷移工具用，T-056）。"""
+    """草稿或核可的存量指標：回應給人的內容（見 Computer.snapshot_suggestion；D-122 起不給單一建議）。"""
     try:
         c = Computer(store, store.package_of(full), today=today, restricted=False)
         return c.snapshot_suggestion(c.metric(full, drafts=True))
     except Exception as e:  # noqa: BLE001
         why = str(e) if isinstance(e, ComputeError) else f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
-        return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "options": {}, "why": why}
+        return {"mode": None, "inferred": None, "uncertain": True, "reasons": [], "options": dict(SNAPSHOT_MODE_MEANINGS),
+                "question": SNAPSHOT_QUESTION, "why": no_suggestion_text(why)}
+
+
+def snapshot_inference(store, full: str, today: str | None = None) -> dict:
+    """內部推斷（交叉警告用，不放進回應；見 Computer._snapshot_inference）。"""
+    try:
+        c = Computer(store, store.package_of(full), today=today, restricted=False)
+        return c._snapshot_inference(c.metric(full, drafts=True))
+    except Exception as e:  # noqa: BLE001
+        return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "why": str(e)}
 
 
 def suggest_snapshot_mode(store, full: str, today: str | None = None) -> tuple[str | None, str]:
-    """草稿或核可的存量指標：依 sql 推斷的 snapshot_mode 建議（as_of／event／last 或 None, 原因）。
-    propose／update／approve 擋「沒宣告」時附上（D-104、T-053）；不連線、不計算。"""
-    try:
-        c = Computer(store, store.package_of(full), today=today, restricted=False)
-        return c.suggest_snapshot_mode(c.metric(full, drafts=True))
-    except ComputeError as e:
-        return None, str(e)
-    except Exception as e:  # noqa: BLE001  建議失敗不影響擋下本身
-        return None, f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+    """D-122：不給單一建議。propose／update／approve 擋「沒宣告」時附上三種模式的意思與判斷問題；不連線、不計算。"""
+    return None, snapshot_suggestion(store, full, today)["why"]
 
 
 def snapshot_cross_warnings(store) -> list[str]:
@@ -1779,7 +1780,7 @@ def snapshot_cross_warnings(store) -> list[str]:
         if (obj.kind != "metric" or obj.additivity != "snapshot" or obj.status != "approved"
                 or not (obj.snapshot_mode or obj.snapshot_field)):   # snapshot_field＝宣告 last，也比對（T53V-2）
             continue
-        msg = _cross_text(full, obj.snapshot_mode or "last", snapshot_suggestion(store, full))
+        msg = _cross_text(full, obj.snapshot_mode or "last", snapshot_inference(store, full))
         if msg:
             out.append(f"{full}：{msg}")
     return out

@@ -150,7 +150,7 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
     return True
 
 
-_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+_THOUSANDS = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$")   # 首組不能以 0 開頭（T57V-1：0,123 可能是小數逗號）
 
 
 def _num(v):

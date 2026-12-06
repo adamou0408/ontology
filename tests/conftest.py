@@ -33,8 +33,12 @@ def _src(fn) -> str:
         return ""
 
 
+_AUTO = pytest.StashKey[bool]()
+
+
 def pytest_collection_modifyitems(items):
-    """原始碼用到時鐘（或呼叫同檔裡用到時鐘的 helper）的測試，自動套 frozen_heap。"""
+    """原始碼用到時鐘（或呼叫同檔裡用到時鐘的 helper）的測試，在 item.stash 記旗標，由 _auto_frozen_heap 依旗標凍結。
+    不能在這裡 add_marker(usefixtures)：fixture 清單在建立 item 時就算好，之後加的 marker 不生效（T57V-2）。"""
     helpers: dict = {}   # module -> 用到時鐘的 module 層函式名稱
     for item in items:
         fn = getattr(item, "function", None)
@@ -47,4 +51,18 @@ def pytest_collection_modifyitems(items):
                             and not n.startswith("test_") and _CLOCK.search(_src(f))}
         src = _src(fn)
         if _CLOCK.search(src) or any(re.search(rf"\b{re.escape(n)}\(", src) for n in helpers[mod]):
-            item.add_marker(pytest.mark.usefixtures("frozen_heap"))
+            item.stash[_AUTO] = True
+
+
+@pytest.fixture(autouse=True)
+def _auto_frozen_heap(request):
+    """有旗標、而且沒有明確要 frozen_heap 的測試：在這裡凍結、結束一定解凍（失敗也一樣）。"""
+    if not request.node.stash.get(_AUTO, False) or "frozen_heap" in request.fixturenames:
+        yield
+        return
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()

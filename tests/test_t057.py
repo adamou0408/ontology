@@ -55,7 +55,8 @@ def test_frozen_heap_is_in_conftest():
 
 
 def test_frozen_heap_applied_to_timing_tests(request):
-    """用到時鐘的測試（含 *_verify.py、經 helper 的）都自動套 frozen_heap；沒用時鐘的不套。"""
+    """用到時鐘的測試（含 *_verify.py、經 helper 的）都有自動凍結旗標；沒用時鐘的沒有（T57V-2：改用 stash＋autouse）。"""
+    import conftest
     items = {i.nodeid.split("::")[1].split("[")[0]: i for i in request.session.items}
     picked = [i for i in request.session.items
               if i.nodeid.split("::")[1].split("[")[0] in ("test_redact_pii_long_string_fast", "test_length_limit_fast",
@@ -63,10 +64,20 @@ def test_frozen_heap_applied_to_timing_tests(request):
     if not picked:
         pytest.skip("這次沒有收集計時測試（只跑單檔）")
     for i in picked:
-        assert "frozen_heap" in i.fixturenames or any(m.name == "usefixtures" and "frozen_heap" in m.args
-                                                      for m in i.iter_markers())
-    assert not any(m.name == "usefixtures" and "frozen_heap" in m.args
-                   for m in items["test_proper_thousands_green"].iter_markers())
+        assert "frozen_heap" in i.fixturenames or i.stash.get(conftest._AUTO, False)
+    assert not items["test_proper_thousands_green"].stash.get(conftest._AUTO, False)
+
+
+def test_timing_test_actually_frozen():
+    """原始碼提到 perf_counter 的測試，執行中真的在凍結狀態（不只看 marker／旗標，T57V-2）。"""
+    import time
+    t = time.perf_counter()
+    assert gc.get_freeze_count() > 0
+    assert time.perf_counter() - t < 60
+
+
+def test_not_timing_not_frozen():
+    assert gc.get_freeze_count() == 0
 
 
 def test_frozen_heap_unfreezes_on_failure():

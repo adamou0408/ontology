@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from semantic_mcp import Store
-from semantic_mcp.compute import Computer, snapshot_cross_warnings, snapshot_suggestion, suggest_snapshot_mode
+from semantic_mcp.compute import Computer, snapshot_cross_warnings, snapshot_inference, suggest_snapshot_mode
 from test_store import write
 from test_t043 import META, OK, POLICY
 from test_t053_verify import MIGRATED, PACKAGES
@@ -125,8 +125,9 @@ def _q3(s):
 
 
 def _is_uncertain(d):
+    """內部推斷（D-122 起只給交叉警告用；回應給人的 snapshot_suggestion 一律沒有建議，見 test_t062）。"""
     assert d["mode"] is None and d["uncertain"] and d["reasons"], d
-    assert set(d["options"]) == {"as_of", "event", "last"} and "看起來像" not in d["why"]
+    assert "看起來像" not in d["why"]
 
 
 COMBOS = [("zh", "sqlite"), ("en", "sqlite"), ("zh", "postgres"), ("en", "postgres")]
@@ -160,7 +161,7 @@ def test_t56v_cases_now_uncertain(tmp_path, dev, name, sql, lang, dialect, kw):
         s = _ascii(tmp_path, url, sql, dialect=dialect)
     else:
         s = pkg53(tmp_path, sql, url, dialect=dialect, extra_tables=[ENDO] if kw.get("endo") else ())
-    _is_uncertain(snapshot_suggestion(s, "s.inforce"))
+    _is_uncertain(snapshot_inference(s, "s.inforce"))
     assert suggest_snapshot_mode(s, "s.inforce")[0] is None
 
 
@@ -173,7 +174,7 @@ def test_package_metrics_whitelist_results():
         s = Store(ROOT / rel)
         for full, o in sorted(s.of_kind("metric").items()):
             if o.additivity == "snapshot":
-                d = snapshot_suggestion(s, full)
+                d = snapshot_inference(s, full)
                 got[full] = ("uncertain" if d["uncertain"] else d["mode"])
     assert set(got) == set(MIGRATED) and len(got) == 15
     assert got == {**MIGRATED, "insurance.unearned_premium": None}
@@ -186,7 +187,7 @@ def test_t56v4_flagged_stay_uncertain(tmp_path, dev, name, sql, want):
     """續保自我 JOIN（保單出現 2 次）、CTE 內 UNION 平行事件表（時間欄也來自團險）、COALESCE 同表另一欄（也來自終止日）：
     都不在白名單 → 不確定；照 as_of 宣告仍算出手算答案、沒有交叉警告。"""
     from test_t056_verify import _store
-    d = snapshot_suggestion(_store(tmp_path / "a", sql), "s.inforce")
+    d = snapshot_inference(_store(tmp_path / "a", sql), "s.inforce")
     _is_uncertain(d)
     assert d["inferred"] == "as_of"
     s = _store(tmp_path / "b", sql, snapshot_mode="as_of")
@@ -201,7 +202,7 @@ def test_t56v_normal_shapes_by_whitelist(tmp_path, dev, name, sql, want):
     """T-056 驗收的 6 種正常寫法：4 種在白名單內（確定且正確）；EXISTS 讀同表（保單出現 2 次）、
     頂層 UNION 平行事件表（時間欄也來自團險）不在白名單 → 不確定，推斷值仍是原本的建議。"""
     from test_t056_verify import _store
-    d = snapshot_suggestion(_store(tmp_path, sql), "s.inforce")
+    d = snapshot_inference(_store(tmp_path, sql), "s.inforce")
     if name in WHITE_CERTAIN:
         assert d["mode"] == want and not d["uncertain"], d
     else:
@@ -249,7 +250,7 @@ def _own(sql, dialect):
 @pytest.mark.parametrize("lang,dialect", COMBOS, ids=CIDS)
 @pytest.mark.parametrize("name,sql,good,want,kw", OWN, ids=[c[0] for c in OWN])
 def test_own_shapes_uncertain(tmp_path, dev, name, sql, good, want, kw, lang, dialect):
-    d = snapshot_suggestion(_mk(tmp_path, lang, dialect, _own(sql, dialect), **kw), "s.inforce")
+    d = snapshot_inference(_mk(tmp_path, lang, dialect, _own(sql, dialect), **kw), "s.inforce")
     _is_uncertain(d)
     assert d["inferred"] == good    # 這 12 種的舊推斷剛好都對，但結構不在白名單，一樣不給確定建議
 
@@ -291,7 +292,7 @@ CERTAIN = [
 @pytest.mark.parametrize("lang,dialect", COMBOS, ids=CIDS)
 @pytest.mark.parametrize("name,sql,want,kw", CERTAIN, ids=[c[0] for c in CERTAIN])
 def test_whitelist_certain(tmp_path, dev, name, sql, want, kw, lang, dialect):
-    d = snapshot_suggestion(_mk(tmp_path, lang, dialect, sql, **kw), "s.inforce")
+    d = snapshot_inference(_mk(tmp_path, lang, dialect, sql, **kw), "s.inforce")
     assert d["mode"] == want and not d["uncertain"], d
 
 
@@ -299,7 +300,7 @@ def test_generate_series_pg_certain_last(tmp_path, dev):
     for lang in ("zh", "en"):
         sql = ("SELECT g.d::date AS 簽單日, p.保單號碼 FROM generate_series(DATE '2026-07-31', DATE '2026-09-30', "
                "INTERVAL '1 month') AS g(d) JOIN 保單 p ON p.簽單日 <= g.d")
-        d = snapshot_suggestion(_mk(tmp_path, lang, "postgres", sql), "s.inforce")
+        d = snapshot_inference(_mk(tmp_path, lang, "postgres", sql), "s.inforce")
         assert d["mode"] == "last" and not d["uncertain"], d
 
 
@@ -307,22 +308,22 @@ def test_generate_series_pg_certain_last(tmp_path, dev):
 def test_snapshot_table_same_table_twice_is_uncertain(tmp_path, dev, lang, dialect):
     """規則 3 也要求快照表只出現一次。"""
     sql = ("SELECT s.簽單日, s.保單號碼 FROM 月快照 s WHERE s.簽單日 = (SELECT MAX(簽單日) FROM 月快照)")
-    _is_uncertain(snapshot_suggestion(_mk(tmp_path, lang, dialect, sql, on_snap=True, snapshot_field="snap_sdt"),
-                                      "s.inforce"))
+    _is_uncertain(snapshot_inference(_mk(tmp_path, lang, dialect, sql, on_snap=True, snapshot_field="snap_sdt"),
+                                     "s.inforce"))
 
 
 @pytest.mark.parametrize("lang,dialect", COMBOS, ids=CIDS)
 def test_identifier_text_does_not_matter(tmp_path, dev, lang, dialect):
     """同一個結構，表名換成看起來像快照的名字（日曆、snapshot），結果只看結構。"""
     sql = f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"
-    a = snapshot_suggestion(_mk(tmp_path, lang, dialect, sql), "s.inforce")
+    a = snapshot_inference(_mk(tmp_path, lang, dialect, sql), "s.inforce")
     root = tmp_path / "renamed"
     _pkg(root, DUMMY_PG if dialect == "postgres" else "sqlite:///x.db", sql, lang=lang, dialect=dialect)
     for p in (root / "s/tables/pol.yaml", root / "s/metrics/inforce.yaml"):
         txt = p.read_text(encoding="utf-8").replace(tr("保單", lang) + "\n", "snapshot_cal\n")
         txt = txt.replace("FROM " + tr("保單", lang), "FROM snapshot_cal")
         p.write_text(txt, encoding="utf-8")
-    b = snapshot_suggestion(Store(root), "s.inforce")
+    b = snapshot_inference(Store(root), "s.inforce")
     assert "snapshot_cal" in (root / "s/tables/pol.yaml").read_text(encoding="utf-8")
     assert a["mode"] == b["mode"] == "as_of" and not b["uncertain"], (a, b)
 
@@ -337,14 +338,14 @@ def test_cross_warning_only_when_certain(tmp_path, dev):
     # 確定（W1）：宣告 last 與確定的 as_of 不同 → 警告
     s = _mk(tmp_path, "zh", "sqlite", CERTAIN[0][1], snapshot_mode="last")
     ws = snapshot_cross_warnings(s)
-    assert len(ws) == 1 and "看起來像 as_of" in ws[0] and "不確定" not in ws[0]
+    assert len(ws) == 1 and "請再確認" in ws[0] and "看起來像" not in ws[0] and "不確定" not in ws[0]   # D-122
 
 
 def test_snapshot_field_on_event_table_still_warns(tmp_path, dev):
     """snapshot_field 宣告在單欄主鍵的事件表：不算規則 3，照規則 1 確定是 as_of → 與宣告的 last 不同 → 警告。"""
     s = _mk(tmp_path, "en", "sqlite", CERTAIN[0][1], snapshot_field="pol_sdt")
     ws = snapshot_cross_warnings(s)
-    assert len(ws) == 1 and "看起來像 as_of" in ws[0]
+    assert len(ws) == 1 and "請再確認" in ws[0] and "看起來像" not in ws[0]   # D-122
 
 
 def test_snapshot_field_on_snapshot_table_no_warning(tmp_path, dev):

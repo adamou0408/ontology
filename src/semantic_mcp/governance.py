@@ -502,12 +502,9 @@ class Governance:
         # snapshot_mode 的宣告錯誤（載入時只是 warning）：存檔的物件本身有就擋下，不等到 compute 才失敗（T43V-5）
         for f in sorted(focus & set(cand.objects)):
             for m in snapshot_mode_problems(cand.objects[f], cand.dialect_of(f)):
-                if m.startswith(SNAPSHOT_MODE_MISSING):   # 沒宣告：附上依 sql 推斷的建議（只當建議，D-104）
-                    from .compute import UNCERTAIN, suggest_snapshot_mode
-                    name, why = suggest_snapshot_mode(cand, f)
-                    m += (f"。依 sql 看起來像 {name}，確認後請寫 snapshot_mode: {name}" if name
-                          else f"。依 sql {why}" if why.startswith(UNCERTAIN)   # 已知會推錯的結構：不給單一建議（T-056）
-                          else f"。依 sql 也推斷不出來（{why}），請依實際算法宣告")
+                if m.startswith(SNAPSHOT_MODE_MISSING):   # 沒宣告：不給單一建議，列三種模式與判斷問題（D-122）
+                    from .compute import snapshot_suggestion
+                    m += "。" + snapshot_suggestion(cand, f)["why"]
                 new.append(f"{f}：{m}")
         if not new:
             new += [str(p) for p in check_sql(cand, only=focus & set(cand.objects))]

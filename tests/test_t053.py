@@ -9,7 +9,8 @@ import pytest
 
 from semantic_mcp import Store
 from semantic_mcp.check import main as check_main
-from semantic_mcp.compute import Computer, ComputeError, snapshot_cross_warnings, suggest_snapshot_mode
+from semantic_mcp.compute import (SNAPSHOT_QUESTION, Computer, ComputeError, snapshot_cross_warnings, snapshot_inference,
+                                  suggest_snapshot_mode)
 from semantic_mcp.governance import Governance
 from test_store import write
 from test_t043 import INFORCE, META, OK, POLICY, _db
@@ -70,8 +71,10 @@ def _refused(s):
 def test_undeclared_compute_refuses_with_suggestion(tmp_path, dev):
     s = _sqlite(tmp_path, f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}")
     q = _refused(s)
-    assert "看起來像 as_of" in q["error"] and "snapshot_mode: as_of" in q["error"]
-    assert q.get("suggested_snapshot_mode") == "as_of"
+    # D-122：不給單一建議，列三種模式的意思與判斷問題
+    assert "看起來像" not in q["error"] and "snapshot_mode: as_of" not in q["error"]
+    assert SNAPSHOT_QUESTION in q["error"] and all(m in q["error"] for m in ("as_of＝", "event＝", "last＝"))
+    assert q.get("suggested_snapshot_mode") is None and set(q["possible_snapshot_modes"]) == {"as_of", "event", "last"}
     # 沒給 period（隱含 ..今天）也一樣拒絕，不靜默推斷
     q2 = Computer(s, "s", today="2026-12-01").compute("inforce")
     assert "rows" not in q2 and "snapshot_mode" in q2["error"]
@@ -80,10 +83,12 @@ def test_undeclared_compute_refuses_with_suggestion(tmp_path, dev):
 def test_undeclared_suggestion_last_and_unknown(tmp_path, dev):
     s = _sqlite(tmp_path, "WITH m AS (SELECT '2026-09-30' AS d) SELECT m.d AS 簽單日, p.保單號碼 FROM m JOIN 保單 p "
                           "ON p.簽單日 <= m.d")
-    assert "看起來像 last" in _refused(s)["error"]
+    q1 = _refused(s)
+    assert "看起來像" not in q1["error"] and SNAPSHOT_QUESTION in q1["error"]          # D-122
+    assert q1.get("suggested_snapshot_mode") is None
     s2 = _sqlite(tmp_path, "SELECT 批改生效日 AS 簽單日, 單號 AS 保單號碼 FROM 批改 WHERE 批改生效日 <= :as_of")
     q = _refused(s2)
-    assert "推斷不出來" in q["error"] and q.get("suggested_snapshot_mode") is None
+    assert SNAPSHOT_QUESTION in q["error"] and q.get("suggested_snapshot_mode") is None
 
 
 def test_undeclared_load_warning(tmp_path, dev):
@@ -107,7 +112,8 @@ def test_propose_undeclared_rejected_with_suggestion(tmp_path, dev):
     g = Governance(_gov_pkg(tmp_path), "s", user="builder")
     res = g.propose("metric", "inforce", _metric(f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"))
     assert res.get("ok") is False, res
-    assert any("沒有宣告 snapshot_mode" in e and "看起來像 as_of" in e for e in res["errors"]), res
+    assert any("沒有宣告 snapshot_mode" in e and SNAPSHOT_QUESTION in e and "看起來像" not in e
+               for e in res["errors"]), res   # D-122：不給單一建議
     assert not (tmp_path / "sem/s/metrics/inforce.yaml").exists()
     assert g.propose("metric", "inforce", _metric(f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}",
                                                   snapshot_mode="as_of")).get("ok")
@@ -124,12 +130,15 @@ def test_update_cannot_remove_declaration(tmp_path, dev):
                                             "name": "簽單數"})
     assert res2.get("ok"), res2
     res3 = g.update("flow", {"additivity": "snapshot"})
-    assert res3.get("ok") is False and any("看起來像" in e for e in res3["errors"]), res3
+    assert res3.get("ok") is False and any(SNAPSHOT_QUESTION in e for e in res3["errors"]), res3   # D-122
+    assert not any("看起來像" in e for e in res3["errors"])
 
 
 def test_suggest_works_for_draft_metric(tmp_path, dev):
     s = _sqlite(tmp_path, f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}", status="draft")
-    assert suggest_snapshot_mode(s, "s.inforce") == ("as_of", "")
+    name, why = suggest_snapshot_mode(s, "s.inforce")
+    assert name is None and SNAPSHOT_QUESTION in why                    # D-122：草稿也不給建議
+    assert snapshot_inference(s, "s.inforce")["mode"] == "as_of"         # 推斷只留給交叉警告
 
 
 # ====================================================================== 3. 有宣告：以宣告為準；不同時交叉警告
@@ -281,5 +290,6 @@ def test_policy_script_unchanged():
     ("SELECT 批改生效日 AS 簽單日, 單號 AS 保單號碼 FROM 批改 WHERE 批改生效日 <= :as_of", None),
 ])
 def test_suggestion_table(tmp_path, dev, sql, want):
-    s = _sqlite(tmp_path, sql, snapshot_mode="last")   # 建議與宣告無關
-    assert suggest_snapshot_mode(s, "s.inforce")[0] == want
+    s = _sqlite(tmp_path, sql, snapshot_mode="last")   # 推斷與宣告無關
+    assert suggest_snapshot_mode(s, "s.inforce")[0] is None            # D-122：回應不給建議
+    assert snapshot_inference(s, "s.inforce")["mode"] == want          # 內部推斷（交叉警告用）不變

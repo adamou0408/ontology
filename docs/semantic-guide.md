@@ -201,31 +201,31 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     寫了 `snapshot_field` 就等於宣告 `snapshot_mode: last`，不必再寫。`snapshot_field` 只能配 `additivity: snapshot`。
   - **存量型必須宣告算法 `snapshot_mode`**（D-104、T-053；沒寫 `snapshot_field` 時）：`as_of`＝時間欄是事件日、SQL 用
     `:as_of` 算期末存量（期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，
-    只取期間內最後一個。**以宣告為準**：沒寫時 compute 拒絕，propose／update／approve 也擋下，錯誤訊息附上
-    「依 sql 看起來像 last，確認後請寫 snapshot_mode: last」這類建議。草稿沒宣告：`fly check` 列為 warning；
-    **已核可**的沒宣告：`fly check`（`semantic_mcp check`）列為錯誤、紅燈（D-112），Store 載入仍只是 warning。
-    建議來自從 SQL 推斷（沿輸出的時間欄往回追 UNION、子查詢、CTE、改名），但每輪驗收都找到新的推錯寫法（T-043～T-056），
-    所以**只當建議，不拿來算**，而且**只有白名單內的寫法才給確定的建議**（D-117、T-059；只看語法樹結構，不看表名、欄名）：
-    1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 SQL（含所有 CTE、子查詢、LATERAL、UNION 分支、EXISTS、IN）
-       只出現一次 → 有 `:as_of` 建議 `as_of`，沒有建議 `event`；
-    2. 時間欄完全不是實體欄（常數、`generate_series`、`VALUES`）→ `last`；
-    3. 宣告了 `snapshot_field` 的實體快照表（複合主鍵含快照日）而且只出現一次 → `last`。
-    其他一律標「推斷不確定」（自我 JOIN、同表出現在子查詢或 EXISTS、頂層 UNION 另一張表、時間欄混了別的欄、
-    沒宣告 `snapshot_field` 的複合主鍵表……即使舊推斷剛好對也一樣），不給單一模式（回應 `suggested_snapshot_mode` 是空的，
-    `snapshot_mode_uncertain: true`），改列出三種模式各自的意思，請依語意自己選；可以分別宣告後 compute，比對期末數字與手算。
-    有宣告而**確定的**建議不同時，compute 的 `applied` 與 `fly check` 會出「存量算法交叉檢查：宣告 …，但依 sql 推斷看起來像 …」
-    警告，數字仍照宣告算；不確定或推斷不出來時不警告；只寫 `snapshot_field` 的（＝宣告 last）也一樣比對（T-056）：
-    寫在單欄主鍵的事件表上不算規則 3，會依規則 1 提醒。
-    注意：宣告與一個**推錯**的推斷相同時不會有警告，交叉檢查只是安全網。`applied` 會寫「存量算法：… 用 as_of（snapshot_mode 宣告）」。
+    只取期間內最後一個。**以宣告為準**：沒寫時 compute 拒絕，propose／update／approve 也擋下。草稿沒宣告：`fly check`
+    列為 warning；**已核可**的沒宣告：`fly check`（`semantic_mcp check`）列為錯誤、紅燈（D-112），Store 載入仍只是 warning。
+    **系統不給任何單一建議**（D-122、T-062）：從 SQL 結構推「取期末方式」連續五輪驗收（T-043～T-059）都找到會算錯的寫法，
+    連白名單也一樣（view 或備份表藏自我 JOIN、依日期累計的視窗函式、沒宣告的快照表或總額表、函式表讀事件表），
+    所以拒絕訊息只列三種模式的意思與判斷問題，由人回答後宣告（回應的 `suggested_snapshot_mode` 一律是空的，
+    `possible_snapshot_modes` 是三種模式的意思，`snapshot_question` 是判斷問題）：
+    > 這張表一列代表一個事件（例如一筆交易、一次登記，發生後不再變），還是某天的狀態（例如每天或每月底記一次的餘額、名單）？
+    > 是事件的話，SQL 有沒有用 `:as_of` 篩出期末那天仍有效的對象（有＝`as_of`，沒有＝`event`）；是某天的狀態＝`last`。
+    不確定時可以分別宣告後 compute，比對期末數字與手算。
+    **交叉警告**（只是安全網）：系統內部仍從 SQL 推斷，只用來和宣告比對，不顯示推斷值。推斷只在白名單內的寫法算「確定」
+    （只看語法樹結構，不看表名、欄名）：1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 SQL 只出現一次；
+    2. 時間欄完全不是實體欄（常數、`generate_series`、`VALUES`）；3. 宣告了 `snapshot_field` 的實體快照表只出現一次。
+    確定的推斷與宣告不同時，compute 的 `applied` 與 `fly check` 會出「存量算法交叉檢查：… 與依 sql 結構的推斷不一致；
+    數字以宣告為準，請再確認：…」，數字照宣告算；推斷不確定或推斷不出時不警告（`applied` 只註明沒有比對）。
+    只寫 `snapshot_field` 的（＝宣告 last）也一樣比對。白名單內仍有已知會推錯的寫法（上面四類），所以**宣告與推斷相同
+    不代表宣告是對的**，警告也可能是誤報；判斷以人回答上面的問題為準。`applied` 會寫「存量算法：… 用 as_of（snapshot_mode 宣告）」。
     `as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x` 都不算）；寫了 `snapshot_field` 只能配 `last`；
     只能配 `additivity: snapshot`。這些宣告錯誤在 propose／update／approve 時就擋下，`fly check` 列為 warning（T-048）。
     既有語意包升級：
     1. 先跑 `examples/insurance/tools/semantic_regress.py` 拍快照。
-    2. `python3 eval/tools/snapshot_mode_migrate.py` 印出每個沒宣告的存量指標與建議（預設只印，不寫入）。
-    3. **逐一讀 SQL 確認語意**：時間欄是事件日還是快照日、期末要的是哪個數字；能手算的拿一個期間手算對照。
-       標「推斷不確定」的指標工具不會寫入，請人依語意自己宣告。
-    4. 確認後才用 `--apply`（或自己經 update＋approve）寫入，再比對快照。
-    **回歸 0 差異只證明數字與舊推斷一致，不證明舊推斷是對的**：舊推斷錯的話，0 差異等於把錯的數字固定下來，
+    2. `python3 eval/tools/snapshot_mode_migrate.py` 列出每個沒宣告的存量指標與判斷問題（預設只印，不寫入；不推斷、不建議）。
+    3. **逐一讀 SQL 回答判斷問題**：這張表一列是事件還是某天的狀態、期末要的是哪個數字；能手算的拿一個期間手算對照。
+    4. 把答案寫成對照檔（YAML 或 JSON，`指標全名: as_of／event／last`），用 `--apply 對照檔` 經 update＋approve 寫入，
+       再比對快照。沒給對照檔時 `--apply` 拒絕；對照檔沒列的指標不寫入。
+    **回歸 0 差異只證明數字與舊算法一致，不證明舊算法是對的**：舊的錯的話，0 差異等於把錯的數字固定下來，
     所以第 3 步的人工確認不能省（T-053 對 5 個語意包 15 個存量指標遷移時，驗收逐一讀過 SQL 確認語意）。
     ```yaml
     additivity: snapshot
@@ -407,7 +407,7 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   但列內依欄位順序、配對不能拆開（`北 / 80 / 南 / 120` 判紅）。個數切不整齊就判紅。
   多列容差內可能有多種配法時採一對一最大配對（T-057），不會因寫的順序誤判。
 - gold 值是文字時用字串比（只去頭尾空白）：代碼 `'007'` 要寫 `'007'`，寫 `7` 判紅；gold 是數字時 expect 才當數字比
-  （可寫千分位、科學記號）。千分位逗號必須在正確位置（`1,234`、`1,234,567.8`），`12,34`、`12,5`（小數逗號）、`1_234` 一律判紅。
+  （可寫千分位、科學記號）。千分位逗號必須在正確位置（`1,234`、`1,234,567.8`），`12,34`、`12,5`（小數逗號）、`1_234` 一律判紅；第一組不能以 0 開頭（`0,123` 可能是小數逗號，判紅，T-062）。
 - expect 寫 gold **原始輸出**的值，不寫格式化後的樣子：
 
   | gold 的值 | expect 寫法 |

@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from semantic_mcp import Store
-from semantic_mcp.compute import Computer, snapshot_cross_warnings, snapshot_suggestion
+from semantic_mcp.compute import Computer, snapshot_cross_warnings, snapshot_inference, snapshot_suggestion
 from semantic_mcp.evaluation import _expect_same, expect_problem
 from test_store import write
 from test_t043 import META, OK
@@ -62,8 +62,6 @@ def test_text_gold_with_comma_compares_as_text():
     assert _red("1234", [("1,234",)])
 
 
-@pytest.mark.xfail(strict=True, reason="T57V-1（低）：千分位正則 \\d{1,3} 允許首組是 0／00／000，"
-                                       "'0,123'（歐式小數逗號 0.123）、'00,123' 被當成 123")
 @pytest.mark.parametrize("expect", ["0,123", "00,123", "000,123"])
 def test_leading_zero_group_not_thousands(expect):
     assert _red(expect, [(123,)])
@@ -127,15 +125,15 @@ T57V2 = ("T57V-2：conftest 在 pytest_collection_modifyitems 才 add_marker(use
          "這時 fixture 清單已經算好，marker 不生效：自動套的 503 個計時測試實際都沒有凍結（只有明確要 fixture 的 2 個有）")
 
 
-@pytest.mark.xfail(strict=True, reason=T57V2)
 def test_auto_marked_measurement_is_frozen():
     """這個測試原始碼提到 perf_counter → conftest 會加 marker；實際執行時應該在凍結狀態（凍結數 > 0）。"""
     assert gc.get_freeze_count() > 0
 
 
 def test_auto_marked_has_marker_but_not_fixture(request):
-    """現況記錄（T57V-2）：perf_counter 出現在原始碼 → 有 usefixtures marker，但 fixture 清單裡沒有 frozen_heap。"""
-    assert any(m.name == "usefixtures" and "frozen_heap" in m.args for m in request.node.iter_markers())
+    """現況記錄（T57V-2 已修，T-062）：perf_counter 出現在原始碼 → hook 在 item.stash 記旗標，由 autouse fixture 凍結。"""
+    import conftest
+    assert request.node.stash.get(conftest._AUTO, False)
     assert "frozen_heap" not in request.node.fixturenames
 
 
@@ -153,6 +151,8 @@ def test_explicit_frozen_heap_restored_afterwards():
 
 
 def test_not_marked_without_clock(request):
+    import conftest
+    assert not request.node.stash.get(conftest._AUTO, False)
     assert "frozen_heap" not in request.node.fixturenames
     assert not any(m.name == "usefixtures" and "frozen_heap" in m.args for m in request.node.iter_markers())
 
@@ -200,7 +200,6 @@ def test_child_unfreeze_after_failing_test(child_run):
     assert "1 failed, 3 passed" in out and "boom" in out, out[-2000:]
 
 
-@pytest.mark.xfail(strict=True, reason=T57V2)
 def test_child_helper_auto_frozen(child_run):
     """經同檔 helper 用到時鐘的測試：conftest 加了 marker，但執行時沒有凍結。"""
     _, d = child_run
@@ -352,8 +351,7 @@ PARAMS = []
 for _c in CASES:
     for _d in _dialects(_c[1]):
         for _lang in ("zh", "en"):
-            _marks = ([pytest.mark.xfail(strict=True, reason=BUG_REASON[_c[0][:3]])] if _c[5] == "bug" else [])
-            PARAMS.append(pytest.param(*_c, _d, _lang, id=f"{_c[0]}-{_d}-{_lang}", marks=_marks))
+            PARAMS.append(pytest.param(*_c, _d, _lang, id=f"{_c[0]}-{_d}-{_lang}"))   # T59V-1～4：D-122 後沒有建議而通過
 PARAMS_NOMARK = [pytest.param(*p.values, id=p.id) for p in PARAMS]
 
 
@@ -441,14 +439,18 @@ def test_never_certain_and_wrong(tmp_path, request, dev, name, sql, cfg, good, w
 
 @pytest.mark.parametrize("name,sql,cfg,good,want,cls,dialect,lang", PARAMS_NOMARK)
 def test_classification_recorded(tmp_path, request, dev, name, sql, cfg, good, want, cls, dialect, lang):
-    """現況記錄：ok＝確定且等於正確模式；unc＝不確定或推斷不出；bug＝確定但不等於正確模式（修好後改成不確定或正確）。"""
-    d = snapshot_suggestion(_mk(tmp_path, request, dialect, lang, sql, cfg), "s.inforce")
+    """D-122（T-062）：回應一律沒有單一建議、不給推斷值。內部推斷（只給交叉警告用）的現況記錄：
+    ok＝確定且等於正確模式；unc＝不確定或推斷不出；bug＝確定但不等於正確模式（交叉警告會請人再確認）。"""
+    s = _mk(tmp_path, request, dialect, lang, sql, cfg)
+    d = snapshot_suggestion(s, "s.inforce")
+    assert d["mode"] is None and d["inferred"] is None, d
+    i = snapshot_inference(s, "s.inforce")
     if cls == "ok":
-        assert d["mode"] == good and not d["uncertain"], d
+        assert i["inferred"] == good and not i["uncertain"], i
     elif cls == "unc":
-        assert d["mode"] is None, d
+        assert i["inferred"] is None or i["uncertain"], i
     else:
-        assert d["mode"] not in (None, good) and not d["uncertain"], d
+        assert i["inferred"] not in (None, good) and not i["uncertain"], i
 
 
 # ====================================================================== T-059 規則 3（snapshot_field）
@@ -461,7 +463,9 @@ CFG["snapc"] = ("月快照", ["簽單日", "保單號碼"], "簽單日", "保單
 def test_rule3_declared_snapshot_field_certain_last(tmp_path, request, dev, dialect, lang):
     s = _mk(tmp_path, request, dialect, lang, "SELECT 簽單日, 保單號碼 FROM 月快照", "snapc", snapshot_field="tf")
     d = snapshot_suggestion(s, "s.inforce")
-    assert d["mode"] == "last" and not d["uncertain"], d
+    assert d["mode"] is None, d                                   # D-122：沒有單一建議
+    i = snapshot_inference(s, "s.inforce")
+    assert i["inferred"] == "last" and not i["uncertain"], i      # 內部推斷（交叉警告用）
     assert _val(s) == [[2.0]] and snapshot_cross_warnings(s) == []
 
 
@@ -470,8 +474,10 @@ def test_rule3_declared_snapshot_field_certain_last(tmp_path, request, dev, dial
     "SELECT CAST(簽單日 AS TEXT) AS 簽單日, 保單號碼 FROM 月快照 UNION ALL SELECT 簽單日, 保單號碼 FROM 月快照 WHERE 1 = 0",
 ])
 def test_rule3_twice_uncertain(tmp_path, request, dev, sql):
-    d = snapshot_suggestion(_mk(tmp_path, request, SQ, "zh", sql, "snapc", snapshot_field="tf"), "s.inforce")
+    s = _mk(tmp_path, request, SQ, "zh", sql, "snapc", snapshot_field="tf")
+    d = snapshot_suggestion(s, "s.inforce")
     assert d["mode"] is None and d["uncertain"], d
+    assert snapshot_inference(s, "s.inforce")["uncertain"]
 
 
 def test_rule3_snapshot_field_must_equal_time_field(tmp_path, request, dev):
