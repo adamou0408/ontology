@@ -23,6 +23,7 @@ value_column: value
 aggregate: sum
 time_field: ar_date
 additivity: snapshot
+snapshot_mode: event
 uses:
 - ar_headers
 - confirmed_only

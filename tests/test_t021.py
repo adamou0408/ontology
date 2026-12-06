@@ -86,13 +86,14 @@ def _snap_db(tmp_path: Path):
     write(r, "s/metrics/balance.yaml", {
         "name": "餘額", "source": "db", "time_field": "ev_d", "uses": ["bal"], "additivity": "snapshot",
         "sql": "SELECT b.snap AS snapshot_date, b.cust, b.amt AS value FROM bal b WHERE b.snap <= :as_of",
-        "outputs": [{"column": "snapshot_date", "type": "ymd"}, {"column": "cust"}, {"column": "value"}], **meta})
+        "outputs": [{"column": "snapshot_date", "type": "ymd"}, {"column": "cust"}, {"column": "value"}],
+        "snapshot_mode": "last", **meta})   # T-053：存量型必須宣告（＝原本推斷值）
     # 事件日＋:as_of：期末那天的存量就是整個結果
     write(r, "s/metrics/recent.yaml", {
         "name": "近 60 天有事件的客戶", "source": "db", "time_field": "ev_d", "uses": ["ev"], "additivity": "snapshot",
         "aggregate": "count_distinct", "value_column": "cust",
         "sql": "SELECT e.d, e.cust FROM ev e WHERE e.d > date(:as_of, '-60 days') AND e.d <= :as_of",
-        "outputs": [{"column": "d", "type": "ymd"}, {"column": "cust"}], **meta})
+        "outputs": [{"column": "d", "type": "ymd"}, {"column": "cust"}], "snapshot_mode": "as_of", **meta})
     # 一般指標也用 :as_of：和存量型一起算時，兩個基準日要分開綁
     write(r, "s/metrics/ev_amt.yaml", {
         "name": "事件金額", "source": "db", "time_field": "ev_d", "uses": ["ev"],

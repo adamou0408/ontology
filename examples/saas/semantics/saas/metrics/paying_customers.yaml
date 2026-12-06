@@ -63,6 +63,7 @@ outputs:
 - column: customer_id
   type: account_id
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

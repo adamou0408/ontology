@@ -304,7 +304,7 @@ def snap(tmp_path, monkeypatch):
                                        "semantic_type": "ymd", **OK})
     write(r, "c/metrics/active.yaml", {
         "name": "活躍病人", "source": "db", "time_field": "visit_d", "uses": ["visits"], "value_column": "pt",
-        "aggregate": "count_distinct", "additivity": "snapshot",
+        "aggregate": "count_distinct", "additivity": "snapshot", "snapshot_mode": "as_of",   # T-053：宣告＝原本推斷值
         "sql": "SELECT v.pt, v.d FROM visits v WHERE v.d >= date(:as_of, 'start of month', '-6 months') "
                "AND v.d < date(:as_of, 'start of month')",
         "outputs": [{"column": "pt"}, {"column": "d", "type": "ymd"}],

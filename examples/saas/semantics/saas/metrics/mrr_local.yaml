@@ -72,6 +72,7 @@ outputs:
 - column: value
   description: 原幣金額（一般單位）
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

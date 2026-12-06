@@ -90,7 +90,7 @@ def test_snapshot_ratio_denominator_without_time_column_refused(tmp_path):
 
 
 def test_event_mode_implicit_note_says_all_event_rows(tmp_path):
-    s = _snap_table(tmp_path, {"time_field": "bal_snap"})
+    s = _snap_table(tmp_path, {"time_field": "bal_snap", "snapshot_mode": "event"})   # T-053：宣告＝原本推斷值
     write(s.root, "s/tables/bal.yaml", {"name": "月底餘額", "source": "db", "physical": "bal", "grain": "一筆",
                                         "keys": ["cust"], **OK})
     out = Computer(Store(s.root), "s", today="2026-12-01").compute("balance")
@@ -98,7 +98,8 @@ def test_event_mode_implicit_note_says_all_event_rows(tmp_path):
     assert any("所有事件日的列" in a for a in out["applied"]), out["applied"]
     # 快照日模式的說明不變
     (tmp_path / "b").mkdir()
-    last = Computer(_snap_table(tmp_path / "b", {"time_field": "bal_snap"}), "s", today="2026-12-01").compute("balance")
+    last = Computer(_snap_table(tmp_path / "b", {"time_field": "bal_snap", "snapshot_mode": "last"}), "s",   # T-053：宣告＝原本推斷值
+                    today="2026-12-01").compute("balance")
     assert rows(last) == [[13.0]] and any("不把各期相加" in a for a in last["applied"])
 
 

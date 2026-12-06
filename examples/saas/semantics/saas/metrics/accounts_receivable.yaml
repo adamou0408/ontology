@@ -65,6 +65,7 @@ outputs:
     − 到期台北日期的天數）
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - invoices
 - credit_notes

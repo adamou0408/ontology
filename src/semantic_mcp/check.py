@@ -144,7 +144,9 @@ def main(root: Path, eval_file: Path | None) -> int:
         problems += ep
     for p in problems:
         print("✗", p)
-    for w in [*store.warnings(), *draft_rule_problems(store), *date_literal_warnings(store)]:
+    from .compute import snapshot_cross_warnings   # 存量算法宣告與推斷不同（T-053）
+    for w in [*store.warnings(), *draft_rule_problems(store), *date_literal_warnings(store),
+              *snapshot_cross_warnings(store)]:
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}

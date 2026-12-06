@@ -95,7 +95,8 @@ def test_snapshot_without_usable_time_column_refused_all_paths(tmp_path):
 
 
 def test_snapshot_last_mode_note_unchanged_and_event_note_truthful(tmp_path):
-    last = Computer(_snap_table(tmp_path, {"time_field": "bal_snap"}), "s", today="2026-12-01").compute("balance")
+    last = Computer(_snap_table(tmp_path, {"time_field": "bal_snap", "snapshot_mode": "last"}), "s",   # T-053：宣告＝原本推斷值
+                    today="2026-12-01").compute("balance")
     assert rows(last) == [[13.0]]
     assert not any("所有事件日" in a for a in last["applied"])
 

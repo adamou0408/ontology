@@ -47,6 +47,7 @@ outputs:
   type: roc_date
   description: 看診日 RGDT 轉成西元 YYYY-MM-DD（compute 期間篩選與時間分組用）
 additivity: snapshot
+snapshot_mode: as_of
 uses:
 - registrations
 - patients

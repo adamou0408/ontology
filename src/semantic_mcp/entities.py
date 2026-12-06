@@ -120,8 +120,8 @@ class Metric(Semantic):
     # 只取期間內最後一個快照日，多期不相加；要與 time_field 相同（沒寫 time_field 時當成 time_field）
     snapshot_field: Ref["field"] | None = None
     # 存量型給 period 時的算法（T-043）：as_of＝時間欄是事件日、sql 用 :as_of 算期末存量（期末求值，不依時間欄篩列）；
-    # event＝依期間篩事件日（目前的餘額）；last＝時間欄是快照日，只取期間內最後一個。沒寫時 compute 從 sql 推斷，
-    # 推斷不到（頂層 UNION 各分支不一致、欄位來源追不到）就拒絕並請你寫這欄
+    # event＝依期間篩事件日（目前的餘額）；last＝時間欄是快照日，只取期間內最後一個。存量型必填（D-104、T-053；
+    # 寫了 snapshot_field 等於 last）：沒寫時 compute 拒絕、propose／update／approve 擋下，附上從 sql 推斷的建議（只當建議）
     snapshot_mode: Literal["", "as_of", "event", "last"] = ""
     uses: list[Ref["*"]] = []
     examples: list[Example] = gap("正反例")

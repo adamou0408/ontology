@@ -569,14 +569,14 @@ def test_snapshot_field_alone_serves_as_time_field(tmp_path, dev):
 
 def test_physical_snapshot_inferred_from_composite_key(tmp_path, dev):
     """沒宣告 snapshot_field：time_field 的實體欄在複合主鍵裡（snap＋cust）→ 推論為快照日（T21V-2）。"""
-    s = _snap_table(tmp_path, {"time_field": "bal_snap"})
+    s = _snap_table(tmp_path, {"time_field": "bal_snap", "snapshot_mode": "last"})   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("balance", period="2026Q3")
     assert rows(q) == [[34.0]] and not any(":as_of" in a for a in q["applied"])   # SQL 沒有 :as_of：不說綁期末
 
 
 def test_without_declaration_or_key_event_date_sums(tmp_path, dev):
     """對照：主鍵不含時間欄、也沒宣告 → 當成事件日（D-067 "event"），期間內的列相加。"""
-    s = _snap_table(tmp_path, {"time_field": "bal_snap"})
+    s = _snap_table(tmp_path, {"time_field": "bal_snap", "snapshot_mode": "event"})   # T-053：宣告＝原本推斷值
     write(s.root, "s/tables/bal.yaml", {"name": "月底餘額", "source": "db", "physical": "bal", "grain": "一筆",
                                         "keys": ["cust"], **OK})
     assert rows(Computer(Store(s.root), "s", today="2026-12-01").compute("balance", period="2026Q3")) == [[96.0]]

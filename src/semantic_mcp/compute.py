@@ -108,6 +108,8 @@ def _and(conds: list[exp.Expression]) -> exp.Expression:
 # ------------------------------------------------------------ 存量型時間欄的來源（T-043、T-048）
 
 SNAPSHOT_MODES = {"as_of": "end", "event": "event", "last": "last"}   # Metric.snapshot_mode → 內部算法名稱
+SNAPSHOT_HINT = ("snapshot_mode 可寫 as_of（時間欄是事件日、sql 用 :as_of 算期末存量）、"
+                 "event（依期間篩事件日，目前的餘額）或 last（時間欄是快照日，只取期間內最後一個）")
 
 
 def _cte_for(table: exp.Table) -> tuple[exp.Expression, list[str]] | None:
@@ -436,6 +438,7 @@ class Computer:
             from .auth import fine_grain_restricted
             restricted = fine_grain_restricted()
         self.restricted = restricted   # True＝business 等不能用 query 的身分（D-065）
+        self._snap_cross: dict[str, str] = {}   # 存量算法：宣告與推斷不同時的警告（T-053）
 
     # ---------------------------------------------------------- 共用
 
@@ -462,7 +465,8 @@ class Computer:
     def _is_type(self, full: str | None) -> bool:
         return bool(full) and self._obj(full).kind == "semantic_type"
 
-    def metric(self, ref: str) -> MetricInfo:
+    def metric(self, ref: str, drafts: bool = False) -> MetricInfo:
+        """drafts=True：不擋草稿指標與草稿 Source（只給 snapshot_mode 建議用，不連線、不計算；T-053）。"""
         if not isinstance(ref, str) or not ref.strip():
             raise ComputeError(f"指標要是字串（指標 id、全名或名稱），收到 {ref!r}")
         full = self._res(ref)          # 全名也受可見範圍限制（imports），不退回到全部物件（V-03）
@@ -475,7 +479,7 @@ class Computer:
             names = sorted(f"{f}（{o.name}）" for f, o in self._approved("metric"))
             raise ComputeError(f"沒有這個指標：{ref}", available_metrics=names)
         obj = self._obj(full)
-        if obj.status != "approved":
+        if obj.status != "approved" and not drafts:
             raise ComputeError(f"指標 {full} 還沒核可（{obj.status}），compute 只用核可過的指標")
         if obj.aggregate == "ratio":
             raise ComputeError(f"指標 {full} 是 aggregate: ratio，compute 不支援（D-037 改為衍生比率）；"
@@ -485,16 +489,18 @@ class Computer:
         src = self._res(obj.source, full)
         if not src or self._obj(src).kind != "source":
             raise ComputeError(f"指標 {full} 的 source {obj.source} 找不到")
-        if self._obj(src).status != "approved":    # 與 query 相同：草稿 Source 不連線（V-02）
+        if self._obj(src).status != "approved" and not drafts:    # 與 query 相同：草稿 Source 不連線（V-02）
             raise ComputeError(f"指標 {full} 的 Source {src} 狀態是 {self._obj(src).status}，還沒核可，"
                                "compute 不連線；請先 approve 這個 Source")
         try:   # 正式環境沒設連線、連不上、帳號權限太大：回 ComputeError，不丟例外（T-019 VC-4）
             url = compute_url_for(self._obj(src), self.store.root.parent)   # 受控計算的角色（D-065）
             dialect = dialect_of(url)
-        except RuntimeError as e:
-            raise ComputeError(f"指標 {full} 的 Source {src} 不能連線：{e}") from e
         except Exception as e:  # noqa: BLE001
-            raise ComputeError(f"指標 {full} 的 Source {src} 連不上：{safe_error(e)}") from e
+            if not drafts or not self._obj(src).dialect:
+                if isinstance(e, RuntimeError):
+                    raise ComputeError(f"指標 {full} 的 Source {src} 不能連線：{e}") from e
+                raise ComputeError(f"指標 {full} 的 Source {src} 連不上：{safe_error(e)}") from e
+            url, dialect = "", self._obj(src).dialect   # 只要建議（不連線）：有宣告方言就夠解析 sql
         selected = self._selects(full, obj.sql, self._obj(src).dialect or dialect)
         tf = self._res(obj.time_field, full) if obj.time_field else None
         if obj.snapshot_field:   # 實體快照表（T-022）：snapshot_field 就是時間欄
@@ -628,46 +634,75 @@ class Computer:
 
     def _snapshot_mode(self, mi: MetricInfo) -> str:
         """存量型指標給 period 時的算法（D-064）：
-        "end"＝時間欄由 time_field 的實體欄算出（事件日，例如看診日、結帳日）而且 sql 用 :as_of 算存量
+        "end"＝時間欄是事件日（例如看診日、結帳日）而且 sql 用 :as_of 算存量
                → :as_of 綁期末、不依時間欄篩列（期末那天的存量就是整個結果）；
         "event"＝時間欄是事件日但 sql 沒有 :as_of → 存量算不到期末，沿用「依期間篩事件日」（例如 ar_balance 的
                '..2026-10-31'＝10/31 以前結帳、目前仍未收），applied 註明不是期末存量；
-        "last"＝時間欄確定不是實體欄（快照日，例如常數、generate_series、VALUES 產生的月底）→ :as_of（有用到時）綁期末、
+        "last"＝時間欄是快照日（例如常數、generate_series、VALUES 產生的月底）→ :as_of（有用到時）綁期末、
                只取期間內最後一個快照日，不把多個快照相加。
-        指標寫了 snapshot_mode（as_of／event／last）就照宣告（T-043）；沒寫時從 sql 推斷：沿輸出的時間欄往回追
-        （頂層 UNION 的每個分支、子查詢、CTE（依範圍）、改名都追），推斷不到（各分支不一致、解析不了、欄位來源不明、
-        時間欄來自 time_field 以外的實體表或實體欄）就拒絕，不靜默換成「只取最後一個快照日」或「依期間篩事件日」（T-048）。"""
+        以指標宣告為準（D-104、T-053）：snapshot_mode（as_of／event／last），或 snapshot_field（實體快照表＝last，T-022）。
+        沒宣告就拒絕，附上從 sql 推斷的建議（推斷只當建議，不拿來算：T-043、T-048 兩輪驗收都找到推斷靜默算錯的寫法）；
+        有宣告而推斷結果不同時，在 applied 交叉警告（不改數字）。"""
         declared = getattr(mi.obj, "snapshot_mode", "") or ""
-        if declared:
-            mode = SNAPSHOT_MODES[declared]
-            if mi.obj.snapshot_field and mode != "last":
-                raise ComputeError(f"指標 {mi.full} 宣告了 snapshot_field（實體快照表），snapshot_mode 只能是 last")
-            if mode == "end":
-                try:
-                    has = _uses_param(self._parse(mi.obj.sql, mi.dialect), "as_of")
-                except Exception as e:  # noqa: BLE001
-                    raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 as_of，但 sql 解析不了，確認不了有沒有用到 :as_of"
-                                       f"（{str(e).splitlines()[0] if str(e) else type(e).__name__}）") from e
-                if not has:   # 只認綁定參數：字串常數、註解裡的 ':as_of'、:as_of_x 都不算（T43V-4）
-                    raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 as_of，但 sql 沒有用到 :as_of 參數，"
-                                       "算不到期末的存量")
-            if mode != "last" and not mi.time_col:
-                raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 {declared}，但 sql 沒有時間欄")
-            return mode
-        if not mi.time_col or mi.obj.snapshot_field:   # 宣告了實體快照表：時間欄就是快照日（T-022）
+        if not declared and not mi.obj.snapshot_field:
+            name, why = self.suggest_snapshot_mode(mi)
+            tip = (f"依 sql 看起來像 {name}，確認後請在指標寫 snapshot_mode: {name}" if name
+                   else f"依 sql 也推斷不出來（{why}）")
+            raise ComputeError(f"指標 {mi.full} 是存量型（additivity: snapshot），沒有宣告 snapshot_mode；"
+                               f"存量算法以宣告為準、不靠推斷（D-104）。{tip}；{SNAPSHOT_HINT}",
+                               suggested_snapshot_mode=name)
+        if not declared:   # 只宣告了實體快照表（snapshot_field）：時間欄就是快照日（T-022）
+            return "last"
+        mode = SNAPSHOT_MODES[declared]
+        if mi.obj.snapshot_field and mode != "last":
+            raise ComputeError(f"指標 {mi.full} 宣告了 snapshot_field（實體快照表），snapshot_mode 只能是 last")
+        if mode == "end":
+            try:
+                has = _uses_param(self._parse(mi.obj.sql, mi.dialect), "as_of")
+            except Exception as e:  # noqa: BLE001
+                raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 as_of，但 sql 解析不了，確認不了有沒有用到 :as_of"
+                                   f"（{str(e).splitlines()[0] if str(e) else type(e).__name__}）") from e
+            if not has:   # 只認綁定參數：字串常數、註解裡的 ':as_of'、:as_of_x 都不算（T43V-4）
+                raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 as_of，但 sql 沒有用到 :as_of 參數，"
+                                   "算不到期末的存量")
+        if mode != "last" and not mi.time_col:
+            raise ComputeError(f"指標 {mi.full} 的 snapshot_mode 是 {declared}，但 sql 沒有時間欄")
+        if not mi.obj.snapshot_field:   # 實體快照表本來就是 last，推斷不看 snapshot_field，不比
+            self._snap_cross[mi.full] = self._cross_check(mi, declared)
+        return mode
+
+    def _cross_check(self, mi: MetricInfo, declared: str) -> str:
+        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。"""
+        name, _ = self.suggest_snapshot_mode(mi)
+        if not name or name == declared:
+            return ""
+        return (f"存量算法交叉檢查：{mi.full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}；"
+                "以宣告為準，請確認宣告沒寫錯")
+
+    def suggest_snapshot_mode(self, mi: MetricInfo) -> tuple[str | None, str]:
+        """從 sql 推斷存量算法，只當建議與交叉檢查（D-104）：回傳（as_of／event／last 或 None, 推斷不出的原因）。"""
+        try:
+            return {v: k for k, v in SNAPSHOT_MODES.items()}[self._infer_snapshot_mode(mi)], ""
+        except ComputeError as e:
+            return None, str(e)
+
+    def _infer_snapshot_mode(self, mi: MetricInfo) -> str:
+        """沿輸出的時間欄往回追（頂層 UNION 的每個分支、子查詢、CTE（依範圍）、改名都追）：
+        由 time_field 的實體欄算出＝事件日（有 :as_of → end，沒有 → event）；確定不是實體欄＝快照日（last）；
+        推斷不到（各分支不一致、解析不了、欄位來源不明、時間欄來自 time_field 以外的實體表或實體欄）→ ComputeError。
+        已知會推錯的寫法見 eval/runs/2026-12-06-t048-verify.md（T48V-1～6），所以只當建議（D-104）。"""
+        if not mi.time_col:
             return "last"
         tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
         phys = (self._obj(tf).column or "").lower() if tf else ""
         t = self._res(self._obj(tf).table, tf) if tf else None
         tobj = self._obj(t) if t and t in self.store.objects else None
         tkey = physical_key(tobj.physical or tobj.id) if tobj else ""
-        hint = ("請在指標寫 snapshot_mode：as_of（時間欄是事件日、sql 用 :as_of 算期末存量）、"
-                "event（依期間篩事件日）或 last（時間欄是快照日，只取期間內最後一個）")
         try:
             tree = self._parse(mi.obj.sql, mi.dialect)
         except Exception as e:  # noqa: BLE001
             raise ComputeError(f"指標 {mi.full} 是存量型，sql 解析不了，推斷不出時間欄是事件日還是快照日"
-                               f"（{str(e).splitlines()[0] if str(e) else type(e).__name__}）；{hint}") from e
+                               f"（{str(e).splitlines()[0] if str(e) else type(e).__name__}）") from e
         snaps = set()
         for tfull, tt in self.store.of_kind("table").items():
             if len(tt.keys) > 1 and tt.source and self._res(tt.source, tfull) == mi.source:
@@ -676,7 +711,7 @@ class Computer:
         if event is None:
             raise ComputeError(f"指標 {mi.full} 是存量型，推斷不出時間欄 {mi.time_col} 是不是由 time_field 的實體欄"
                                f"（{tkey}.{phys}）算出（時間欄來自別的實體表或別的實體欄、頂層 UNION 各分支不一致，"
-                               f"或欄位來源追不到）；{hint}")
+                               f"或欄位來源追不到）")
         if not event:
             return "last"
         # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
@@ -698,7 +733,7 @@ class Computer:
                 f"或依 {g} 分組逐期查看")
         if coarse:
             raise ComputeError(f"指標 {m.full} 是逐期流量（additivity: per_period，粒度 {g}），不能依較粗的 {coarse[0]} "
-                               f"分組；{hint}")
+                               f"分組")
         if any(d.kind == "time" for d in dims):
             return
         n = len(buckets(period, g)) if period else None
@@ -1439,15 +1474,20 @@ class Computer:
                 continue
             how = ("期末那天的存量就是整個結果，不再依時間欄篩列" if mode == "end"
                    else "只取期間內最後一個快照日（時間欄的最大值），不把多個快照相加")
-            m_sql = (mi if full == mi.full else mi2).obj.sql or ""
-            bind = ":as_of 綁期末；" if ":as_of" in m_sql else ""
+            m_info = mi if full == mi.full else mi2
+            try:   # 只認綁定參數；字串、註解裡的 ':as_of' 不算（T48V-7）
+                uses = _uses_param(self._parse(m_info.obj.sql or "", m_info.dialect), "as_of")
+            except Exception:  # noqa: BLE001
+                uses = False
+            bind = ":as_of 綁期末；" if uses else ""
             applied.append(f"存量：{full} 以 {period_end.isoformat()} 計（{bind}{how}）")
         for full, mode in snap.items():   # 算法是宣告的還是推斷的，照實寫（T-043：不靜默換模式）
             m_obj = (mi if full == mi.full else mi2).obj
             name = {v: k for k, v in SNAPSHOT_MODES.items()}[mode]
-            why = ("snapshot_mode 宣告" if m_obj.snapshot_mode else "snapshot_field 宣告" if m_obj.snapshot_field
-                   else "依 sql 推斷；要固定請在指標寫 snapshot_mode")
+            why = "snapshot_mode 宣告" if m_obj.snapshot_mode else "snapshot_field 宣告"
             applied.append(f"存量算法：{full} 用 {name}（{why}）")
+            if self._snap_cross.get(full):   # 宣告與推斷不同：警告，不改數字（D-104）
+                applied.append(self._snap_cross[full])
 
         rule_ids: list[str] = []
         for full in [mi.full] + ([mi2.full] if mi2 else []):
@@ -1549,3 +1589,30 @@ def _first_line(s: str) -> str:
 def jsonable_params(params: dict) -> dict:
     from .server import jsonable
     return {k: ([jsonable(x) for x in v] if isinstance(v, list) else jsonable(v)) for k, v in params.items()}
+
+
+def suggest_snapshot_mode(store, full: str, today: str | None = None) -> tuple[str | None, str]:
+    """草稿或核可的存量指標：依 sql 推斷的 snapshot_mode 建議（as_of／event／last 或 None, 原因）。
+    propose／update／approve 擋「沒宣告」時附上（D-104、T-053）；不連線、不計算。"""
+    try:
+        c = Computer(store, store.package_of(full), today=today, restricted=False)
+        return c.suggest_snapshot_mode(c.metric(full, drafts=True))
+    except ComputeError as e:
+        return None, str(e)
+    except Exception as e:  # noqa: BLE001  建議失敗不影響擋下本身
+        return None, f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
+
+
+def snapshot_cross_warnings(store) -> list[str]:
+    """fly check／semantic_mcp check 用：核可的存量指標宣告的 snapshot_mode 與依 sql 推斷的不同時警告（不改數字，D-104）。
+    推斷不出來時不警告（推斷只當建議）。"""
+    out = []
+    for full, obj in store.objects.items():
+        if (obj.kind != "metric" or obj.additivity != "snapshot" or obj.status != "approved"
+                or not obj.snapshot_mode or obj.snapshot_field):
+            continue
+        name, _ = suggest_snapshot_mode(store, full)
+        if name and name != obj.snapshot_mode:
+            out.append(f"{full}：存量算法交叉檢查：宣告 snapshot_mode: {obj.snapshot_mode}，但依 sql 推斷看起來像 {name}；"
+                       "以宣告為準，請確認宣告沒寫錯")
+    return out

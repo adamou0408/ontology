@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from semantic_mcp import Store
-from semantic_mcp.compute import Computer
+from semantic_mcp.compute import Computer, suggest_snapshot_mode
 from semantic_mcp.store import norm_sql
 from test_store import write
 
@@ -129,16 +129,16 @@ def _mode(q):
 
 
 def test_direct_event_column_inferred_as_of(tmp_path, dev):
-    s = _stock(tmp_path, f"SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE {INFORCE}")
+    s = _stock(tmp_path, f"SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE {INFORCE}", snapshot_mode="as_of")   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026-08")
     assert _rows(q) == [[2]]                       # 8/31：P1、P2 有效
-    assert "as_of" in _mode(q) and "推斷" in _mode(q)
+    assert "as_of" in _mode(q) and suggest_snapshot_mode(s, "s.inforce")[0] == "as_of"   # 推斷改當建議（D-104）
 
 
 def test_renamed_through_cte_and_chinese_alias(tmp_path, dev):
     sql = (f"WITH 有效 AS (SELECT 保.簽單日 AS d, 保.保單號碼 FROM 保單 保 WHERE {INFORCE}) "
            "SELECT x.d AS 日期, x.保單號碼 FROM 有效 x")
-    s = _stock(tmp_path, sql, time_col="日期")
+    s = _stock(tmp_path, sql, time_col="日期", snapshot_mode="as_of")   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026-09")
     assert _rows(q) == [[2]]                       # 9/30：P1、P3（P2 9/15 終止）
     assert "as_of" in _mode(q)
@@ -147,7 +147,7 @@ def test_renamed_through_cte_and_chinese_alias(tmp_path, dev):
 def test_union_top_level_same_column_inferred(tmp_path, dev):
     sql = (f"SELECT 簽單日 AS 簽約日, 保單號碼 FROM 保單 WHERE {INFORCE} "
            f"UNION ALL SELECT g.簽單日, g.保單號碼 FROM 團險 g WHERE {INFORCE.replace('簽單日', 'g.簽單日')}")
-    s = _stock(tmp_path, sql, time_col="簽約日")
+    s = _stock(tmp_path, sql, time_col="簽約日", snapshot_mode="as_of")   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026-08")
     assert _rows(q) == [[3]]                       # 8/31：P1、P2、G1
     assert "as_of" in _mode(q)
@@ -168,7 +168,7 @@ def test_union_branches_disagree_refused_then_declared(tmp_path, dev):
 
 def test_subquery_rename_and_star_passthrough(tmp_path, dev):
     sql = (f"SELECT s.d AS doc_date, s.保單號碼 FROM (SELECT * , 簽單日 AS d FROM 保單 WHERE {INFORCE}) s")
-    s = _stock(tmp_path, sql, time_col="doc_date")
+    s = _stock(tmp_path, sql, time_col="doc_date", snapshot_mode="as_of")   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026-08")
     assert _rows(q) == [[2]] and "as_of" in _mode(q)
 
@@ -179,10 +179,10 @@ def test_generated_snapshot_date_still_last(tmp_path, dev):
            "FROM m WHERE d < '2026-10-31') "
            "SELECT m.d AS 月底, p.保單號碼 FROM m JOIN 保單 p ON p.簽單日 <= m.d "
            "AND (p.終止日 IS NULL OR p.終止日 > m.d)")
-    s = _stock(tmp_path, sql, time_col="月底")
+    s = _stock(tmp_path, sql, time_col="月底", snapshot_mode="last")   # T-053：宣告＝原本推斷值
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3")
     assert _rows(q) == [[2]]                       # 9/30 一天（P1、P3），不是三個月底相加
-    assert "last" in _mode(q) and "推斷" in _mode(q)
+    assert "last" in _mode(q) and suggest_snapshot_mode(s, "s.inforce")[0] == "last"   # 推斷改當建議（D-104）
 
 
 def test_declared_mode_overrides_inference(tmp_path, dev):
