@@ -99,19 +99,29 @@ codeset: confirm_code
   **遮罩判斷只有一個來源**（`masking.field_mask`，T-046）：query、fanout、compute 的維度、profile 樣本值、`get`
   都用它，同一個欄位在每條路徑的結果一樣。規則（宣告優先、寧可多遮）：
   1. 欄位自己宣告 `confidential`／`pii` → 遮。
-  2. **同一個 Source 裡實體欄名相同**（不分大小寫）的欄位，只要其中一個宣告機密／個資，其他同名欄位也遮。
+  2. **同一個 Source 裡實體欄名相同**（不分大小寫）的欄位，只要其中一個宣告機密／個資，其他同名欄位也遮
+     （D-099 名稱層級；預設全面適用。選用的依表精確遮罩 `SEMANTIC_MASK_PRECISE=1` 只在追不到來源時用它）。
      原因：query 的遮罩在 SQL 名稱層級判斷，分不出結果欄來自哪張表；為了不讓 compute／profile 以明文洩漏 query 遮掉的值，
      各路徑都照名稱層級遮。例：產險包 `被保險人.姓名` 標 `pii`，`業務員.姓名`（internal）在 query、compute
      `group_by: [agt_name]`、profile 都回 `***`，也不能當 compute 篩選條件。
   3. 沒有依欄名字面（「姓名」「phone」…）猜的啟發式：沒有任何同名欄位宣告機密就不遮。
+  4. **同一個實體資料庫註冊成多個 Source**（T-051／T-060，OQ-040）：上面的「同一個 Source」改成「連到同一個實體資料庫的
+     所有 Source」合併判斷——任一個 Source 宣告機密／個資，從其他 Source 讀同一張表（或名稱層級的同名欄）也遮。
+     同一個連線的判斷（T-061）：同一個連線環境變數，或實際連到的庫相同——SQLite 比檔案（裝置＋inode：相對路徑、symlink、
+     hardlink、`?`／`#` 之後的參數、百分比編碼都算同一個）；PostgreSQL 連上後查伺服器啟動時間＋埠＋庫名
+     （service file、主機名稱、hostaddr、socket、帳號、驅動的寫法差異都不算），**連不上就當成可能和每個 PostgreSQL Source
+     同庫**（多遮）；其他資料庫比正規化後的連線字串。正式環境（`SEMANTIC_ALLOW_DEV_URL` 不是 1）不看 `dev_url`；
+     草稿 Source 自己查詢時會收同庫 Source 的宣告，但不會把兩群 Source 串在一起。合併**只會多遮**：別的 Source 宣告的
+     機密欄會加上，但別的 Source 宣告過的表不算本 Source 已宣告（精確遮罩時仍照名稱層級）。`fly check` 會對這種 Source 發警告。
 
   依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
   被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
-  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或開啟下面的依表精確遮罩。
+  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或開啟下面的依表精確遮罩（選用，預設關閉）。
 
-  **依表精確遮罩（T-049，環境變數 `SEMANTIC_MASK_PRECISE=1` 開啟；預設關閉、照上面的名稱層級）**：
+  **依表精確遮罩（T-049；選用，預設關閉，環境變數 `SEMANTIC_MASK_PRECISE=1` 開啟；D-120：連三輪驗收在開啟時找到漏遮，上線版維持上面的名稱層級）**：
   - `get`、compute 維度、profile：只有同一個 Source、**同一張實體表（schema＋表名）的同一欄**有欄位宣告機密才遮
-    （另一個 Table 物件指到同一張實體表也算）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
+    （另一個 Table 物件指到同一張實體表也算）。「表已宣告」只採這個 Source **已核可**的 Table（T-061：草稿 Table 不算，
+    仍照名稱層級多遮）；機密欄的宣告含草稿欄位與同庫的其他 Source（只會多遮）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
   - query（含 fanout）：結果欄沿著純欄位參照（改名、表別名、子查詢、CTE、每一段都追得到的 UNION）追到
     **語意層宣告過的實體表＋欄**時，依那一欄的宣告；追到宣告機密的欄一定遮。
   - 追不到一律照名稱層級多遮（fail closed）：運算式包裝（`UPPER(姓名)`、`姓名||''`、CASE、MIN、CAST…）、
@@ -119,7 +129,12 @@ codeset: confirm_code
     **語意層沒宣告的表或 view**、別的 schema、實體表別名欄位清單、解析不了的 SQL。
   - 比對實體表名與 CTE 名（T-055）：SQLite 只對 ASCII 不分大小寫；PostgreSQL 未加引號只把 ASCII 轉小寫、加引號照原樣
     （`WITH "Insureds" AS (…) SELECT … FROM insureds` 讀的是實體表）；其他方言 CTE 名只差大小寫時算追不到；
-    `public`／`main`／`dbo` 視同沒寫 schema。
+    schema 名也照同樣的識別字規則比對（T-060）：SQLite 的 `main`、PostgreSQL 的 `public` 視同沒寫 schema；
+    PostgreSQL 加引號的 `"PUBLIC"`、名叫 `main`／`dbo` 的 schema 都是別的 schema（未宣告 → 名稱層級遮）。
+  - PostgreSQL 沒寫 schema 的表名（T-060；compute 的指標 SQL 與維度另外確認受控計算連線 `compute_url_env` 的角色，T-061）：伺服器對每個連線查 `current_schemas(false)`（快取 30 秒），
+    結果**只有 `public`** 時才當成 public.表；有和登入角色同名的 schema（預設 search_path `"$user", public`）、
+    `ALTER ROLE … SET search_path` 指到別的 schema、或查不到（連不上、沒設連線），未限定的表名（查詢裡與語意層宣告裡的）
+    一律當成未宣告 → 名稱層級多遮。要精確放行就把 `physical` 寫成 `public.表名` 並在 SQL 裡寫 schema，或把 search_path 設成只有 public。
   - 同一個非 RECURSIVE 的 WITH 裡引用自己或排在後面的 CTE（T-055）：PostgreSQL 指實體表、SQLite 同層看得到
     （引用自己是遞迴 → 追不到）、其他方言追不到。
   - profile 依資料庫裡的實際表名（等同加引號）對宣告；資料庫有只差大小寫的同名表（PostgreSQL 的 `agents` 與 `"Agents"`）時
