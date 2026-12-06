@@ -149,3 +149,4 @@
 | 2026-12-06 | T-090 獨立驗收（含 PG 實測） | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-090-verifier/forms.txt、leak.py、dims.py |
 | 2026-12-06 | T-081-7A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS；資產：scratchpad/T-081-7A-verifier/exp.py |
 | 2026-12-06 | flywheel 代決 T-090 三件 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-198～D-200、T-091 卡 |
+| 2026-12-06 | T-081-3B | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 1bb2af7；資產：compute_derived、tests/test_t081_3b.py（40） |
