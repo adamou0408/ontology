@@ -33,6 +33,7 @@ import threading
 import weakref
 from datetime import date, time as _dtime, timedelta as _timedelta
 import time
+import traceback
 from functools import lru_cache
 from pathlib import Path
 
@@ -150,9 +151,22 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
     except RejectedSQL:
         raise
     except RecursionError as e:
+        _drop_frames(e)
         raise RejectedSQL("查詢巢狀太深，無法檢查，拒絕執行") from e
     except Exception as e:  # noqa: BLE001  檢查不了就不執行（fail closed）
+        _drop_frames(e)
         raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
+
+
+def _drop_frames(e: BaseException) -> None:
+    """斷詞或解析失敗的例外：清掉 traceback 裡已結束的 frame 的區域變數。sqlglot 的 parser 拿著 errors、errors 拿著例外、
+    例外的 traceback 又拿著 parser 所在的 frame，成環後方言物件和整份 token 只能等循環 GC（GC 關著時就一直留著）。
+    清掉後由參照計數立即釋放；訊息與 from e 的例外鏈照舊（T-047 T41V-2）。"""
+    seen: set[int] = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        traceback.clear_frames(e.__traceback__)
+        e = e.__cause__ or e.__context__
 
 
 # T-041：guard 不再暫停 GC。T-038 用全行程計數暫停，server 的 worker thread 請求重疊時計數不歸零，
@@ -173,7 +187,7 @@ _KNOWN_SQL_MODES = {"", "ALLOW_INVALID_DATES", "ANSI", "ANSI_QUOTES", "EMPTY_STR
                     "TIME_TRUNCATE_FRACTIONAL", "TRADITIONAL"}
 # 讀法＝(反斜線在字串裡是跳脫, 雙引號是識別字)。sqlglot 的 mysql 方言用 (True, False)
 _SQLGLOT_READING = (True, False)
-_ALL_READINGS = ((True, False), (False, False), (True, True))
+_ALL_READINGS = ((True, False), (False, False), (True, True), (False, True))   # (False, True)：T-047 T39V-1
 
 
 def mysql_reading(sql_mode: str | None) -> tuple[bool, bool] | None:
@@ -775,10 +789,12 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                 # MySQL 最外層 SELECT 的 /*+ MAX_EXECUTION_TIME(…) */、/*+ SET_VAR(max_execution_time=…) */
                 # 會蓋掉連線設的語句時限（T-032 T31V-2）
                 raise RejectedSQL("含會改語句時限的優化器提示 /*+ MAX_EXECUTION_TIME ／ SET_VAR */，拒絕執行")
-            if not known and "\\" in body and not body.isascii():
+            if not known and closed and "\\" in body and not body.isascii():
                 # 讀法不明時，sqlglot 讀成字串、這種讀法讀成程式碼的部分語法樹看不到，T-037 的「系統 schema 底下名稱含
                 # 非 ASCII 就拒絕」也沒套用到；只靠 _RISKY_PHRASES（re.I 不等於伺服器的折疊）。每種讀法的掃描結果裡
-                # 系統 schema 後面 . 接含非 ASCII 的名稱就拒絕（T-039 T37V-1）。字串邊界只有反斜線會讓讀法之間不同
+                # 系統 schema 後面 . 接含非 ASCII 的名稱就拒絕（T-039 T37V-1）。只看字串都有收尾的讀法：沒收尾時伺服器會
+                # 語法錯誤，命中多半是另一種讀法下的字串內容（'it\\'s', 'sys.設定'），和 _risky_words(strict=closed) 一致（T-047 T39V-2）。
+                # 字串邊界只有反斜線會讓讀法之間不同
                 # （和下面的 _risky_words 同一個條件），沒有反斜線時程式碼部分就是語法樹看到的部分；全是 ASCII 時不會有
                 idents = _mysql_scan(body, bs, ansi, keep_comments=False, same_len=True)[0]
                 bad = _sys_schema_non_ascii(idents, body, bare)

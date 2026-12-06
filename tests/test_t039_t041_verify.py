@@ -86,8 +86,6 @@ T39V1 = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="T39V-1：_ALL_READINGS 沒有 (反斜線不跳脫, ANSI_QUOTES)。MariaDB sql_mode=ORACLE（含 ANSI_QUOTES）"
-                                       "再加 NO_BACKSLASH_ESCAPES 時讀法不明，'\\' 收尾、\"mysql\".\"user\" 是識別字，系統表整段放行")
 @pytest.mark.parametrize("dialect,mode", [("mariadb", "ORACLE,NO_BACKSLASH_ESCAPES"), ("mysql", None)])
 @pytest.mark.parametrize("sql", T39V1)
 def test_t39v1_nbe_ansi_quotes_reading(sql, dialect, mode):
@@ -102,9 +100,6 @@ def test_t39v1_known_reading_rejects(sql):
 
 # ====================================================================== 3. T39V-2 字串沒收尾的讀法也擋
 
-@pytest.mark.xfail(strict=True, reason="T39V-2：新檢查不看該讀法字串是否收尾；'a\\'b' 之後的字串內容 '見 information_schema.資料表' "
-                                       "在 NO_BACKSLASH_ESCAPES 讀法下是程式碼但字串沒收尾（伺服器會語法錯誤），仍被拒絕。"
-                                       "_risky_words 對同樣情形（T-032 T31V-4）不擋 mysql.／sys.")
 @pytest.mark.parametrize("sql", [
     "SELECT 名稱 FROM t WHERE note = 'a\\'b' AND d = '見 information_schema.資料表'",
     "SELECT 'it\\'s', 'sys.設定' FROM t",
@@ -178,8 +173,6 @@ def test_t041_no_dialect_left_with_gc_disabled():
         gc.enable()
 
 
-@pytest.mark.xfail(strict=True, reason="T41V-2：解析失敗（無法解析）時 sqlglot 的 ParseError／traceback 連到 _guard 的 frame，"
-                                       "方言物件與 memo 裡整份 token 成環，只能等循環 GC；10 萬字元的解析失敗留下約 6 萬個 token")
 def test_t41v2_parse_error_path_freed_by_refcount():
     from sqlglot.tokens import Token
     gc.collect()
