@@ -28,6 +28,67 @@ from sqlglot import exp
 
 from .sources import _PARAM, parse_dialect
 
+MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位遮罩（D-034）；server／compute 都從這裡取
+
+
+# ------------------------------------------------------------ 哪些欄位要遮（T-046：query、compute、profile、get 共用）
+#
+# 規則（宣告優先、名稱層級、寧可多遮）：
+# 1. 欄位自己宣告 sensitivity: confidential／pii → 遮。
+# 2. 同一個 Source 裡，有任何欄位（含草稿）宣告機密／個資，且實體欄名相同（不分大小寫）→ 也遮。
+#    query 的遮罩是在 SQL 的名稱層級判斷（masked_columns 不知道結果欄來自哪張表），
+#    `SELECT 姓名 FROM 業務員` 會因為「被保險人.姓名」標 pii 而遮；compute 以同欄當維度、profile 回樣本值也必須遮，
+#    否則同一個值一條路徑遮、另一條明文（T-046）。沒有依欄名字面（「姓名」「phone」…）猜的啟發式。
+
+def _res(store, ref, from_full):
+    return store.resolve(ref, store.package_of(from_full)) if ref else None
+
+
+def _field_source(store, ffull: str) -> str | None:
+    f = store.objects[ffull]
+    t = _res(store, f.table, ffull)
+    if not t or t not in store.objects:
+        return None
+    return _res(store, store.objects[t].source, t)
+
+
+def sensitive_names(store, source_full: str) -> dict[str, str]:
+    """這個 Source 底下要遮罩的實體欄名：{實體欄名小寫: 宣告機密／個資的欄位全名}（同名多個時取第一個）。"""
+    out: dict[str, str] = {}
+    for ffull, f in store.of_kind("field").items():
+        if f.sensitivity in MASKED_SENSITIVITY and f.column and _field_source(store, ffull) == source_full:
+            out.setdefault(f.column.lower(), ffull)
+    return out
+
+
+def field_mask(store, ffull: str) -> dict | None:
+    """欄位在 query／compute／profile 是否遮罩與依據；不遮回 None。
+    {"masked": True, "basis": "declared"|"same_column_name", "declared_by": 欄位全名}。"""
+    f = store.objects.get(ffull)
+    if f is None or getattr(f, "kind", None) != "field":
+        return None
+    if f.sensitivity in MASKED_SENSITIVITY:
+        return {"masked": True, "basis": "declared", "declared_by": ffull}
+    src = _field_source(store, ffull)
+    if not f.column or src is None:
+        return None
+    by = sensitive_names(store, src).get(f.column.lower())
+    return {"masked": True, "basis": "same_column_name", "declared_by": by} if by else None
+
+
+def mask_note(store, ffull: str) -> str | None:
+    """遮罩依據的一句話說明（給 get、query、compute 的 warnings）。"""
+    m = field_mask(store, ffull) if ffull else None
+    if not m:
+        return None
+    if m["basis"] == "declared":
+        return f"{ffull} 標為 {store.objects[ffull].sensitivity}，值遮罩成 ***"
+    by = m["declared_by"]
+    return (f"{ffull} 本身未標機密，但同一個 Source 的 {by}（{store.objects[by].sensitivity}）實體欄名也是"
+            f"「{store.objects[ffull].column}」；遮罩在欄名層級判斷、寧可多遮，所以 query、compute 維度、profile 樣本值都遮"
+            "（T-046）；彙總值照常可查")
+
+
 _SAFE_AGGS = tuple(getattr(exp, n) for n in ("Sum", "Avg", "Count", "Stddev", "StddevPop", "StddevSamp",
                                              "Variance", "VariancePop") if hasattr(exp, n))
 _SETOP = getattr(exp, "SetOperation", exp.Union)
