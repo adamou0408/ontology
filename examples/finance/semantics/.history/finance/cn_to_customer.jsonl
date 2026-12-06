@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:21:14+00:00", "by": "analyst1", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "cn_to_customer", "name": "折讓單 → 客戶", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:21:14+00:00"}], "from_fields": ["cn_customer"], "to_fields": ["cust_id"], "use_when": "折讓的客戶"}}

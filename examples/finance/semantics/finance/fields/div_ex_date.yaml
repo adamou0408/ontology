@@ -1,0 +1,11 @@
+id: div_ex_date
+name: 除權息日
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:58+00:00'
+table: div_decl
+column: ex_dt
+meaning: 除權息日
+semantic_type: gl_date

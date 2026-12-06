@@ -1,0 +1,12 @@
+id: acct_to_fs
+name: 科目 → 財報項目
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:00+00:00'
+from_fields:
+- acct_fs_cd
+to_fields:
+- fs_fs_cd
+use_when: 科目彙總到財報項目、報表區塊

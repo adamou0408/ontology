@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:41+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "px_close", "name": "股價收盤價", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:41+00:00"}], "table": "stk_px", "column": "cls_px", "meaning": "收盤價"}}

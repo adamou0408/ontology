@@ -1,0 +1,12 @@
+id: ob_to_acct
+name: 期初餘額 → 科目
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:02+00:00'
+from_fields:
+- ob_acct_no
+to_fields:
+- acct_acct_no
+use_when: 期初餘額依財報項目彙總

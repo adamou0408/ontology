@@ -1,0 +1,11 @@
+id: acct_normal_bal
+name: 正常餘額方向
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:37+00:00'
+table: gl_acct
+column: nrml_bal
+meaning: D 借方、C 貸方；備抵科目（累計折舊、備抵損失）與所屬資產相反
+codeset: normal_balance

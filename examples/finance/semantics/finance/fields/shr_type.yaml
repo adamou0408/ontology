@@ -1,0 +1,11 @@
+id: shr_type
+name: 股本事件類型
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:55+00:00'
+table: shr_evt
+column: evt_typ
+meaning: OPEN 期初、STK_DIV 股票股利、CASH_INC 現金增資、TSY_BUY 買回庫藏股
+codeset: share_event

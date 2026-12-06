@@ -1,0 +1,11 @@
+id: lead_converted_opp
+name: 轉成商機
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:27+00:00'
+table: crm_lead
+column: converted_opp_id
+meaning: 轉成的商機
+semantic_type: opp_id

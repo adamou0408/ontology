@@ -1,0 +1,11 @@
+id: prod_origin
+name: 來源類別
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:54+00:00'
+table: s_product
+column: 來源類別
+meaning: 自製、外購
+codeset: product_origin

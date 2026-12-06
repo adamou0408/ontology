@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:21:22+00:00", "by": "analyst1", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "opp_to_owner", "name": "商機 → 負責業務", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:21:21+00:00"}], "from_fields": ["opp_owner"], "to_fields": ["sp_id"], "use_when": "依業務看商機"}}

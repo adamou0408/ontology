@@ -1,0 +1,11 @@
+id: sp_hire_date
+name: 到職日
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:26+00:00'
+table: s_salesperson
+column: 到職日
+meaning: 到職日
+semantic_type: text_date

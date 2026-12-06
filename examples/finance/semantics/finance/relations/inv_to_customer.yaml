@@ -1,0 +1,12 @@
+id: inv_to_customer
+name: 發票 → 客戶
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:06+00:00'
+from_fields:
+- inv_customer
+to_fields:
+- cust_id
+use_when: 查發票的客戶屬性（類別、測試客戶）

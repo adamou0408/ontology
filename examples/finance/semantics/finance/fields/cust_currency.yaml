@@ -1,0 +1,11 @@
+id: cust_currency
+name: 交易幣別
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:02+00:00'
+table: s_customer
+column: 交易幣別
+meaning: 客戶交易幣別
+codeset: currency

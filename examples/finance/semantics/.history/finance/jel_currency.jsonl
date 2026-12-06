@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:46+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "jel_currency", "name": "原幣幣別", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:46+00:00"}], "table": "je_line", "column": "cur", "meaning": "原幣幣別", "codeset": "currency"}}

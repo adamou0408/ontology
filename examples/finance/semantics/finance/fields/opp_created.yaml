@@ -1,0 +1,11 @@
+id: opp_created
+name: 商機建立日
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:12+00:00'
+table: crm_opportunity
+column: created_at
+meaning: 建立日
+semantic_type: text_date

@@ -1,0 +1,10 @@
+id: acct_inactive_date
+name: 停用日
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:38+00:00'
+table: gl_acct
+column: inactv_dt
+meaning: 科目停用日

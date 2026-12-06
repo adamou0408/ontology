@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:20:10+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "opp_lead", "name": "商機來源名單", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:20:10+00:00"}], "table": "crm_opportunity", "column": "lead_id", "meaning": "名單", "semantic_type": "lead_id"}}

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:48+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "tb_period", "name": "試算表期間", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:47+00:00"}], "table": "tb_month", "column": "prd", "meaning": "YYYYMM", "semantic_type": "fin_month"}}

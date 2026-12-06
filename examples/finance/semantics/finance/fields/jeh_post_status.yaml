@@ -1,0 +1,11 @@
+id: jeh_post_status
+name: 過帳狀態
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:43+00:00'
+table: je_hdr
+column: post_sts
+meaning: P 已過帳才算；U 草稿不算
+codeset: post_status

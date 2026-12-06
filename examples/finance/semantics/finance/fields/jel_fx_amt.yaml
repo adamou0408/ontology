@@ -1,0 +1,10 @@
+id: jel_fx_amt
+name: 原幣金額
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:46+00:00'
+table: je_line
+column: fx_amt
+meaning: 外幣分錄的原幣金額；台幣分錄為空

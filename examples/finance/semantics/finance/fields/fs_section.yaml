@@ -1,0 +1,10 @@
+id: fs_section
+name: 報表區塊
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:39+00:00'
+table: fs_item
+column: sect
+meaning: 流動資產、非流動資產、流動負債、非流動負債、權益、營業收入、營業成本、營業費用、營業外收入及支出、所得稅

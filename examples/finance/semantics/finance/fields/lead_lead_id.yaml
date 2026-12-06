@@ -1,0 +1,11 @@
+id: lead_lead_id
+name: 名單編號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:23+00:00'
+table: crm_lead
+column: lead_id
+meaning: 名單編號
+semantic_type: lead_id

@@ -1,0 +1,10 @@
+id: jel_line_no
+name: 分錄行號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:44+00:00'
+table: je_line
+column: ln_no
+meaning: 分錄行號

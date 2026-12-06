@@ -1,0 +1,11 @@
+id: tb_acct_no
+name: 試算表科目
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:48+00:00'
+table: tb_month
+column: acct_no
+meaning: 科目
+semantic_type: acct_no

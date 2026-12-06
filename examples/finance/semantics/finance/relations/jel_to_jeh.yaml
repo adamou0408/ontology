@@ -1,0 +1,12 @@
+id: jel_to_jeh
+name: 分錄 → 傳票單頭
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:56+00:00'
+from_fields:
+- jel_je_no
+to_fields:
+- jeh_je_no
+use_when: 查分錄屬於哪張傳票（過帳狀態、傳票類型、日期）

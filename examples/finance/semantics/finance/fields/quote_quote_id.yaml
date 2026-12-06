@@ -1,0 +1,10 @@
+id: quote_quote_id
+name: 報價單號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:31+00:00'
+table: crm_quote
+column: quote_id
+meaning: 報價單號

@@ -1,0 +1,10 @@
+id: ordl_price
+name: 訂單單價
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:23+00:00'
+table: s_order_line
+column: 單價
+meaning: 原幣單價

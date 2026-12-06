@@ -1,0 +1,11 @@
+id: ship_order
+name: 出貨訂單號碼
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:16+00:00'
+table: s_shipment
+column: 訂單號碼
+meaning: 對應訂單
+semantic_type: order_no

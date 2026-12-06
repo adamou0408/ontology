@@ -1,0 +1,10 @@
+id: cn_reason
+name: 折讓原因
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:15+00:00'
+table: s_credit_note
+column: 原因
+meaning: 折讓原因

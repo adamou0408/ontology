@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:20:17+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "opp_currency", "name": "商機幣別", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:20:17+00:00"}], "table": "crm_opportunity", "column": "currency", "meaning": "幣別", "codeset": "currency"}}

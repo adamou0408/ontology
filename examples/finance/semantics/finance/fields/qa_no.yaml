@@ -1,0 +1,10 @@
+id: qa_no
+name: 配額調整單號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:43+00:00'
+table: s_quota_adj
+column: 調整單號
+meaning: 調整單號

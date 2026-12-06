@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:21:15+00:00", "by": "analyst1", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "invl_to_invoice", "name": "發票明細 → 發票", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:21:15+00:00"}], "from_fields": ["invl_no"], "to_fields": ["inv_no"], "use_when": "明細屬於哪張發票"}}

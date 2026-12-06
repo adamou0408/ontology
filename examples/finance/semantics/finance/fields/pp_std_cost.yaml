@@ -1,0 +1,10 @@
+id: pp_std_cost
+name: 標準成本
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:58+00:00'
+table: s_product_price
+column: 標準成本
+meaning: 年度標準成本（台幣）；銷貨成本依出貨年度標準成本結轉

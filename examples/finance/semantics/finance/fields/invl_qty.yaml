@@ -1,0 +1,10 @@
+id: invl_qty
+name: 發票明細數量
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:10+00:00'
+table: s_invoice_line
+column: 數量
+meaning: 數量

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:11+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "invl_amount", "name": "發票明細金額", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:11+00:00"}], "table": "s_invoice_line", "column": "金額", "meaning": "原幣未稅金額"}}

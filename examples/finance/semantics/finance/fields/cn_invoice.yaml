@@ -1,0 +1,11 @@
+id: cn_invoice
+name: 折讓原發票
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:12+00:00'
+table: s_credit_note
+column: 發票號碼
+meaning: 原發票；年度折讓沒有
+semantic_type: invoice_no

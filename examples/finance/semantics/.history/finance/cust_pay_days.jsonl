@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:03+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cust_pay_days", "name": "付款天數", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:03+00:00"}], "table": "s_customer", "column": "付款天數", "meaning": "授信天數"}}

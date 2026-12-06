@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:21+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ord_status", "name": "訂單狀態", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:21+00:00"}], "table": "s_order", "column": "狀態", "meaning": "已確認、已結案、已取消", "codeset": "order_status"}}

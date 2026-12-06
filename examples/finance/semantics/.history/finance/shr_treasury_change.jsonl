@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:56+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "shr_treasury_change", "name": "庫藏股數變動", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:56+00:00"}], "table": "shr_evt", "column": "tsy_chg", "meaning": "庫藏股增減（股）"}}

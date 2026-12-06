@@ -1,0 +1,11 @@
+id: sp_id
+name: 業務員編號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:24+00:00'
+table: s_salesperson
+column: 業務員編號
+meaning: 業務員編號
+semantic_type: salesperson_id

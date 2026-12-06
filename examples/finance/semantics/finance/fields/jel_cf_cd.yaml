@@ -1,0 +1,11 @@
+id: jel_cf_cd
+name: 分錄現金流量項目
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:39+00:00'
+table: je_line
+column: cf_cd
+meaning: 只在現金科目（1100）分錄上有值；直接法現金流量依此彙總
+semantic_type: cf_cd

@@ -1,0 +1,11 @@
+id: bud_period
+name: 預算月份
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:53+00:00'
+table: bud_line
+column: prd
+meaning: YYYYMM
+semantic_type: fin_month

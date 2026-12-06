@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:50+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "tb_end_bal", "name": "期末餘額", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:50+00:00"}], "table": "tb_month", "column": "end_bal", "meaning": "月底餘額；借方為正、貸方為負；12 月的損益科目因結帳為 0"}}

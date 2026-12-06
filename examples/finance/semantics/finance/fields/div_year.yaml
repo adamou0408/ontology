@@ -1,0 +1,11 @@
+id: div_year
+name: 盈餘年度
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:57+00:00'
+table: div_decl
+column: div_yr
+meaning: 分派哪一年度的盈餘
+semantic_type: fiscal_year

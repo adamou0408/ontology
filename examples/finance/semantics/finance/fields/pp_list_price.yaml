@@ -1,0 +1,10 @@
+id: pp_list_price
+name: 牌價
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:57+00:00'
+table: s_product_price
+column: 牌價
+meaning: 年度牌價（台幣）

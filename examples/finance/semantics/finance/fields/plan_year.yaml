@@ -1,0 +1,11 @@
+id: plan_year
+name: 計畫年度
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:00+00:00'
+table: s_sales_plan
+column: 年度
+meaning: 年度
+semantic_type: fiscal_year

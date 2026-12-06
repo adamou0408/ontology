@@ -1,0 +1,10 @@
+id: q_amount
+name: 原始配額
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:42+00:00'
+table: s_quota
+column: 配額金額
+meaning: 原始月配額（台幣）

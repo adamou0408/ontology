@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:20:33+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "quote_opp", "name": "報價商機", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:20:32+00:00"}], "table": "crm_quote", "column": "opp_id", "meaning": "商機", "semantic_type": "opp_id"}}

@@ -1,0 +1,10 @@
+id: fs_name
+name: 財報項目名稱
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:38+00:00'
+table: fs_item
+column: fs_nm
+meaning: 財報上的項目名稱

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:49+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "tb_cr", "name": "本月貸方", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:49+00:00"}], "table": "tb_month", "column": "cr_amt", "meaning": "本月貸方發生額（含 CLS 結帳分錄）"}}

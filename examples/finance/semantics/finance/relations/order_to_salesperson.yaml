@@ -1,0 +1,12 @@
+id: order_to_salesperson
+name: 訂單 → 業務員
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:10+00:00'
+from_fields:
+- ord_salesperson
+to_fields:
+- sp_id
+use_when: 依接單業務員看業績

@@ -1,0 +1,11 @@
+id: acct_active
+name: 科目啟用
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:37+00:00'
+table: gl_acct
+column: actv_flg
+meaning: N 已停用（例：613001 推銷費用－運費自 2025-07-01 停用）
+codeset: active_flag

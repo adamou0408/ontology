@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:54+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "bud_amount", "name": "預算金額", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:54+00:00"}], "table": "bud_line", "column": "bud_amt", "meaning": "收入與費用都填正數"}}

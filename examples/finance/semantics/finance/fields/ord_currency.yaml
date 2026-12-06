@@ -1,0 +1,11 @@
+id: ord_currency
+name: 訂單幣別
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:20+00:00'
+table: s_order
+column: 幣別
+meaning: 幣別
+codeset: currency

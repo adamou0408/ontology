@@ -1,0 +1,11 @@
+id: cust_created
+name: 建檔日期
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:04+00:00'
+table: s_customer
+column: 建檔日期
+meaning: 報價時建檔的日期，不代表成交；新客戶看第一張發票
+semantic_type: text_date

@@ -1,0 +1,10 @@
+id: invl_price
+name: 發票明細單價
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:10+00:00'
+table: s_invoice_line
+column: 單價
+meaning: 原幣單價

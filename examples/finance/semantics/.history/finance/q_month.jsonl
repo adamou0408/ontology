@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:28+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "q_month", "name": "配額年月", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:28+00:00"}], "table": "s_quota", "column": "年月", "meaning": "YYYY-MM", "semantic_type": "text_month"}}

@@ -1,0 +1,11 @@
+id: qa_salesperson
+name: 調整業務員
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:44+00:00'
+table: s_quota_adj
+column: 業務員編號
+meaning: 業務員
+semantic_type: salesperson_id

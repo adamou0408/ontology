@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:52+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "prod_name", "name": "品名", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:51+00:00"}], "table": "s_product", "column": "品名", "meaning": "品名"}}

@@ -1,0 +1,10 @@
+id: cn_amount
+name: 折讓未稅金額
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:15+00:00'
+table: s_credit_note
+column: 未稅金額
+meaning: 折讓未稅金額（幣別依原發票；年度折讓幣別未載明）

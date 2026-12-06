@@ -1,0 +1,11 @@
+id: cn_type
+name: 折讓類型
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:13+00:00'
+table: s_credit_note
+column: 類型
+meaning: 折讓、退回、年度折讓
+codeset: credit_note_type

@@ -1,0 +1,11 @@
+id: pp_year
+name: 價格年度
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:56+00:00'
+table: s_product_price
+column: 年度
+meaning: 年度
+semantic_type: fiscal_year

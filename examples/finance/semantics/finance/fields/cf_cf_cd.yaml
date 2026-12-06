@@ -1,0 +1,11 @@
+id: cf_cf_cd
+name: 現金流量項目代號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:40+00:00'
+table: cf_item
+column: cf_cd
+meaning: 直接法現金流量項目代號，A 營業、B 投資、C 籌資、D 匯率、Z 內部移轉
+semantic_type: cf_cd

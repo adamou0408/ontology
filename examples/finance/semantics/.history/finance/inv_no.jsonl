@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:06+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "inv_no", "name": "發票號碼", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:06+00:00"}], "table": "s_invoice", "column": "發票號碼", "meaning": "發票號碼", "semantic_type": "invoice_no"}}

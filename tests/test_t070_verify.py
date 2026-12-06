@@ -1,7 +1,7 @@
 """T-070 獨立驗收：正式環境遮罩判斷不連語意檔裡的連線設定（T63V-1）、上線設定（SEMANTIC_MASK_PRECISE 未設）下
 共用連線的各種寫法仍合併、MySQL／MariaDB 伺服器身分判同庫、開發環境偏離只限已核可 Source。
 
-PG 只用本檔自己的庫 t070v_main／t070v_other 與角色 t070v_r，模組結束清掉；不碰 erp_mock、saas_mock。
+PG 只用本檔自己的庫 t070v_main_<字尾>／t070v_other_<字尾> 與角色 t070v_r_<字尾>，模組結束清掉；不碰 erp_mock、saas_mock。
 MySQL 8（127.0.0.1:3307）／MariaDB 10.11（3308）用 T-064 既有的測試庫（唯讀帳號 t064ro），沒有就 skip；不啟停伺服器。
 T70V-n 是驗收找到、還沒修的問題：寫成 xfail(strict)，修好後拿掉標記。
 """
@@ -28,8 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 OK = {"status": "approved"}
 ENVS = ("T070V_A", "T070V_B", "T070V_C", "T070V_D")
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-DB, DB2 = "t070v_main", "t070v_other"
-R = "t070v_r:r"
+_SUF = f"{os.getpid()}_{int(time.time()) % 100000}"     # T-079：PG 名稱帶唯一字尾，不和同時跑的 session 撞
+DB, DB2, ROLE = f"t070v_main_{_SUF}", f"t070v_other_{_SUF}", f"t070v_r_{_SUF}"
+R = f"{ROLE}:r"
 _PYLIB = Path("/tmp/claude-0/s/631035345649/scratchpad/t064/pylib")
 if _PYLIB.is_dir() and str(_PYLIB) not in sys.path:
     sys.path.append(str(_PYLIB))
@@ -383,19 +384,19 @@ def _cleanup_pg():
 @pytest.fixture(scope="module")
 def pg():
     _DBS.extend([DB, DB2])
-    _ROLES.append("t070v_r")
+    _ROLES.append(ROLE)
     _admin(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", f"DROP DATABASE IF EXISTS {DB2} WITH (FORCE)",
            f"CREATE DATABASE {DB}", f"CREATE DATABASE {DB2}",
-           "DROP ROLE IF EXISTS t070v_r", "CREATE ROLE t070v_r LOGIN PASSWORD 'r'")
+           f"DROP ROLE IF EXISTS {ROLE}", f"CREATE ROLE {ROLE} LOGIN PASSWORD 'r'")
     for d in (DB, DB2):
         _admin("create table ins(id text, nm text)", "insert into ins values ('1', 'WangT070V')",
-               "grant select on all tables in schema public to t070v_r", db=d)
+               f"grant select on all tables in schema public to {ROLE}", db=d)
     return f"postgresql://{R}@localhost/{DB}"
 
 
 def _pg_forms(tmp_path, db=DB):
     svc = tmp_path / "pg_service_ok.conf"
-    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser=t070v_r\npassword=r\n")
+    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser={ROLE}\npassword=r\n")
     return {
         "plain": f"postgresql://{R}@localhost/{db}",
         "ipv4_port": f"postgresql://{R}@127.0.0.1:5432/{db}",

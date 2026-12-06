@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:48+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "qa_reason", "name": "配額調整原因", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:48+00:00"}], "table": "s_quota_adj", "column": "調整原因", "meaning": "調整原因"}}

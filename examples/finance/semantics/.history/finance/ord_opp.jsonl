@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:20+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ord_opp", "name": "訂單商機", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:20+00:00"}], "table": "s_order", "column": "商機編號", "meaning": "來源商機", "semantic_type": "opp_id"}}

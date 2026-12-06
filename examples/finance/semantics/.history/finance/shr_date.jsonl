@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:54+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "shr_date", "name": "股本事件日", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:54+00:00"}], "table": "shr_evt", "column": "evt_dt", "meaning": "事件日", "semantic_type": "gl_date"}}

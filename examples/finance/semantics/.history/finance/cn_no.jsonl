@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:11+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cn_no", "name": "折讓單號", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:11+00:00"}], "table": "s_credit_note", "column": "折讓單號", "meaning": "折讓單號"}}

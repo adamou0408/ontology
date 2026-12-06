@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:19:19+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ord_customer", "name": "訂單客戶", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:19:18+00:00"}], "table": "s_order", "column": "客戶編號", "meaning": "客戶", "semantic_type": "customer_id"}}

@@ -1,0 +1,10 @@
+id: ordl_discount
+name: 折扣率
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:24+00:00'
+table: s_order_line
+column: 折扣率
+meaning: 折扣率

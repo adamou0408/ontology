@@ -1,0 +1,10 @@
+id: camp_cost
+name: 活動實際成本
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:30+00:00'
+table: crm_campaign
+column: actual_cost
+meaning: 台幣

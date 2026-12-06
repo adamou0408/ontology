@@ -1,0 +1,10 @@
+id: ordl_qty
+name: 訂單數量
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:23+00:00'
+table: s_order_line
+column: 數量
+meaning: 數量

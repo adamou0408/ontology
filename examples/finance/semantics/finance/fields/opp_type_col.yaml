@@ -1,0 +1,11 @@
+id: opp_type_col
+name: 商機類型
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:07+00:00'
+table: crm_opportunity
+column: opp_type
+meaning: 新客戶、既有客戶擴展
+codeset: opp_type

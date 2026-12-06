@@ -1,0 +1,12 @@
+id: inv_to_shipment
+name: 發票 → 出貨單
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:07+00:00'
+from_fields:
+- inv_ship_no
+to_fields:
+- ship_no
+use_when: 發票追到出貨單與訂單（業務員歸屬）

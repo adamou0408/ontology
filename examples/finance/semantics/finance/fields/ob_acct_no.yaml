@@ -1,0 +1,11 @@
+id: ob_acct_no
+name: 期初餘額科目
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:50+00:00'
+table: gl_open_bal
+column: acct_no
+meaning: 科目
+semantic_type: acct_no

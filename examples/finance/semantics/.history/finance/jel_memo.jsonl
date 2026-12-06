@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:18:47+00:00", "by": "analyst1", "action": "propose", "kind": "field", "target": "live", "content": {"id": "jel_memo", "name": "分錄摘要", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:18:47+00:00"}], "table": "je_line", "column": "ln_memo", "meaning": "分錄摘要"}}
