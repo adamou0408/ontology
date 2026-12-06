@@ -1,0 +1,254 @@
+[
+ {
+  "id": "I31",
+  "answer": [
+   [
+    "新北市",
+    468
+   ],
+   [
+    "臺中市",
+    339
+   ],
+   [
+    "臺北市",
+    322
+   ],
+   [
+    "高雄市",
+    315
+   ],
+   [
+    "桃園市",
+    219
+   ]
+  ],
+  "sql": "select h.loss_city, count(*) n from clm_hdr h where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.lob_cd='MV' and h.loss_dt between '2026-01-01' and '2026-11-30'\ngroup by 1 order by 2 desc limit 5  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；車險=lob_cd MV 全部險種(含強制險、竊盜)；事故日 2026-01-01~11-30；縣市用 clm_hdr.loss_city。共 2414 件。"
+ },
+ {
+  "id": "I32",
+  "answer": [
+   [
+    50,
+    21711900
+   ]
+  ],
+  "sql": "with inc as (select h.clm_no,\n coalesce((select sum(pay_amt) from clm_pay y where y.clm_no=h.clm_no and y.pay_typ='LOS' and y.pay_dt<='2026-11-30'),0)\n+coalesce((select rsv_amt from clm_rsv_hist r where r.clm_no=h.clm_no and r.rsv_dt<='2026-11-30' order by rsv_dt desc,rsv_seq desc limit 1),0)\n-coalesce((select sum(rcv_amt) from clm_rcv v where v.clm_no=h.clm_no and v.rcv_sts='RCV' and v.rcv_dt<='2026-11-30'),0) amt\n from clm_hdr h) select count(*), round(sum(i.amt)) from clm_hdr h join inc i using(clm_no) where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.cat_cd='EQ2604'  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；cat_cd='EQ2604'(全為住火)；已發生=LOS 已付(pay_dt<=2026-11-30，不含 EXP 理賠費用)+每案 11/30 前最後一筆準備(依 rsv_dt,rsv_seq 排序)−已收回(rcv_sts='RCV')追償殘值。54 件中 4 件為撤案/重複/測試被排除；NIL 結案(無賠款)仍算出險。"
+ },
+ {
+  "id": "I33",
+  "answer": [
+   [
+    "吳詠品",
+    243
+   ],
+   [
+    "葉軒宇",
+    230
+   ],
+   [
+    "鄭品怡",
+    229
+   ]
+  ],
+  "sql": "select a.adj_nm, count(*) from clm_hdr h join clm_adj a using(adj_id) where h.tst_flg='N' and h.clm_sts='CL' and h.cls_rsn in ('PAID','NIL')\n and h.cls_dt between '2026-01-01' and '2026-11-30' group by 1 order by 2 desc limit 3  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "cls_dt 在 2026-01-01~11-30，clm_sts='CL' 且結案原因 PAID/NIL(不含 DUP 重複註銷、不含 WD 撤案)，排除測試。若撤案/重複也算結案，前三為 吳詠品271、朱君欣258、葉軒宇257。"
+ },
+ {
+  "id": "I34",
+  "answer": [
+   [
+    "財產理賠科",
+    22,
+    3967500
+   ],
+   [
+    "車險理賠科",
+    948,
+    86875800
+   ]
+  ],
+  "sql": "with inc as (select h.clm_no,\n coalesce((select sum(pay_amt) from clm_pay y where y.clm_no=h.clm_no and y.pay_typ='LOS' and y.pay_dt<='2026-11-30'),0)\n+coalesce((select rsv_amt from clm_rsv_hist r where r.clm_no=h.clm_no and r.rsv_dt<='2026-11-30' order by rsv_dt desc,rsv_seq desc limit 1),0)\n-coalesce((select sum(rcv_amt) from clm_rcv v where v.clm_no=h.clm_no and v.rcv_sts='RCV' and v.rcv_dt<='2026-11-30'),0) amt\n from clm_hdr h) select a.team_nm, count(*), round(sum((select rsv_amt from clm_rsv_hist r where r.clm_no=h.clm_no and r.rsv_dt<='2026-11-30' order by rsv_dt desc,rsv_seq desc limit 1)))\n from clm_hdr h join clm_adj a using(adj_id) where h.tst_flg='N' and h.dup_of_clm is null and h.rpt_dt<='2026-11-30' and (h.cls_dt is null or h.cls_dt>'2026-11-30')\n group by 1 order by 1  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "報案日<=2026-11-30 且 cls_dt 為空或>11-30；排除測試與重複報案(4 件 OP 的重複案)；理賠科依 clm_adj.team_nm；未決金額=每案 11/30 前最後一筆準備。"
+ },
+ {
+  "id": "I35",
+  "answer": [
+   [
+    "碰撞",
+    889,
+    36.8
+   ],
+   [
+    "人身傷害",
+    727,
+    30.1
+   ],
+   [
+    "擦撞",
+    546,
+    22.6
+   ],
+   [
+    "其他",
+    215,
+    8.9
+   ],
+   [
+    "竊盜",
+    37,
+    1.5
+   ]
+  ],
+  "sql": "select r.cause_desc, count(*), round(100.0*count(*)/sum(count(*)) over (),1) from clm_hdr h join ref_cause r using(cause_cd)\n where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.lob_cd='MV' and h.loss_dt between '2026-01-01' and '2026-11-30' group by 1 order by 2 desc  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；車險(MV 全險種)事故日 2026-01~11；依 cause_cd；占比分母=該期間出險件數 2414。"
+ },
+ {
+  "id": "I36",
+  "answer": [
+   [
+    "車險",
+    71.7
+   ],
+   [
+    "住火",
+    79.9
+   ]
+  ],
+  "sql": "select pp.商品別, round(100.0*sum(exists(select 1 from p.保單 n where n.前保單號碼=pp.保單號碼))/count(*),1), count(*)\n from p.保單 pp where pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試' and pp.到期日 between '2026-01-01' and '2026-11-30' and pp.退保日 is null group by 1  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "保單到期日介於 2026-01-01~11-30、排除期中退保的保單、排除測試(業務員 TEST* 或建檔來源 UAT測試)；續保=存在 前保單號碼=該保單 的新保單。若不排除退保保單：車險 65.0%、住火 76.4%。"
+ },
+ {
+  "id": "I37",
+  "answer": [
+   [
+    "銀保通路部",
+    91336850
+   ],
+   [
+    "經代二部",
+    81893242
+   ],
+   [
+    "經代一部",
+    80437969
+   ]
+  ],
+  "sql": "with wp as (\n select pp.保單號碼, pp.商品別, pp.業務員代號, i.險種代碼, i.簽單保費*pp.本公司承保比例/100.0 amt from p.保單 pp join p.保單險種 i using(保單號碼)\n  where pp.簽單日 between '2026-01-01' and '2026-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試'\n union all\n select pp.保單號碼, pp.商品別, pp.業務員代號, e.險種代碼, e.批改保費*pp.本公司承保比例/100.0 from p.保單 pp join p.批改 e using(保單號碼)\n  where e.批改簽單日 between '2026-01-01' and '2026-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試') select s.所屬單位, round(sum(amt)) from wp join p.業務員 s using(業務員代號) group by 1 order by 2 desc limit 3  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "簽單保費=保單險種.簽單保費(依保單簽單日)+批改保費(依批改簽單日，含加減保/退保負數)，乘以本公司承保比例；含強制險；排除測試；業務單位=業務員.所屬單位。"
+ },
+ {
+  "id": "I38",
+  "answer": [
+   [
+    55788726,
+    27982640,
+    99.4
+   ]
+  ],
+  "sql": "with wp as (\n select pp.保單號碼, pp.商品別, pp.業務員代號, i.險種代碼, i.簽單保費*pp.本公司承保比例/100.0 amt from p.保單 pp join p.保單險種 i using(保單號碼)\n  where pp.簽單日 between '2026-01-01' and '2026-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試'\n union all\n select pp.保單號碼, pp.商品別, pp.業務員代號, e.險種代碼, e.批改保費*pp.本公司承保比例/100.0 from p.保單 pp join p.批改 e using(保單號碼)\n  where e.批改簽單日 between '2026-01-01' and '2026-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試'), w2 as (select * from wp),\n wq as (\n select pp.保單號碼, pp.商品別, pp.業務員代號, i.險種代碼, i.簽單保費*pp.本公司承保比例/100.0 amt from p.保單 pp join p.保單險種 i using(保單號碼)\n  where pp.簽單日 between '2025-01-01' and '2025-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試'\n union all\n select pp.保單號碼, pp.商品別, pp.業務員代號, e.險種代碼, e.批改保費*pp.本公司承保比例/100.0 from p.保單 pp join p.批改 e using(保單號碼)\n  where e.批改簽單日 between '2025-01-01' and '2025-11-30' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試')\n select round((select sum(amt) from w2 where 商品別='住火')), round((select sum(amt) from wq where 商品別='住火')),\n round(100.0*((select sum(amt) from w2 where 商品別='住火')/(select sum(amt) from wq where 商品別='住火')-1),1)  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "簽單保費口徑同 I37，商品別=住火(含 FR01+EQ01 地震基本險)，今年 2026-01-01~11-30 vs 2025-01-01~11-30；共保取本公司比例。不含 EQ01 時 42,178,525 vs 21,087,853(+100.0%)。系統 2025-01-01 上線，去年同期無續保件，成長率偏高。"
+ },
+ {
+  "id": "I39",
+  "answer": [
+   [
+    1,
+    248,
+    3305547
+   ],
+   [
+    2,
+    326,
+    4321616
+   ],
+   [
+    3,
+    374,
+    6230089
+   ],
+   [
+    4,
+    265,
+    3147758
+   ]
+  ],
+  "sql": "with c as (select e.保單號碼, max(e.批改簽單日) sd, -sum(e.批改保費*pp.本公司承保比例/100.0) amt from p.批改 e join p.保單 pp using(保單號碼)\n  where e.批改類別='退保' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試' group by 1)\n select (cast(substr(sd,6,2) as int)+2)/3 q, count(*), round(sum(amt)) from c where sd between '2026-01-01' and '2026-11-30' group by 1 order by 1  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "以退保批改(批改類別='退保')的批改簽單日歸季(辦理日)，件數=保單數，退費=-Σ批改保費×本公司承保比例；排除測試；Q4 只到 11/30。若依保單退保日(生效)歸季，件數為 259/339/360/234；若不乘共保比例(100%)，金額為 4,386,053/5,158,479/9,164,499/3,796,859。"
+ },
+ {
+  "id": "I40",
+  "answer": [
+   [
+    160.94
+   ]
+  ],
+  "sql": "select round(1000.0*(select count(*) from clm_hdr h where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.lob_cd='MV' and h.loss_dt between '2026-01-01' and '2026-11-30')\n /(select count(*) from p.保單 pp where pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試' and pp.商品別='車險' and pp.生效日<='2026-11-30' and pp.到期日>'2026-11-30' and (pp.退保日 is null or pp.退保日>'2026-11-30')),2)  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；分子=車險事故日 2026-01~11 出險 2414 件；分母=2026-11-30 有效車險保單(生效日<=11/30<到期日 且未於當日前退保，排除測試，不用保單狀態欄)；×1000。"
+ },
+ {
+  "id": "I41",
+  "answer": [
+   [
+    "周俊翰",
+    17434700
+   ],
+   [
+    "徐蓁婷",
+    10535800
+   ],
+   [
+    "彭晴家",
+    8090600
+   ]
+  ],
+  "sql": "with inc as (select h.clm_no,\n coalesce((select sum(pay_amt) from clm_pay y where y.clm_no=h.clm_no and y.pay_typ='LOS' and y.pay_dt<='2026-11-30'),0)\n+coalesce((select rsv_amt from clm_rsv_hist r where r.clm_no=h.clm_no and r.rsv_dt<='2026-11-30' order by rsv_dt desc,rsv_seq desc limit 1),0)\n-coalesce((select sum(rcv_amt) from clm_rcv v where v.clm_no=h.clm_no and v.rcv_sts='RCV' and v.rcv_dt<='2026-11-30'),0) amt\n from clm_hdr h) select s.姓名, round(sum(i.amt)) from clm_hdr h join inc i using(clm_no) join p.保單 pp on pp.保單號碼=h.pol_no join p.業務員 s using(業務員代號)\n where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and pp.商品別='車險' and pp.簽單日 between '2025-01-01' and '2025-12-31' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試' group by 1 order by 2 desc limit 3  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；保單簽單日在 2025 年的車險(排除測試)，已發生口徑同 I32(評估日 2026-11-30)，依保單業務員彙總。"
+ },
+ {
+  "id": "I42",
+  "answer": [
+   [
+    18.37
+   ]
+  ],
+  "sql": "with inc as (select h.clm_no,\n coalesce((select sum(pay_amt) from clm_pay y where y.clm_no=h.clm_no and y.pay_typ='LOS' and y.pay_dt<='2026-11-30'),0)\n+coalesce((select rsv_amt from clm_rsv_hist r where r.clm_no=h.clm_no and r.rsv_dt<='2026-11-30' order by rsv_dt desc,rsv_seq desc limit 1),0)\n-coalesce((select sum(rcv_amt) from clm_rcv v where v.clm_no=h.clm_no and v.rcv_sts='RCV' and v.rcv_dt<='2026-11-30'),0) amt\n from clm_hdr h), ep as (\n select i.簽單保費*pp.本公司承保比例/100.0 *\n   max(0, julianday(min(pp.到期日,'2026-01-01'))-julianday(max(pp.生效日,'2025-01-01')))/(julianday(pp.到期日)-julianday(pp.生效日)) amt\n  from p.保單 pp join p.保單險種 i using(保單號碼) where pp.商品別='住火' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試'\n union all\n select e.批改保費*pp.本公司承保比例/100.0 *\n   case when julianday(pp.到期日)<=julianday(e.批改生效日) then 0 else\n   max(0, julianday(min(pp.到期日,'2026-01-01'))-julianday(max(e.批改生效日,'2025-01-01')))/(julianday(pp.到期日)-julianday(e.批改生效日)) end\n  from p.保單 pp join p.批改 e using(保單號碼) where pp.商品別='住火' and pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試')\n select round(100.0*(select sum(i.amt) from clm_hdr h join inc i using(clm_no) where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.cat_cd='TY2509' and h.lob_cd='FR')/(select sum(amt) from ep),2),\n (select sum(i.amt) from clm_hdr h join inc i using(clm_no) where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.cat_cd='TY2509' and h.lob_cd='FR'), (select sum(amt) from ep)  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；颱風 TY2509、lob FR 的已發生(同 I32 口徑)=2,691,500；分母=2025 年住火已賺保費(簽單+批改保費逐日攤提落在 2025 的部分，乘本公司承保比例，毛保費非自留，含 EQ01)=14,649,663。若分母不含 EQ01 地震險(11,103,689)則為 24.24%。"
+ },
+ {
+  "id": "I43",
+  "answer": [
+   [
+    1262,
+    82,
+    6.5
+   ]
+  ],
+  "sql": "select count(*), sum(h.clm_sts='WD'), round(100.0*sum(h.clm_sts='WD')/count(*),2) from clm_hdr h\n where h.tst_flg='N' and h.dup_of_clm is null and h.loss_dt between '2025-01-01' and '2025-12-31'  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "事故日在 2025 年、排除測試、排除重複報案(DUP)；報案件數含撤案；撤案=clm_sts='WD'(現況)。若重複報案也算報案：1327 件、撤案率 6.18%。"
+ },
+ {
+  "id": "I44",
+  "answer": [
+   [
+    24783
+   ]
+  ],
+  "sql": "select round(avg(pp.總保費*pp.本公司承保比例/100.0)), count(*), round(avg(pp.總保費)) from p.保單 pp where pp.業務員代號 not like 'TEST%' and pp.建檔來源<>'UAT測試' and pp.商品別='車險' and pp.前保單號碼 is null\n and pp.簽單日 between '2026-01-01' and '2026-11-30'  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "新契約=前保單號碼為空；車險、簽單日 2026-01-01~11-30、排除測試；保費=保單.總保費(簽單時，不含批改)×本公司承保比例。共 9616 張；若用 100% 總保費則平均 32,191。"
+ },
+ {
+  "id": "I45",
+  "answer": [
+   [
+    27,
+    51,
+    -47.1
+   ]
+  ],
+  "sql": "select sum(h.loss_dt between '2026-07-01' and '2026-09-30') a, sum(h.loss_dt between '2025-07-01' and '2025-09-30') b,\n round(100.0*sum(h.loss_dt between '2026-07-01' and '2026-09-30')/sum(h.loss_dt between '2025-07-01' and '2025-09-30')-100,1)\n from clm_hdr h where h.tst_flg='N' and h.dup_of_clm is null and h.clm_sts<>'WD' and h.lob_cd='FR'  -- 【理賠表 clm_* 自 PG insure_claims 以 \\copy 匯出至 sqlite 暫存並 attach policy.db 為 p；SQL 為 sqlite 方言】",
+  "note": "有效理賠=tst_flg='N'、排除重複報案(dup_of_clm 非空)、排除撤案 WD；住火(lob FR，含地震險 EQ01)事故日 2026Q3 vs 2025Q3；增減=(今年/去年−1)。"
+ }
+]

@@ -57,3 +57,4 @@
 | 2026-12-06 | T-039（T37V-1） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 0ac4f41；差分 60 萬例；資產：tests/test_t039.py 244 例、eval/tools/guard_differential_t039.py |
 | 2026-12-06 | T-040 專家審核 | expert | full | strong | 雲端 | S | 0 | 0 | 0 | 修改 10、核可 205；builder 16/16、expert 13/13；資產：examples/insurance/eval/expert.yaml 13 題、runs/expert-log.md |
 | 2026-12-06 | T-040 MCP 作答＋評分 | answerer×2＋lead | full | strong | 雲端 | S | 0 | 0 | 0 | b1 20/20、b2 9/10（基準 19/20、8/10）；資產：eval/runs/2026-12-06-insurance-e2e.md、T-044、T-045 卡 |
+| 2026-12-06 | T-040 追加第 3 組＋expert2 覆核 | designer＋expert2＋answerer×2 | full | strong | 雲端 | S | 0 | 0 | 0 | MCP 14/15（數值 15/15）、基準 15/15；資產：examples/insurance/runs/mcp-b3.json、baseline-b3.json、T-046 卡 |
