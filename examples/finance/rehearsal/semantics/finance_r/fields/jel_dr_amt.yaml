@@ -1,0 +1,11 @@
+id: jel_dr_amt
+name: 借方金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:07:46+00:00'
+table: je_line
+column: dr_amt
+meaning: 分錄借方金額（台幣）
+sensitivity: confidential

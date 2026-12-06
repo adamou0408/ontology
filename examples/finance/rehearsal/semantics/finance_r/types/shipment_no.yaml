@@ -1,0 +1,9 @@
+id: shipment_no
+name: 出貨單號
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:07:41+00:00'
+examples:
+- DN24010001

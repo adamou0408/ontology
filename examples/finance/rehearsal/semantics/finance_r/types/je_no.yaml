@@ -1,0 +1,9 @@
+id: je_no
+name: 傳票號碼
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:07:41+00:00'
+examples:
+- JV2507-00007

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:07:41+00:00", "by": "lin_wanrong", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "acct_no", "name": "會計科目代號", "status": "draft", "aliases": ["科目代號", "科目"], "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:07:41+00:00"}], "examples": ["410001"]}}

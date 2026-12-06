@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:07:41+00:00", "by": "lin_wanrong", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "fs_cd", "name": "財報項目代號", "status": "draft", "aliases": ["報表項目代號"], "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:07:41+00:00"}], "examples": ["4000"]}}

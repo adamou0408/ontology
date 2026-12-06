@@ -1,0 +1,10 @@
+id: ymd_date
+name: 日期（年月日）
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:07:23+00:00'
+format: YYYY-MM-DD
+examples:
+- '2025-06-30'
