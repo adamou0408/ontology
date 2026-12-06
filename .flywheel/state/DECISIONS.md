@@ -103,3 +103,4 @@
 | D-096 | 2026-12-06 | B | T-042：guard 對「SELECT 接長串 +/- 運算元」（≥1,000 token、≤8 種運算元）以小段真解析確認形狀（左結合、只含負號／欄位／常數、回退 ≤1 運算元）後直接放行，不建整棵樹；任一不符走原路徑。不碰 GC。sql0 0.69→0.26 秒；差分 40 萬例差異 0 |
 | D-097 | 2026-12-06 | B | T-043：norm_sql 去別名改 Unicode 識別字（含中文、引號、方括號）；Metric 新增選填 snapshot_mode（as_of／event／last），未宣告時追溯推斷，推斷不到就拒絕（不再靜默改模式）；ratio_to 跨 Source 只清楚報錯＋兩步算法提示，真跨 Source 相除另議（要重做遮罩／最小分組等關卡） |
 | D-098 | 2026-12-06 | B | T-044：evaluate 核對題目 expect（容差 0.5%，多值依序再不計順序），不符則紅；容差內鑑別力訊息改寫；缺 naive 不再假報 SQL 錯誤。1b（compute 結果對 gold）未做：需在題目格式加選填 compute 欄位，列入 T-045 後續。factory／saas B01 補 naive |
+| D-099 | 2026-12-06 | B | T-046：遮罩判斷 query／fanout、compute、profile、get 共用 masking.field_mask；規則＝自身宣告機密，或同 Source 有同名實體欄宣告機密就遮（fail closed，無欄名字面啟發式）。取代 T24V-3「同名欄不多標」的意圖（測試只驗內部函式仍過）。代價：產險 業務員.姓名 在 compute 也被遮；改成依表精確遮罩（query 結果欄追到來源表）另開 T-049 |
