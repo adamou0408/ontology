@@ -102,3 +102,4 @@
 | 2026-12-06 | T-066（compute 快取） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1dd3229；revenue 1,179→21 ms；資產：compute_cache.py、tests/test_t066.py 29 例 |
 | 2026-12-06 | T-067（EXPLAIN 健檢） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 214fe77；perf-report；資產：perf.py、tests/test_t067.py 20 例 |
 | 2026-12-06 | T-065 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 85f9115；PASS WITH ISSUES（T65V-1 中）；資產：tests/test_t065_verify.py 61 例 |
+| 2026-12-06 | T-070（正式環境不連 dev_url） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 9a7c70f；資產：tests/test_t070.py 17 例（含真 MySQL／MariaDB）、sources.db_identity |
