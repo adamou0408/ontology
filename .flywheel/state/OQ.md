@@ -47,3 +47,5 @@
 | OQ-038 | 受保護的 `eval/questions.yaml` 沒有題目覆蓋 order_count、return_rate、trading_customer、ar_aging、avg_order_amount、ar_collection_rate；要不要依 L06／L07／L09／L15／L16 補 5 題驗收題？ | 業務 | 這 6 個物件日後改 SQL 不會被核可關卡擋 | 要補；由使用者（專家）核對 gold 後加入，lead 不自行改受保護檔 | 使用者 | 2026-12-12 | open | |
 | OQ-039 | 正式上線時哪些欄位算機密／個資？例：成本、單價、毛利、可由單價推回的行金額、客戶聯絡人電話、業務員姓名。業務部門的人可不可以看到「客戶名稱」？ | 業務 | 上線（N-2）；每部門的資料庫角色 REVOKE 清單 | 成本／單價／毛利／可推回的金額＝confidential；電話、Email、身分證＝pii；客戶名稱、業務員姓名＝internal（可看） | 使用者（資料負責人簽核） | 2026-12-12 | open | |
 | OQ-040 | 同一個實體資料庫被註冊成兩個 Source 時，遮罩要怎麼處理？例：policy 與 policy_copy 都連到同一個 policy.db，在 policy 標了「姓名」是個資，從 policy_copy 查卻看到明文（T46V-1） | 技術／治理 | 上線安全（fail open） | 遮罩依實體連線合併：任何一個 Source 對該實體欄宣告機密，連到同一連線的所有 Source 都遮；另外 fly check 對共用連線的 Source 發警告 | lead | 2026-12-06 | assumed | 依 D-026 照預設（fail closed，可逆） |
+| OQ-037（更新） | 公司帳號登入要接哪一套？ | 業務 | 上線登入 | 先用伺服器 token 表，每人一個 token，由資料部門發放（docs/deploy.md 3.1） | 使用者 | 2026-12-12 | assumed | 使用者授權照預設（D-127）；接真實系統時由資安決定是否改接 SSO |
+| OQ-039（更新） | 正式上線時哪些欄位算機密／個資？ | 業務 | 上線 N-2、資料庫 REVOKE 清單 | 成本／單價／毛利／可推回的金額＝confidential；電話、Email、身分證＝pii；客戶名稱、業務員姓名＝internal | 使用者（資料負責人簽核） | 2026-12-12 | assumed | 使用者授權照預設（D-127）；mock 範圍適用，接真實資料時資料負責人仍須簽核 |
