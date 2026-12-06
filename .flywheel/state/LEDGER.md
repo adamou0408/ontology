@@ -43,3 +43,4 @@
 | 2026-12-05 | T-032 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t032-verify.md；PASS WITH ISSUES（T32V-1 中、T32V-2 低～中），440 passed；窮舉 55 萬次無繞過 |
 | 2026-12-05 | T-033（T32V-1～3＋SQL 長度上限） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 0bb2bb5；tests/test_t033.py 267 例；worktree fly check 3223 passed |
 | 2026-12-05 | T-033 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-05-t033-verify.md；PASS WITH ISSUES（T33V-1 中），1411 passed；差分 135 萬次無繞過 |
+| 2026-12-06 | T-034（T33V-1～3＋正規式掃描） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 3084b93；tests/test_t034.py 384 例；改寫 3 個回溯正規式；worktree fly check 4554 passed |
