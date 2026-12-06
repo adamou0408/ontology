@@ -1,0 +1,18 @@
+id: lead_status
+name: 名單狀態
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:58+00:00'
+values:
+- code: 新
+  label: 新
+- code: 聯繫中
+  label: 聯繫中
+- code: 未回應
+  label: 未回應
+- code: 不合格
+  label: 不合格
+- code: 已轉商機
+  label: 已轉商機

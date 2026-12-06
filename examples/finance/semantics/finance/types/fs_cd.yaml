@@ -1,0 +1,11 @@
+id: fs_cd
+name: 財報項目代號
+status: draft
+aliases:
+- 財報項目
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'
+examples:
+- '1100'

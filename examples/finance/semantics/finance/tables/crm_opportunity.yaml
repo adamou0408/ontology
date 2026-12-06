@@ -1,0 +1,14 @@
+id: crm_opportunity
+name: 商機
+status: draft
+aliases:
+- CRM 商機
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:37+00:00'
+source: sales_db
+physical: crm_opportunity
+grain: 一個商機（含合併到其他商機的重複商機）
+keys:
+- opp_id

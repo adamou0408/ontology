@@ -1,0 +1,12 @@
+id: s_salesperson
+name: 業務員
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:36+00:00'
+source: sales_db
+physical: 業務員
+grain: 一位業務員
+keys:
+- 業務員編號

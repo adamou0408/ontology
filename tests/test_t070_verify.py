@@ -630,6 +630,8 @@ def _my_pair(tmp_path, monkeypatch, a_url, b_url, b_state="approved_env", col="r
                                      "query_database"])
 def test_mysql_same_db_other_spelling_merged(tmp_path, monkeypatch, server, variant):
     port = _need(server)
+    if variant == "mariadb_scheme" and server != "mariadb":
+        pytest.skip("mariadb+ 方言只接受 MariaDB 伺服器（對 MySQL 8 連線本身就失敗，退字串比對＋警告）")
     a = f"mysql+pymysql://{MY}@127.0.0.1:{port}/t064"
     b = {"vm": f"mysql+pymysql://{MY}@vm:{port}/t064",
          "localhost": f"mysql+pymysql://{MY}@localhost:{port}/t064",

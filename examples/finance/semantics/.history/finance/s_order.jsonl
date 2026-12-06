@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:17:36+00:00", "by": "analyst1", "action": "propose", "kind": "table", "target": "live", "content": {"id": "s_order", "name": "訂單", "status": "draft", "aliases": ["銷貨訂單"], "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:17:35+00:00"}], "source": "sales_db", "physical": "訂單", "grain": "一張訂單", "keys": ["訂單號碼"]}}

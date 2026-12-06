@@ -1,0 +1,14 @@
+id: s_sales_plan
+name: 銷售計畫
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:37+00:00'
+source: sales_db
+physical: 銷售計畫
+grain: 一個料號在一個月份的計畫數量與計畫單價（台幣）
+keys:
+- 年度
+- 月份
+- 料號

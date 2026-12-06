@@ -1,0 +1,15 @@
+id: je_line
+name: 傳票明細
+status: draft
+aliases:
+- 分錄
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:32+00:00'
+source: fin_gl
+physical: je_line
+grain: 一張傳票的一行分錄
+keys:
+- je_no
+- ln_no

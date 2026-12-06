@@ -1,0 +1,12 @@
+id: fs_statement
+name: 報表別
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:56+00:00'
+values:
+- code: BS
+  label: 資產負債表
+- code: IS
+  label: 綜合損益表

@@ -1,0 +1,14 @@
+id: order_status
+name: 訂單狀態
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:57+00:00'
+values:
+- code: 已確認
+  label: 已確認
+- code: 已結案
+  label: 已結案
+- code: 已取消
+  label: 已取消

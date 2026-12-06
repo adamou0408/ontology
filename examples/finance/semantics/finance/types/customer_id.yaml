@@ -1,0 +1,12 @@
+id: customer_id
+name: 客戶編號
+status: draft
+aliases:
+- 往來對象
+- 客戶代號
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'
+examples:
+- C00001

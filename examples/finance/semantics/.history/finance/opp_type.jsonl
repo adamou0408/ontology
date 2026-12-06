@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:16:58+00:00", "by": "analyst1", "action": "propose", "kind": "codeset", "target": "live", "content": {"id": "opp_type", "name": "商機類型", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:16:57+00:00"}], "values": [{"code": "新客戶", "label": "新客戶"}, {"code": "既有客戶擴展", "label": "既有客戶擴展"}]}}

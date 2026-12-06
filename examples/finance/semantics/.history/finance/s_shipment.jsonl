@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:17:35+00:00", "by": "analyst1", "action": "propose", "kind": "table", "target": "live", "content": {"id": "s_shipment", "name": "出貨單", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:17:35+00:00"}], "source": "sales_db", "physical": "出貨單", "grain": "一張出貨單", "keys": ["出貨單號"]}}

@@ -1,0 +1,12 @@
+id: normal_balance
+name: 科目正常餘額方向
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:56+00:00'
+values:
+- code: D
+  label: 借方
+- code: C
+  label: 貸方

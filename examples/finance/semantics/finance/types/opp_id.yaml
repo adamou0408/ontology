@@ -1,0 +1,9 @@
+id: opp_id
+name: 商機編號
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:41+00:00'
+examples:
+- OP000001

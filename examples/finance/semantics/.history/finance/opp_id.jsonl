@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:16:41+00:00", "by": "analyst1", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "opp_id", "name": "商機編號", "status": "draft", "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:16:41+00:00"}], "examples": ["OP000001"]}}

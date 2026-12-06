@@ -1,0 +1,7 @@
+id: order_no
+name: 訂單號碼
+status: draft
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:41+00:00'

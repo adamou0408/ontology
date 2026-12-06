@@ -1,0 +1,14 @@
+id: je_hdr
+name: 傳票單頭
+status: draft
+aliases:
+- 傳票
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:32+00:00'
+source: fin_gl
+physical: je_hdr
+grain: 一張傳票
+keys:
+- je_no

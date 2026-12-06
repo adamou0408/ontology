@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T12:16:40+00:00", "by": "analyst1", "action": "propose", "kind": "semantic_type", "target": "live", "content": {"id": "je_no", "name": "傳票號碼", "status": "draft", "aliases": ["傳票號"], "provenance": [{"source": "conversation", "by": "analyst1", "at": "2026-12-06T12:16:40+00:00"}]}}

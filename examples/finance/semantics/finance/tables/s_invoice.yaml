@@ -1,0 +1,14 @@
+id: s_invoice
+name: 發票
+status: draft
+aliases:
+- 銷貨發票
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:35+00:00'
+source: sales_db
+physical: 發票
+grain: 一張銷貨發票
+keys:
+- 發票號碼

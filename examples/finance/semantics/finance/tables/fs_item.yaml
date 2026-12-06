@@ -1,0 +1,14 @@
+id: fs_item
+name: 財報項目
+status: draft
+aliases:
+- 財報項目表
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:32+00:00'
+source: fin_gl
+physical: fs_item
+grain: 一個財報項目（資產負債表或綜合損益表的一行）
+keys:
+- fs_cd
