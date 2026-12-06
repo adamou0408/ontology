@@ -1,6 +1,6 @@
 id: cust_source_lead
 name: 來源名單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

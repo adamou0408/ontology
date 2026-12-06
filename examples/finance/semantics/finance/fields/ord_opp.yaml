@@ -1,6 +1,6 @@
 id: ord_opp
 name: 訂單商機
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

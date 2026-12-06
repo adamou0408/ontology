@@ -1,6 +1,6 @@
 id: cust_pay_method
 name: 收款方式
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

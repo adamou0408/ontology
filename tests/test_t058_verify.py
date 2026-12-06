@@ -161,7 +161,6 @@ def test_guard_never_touches_gc(monkeypatch):
 
 # ====================================================================== T58V-1：步數上限不等於 CPU 上限（每步成本沒有上限）
 
-@pytest.mark.xfail(strict=True, reason="T58V-1：每次往回重試都重新解析整段 JSON 路徑字串，步數很少、CPU 很多")
 def test_t58v1_json_path_retried_within_budget():
     """SELECT IF - … - IF - JSON_EXTRACT(x, '$.a.a…') （89,000 字元）：6 個 IF 就 19 秒 CPU，而且放行（步數遠低於上限）。"""
     sql = "SELECT " + " - ".join(["IF"] * 6) + " - JSON_EXTRACT(x, '$" + ".a" * 44_000 + "')"
@@ -169,7 +168,6 @@ def test_t58v1_json_path_retried_within_budget():
     assert t <= LIMIT, (t, v)
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-1：_parse_types 每次重試都把整個長識別字重新斷詞一次")
 def test_t58v1_long_identifier_retokenized_per_retry():
     """SELECT STRUCT ( ×14 "aaa…"（9 萬字元的識別字）：postgresql 8 秒、方言不明 15 秒 CPU 後才以「太複雜」拒絕。"""
     sql = "SELECT " + "STRUCT ( " * 14 + '"' + "a" * 90_000 + '"'
@@ -179,7 +177,6 @@ def test_t58v1_long_identifier_retokenized_per_retry():
 
 # ====================================================================== T58V-2：讀法已知的 MySQL，_ast_unexplained 平方時間
 
-@pytest.mark.xfail(strict=True, reason="T58V-2：ident_at 對每個命中線性掃描全部識別字（修前就有，T-035 起）")
 def test_t58v2_mysql_known_mode_many_visible_hits():
     """MySQL 8 預設 sql_mode：SELECT outfile, outfile, …（11,000 個，99,012 字元）FROM t → 16 秒 CPU（放行）。"""
     sql = "SELECT " + ", ".join(["outfile"] * 11_000) + " FROM t"
@@ -202,7 +199,6 @@ QUERY_NO_DIALECT = """
 """
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-3：query 的 rule_warnings→tables_in_sql 用通用方言重新解析，沒有步數上限")
 def test_t58v3_query_tool_reparses_without_budget(tmp_path):
     """Source 沒寫 dialect：guard 照 sqlite 讀 [..] 是識別字；tables_in_sql 用通用方言讀成陣列 → IF 長串指數解析。
     20 個 IF（119 字元）13.5 秒 CPU，24 個超過 RLIMIT。"""
@@ -210,7 +206,6 @@ def test_t58v3_query_tool_reparses_without_budget(tmp_path):
     assert t <= LIMIT, (t, v)
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-3：MySQL 伺服器讀法（ANSI_QUOTES／NO_BACKSLASH_ESCAPES）與 tables_in_sql 的讀法不同")
 @pytest.mark.parametrize("mode,q", [("ANSI_QUOTES", '"'), ("NO_BACKSLASH_ESCAPES", "'")])
 def test_t58v3_mysql_reading_mismatch(mode, q, tmp_path):
     """guard 照伺服器讀法：'a\\' 收尾、長串在字串裡 → 0.007 秒放行；tables_in_sql／遮罩用 sqlglot 預設的 mysql 讀法：
@@ -241,7 +236,6 @@ def test_t58v3_mysql_reading_mismatch_guard_side_is_fast():
 
 # ====================================================================== T58V-4：tables_in_sql 的 _real_table 平方時間
 
-@pytest.mark.xfail(strict=True, reason="T58V-4：每個表參照都重算整個 WITH 的 cte_key 清單（O(CTE 數²)）")
 def test_t58v4_tables_in_sql_many_ctes(tmp_path):
     """WITH c0 AS (SELECT 1 AS x), c1 AS (SELECT x FROM c0), …（3,000 個，85,907 字元）：tables_in_sql 13.7 秒 CPU；
     query 工具每次（成功或資料庫錯誤）都會跑 rule_warnings → tables_in_sql。"""
@@ -268,7 +262,6 @@ MASK = """
 """
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-5：body_tainted／item_tainted 沒有記憶，CTE 每層引用上一層兩次就是 2^n")
 def test_t58v5_mask_cte_union_exponential():
     """WITH c0 AS (SELECT 1 AS x), ck AS (SELECT * FROM c(k-1) UNION SELECT * FROM c(k-1)) …（16 層，847 字元）：
     masked_columns 23.7 秒 CPU；query 工具在查詢成功後對有敏感欄位的 Source 一定會跑（端對端 14 層 743 字元 45 秒）。"""
@@ -278,7 +271,6 @@ def test_t58v5_mask_cte_union_exponential():
     assert t <= LIMIT, (t, v)
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-5：while changed 每輪只把污染往外傳一層，O(n²)")
 def test_t58v5_mask_exists_chain_quadratic():
     """WHERE EXISTS(SELECT secret AS a1 …) AND EXISTS(SELECT a1 AS a2 …) AND …（1,000 個，58,696 字元）：30.9 秒 CPU。"""
     sql = ('"SELECT 1 AS x WHERE " + " AND ".join(["EXISTS (SELECT secret AS a1 FROM (SELECT 1 AS secret) s)"] + '
@@ -287,7 +279,6 @@ def test_t58v5_mask_exists_chain_quadratic():
     assert t <= LIMIT, (t, v)
 
 
-@pytest.mark.xfail(strict=True, reason="T58V-5：cte_of→_cte_scope 每次掃全部 CTE，O(CTE 數²)")
 def test_t58v5_mask_many_ctes_quadratic():
     """WITH c0 AS (SELECT 1 AS x), ck AS (SELECT * FROM c0) …（3,000 個，85,907 字元）：24.3 秒 CPU。"""
     sql = ('"WITH c0 AS (SELECT 1 AS x), " + ", ".join(f"c{k} AS (SELECT * FROM c0)" for k in range(1, 3000)) '
@@ -298,7 +289,6 @@ def test_t58v5_mask_many_ctes_quadratic():
 
 # ====================================================================== T58V-6：語意物件 SQL 的解析也沒有上限（寫入路徑）
 
-@pytest.mark.xfail(strict=True, reason="T58V-6：sql_uses_param 直接 sqlglot.parse_one，沒有步數上限")
 def test_t58v6_sql_uses_param_unbounded():
     """propose／update（governance._try → snapshot_mode_problems）與每次載入 Store 都會對 as_of 存量指標的 sql 呼叫；
     IF 20 個 13.5 秒、24 個超過 30 秒。"""
@@ -311,7 +301,6 @@ def test_t58v6_sql_uses_param_unbounded():
 
 # ====================================================================== T58V-7：上限隨 token 數放大（實作者已記為剩餘風險）
 
-@pytest.mark.xfail(strict=True, reason="T58V-7：上限＝token×5＋2 萬，前面墊便宜 token 就能把指數寫法的預算放大到約 5 秒")
 @pytest.mark.parametrize("dialect", ["mysql", "oracle"])
 def test_t58v7_padded_budget(dialect):
     """SELECT 1,1,…（約 9.9 萬字元）, JOIN START ×40：mysql 4.96 秒、oracle 5.02 秒 CPU 後才以「太複雜」拒絕。"""

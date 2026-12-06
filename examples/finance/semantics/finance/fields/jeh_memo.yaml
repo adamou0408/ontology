@@ -1,6 +1,6 @@
 id: jeh_memo
 name: 傳票摘要
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

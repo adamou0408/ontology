@@ -1,6 +1,6 @@
 id: exclude_merged_opportunities
 name: 商機排除已合併的重複商機
-status: draft
+status: approved
 aliases:
 - 排除重複商機
 provenance:

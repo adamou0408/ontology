@@ -1,6 +1,6 @@
 id: plan_qty
 name: 計畫數量
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

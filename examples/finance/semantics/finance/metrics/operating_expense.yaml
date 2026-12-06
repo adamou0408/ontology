@@ -1,6 +1,6 @@
 id: operating_expense
 name: 營業費用
-status: draft
+status: approved
 aliases:
 - 營業費用合計
 - OPEX

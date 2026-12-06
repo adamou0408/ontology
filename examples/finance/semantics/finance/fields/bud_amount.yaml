@@ -1,6 +1,6 @@
 id: bud_amount
 name: 預算金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

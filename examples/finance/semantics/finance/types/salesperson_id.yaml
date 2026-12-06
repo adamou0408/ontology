@@ -1,6 +1,6 @@
 id: salesperson_id
 name: 業務員編號
-status: draft
+status: approved
 aliases:
 - 業務代號
 provenance:

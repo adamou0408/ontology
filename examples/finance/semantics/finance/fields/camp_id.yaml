@@ -1,6 +1,6 @@
 id: camp_id
 name: 活動編號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

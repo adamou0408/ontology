@@ -1,6 +1,6 @@
 id: tb_cr
 name: 本月貸方
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

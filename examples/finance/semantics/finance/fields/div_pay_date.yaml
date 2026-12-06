@@ -1,6 +1,6 @@
 id: div_pay_date
 name: 發放日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: ordl_price
 name: 訂單單價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

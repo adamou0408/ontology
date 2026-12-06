@@ -1,6 +1,6 @@
 id: inv_no
 name: 發票號碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

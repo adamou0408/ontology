@@ -1,6 +1,6 @@
 id: acct_name
 name: 科目名稱
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

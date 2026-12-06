@@ -1,6 +1,6 @@
 id: exclude_year_end_closing
 name: 損益不含年度結帳分錄
-status: draft
+status: approved
 aliases:
 - 排除結帳分錄
 provenance:

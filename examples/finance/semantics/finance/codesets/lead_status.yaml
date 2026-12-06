@@ -1,6 +1,6 @@
 id: lead_status
 name: 名單狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

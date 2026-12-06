@@ -1,6 +1,6 @@
 id: acct_inactive_date
 name: 停用日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

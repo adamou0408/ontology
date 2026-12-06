@@ -1,6 +1,6 @@
 id: sp_hire_date
 name: 到職日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

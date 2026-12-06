@@ -1,6 +1,6 @@
 id: shr_price
 name: 每股價格
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

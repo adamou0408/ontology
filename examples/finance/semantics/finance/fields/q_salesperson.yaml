@@ -1,6 +1,6 @@
 id: q_salesperson
 name: 配額業務員
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

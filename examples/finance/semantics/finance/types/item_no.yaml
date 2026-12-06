@@ -1,6 +1,6 @@
 id: item_no
 name: 料號
-status: draft
+status: approved
 aliases:
 - 產品編號
 provenance:

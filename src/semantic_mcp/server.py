@@ -90,59 +90,9 @@ from .masking import declared_tables, precise_dialect, precise_for, table_sensit
 
 
 
-def cte_key(ident, dialect: str | None):
-    """CTE 名稱／表名的比對鍵（T-032 T31V-3）。ident 是 sqlglot 的 Identifier（或 CTE、Table）。
-    postgresql：沒加引號的轉小寫，加引號的照原樣（分大小寫）；mssql、sqlite：不分大小寫；
-    mysql：照原樣（CTE 名稱大小寫規則依伺服器設定，比不出來就當真表）；方言不明：PostgreSQL 規則與原樣都要相同。"""
-    from sqlglot import exp
+# CTE 與表名的判斷、tables_in_sql／rule_warnings 的分析部分在 sqltables.py（分析工作行程只載入它，T-071）
+from .sqltables import _real_table, cte_key  # noqa: E402,F401
 
-    from .store import canonical_dialect
-    if isinstance(ident, exp.CTE):
-        ident = ident.args.get("alias")
-    if isinstance(ident, (exp.TableAlias, exp.Table)):
-        ident = ident.this
-    name = ident.name if ident is not None else ""
-    quoted = bool(isinstance(ident, exp.Identifier) and ident.quoted)
-    d = canonical_dialect(dialect)
-    pg = name if quoted else name.lower()
-    if d == "postgresql":
-        return pg
-    if d in ("mssql", "sqlite"):
-        return name.lower()
-    if d == "mysql":
-        return name
-    return pg, name
-
-
-def _real_table(t, ctes: set, dialect: str | None) -> bool:
-    """FROM／JOIN 的這個表是真正的表，不是 CTE（T-031 T30V-1）。
-    帶 schema／資料庫前綴的一律算真表（CTE 名稱不能加前綴）。沒有前綴、又和某個 CTE 同名時，看它所在位置看得到哪些 CTE：
-    非遞迴 WITH 裡，CTE 內文只看得到排在它前面的 CTE（PostgreSQL、SQLite、MySQL），同名或排在後面的就是真表；
-    WITH RECURSIVE（以及 SQL Server：CTE 引用自己就是遞迴）裡看得到自己。
-    名稱比對用 cte_key（T-032 T31V-3：PostgreSQL 的引號識別字分大小寫）。"""
-    from sqlglot import exp
-
-    from .store import canonical_dialect
-    name = cte_key(t, dialect)
-    if t.args.get("db") or t.args.get("catalog") or name not in ctes:
-        return True
-    always_rec = canonical_dialect(dialect) == "mssql"
-    child, node = t, t.parent
-    while node is not None:
-        if isinstance(node, exp.CTE) and isinstance(node.parent, exp.With):
-            w = node.parent
-            names = [cte_key(c, dialect) for c in w.expressions]
-            if name in names:
-                idx = next(i for i, c in enumerate(w.expressions) if c is node)
-                visible = names[:idx + 1] if (w.args.get("recursive") or always_rec) else names[:idx]
-                return name not in visible
-            child, node = w, w.parent
-            continue
-        w = node.args.get("with_") or node.args.get("with")
-        if isinstance(w, exp.With) and child is not w and name in {cte_key(c, dialect) for c in w.expressions}:
-            return False
-        child, node = node, node.parent
-    return True
 
 def _privileges_ok() -> bool:
     """T-066：命中快取前也跑一次連線權限檢查（sources 的 privilege guard；不到期時不連線）。
@@ -172,7 +122,7 @@ class Tools:
     def store(self, value: Store) -> None:
         """換 Store（核可、停用、刪除、還原、重新載入；governance.reload）時整包清掉 compute 快取（T-066）。"""
         self._store = value
-        self.compute_cache.clear()
+        self.compute_cache.clear(bound=value)   # 新 Store 與新世代在同一把鎖內成對記下（T66V-1）
 
     @property
     def today(self) -> str:
@@ -270,7 +220,8 @@ class Tools:
                 return exact
         return sensitive_names(self.store, source_full)
 
-    def mask(self, sql: str, source_full: str, cols: list[str], rows: list[list]) -> tuple[list[list], list[str]]:
+    def mask(self, sql: str, source_full: str, cols: list[str], rows: list[list],
+             strict: bool = False) -> tuple[list[list], list[str]]:
         """把敏感欄位的值換成 ***；回傳 (列, 被遮罩的欄位名)。"""
         sens = self.sensitive_columns(source_full)
         if not sens:
@@ -278,7 +229,7 @@ class Tools:
         precise = precise_for(self.store, source_full)   # T-049；方言確定是 sqlite／PG 才精確（T-063 T61V-3）
         tables = declared_tables(self.store, source_full) if precise else None
         d = precise_dialect(self.store, source_full) if precise else (self._obj(source_full).dialect or None)
-        idx = set(masked_columns(sql, d, set(sens), cols, tables))
+        idx = set(masked_columns(sql, d, set(sens), cols, tables, strict=strict))
         if not idx:
             return rows, []
         rows = [[MASK if i in idx and v is not None else v for i, v in enumerate(r)] for r in rows]
@@ -430,45 +381,29 @@ class Tools:
     def tables_in_sql(self, sql: str, source_full: str) -> list[str]:
         """SQL 在 FROM／JOIN 用到的語意表（用 sqlglot 解析；字串常值、註解、CTE 名稱都不算）。
         方言用 source_dialect（沒寫時看網址，T-029 T28V-1）。解析失敗或判斷不了哪段是註解時（sql_comments_ambiguous），
-        另外在原文比對表名、取聯集（與 Store._sql_tables 一致，fail closed），不回空清單。"""
-        import sqlglot
-        from sqlglot import exp
-
-        from .sources import _PARAM
-        from .store import sql_comments_ambiguous
+        另外在原文比對表名、取聯集（與 Store._sql_tables 一致，fail closed），不回空清單。
+        分析在工作行程裡跑（_sql_table_hits，T-071）；超過時限丟 AnalysisTimeout。"""
+        from . import analysis
         dialect = source_dialect(self.store.objects.get(source_full)) if source_full else None
         mine = {full: t for full, t in self.store.of_kind("table").items() if self._resolve(t.source, full) == source_full}
-        names: set[str] = set()
-        fallback = sql_comments_ambiguous(sql, dialect)
-        try:
-            trees = sqlglot.parse(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
-        except Exception:  # noqa: BLE001  解析不了：改在原文比對表名（執行時 guard 也會擋）
-            trees, fallback = [], True
-        for tree in trees:
-            if tree is None:
-                continue
-            ctes = {cte_key(c, dialect) for c in tree.find_all(exp.CTE)}
-            names |= {t.name.lower() for t in tree.find_all(exp.Table) if t.name and _real_table(t, ctes, dialect)}
         phys = {full: self.store._physical_name(full) for full in mine}   # 去掉 schema、引號、[..]（T-030 T29V-1）
-        out = {full for full, p in phys.items() if p in names}
-        if fallback:
-            hit = self.store._sql_tables(sql, dialect, set(phys.values()))
-            out |= {full for full, p in phys.items() if p in hit}
-        return [full for full in mine if full in out]
+        hit = set(analysis.call("sql_table_hits", sql, dialect, sorted(set(phys.values()))))
+        return [full for full in mine if phys[full] in hit]
 
     def rule_warnings(self, sql: str, source_full: str) -> list[str]:
         """SQL 用到的表受規則約束，但 SQL 裡沒有規則要求的任何一段條件 → 警告（不改寫 SQL）。"""
         d = source_dialect(self.store.objects.get(source_full)) if source_full else None   # 沒寫時看網址（T25V-3）
-        s = norm_sql(sql, d)
+        from . import analysis
         warned, out = set(), []
-        for t in self.tables_in_sql(sql, source_full):
-            for r in self.store.rules_for(t):
-                rule = self._obj(r)
-                if r in warned or not rule.sql_any:
-                    continue
-                if not any(norm_sql(f, d) in s for f in rule.sql_any):
-                    warned.add(r)
-                    out.append(f"可能漏了規則 {r}（{rule.name}）：{rule.statement}")
+        todo = [(r, self._obj(r)) for t in self.tables_in_sql(sql, source_full) for r in self.store.rules_for(t)]
+        frags = sorted({f for _, rule in todo for f in (rule.sql_any or ())})
+        present = set(analysis.call("norm_contains", sql, d, frags)) if frags else set()   # 工作行程裡比對（T-071）
+        for r, rule in todo:
+            if r in warned or not rule.sql_any:
+                continue
+            if not any(f in present for f in rule.sql_any):
+                warned.add(r)
+                out.append(f"可能漏了規則 {r}（{rule.name}）：{rule.statement}")
         return out
 
     def query(self, sql: str, limit: int = 1000, source: str | None = None) -> dict:
@@ -488,11 +423,19 @@ class Tools:
         except RejectedSQL as e:
             return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         except Exception as e:  # noqa: BLE001  資料庫錯誤要讓 agent 看到並自己修正（去掉值與主機，R-14）
-            return {"error": f"SQL 錯誤：{safe_error(e)}", "warnings": self.rule_warnings(sql, src), **FREE_SQL}
+            try:
+                warnings = self.rule_warnings(sql, src)
+            except RejectedSQL as e2:   # 分析超過時限（T-071）：拒絕
+                return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e2}", "rejected": True}
+            return {"error": f"SQL 錯誤：{safe_error(e)}", "warnings": warnings, **FREE_SQL}
         truncated = len(rows) > limit
-        out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]])
+        try:   # 遮罩、規則檢查超過分析時限（T-071）：整個拒絕，不回資料
+            out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]], strict=True)
+            warnings = self.rule_warnings(sql, src)
+        except RejectedSQL as e:
+            return {"error": f"拒絕執行（只允許單一段唯讀 SELECT）：{e}", "rejected": True}
         out = {"columns": cols, "rows": out_rows, "row_count": len(out_rows),
-               "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL,
+               "truncated": truncated, "warnings": warnings, **FREE_SQL,
                "citation_text": citation.free_sql_text(sql, redact_pii)}   # T-072：自由查詢的固定提示
         size = len(compact_json(out_rows).encode())
         if size > MAX_RESPONSE_BYTES:   # 太大的結果 agent 用不了：只回樣本，提示改寫成彙總
@@ -906,7 +849,10 @@ class Tools:
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
         # 遮罩在 compute.py 依維度判斷（D-034；T-016 V-07：只遮維度欄，彙總後的指標值不遮）
-        store, today = self.store, self.today      # 同一次呼叫用同一個 Store 與基準日（快取 key 也用它們）
+        # 同一次呼叫用同一個 Store 與基準日（快取 key 也用它們）。Store 與快取世代成對取得（T66V-1）：
+        # 取得之後才生效的核可會讓世代不符，這次就不讀不寫快取，舊定義的結果不會寫進新世代
+        store, gen = self.compute_cache.pair()
+        today = self.today
 
         def run_it() -> dict:
             try:
@@ -919,7 +865,7 @@ class Tools:
                 "top": top, "ratio_to": ratio_to, "compare": compare, "fill_zero": fill_zero, "limit": limit,
                 "via": via}
         k = self.compute_cache.key(self.package, today, args)   # 沒有身分脈絡（不是經 ToolHook）時為 None：不快取
-        return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok)
+        return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok, generation=gen)
 
     def list_dimensions(self, metric: str) -> dict:
         try:
@@ -1090,7 +1036,9 @@ def build_server(tools: Tools, gov=None, hook=None, **server_kwargs):
 
         @functools.wraps(fn)
         def w(*a, **kw):
-            out = fn(*a, **kw)
+            from . import analysis
+            with analysis.request():          # 一次工具呼叫的 SQL 分析共用一份時限（T-071）
+                out = fn(*a, **kw)
             if isinstance(out, (dict, list)):
                 return CallToolResult(content=[TextContent(type="text", text=compact_json(out))])
             return out

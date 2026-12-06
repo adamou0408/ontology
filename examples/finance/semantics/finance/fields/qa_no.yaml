@@ -1,6 +1,6 @@
 id: qa_no
 name: 配額調整單號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

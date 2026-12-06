@@ -1,6 +1,6 @@
 id: opp_lead
 name: 商機來源名單
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

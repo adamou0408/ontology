@@ -1,6 +1,6 @@
 id: cust_owner
 name: 負責業務
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

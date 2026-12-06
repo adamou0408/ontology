@@ -1,6 +1,6 @@
 id: px_date
 name: 交易日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

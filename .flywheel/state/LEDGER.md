@@ -109,3 +109,9 @@
 | 2026-12-06 | T-074 analyst 建置 | analyst-builder | full | strong | 雲端 | L | 0 | 0 | 0 | 2a69b47；363 物件、58/58；資產：eval/runs/2026-12-06-finance-analyst-build.md |
 | 2026-12-06 | T-076 saas now()→as_of | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 3798918、8fdf32c；資產：tests/test_t076.py（34 例） |
 | 2026-12-06 | T-069 MySQL 修正（含 D-149 追加） | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 5e7e3d6；資產：tests/test_t069.py、scratchpad/t069/dec_col.py |
+| 2026-12-06 | T-076／T-069 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；verifier 唯讀，lead 轉錄結論；資產：scratchpad/T-076-verifier/run.sh |
+| 2026-12-06 | T-078 快取與健檢修正 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 66918ec；資產：tests/test_t078.py（10 例） |
+| 2026-12-06 | T-078 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-078-verifier/race.py、bytes.py |
+| 2026-12-06 | T-070 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 45bdd06；資產：tests/test_t070_verify.py（194 例）、eval/runs/2026-12-06-t070-verify.md |
+| 2026-12-06 | T-071 分析時間上限 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 2246e28、合併 5b0bba0；資產：src/semantic_mcp/analysis.py、tests/test_t071.py（37 例）、20 萬例差分 |
+| 2026-12-06 | T-074 領域專家 | domain-expert | full | strong | 雲端 | M | 0 | 0 | 0 | e4906ab；355 核可、expert.yaml 29 題 24/29；資產：examples/finance/eval/expert.yaml、runs/expert-log.md |

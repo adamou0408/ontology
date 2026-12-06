@@ -1,6 +1,6 @@
 id: cn_to_customer
 name: 折讓單 → 客戶
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

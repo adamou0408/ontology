@@ -1,6 +1,6 @@
 id: s_invoice_line
 name: 發票明細
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

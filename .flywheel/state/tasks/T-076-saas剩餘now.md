@@ -56,3 +56,12 @@ merge：開工時 merge origin/claude/eloquent-faraday-o5nh8z＝Already up to da
 scratch：/tmp/claude-0/s/631035345649/scratchpad/T-076-implementer/（gov.py 治理腳本、nums.py 前後數字、before.json／after.json）
 
 ## 驗收
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS WITH ISSUES
+
+- 10 物件無資料庫時鐘（grep 0 筆）；10 個 .history 末兩行 update(t076)＋approve(expert)，approve 內容與 yaml 一致
+- MCP 抽查：today=2026-12-01 新舊快照數字相同；today=2027-01-05 period=2026-12 grr_base_mrr、opening_paying_customers 由空值變為手算值
+- 8fdf32c 測試期望合理（舊寫法仍會紅）；相關測試 1305 passed
+- T76V-1（低）完整 fly check 未在 load<6 獨立確認 → 併入發布前整套 check
+- T76V-2（低）test_t065_verify.py 改動超出卡上範圍，已由 D-153 追認
+- T76V-3（資訊）整月無事件回 NULL → T-081

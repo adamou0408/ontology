@@ -58,7 +58,6 @@ def _race_swap(env: Env, new_store: Store) -> None:
 
 # ====================================================================== T66V-1 換 Store 與讀世代之間的競態
 
-@pytest.mark.xfail(strict=True, reason="T66V-1：compute 先取 store、get_or_compute 才讀世代；中間換 Store 時舊定義的結果寫進新世代")
 def test_t66v1_store_swap_race_serves_old_definition(env, tmp_path):
     new_root = tmp_path / "sem_new"
     shutil.copytree(env.root, new_root)
@@ -71,7 +70,6 @@ def test_t66v1_store_swap_race_serves_old_definition(env, tmp_path):
     assert out["rows"] == _truth(new, False)["rows"] == [[7.0]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T66V-1：核可把欄位改成機密後，business 仍可在 TTL 內拿到未遮罩的舊結果")
 def test_t66v1_race_after_marking_confidential_serves_unmasked(env, tmp_path):
     old_root = tmp_path / "sem_old"
     shutil.copytree(env.root, old_root)
@@ -252,7 +250,6 @@ def _big(i: int) -> dict:
             "applied": [], "warnings": []}
 
 
-@pytest.mark.xfail(strict=True, reason="T66V-3：上限只算筆數（預設 1000），一筆可達 1 萬列（約 2 MB），最壞約 2 GB")
 def test_t66v3_cache_memory_bounded_by_bytes():
     c = ComputeCache()
     tok = compute_cache.set_caller(("http", "biz", ("x",)))
@@ -403,7 +400,6 @@ def test_t67_perf_crash_does_not_change_approve(tmp_path, monkeypatch):
     assert res["boom"][1]["perf_warnings"] and "效能健檢沒跑完" in res["boom"][1]["perf_warnings"][0]
 
 
-@pytest.mark.xfail(strict=True, reason="T67V-2：健檢放在「磁碟沒被改過」檢查之後、寫入之前；健檢期間（最長約 35 秒）的手動修改被默默丟掉")
 def test_t67v2_draft_edited_during_perf_is_not_lost(tmp_path, monkeypatch):
     from test_governance import as_user, gov, setup
     import semantic_mcp.governance as G

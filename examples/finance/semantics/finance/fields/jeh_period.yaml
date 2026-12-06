@@ -1,6 +1,6 @@
 id: jeh_period
 name: 傳票所屬期間
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

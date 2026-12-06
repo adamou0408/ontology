@@ -1,6 +1,6 @@
 id: posted_only
 name: 只算已過帳傳票
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

@@ -1,6 +1,6 @@
 id: jeh_post_status
 name: 過帳狀態
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

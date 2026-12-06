@@ -1,6 +1,6 @@
 id: bud_period
 name: 預算月份
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

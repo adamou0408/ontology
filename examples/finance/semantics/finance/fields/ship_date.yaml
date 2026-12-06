@@ -1,6 +1,6 @@
 id: ship_date
 name: 出貨日期
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

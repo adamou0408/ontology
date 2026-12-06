@@ -1,6 +1,6 @@
 id: qa_approved
 name: 配額調整核准日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

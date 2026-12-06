@@ -1,6 +1,6 @@
 id: interest_paid
 name: 現金利息支出
-status: draft
+status: approved
 aliases:
 - 支付之利息
 provenance:

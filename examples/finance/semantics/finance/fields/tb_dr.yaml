@@ -1,6 +1,6 @@
 id: tb_dr
 name: 本月借方
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

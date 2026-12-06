@@ -1,6 +1,6 @@
 id: inv_currency
 name: 發票幣別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1

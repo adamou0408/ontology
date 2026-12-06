@@ -1,6 +1,6 @@
 id: px_close
 name: 股價收盤價
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: analyst1
