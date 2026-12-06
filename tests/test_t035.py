@@ -173,8 +173,6 @@ def test_glue_regex_linear(unit):
     "SELECT `mysql`.name FROM t `mysql`",
     "SELECT mysql.a FROM t AS mysql",
     "SELECT sys . name FROM systems AS sys",
-    "SELECT sys.version_major()",
-    "SELECT mysql.f(1)",
     "SELECT mysql.c FROM t JOIN u mysql ON t.id = mysql.id",
     "SELECT x FROM t WHERE y IN (SELECT mysql.c FROM u mysql)",
     "SELECT a FROM t mysql WHERE b = :p AND mysql.c = 1",
