@@ -289,6 +289,159 @@ def no_discrimination(gold: list[tuple], naive: list[tuple]) -> str:
     return "gold 與 naive 結果相同，題目沒有鑑別力"
 
 
+# ---------------------------------------------------------------- 作答呼叫 compute 與 gold 比對（T-081-7A）
+
+COMPUTE_KEYS = ("metric", "period", "group_by", "filters", "via", "ratio_to", "order", "top", "fill_zero")
+COMPUTE_FORBIDDEN = {"limit": "compute 不可寫 limit（固定用 compute 上限；結果被截斷時該題判紅）",
+                     "drafts": "compute 不可寫 drafts（草稿評分是 evaluate 的參數，T-081-7C）"}
+
+
+def _group_by(spec: dict) -> list:
+    g = spec.get("group_by")
+    if g is None:
+        return []
+    return [g] if isinstance(g, str) else list(g) if isinstance(g, (list, tuple)) else [g]
+
+
+def compute_spec_problems(store: Store, q: dict, pkg: str) -> list[str]:
+    """題目 compute 欄位的驗證（GC-R2）：要是含 metric 的對照表、只能用 compute 工具的鍵（limit／drafts 不可寫）、
+    metric 與 ratio_to 要在題目的 uses 裡（核可時的重跑範圍才涵蓋它）。沒有 compute 回傳 []。"""
+    spec = q.get("compute")
+    if spec is None:
+        return []
+    if not isinstance(spec, dict) or not isinstance(spec.get("metric"), str) or not spec["metric"].strip():
+        return ["compute 要是對照表，且 metric 必填"]
+    out = []
+    for k in spec:
+        if k in COMPUTE_FORBIDDEN:
+            out.append(COMPUTE_FORBIDDEN[k])
+        elif k not in COMPUTE_KEYS:
+            out.append(f"compute 不認得的鍵 {k}（可用：{'、'.join(COMPUTE_KEYS)}）")
+    uses = {store.resolve(u, pkg) for u in q.get("uses") or [] if isinstance(u, str)} - {None}
+    for k in ("metric", "ratio_to"):
+        ref = spec.get(k)
+        if ref is not None and (not isinstance(ref, str) or store.resolve(ref, pkg) not in uses):
+            out.append(f"compute.{k}「{ref}」不在題目的 uses 裡（核可時的重跑範圍要涵蓋它）")
+    return out
+
+
+def compute_width_problem(spec: dict, gold: list[tuple]) -> str | None:
+    """gold 的欄數要等於 group_by 維度數＋1（value）；gold 沒有結果時不判（另有「gold 沒有結果」）。"""
+    if not gold:
+        return None
+    n, m = len(gold[0]), len(_group_by(spec)) + 1
+    return None if n == m else f"gold 有 {n} 欄，compute 結果有 {m} 欄（group_by 各維度＋value）"
+
+
+def _compute_error(msg: str) -> str:
+    if "時限" in msg or "逾時" in msg:
+        return f"compute 逾時：{msg}"
+    return f"compute 錯誤：{msg}"
+
+
+def run_question_compute(store: Store, pkg: str, spec: dict, today: str | None = None) -> list[tuple] | str:
+    """以系統身分執行題目的作答呼叫（GC-R5）：restricted=False、不經快取（直接用 Computer，不走 Tools 的快取）、
+    基準日 today（SEMANTIC_TODAY）。回傳結果列（group_by 各維度依序＋value）或該題判紅的原因（GC-I6、截斷、錯誤）。"""
+    from . import compute as cmp
+    try:
+        res = cmp.Computer(store, pkg, today, restricted=False).compute(**spec, limit=cmp.MAX_ROWS)
+    except Exception as e:  # noqa: BLE001  一題出錯不中斷整批
+        return _compute_error(safe_error(e))
+    if res.get("error"):
+        return _compute_error(str(res["error"]))
+    if res.get("truncated"):
+        return f"compute 結果超過上限 {cmp.MAX_ROWS} 列，請縮小題目"
+    cols, out = res.get("columns") or [], res.get("rows") or []
+    if any(v == cmp.MASK for r in out for v in r):
+        return "compute 結果被遮罩，無法比對"
+    try:
+        idx = [cols.index(d["id"]) for d in res.get("dimensions") or []] + [cols.index("value")]
+    except ValueError:
+        return f"compute 結果沒有預期的欄位（{cols}），無法比對"
+    return [tuple(r[i] for i in idx) for r in out]
+
+
+def _dim_text(v):
+    """維度值以字串比（2025、2025.0 與 '2025' 相同）。"""
+    if v is None:
+        return None
+    v = norm(v)
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).strip()
+
+
+def _as_compare_rows(rs: list[tuple]) -> list[tuple]:
+    return [tuple(_dim_text(v) for v in r[:-1]) + (_num(norm(r[-1])),) for r in rs]
+
+
+def _show(v) -> str:
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else f"{v:.6g}" if abs(v) < 1 else str(round(v, 4))
+    return str(v)
+
+
+def _show_rows(rs: list[tuple]) -> str:
+    return "；".join("(" + ", ".join(_show(v) for v in r) + ")" for r in rs[:3]) or "（無）"
+
+
+def compute_mismatch(gold: list[tuple], cand: list[tuple]) -> str | None:
+    """compute 結果列與 gold 結果列比對（GC-I1）：規則同 match（數字相對 0.5%、列序不計、列內配對不拆），
+    維度值以字串比。相符回傳 None，不符回傳說明（多列時列出前 3 個不符的列）。"""
+    g, c = _as_compare_rows(gold), _as_compare_rows(cand)
+    if match(g, c):
+        return None
+    head = "指標結果與 gold 不符："
+    if len(g) == 1 and len(c) == 1 and len(g[0]) == 1 and len(c[0]) == 1 and _is_num(g[0][0]) and _is_num(c[0][0]):
+        a, b = c[0][0], g[0][0]
+        gap = abs(a - b) / max(abs(a), abs(b))
+        return (f"{head}compute {_show(a)}、gold {_show(b)}"
+                f"（差 {gap * 100:.2f}%，容差 {TOLERANCE * 100:g}%）")
+    left, miss = [r for r in c if any(v is not None for v in r)], []
+    for r in (r for r in g if any(v is not None for v in r)):
+        for i, x in enumerate(left):
+            if row_covers(x, r):
+                left.pop(i)
+                break
+        else:
+            miss.append(r)
+    return (f"{head}compute {_show_rows(left)}、gold {_show_rows(miss)}"
+            f"（compute {len(c)} 列、gold {len(g)} 列；容差 {TOLERANCE * 100:g}%）")
+
+
+def compute_check(store: Store, data: dict, q: dict, package: str | None, gold_cache: dict,
+                  today: str | None = None) -> list[str]:
+    """一題的作答呼叫比對（GC-R1）：回傳該題判紅的原因；沒有 compute 或相符回傳 []。
+    gold 全部結果列存在 gold_cache[(url, 題號, "rows")]（check_questions 已填就不再查）。"""
+    spec = q.get("compute")
+    if spec is None:
+        return []
+    try:
+        pkg, src = question_target(store, data, q, package)
+        url = compute_url_for(store.objects[src], store.root.parent)
+    except (RuntimeError, ValueError):
+        return []                          # 題目的 Source 決定不了：score 已列原因
+    if (bad := compute_spec_problems(store, q, pkg)):
+        return bad
+    key = (url, q.get("id", "?"), "rows")
+    if key not in gold_cache:
+        try:
+            gold_cache[key] = rows(url, q["gold"])
+        except Exception as e:  # noqa: BLE001
+            gold_cache[key] = f"gold SQL 錯誤：{safe_error(e)}"
+    gold = gold_cache[key]
+    if isinstance(gold, str):
+        return [gold]                      # 例：全部結果超過列數上限（score 只取第一列，看不到）
+    if not gold or all(v is None for v in gold[0]):
+        return []                          # gold 沒有結果：score 已列原因
+    if (msg := compute_width_problem(spec, gold)):
+        return [msg]
+    got = run_question_compute(store, pkg, spec, today)
+    if isinstance(got, str):
+        return [got]
+    return [msg] if (msg := compute_mismatch(gold, got)) else []
+
+
 def check_questions(store: Store, eval_file: Path, package: str | None = None,
                     gold_cache: dict | None = None, failing: dict | None = None) -> tuple[list[Problem], int]:
     """gold_cache：{(url, 題號): gold 結果列或錯誤字串}；有給就順便填好，之後 Governance.score 不必再查一次。
@@ -319,16 +472,22 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
         for u in q.get("uses", []):
             if not store.resolve(u, pkg):
                 problems.append(Problem(qid, f"uses 指到不存在的語意「{u}」"))
+        spec_bad = compute_spec_problems(store, q, pkg)      # T-081-7A GC-R2
+        problems += [Problem(qid, m) for m in spec_bad]
         try:
             g = rows(url, q["gold"])
         except Exception as e:  # noqa: BLE001
             msg = f"gold SQL 錯誤：{safe_error(e)}"
             if gold_cache is not None:
                 gold_cache[(url, qid)] = msg
+                gold_cache[(url, qid, "rows")] = msg
             problems.append(Problem(qid, f"SQL 錯誤：{safe_error(e)}"))
             continue
         if gold_cache is not None:
             gold_cache[(url, qid)] = g
+            gold_cache[(url, qid, "rows")] = g             # compute_check 沿用，不重跑 gold
+        if q.get("compute") is not None and not spec_bad and (msg := compute_width_problem(q["compute"], g)):
+            problems.append(Problem(qid, msg))
         if q.get("expect") is not None and g:
             if (msg := expect_problem(q["expect"], g)):
                 problems.append(Problem(qid, msg))
