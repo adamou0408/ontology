@@ -116,3 +116,4 @@
 | D-109 | 2026-12-06 | B | T-053：存量指標必須宣告 snapshot_mode（D-104 落地）；只寫 snapshot_field 視同宣告 last（實作者 B）；15 個存量指標中 14 個經治理流程補宣告（core 兩人核可），5 包 1,620 次 compute 0 差異。遷移／回歸腳本收進 eval/tools/snapshot_mode_migrate.py、semantic_regress_all.sh（SCRATCH 環境變數指工作目錄） |
 | D-110 | 2026-12-06 | B | T-049 驗收不通過（開關開啟時 PG 3 個漏遮：CTE 引號大小寫、WITH 同層可見範圍、profile 表名大小寫）；D-107 預設關閉維持，開 T-055 修正，修好並再驗收後才合併「預設開啟」commit |
 | D-111 | 2026-12-06 | B | T-054：serve 建好 server 後呼叫一次 deploy.freeze_startup_heap()（gc.collect＋gc.freeze），guard 仍不碰 GC；heap 49.5 萬物件時 guard 由 1.9 倍降到 0.86 倍。T47V-1 改為吞掉斷詞例外時整條 traceback 拿掉；T47V-2 走到進入時已在處理的例外就停。frozen_heap fixture 目前只套 t042 sql0，其他計時測試改用待驗收後決定 |
+| D-112 | 2026-12-06 | B | T-053 驗收 PASS WITH ISSUES → T-056。T53V-3：check CLI 對已核可存量指標未宣告報錯，Store 載入仍警告、草稿只警告。另記：T-053 遷移的核可人 expert／expert2 是 agent 代操作身分，上線前需真人複核 15 個存量宣告 |

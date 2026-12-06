@@ -74,3 +74,4 @@
 | 2026-12-06 | T-053（存量必須宣告） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 9deab02；1,620 compute 0 差異；資產：tests/test_t053.py 40 例、eval/tools/snapshot_mode_migrate.py |
 | 2026-12-06 | T-049 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 50b2a4c；不通過（T49V-1/2 高、T49V-3 中，皆只在開關開啟時）；資產：tests/test_t049_verify.py 69 例 |
 | 2026-12-06 | T-054（heap 凍結、T47V-1/2） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 80f5d18；差分 20 萬例 0 差異；資產：tests/test_t054.py 18 例、deploy.freeze_startup_heap |
+| 2026-12-06 | T-053 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | a0b283d；PASS WITH ISSUES（T53V-1 中）；1,296 compute 0 差異 |
