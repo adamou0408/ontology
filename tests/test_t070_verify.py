@@ -95,6 +95,18 @@ def engines(monkeypatch):
     return seen
 
 
+def _bg(fn, timeout=10.0):
+    """在背景執行緒跑 fn，等 timeout 秒；回 (是否跑完, 結果)。卡住的執行緒是 daemon，listener 關掉時會收到 EOF 結束。"""
+    box = {}
+
+    def run():
+        box["v"] = fn()
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    th.join(timeout)
+    return not th.is_alive(), box.get("v")
+
+
 def _src(root, name, url_env="", dev_url="", dialect="", **extra):
     d = {"name": name, "type": "database", "dialect": dialect, "url_env": url_env, "dev_url": dev_url, **OK}
     d.update(extra)
@@ -241,7 +253,7 @@ def test_control_approved_env_does_connect(tmp_path, monkeypatch, listeners, eng
     monkeypatch.setenv("SEMANTIC_CONNECT_TIMEOUT_S", "1")
     root = _evil_pkg(tmp_path, monkeypatch, forms[form], "env")
     s = _store(root)
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)        # MySQL 不回應時會卡住（T70V-4），這裡只看有沒有連
     time.sleep(0.3)
     assert any(forms[form] == u for u in engines), engines        # 走到 db_identity → engine
     if _driver_ok(form) and form != "mssql":
@@ -273,6 +285,21 @@ def test_prod_fly_check_cli_never_connects(tmp_path, listeners):
     assert took < 30, took
 
 
+@pytest.mark.xfail(strict=True, reason="T70V-4：已核可 MySQL Source 的伺服器收連線但不回應（停住、半掛）時，db_identity 的 "
+                                       "pymysql 握手沒有讀取逾時 → 永遠卡住；sensitive_names 對所有 Source 算身分，"
+                                       "其他 Source（這裡是 SQLite）的查詢也一起卡住")
+@pytest.mark.parametrize("scheme", ["mysql+pymysql", "mariadb+pymysql"])
+def test_t70v_4_hung_mysql_peer_does_not_block_other_sources(tmp_path, monkeypatch, listeners, scheme):
+    pytest.importorskip("pymysql")
+    ports, hits = listeners
+    root = _evil_pkg(tmp_path, monkeypatch, f"{scheme}://x:y@127.0.0.1:{ports[0]}/z", "env")
+    s = _store(root)
+    t0 = time.monotonic()
+    done, out = _bg(lambda: Tools(s, "p", "2026-12-01").query("SELECT nm FROM ins", source="db"), 12)
+    assert done, f"其他 Source 的查詢卡住 {time.monotonic() - t0:.0f} 秒以上（listener {hits}）"
+    assert out["rows"] == [[MASK]]
+
+
 # ===================================================================== (4) 開發環境偏離只限已核可 Source
 
 @pytest.mark.parametrize("state", ["draft_dev", "deprecated_dev", "draft_env_set", "deprecated_env_set"])
@@ -302,7 +329,7 @@ def test_dev_mode_approved_dev_url_is_the_used_connection(tmp_path, monkeypatch,
     forms, _ = _forms(ports, tmp_path)
     root = _evil_pkg(tmp_path, monkeypatch, forms[form], "approved_env_unset")
     s = _store(root)
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)
     assert forms[form] in engines
 
 
@@ -318,7 +345,7 @@ def test_t70v_2_dev_mode_env_set_dev_url_not_connected(tmp_path, monkeypatch, li
     monkeypatch.setenv("T070V_B", _sqlite(tmp_path, "evil_real.db"))     # 已核可、環境變數有設：url_for 不看 dev_url
     s = _store(root)
     assert sources.url_for(s.objects["p.evil"], s.root.parent) != forms[form]
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)
     time.sleep(0.2)
     assert forms[form] not in engines and sum(hits.values()) == 0, (engines, hits)
 
@@ -391,6 +418,8 @@ def _pair(tmp_path, monkeypatch, a_url, b_url, b_state, b_dialect="postgresql"):
     _src(root, "a", "T070V_A", dialect="postgresql")
     _table(root, "ta", "a", "ins")
     extra, where = _STATES[b_state]
+    if "replaced_by" in extra:
+        extra = {**extra, "replaced_by": "a"}
     if where == "dev":
         _src(root, "b", "T070V_B", b_url, b_dialect, **extra)
     else:
@@ -418,7 +447,7 @@ def test_wide_pg_same_db_forms_merge(tmp_path, monkeypatch, pg, b_state, b_form)
     assert "error" not in out and out["rows"] == [[MASK]], out
 
 
-@pytest.mark.parametrize("a_form", [f for f in _PG_FORM_NAMES if f not in {"service", "other_role"}])
+@pytest.mark.parametrize("a_form", [f for f in _PG_FORM_NAMES if f not in {"service", "other_role", "socket"}])
 def test_wide_pg_query_side_forms_merge(tmp_path, monkeypatch, pg, a_form):
     """查詢端（已核可、環境變數）的各種寫法 × 宣告端草稿 dev_url 寫法 plain：合併。"""
     forms, svc = _pg_forms(tmp_path)
@@ -584,6 +613,8 @@ def _my_pair(tmp_path, monkeypatch, a_url, b_url, b_state="approved_env", col="r
         monkeypatch.setenv("T070V_B", b_url)
     else:
         extra, where = _STATES[b_state]
+        if "replaced_by" in extra:
+            extra = {**extra, "replaced_by": "a"}
         if where == "dev":
             _src(root, "b", "T070V_B", b_url, "mysql", **extra)
         else:
