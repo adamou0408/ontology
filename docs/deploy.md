@@ -51,7 +51,9 @@ SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
 T-069 起（T-064 在真 MySQL 8／MariaDB 10.11 上找到的問題）MySQL／MariaDB（與方言不明）時另外拒絕：
 - 運算式過長：運算子、函式、CAST 巢狀超過 200 層（`1.5+1.5+…` 長串約 430 項就會讓 MariaDB 10.11 堆疊溢位、整個伺服器當掉，
-  只有 SELECT 權限、有語句時限也擋不住）。只有 `+ - *`、負號、整數常數與欄位的長串不受限（兩台實測不會當）；
+  只有 SELECT 權限、有語句時限也擋不住）。只有 `+ - *`、負號與 18 位數以內整數常數的長串不受限（兩台實測不會當）；
+  欄位也計入上限（T-082：DECIMAL 欄位的 `price+price+…` 約 450 項同樣會當，guard 看不出欄位型別），
+  超過 18 位的整數也計入（T-087：超出 BIGINT 的整數 MySQL 當 DECIMAL 算）；
   長運算式請用括號分段或拆開。
 - 系統 schema 的函式：`sys.*()`、`mysql.*()`、`performance_schema.*()`、`information_schema.*()`（帳號有 `EXECUTE` 時
   `sys.ps_thread_trx_info()` 等看得到別人的交易與 SQL）。仍不要授予 `EXECUTE ON *.*` 或 `sys` 的 `EXECUTE`。
@@ -83,6 +85,13 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
   同一台伺服器（`@@hostname`＋`@@port`）上不同庫的 Source 也合併，因為帳號通常能用 `庫.表` 跨庫讀。
   查伺服器身分時有讀取逾時（等於 `SEMANTIC_CONNECT_TIMEOUT_S`，預設 5 秒），而且整段最多等 2×逾時＋1 秒：
   某台資料庫收了連線卻不回應時，其他 Source 的查詢最多被拖這麼久，該 Source 當成「身分未知」（30 秒內不重查）。
+  這個上限是**每個**不回應的 Source 各算一次：身分是逐個查的，有 k 個 Source 同時不回應時，查詢最多被拖
+  k×（2×逾時＋1）秒（例：預設 5 秒、2 個不回應 → 最多約 22 秒）。之後 30 秒內不重查，不會每次都拖（T-087 T83V-2）。
+- 名稱層級判同庫的邊界（T-087 T83V-1）：一方連不上（例如離線的草稿 dev_url）時，只能比對連線字串，主機名照字面比，
+  **不解析別名**。同一台 MySQL／MariaDB 在一個 Source 寫 `vm`、另一個寫 `127.0.0.1`（或 `localhost`、IP 與 DNS 名稱），
+  看起來就是兩台伺服器，寬規則不合併，另一方宣告的機密欄在這邊仍可能明文。
+  建議：指向同一台伺服器的 Source 一律用同一個主機名寫法；或草稿也用 `url_env` 指向實際連得上的連線字串，
+  讓伺服器身分（`@@hostname`＋`@@port`）查得到，就不必靠字面比對。
 
 ```sql
 -- 每個部門一個登入角色（以業務部為例），繼承共用的唯讀設定
