@@ -16,18 +16,26 @@ provenance:
   by: lead（代資料負責人，mock）
   at: '2026-12-05'
 source: erp_pg
-definition: 結帳單從結帳日期到基準日的天數（基準日是 SQL 裡的 :as_of，伺服器綁定成今天；問題指定日期時把 :as_of 換成 DATE 'YYYY-MM-DD'）；只看應收餘額
-  > 0 的已確認結帳單。「帳款超過一個月還沒收」＝帳齡 > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
+definition: 結帳單從結帳日期到基準日的天數（基準日是 SQL 裡的 :as_of，伺服器綁定成今天；問題指定日期時把 :as_of 換成 DATE 'YYYY-MM-DD'）；只看結帳日
+  ≤ 基準日、且基準日當天應收餘額 > 0 的已確認結帳單。應收餘額＝應收金額（含稅）減收款日 ≤ 基準日的已確認收款沖帳合計（與 ar_balance 同口徑；問過去期末時，期末之後才收的錢不先扣）。「帳款超過一個月還沒收」＝帳齡
+  > 30 天且仍有餘額。帳齡從結帳日起算，和「逾期」不同：逾期是從到期日（結帳日＋收款天數）起算。
 not_:
 - 逾期天數（那是從到期日起算）
 - 從銷貨日起算
 - 「拖款超過 90 天」「過了約定付款日」（那是逾期 overdue_ar，從到期日起算）
-sql: "SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029\
-  \ - a.ta031 AS balance,\n       :as_of - to_date(a.ta003, 'YYYYMMDD') AS aging_days\n\
-  FROM acrta a WHERE a.ta020 = 'Y' AND a.ta029 - a.ta031 > 0"
+sql: "SELECT a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key,\n      \
+  \ a.ta029 - COALESCE(p.paid, 0) AS balance,\n       :as_of - to_date(a.ta003, 'YYYYMMDD')\
+  \ AS aging_days\nFROM acrta a\nLEFT JOIN (SELECT l.tl005, l.tl006, SUM(l.tl007)\
+  \ AS paid\n           FROM acrtl l JOIN acrtk k ON k.tk001 = l.tl001 AND k.tk002\
+  \ = l.tl002\n           WHERE k.tk020 = 'Y' AND to_date(k.tk003, 'YYYYMMDD') <=\
+  \ :as_of\n           GROUP BY l.tl005, l.tl006) p ON p.tl005 = a.ta001 AND p.tl006\
+  \ = a.ta002\nWHERE a.ta020 = 'Y' AND to_date(a.ta003, 'YYYYMMDD') <= :as_of\n  AND\
+  \ a.ta029 - COALESCE(p.paid, 0) > 0"
 uses:
 - ar_balance
 - ar_date
+- receipt_headers
+- receipt_lines
 - confirmed_only
 - date_strings
 examples:
