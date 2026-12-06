@@ -375,3 +375,41 @@ python -m venv .venv && .venv/bin/pip install -r requirements.lock && .venv/bin/
 - [ ] 對外只經 TLS 反向代理；server 綁 127.0.0.1，port 有防火牆
 - [ ] 指標要用機密欄位的 Source 設好 `compute_url_env`（1.2 節）；`GET /healthz` 回 200
 - [ ] 稽核紀錄的保存期限與存取權限寫進個資盤點（第 4 節）
+
+## 6. 最低權限總表
+
+依「只給剛好夠用的」整理三層權限。資料庫權限給太大時，server 啟動檢查會拒絕啟動（第 1、1.1 節）。
+
+### 6.1 server 程式本身（作業系統層）
+
+| 項目 | 最低權限 |
+| --- | --- |
+| 執行身分 | 專用帳號（例：`semantic-mcp`），不是 root、不給 sudo、不給登入 shell |
+| 只讀 | 程式目錄（`.venv`、`src`）、授權設定檔（`SEMANTIC_AUTH_FILE`）、放連線字串的環境設定檔（600） |
+| 可寫 | 語意包目錄（`SEMANTIC_ROOT`；只在開放 propose／approve 時需要，寫 yaml 與 `.history`；純查詢可唯讀）、`.feedback/`（未命中問句，可能含個資）、稽核紀錄檔（`SEMANTIC_AUDIT_LOG`，只增，640，群組＝稽核人員）、`SEMANTIC_GIT_COMMIT=1` 時語意包所在的 git repo |
+| 網路（進） | 只聽 `127.0.0.1:<port>`，由 TLS 反向代理轉入（第 3 節）；防火牆擋直連 |
+| 網路（出） | 只到各 Source 的資料庫主機與 port；不需要網際網路，不呼叫任何 AI API |
+| 建議加強 | systemd `MemoryMax=2G`、`NoNewPrivileges=yes`、`ProtectSystem=strict`、`ReadWritePaths=` 只列上面的可寫路徑 |
+
+### 6.2 外部連結：資料庫帳號
+
+| 資料庫 | 最低權限 | 不可給 |
+| --- | --- | --- |
+| PostgreSQL 受限角色（每部門一個，`url_env`） | `LOGIN`、`default_transaction_read_only = on`、`statement_timeout`；`CONNECT` 資料庫、`USAGE` schema、`SELECT` 到欄位層級（機密欄位 REVOKE，第 1.1 節） | `SUPERUSER`、`CREATEDB`、`CREATEROLE`；`pg_read_all_data`、`pg_write_all_data`、`pg_monitor`、`pg_read_all_settings`、`pg_read_all_stats`、`pg_read_server_files`、`pg_write_server_files`、`pg_execute_server_program`（給了就拒絕啟動）；`ALTER DEFAULT PRIVILEGES … GRANT SELECT` |
+| PostgreSQL 計算角色（選配，`compute_url_env`，第 1.2 節） | 同上，另可讀「已核可指標用到的」機密欄位；只授權那些表 | 同上 |
+| MySQL／MariaDB | 只給 `SELECT`；設 `max_execution_time`（MariaDB `max_statement_time`） | `FILE`、`PROCESS`、`SUPER`；`mysql` 系統庫的任何權限 |
+| SQL Server | 只給讀取（SELECT） | 寫入、DDL、伺服器層級角色。細節尚未在正式環境驗證 |
+| SQLite | 只建議開發用；沒有欄位權限，啟動檢查只警告 | — |
+
+- 每個部門用自己的角色，不共用：共用角色看得到彼此正在跑的 SQL。
+- 啟動後每 `SEMANTIC_PRIV_RECHECK_MIN` 分鐘（預設 10）與每次連線重建時重查；受限角色讀得到機密欄位就停用 query／fanout／profile（fail closed）。
+
+### 6.3 使用者連進來（MCP 層，第 3.1 節）
+
+| 角色 | 能做什麼 | 給誰 |
+| --- | --- | --- |
+| `business` | 讀語意、compute、有 `target` 的 fanout；不含 query（自由 SQL）、profile、evaluate 與寫入 | 業務、主管（預設） |
+| `analyst` | 全部讀取工具，含 query、profile、evaluate、collect；不含寫入。query 結果的機密欄位遮罩，真正防線在資料庫權限 | 資料分析師 |
+| `steward` | 全部工具；寫入仍受語意包的 `propose`／`approve` 名單限制，提案人不能核可自己的版本 | 資料部門的語意維護者 |
+
+每人一個 token；可再用 `packages`、`tools` 限定只看哪些語意包、只用哪些工具。
