@@ -42,4 +42,4 @@
 - fly check 已含 examples 三個語意包；改 SQL 解析／規則比對要看全部包（KNOWHOW）
 - 長跑作答用快照 worktree（scratchpad/eval_code*）；封存題組已用過一次，不能再當保留題
 - 生命週期指南網頁：https://claude.ai/artifact/MReZ7BREuVi378WA1mTCru（產生：docs/site/）
-- flywheel kit 0.5.3（D-036）
+- flywheel kit 0.5.4（D-101）；權限已開放（D-101）

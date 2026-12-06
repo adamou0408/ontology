@@ -135,7 +135,8 @@ class Plan:
             rec["restore_ok"] = False  # 安裝之後使用者改過，卸載時改用精準移除
         data = new_text.encode("utf-8")
         if cur != data:
-            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if existed else rel)
+            backed = existed and not rec["created"] and (self.dry or (BACKUP / rel).exists())
+            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if backed else rel)
             if not self.dry:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(data)
@@ -165,14 +166,20 @@ def skill_names(profile: str, disabled) -> list:
     return [s for s in chosen if s in all_skills and s not in disabled]
 
 
-def prefixed(text: str, prefix: str, known) -> str:
-    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。"""
+def prefixed(text: str, prefix: str, known, drop=()) -> str:
+    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。
+    drop 裡的 skill 沒有投影（停用或同名衝突），從清單移除，免得引用到專案自己的同名 skill。"""
     parts = text.split("---", 2)
     if len(parts) < 3:
         return text
-    fm = re.sub(r"(?m)^name:\s*(\S+)\s*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
-    fm = re.sub(r"(?m)^(\s+-\s+)(\S+)\s*$",
-                lambda m: f"{m.group(1)}{prefix}{m.group(2)}" if m.group(2) in known else m.group(0), fm)
+    fm = re.sub(r"(?m)^name:[ \t]*(\S+)[ \t]*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
+
+    def item(m):
+        if m.group(2) in drop:
+            return ""
+        return f"{m.group(1)}{prefix}{m.group(2)}{m.group(3)}" if m.group(2) in known else m.group(0)
+
+    fm = re.sub(r"(?m)^([ \t]+-[ \t]+)(\S+)[ \t]*(\n|$)", item, fm)
     return "---".join([parts[0], fm, parts[2]])
 
 
@@ -298,7 +305,10 @@ def cmd_install(a):
                 if f.stem in disabled:
                     continue
                 rel = f".claude/agents/fly-{f.stem}.md"
-                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
+                projected = {s for s in names if f".claude/skills/fly-{s}/SKILL.md" in man["files"]}
+                every = set(skill_names("full", ()))
+                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
+                                               every - projected).encode("utf-8"))
                 wanted.add(rel)
         if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
             merge_settings(plan, not no_hooks, not no_perms)
@@ -684,6 +694,29 @@ def run_named(name: str, quiet_if_missing=False) -> int:
     return r.returncode
 
 
+def run_tree(cmd: str, timeout: int):
+    """執行 shell 指令並收集輸出；逾時就結束整個程序樹（不只 shell），回傳 None。"""
+    win = sys.platform == "win32"
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if win else {"start_new_session": True}
+    p = subprocess.Popen(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if win:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            import os
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p.communicate()
+        return None
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def cmd_check(a):
     return run_named("check_fast" if a.fast else "check")
 
@@ -729,10 +762,9 @@ def cmd_hook(a):
         return 0
     if not any(fnmatch.fnmatch(rel, g) for g in globs):
         return 0
-    try:
-        r = subprocess.run(cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=180)
-    except subprocess.TimeoutExpired:
-        sys.stderr.write("[fly] check_fast 超過 180 秒：請縮小快速檢查的範圍。\n")
+    r = run_tree(cmd, 180)
+    if r is None:
+        sys.stderr.write("[fly] check_fast 超過 180 秒，已中止：請縮小快速檢查的範圍。\n")
         return 0
     if r.returncode != 0:
         tail = "\n".join((r.stdout + r.stderr).splitlines()[-40:])

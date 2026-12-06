@@ -6,7 +6,7 @@
     ".claude/skills/fly-inbox-triage/SKILL.md": "48f76379c276d48b4f935a61b8a8992d98fc99504812bf51ffca47ec5cca8783",
     ".claude/skills/fly-oq/SKILL.md": "ff6d1c978324ca2944a41d4ec14b414f3f0d191da6b62ec4f46d20323d30533f",
     ".claude/skills/fly-adopt/SKILL.md": "12e0ffdeabe1961f93bc3f422b6ebf7212aa87748cc568296b91d35ea1ddebf4",
-    ".claude/skills/fly-onboard/SKILL.md": "a6faace83a8bd9bab9e2d31289a4dc947e3a852fb4b9b729ef78937dc9c5b2d9",
+    ".claude/skills/fly-onboard/SKILL.md": "7ad58f89a3c44c29490b1356b66cf956c9def6f7d527017a8572bacfb768aaaf",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c"
   },
   "shared": {
@@ -52,7 +52,7 @@
       "Bash(git reset --hard *)"
     ]
   },
-  "version": "0.5.3",
+  "version": "0.5.4",
   "profile": "core",
   "target": "claude",
   "installed_at": "2026-12-05T09:35:59",

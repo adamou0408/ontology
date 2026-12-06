@@ -1,6 +1,6 @@
 # 待確認問題（OQ）
 
-> 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` 第 7 節。
+> 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` fly 區塊的「OQ」與 `oq` skill。
 > 類型：業務（問使用者）／技術（architect 回答）
 > 狀態：open → answered｜assumed（過期，採預設假設）｜dropped
 
