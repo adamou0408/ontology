@@ -1,4 +1,4 @@
 description: 鈞泰精機 財會與銷售語意（總帳 PostgreSQL fin_gl＋銷售 SQLite sales.db，mock）
 imports: []
 approvals_required: 1
-approvers: [expert]
+approvers: [expert, expert2]
