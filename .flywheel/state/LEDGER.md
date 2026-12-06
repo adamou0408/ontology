@@ -88,3 +88,4 @@
 | 2026-12-06 | T-057／T-059 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | e0bd44c；T-057 FAIL、T-059 PASS WITH ISSUES；fly check load ~5.5 綠 |
 | 2026-12-06 | T-061（遮罩 T60V＋預設關閉） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | a8bcdaf＋57ece29；fly check load 2.3–2.9 綠（10,447 passed）；資產：tests/test_t061.py 24 例、sources.pg_identity |
 | 2026-12-06 | T-058（解析步數上限） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | d9e0eb3；11,520 例掃描 0 不合格；差分 22 萬例只有預期類；資產：tests/test_t058.py 86 例、eval/tools/t058/ |
+| 2026-12-06 | T-062（不給單一建議、凍結修正） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 146c488；fly check load 1.2–2.6 綠（10,425 passed）；資產：tests/test_t062.py 57 例 |
