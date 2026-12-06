@@ -1171,7 +1171,7 @@ class Governance:
             _, rs = run(url, sql)
         except Exception as e:  # noqa: BLE001
             return {"error": f"SQL 錯誤：{safe_error(e)}"}
-        sensitive = tools.sensitive_columns(src)   # 機密／個資欄位不回傳值（R-03，D-034）
+        sensitive = tools.sensitive_columns(src, physical_name)   # 機密／個資欄位不回傳值（R-03，D-034；依表 T-049）
         fields = {}
         if sem_table is None:
             sem_table = next((f for f, t in self.store.of_kind("table").items()
