@@ -150,8 +150,6 @@ KNOWN = ["", "NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "ANSI_QUOTES,NO_BACKSLASH_ES
     "SELECT mysql.a FROM t AS mysql",
     "SELECT sys . name FROM systems AS sys",
     "SELECT `sleep` FROM t",
-    "SELECT sys.version_major()",
-    "SELECT mysql.f(1)",
 ])
 def test_known_no_false_block(mode, sql):
     assert not _rej(sql, "mysql", mode)

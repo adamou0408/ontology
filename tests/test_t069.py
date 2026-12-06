@@ -90,6 +90,15 @@ def test_t64_2_system_schema_functions_rejected(sql):
     assert _rejected_everywhere(sql) == {}
 
 
+@pytest.mark.parametrize("mode", ["", "NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "ANSI_QUOTES,NO_BACKSLASH_ESCAPES",
+                                  "STRICT_TRANS_TABLES", "STRICT_TRANS_TABLES,ONLY_FULL_GROUP_BY", MARIA_DEFAULT, None])
+@pytest.mark.parametrize("sql", ["SELECT sys.version_major()", "SELECT mysql.f(1)"])
+def test_t64_2_d149_former_allowlist_rejected(sql, mode):
+    """D-149：以前在 T-034／T-035 放行清單裡的這兩句，現在各模式都拒絕（mysql 與 mariadb）。"""
+    assert "系統 schema 的函式" in _res(sql, "mysql", mode)
+    assert "系統 schema 的函式" in _res(sql, "mariadb", mode)
+
+
 @pytest.mark.parametrize("sql", ["SELECT a FROM t AS mysql WHERE mysql.a = 1", "SELECT 'sys.x()' AS s FROM t",
                                  "SELECT sys.a FROM t AS sys", "SELECT app.f(1)", "SELECT sysx.f(1)",
                                  "SELECT t.sys FROM t"])
