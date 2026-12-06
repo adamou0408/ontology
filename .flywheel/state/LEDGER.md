@@ -51,3 +51,4 @@
 | 2026-12-06 | T-036 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-06-t036-verify.md；PASS WITH ISSUES（T36V-2 中：MariaDB 土耳其 ı 折疊），825 passed |
 | 2026-12-06 | T-037（T36V-1～3） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 9be5fca；tests/test_t037.py 324 項；資產：eval/tools/guard_differential_t037.py（加 NUL／Unicode 折疊案例） |
 | 2026-12-06 | T-037 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-06-t037-verify.md；PASS WITH ISSUES（T37V-1 低；T37V-2 中＝計時測試不穩，T-038 處理）；快捷路徑差分 0 |
+| 2026-12-06 | T-038（guard 效能） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 8975393；377 個 100k 輸入總時間 38.0→15.2 秒；tests/test_t038.py 97 例 |
