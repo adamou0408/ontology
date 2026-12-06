@@ -1,0 +1,11 @@
+id: hdr_cls_dt
+name: 結案日
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:06+00:00'
+table: claims_header
+column: cls_dt
+meaning: 結案日（date）；處理中為空；撤案與重複報案註銷也有結案日
+semantic_type: pg_date

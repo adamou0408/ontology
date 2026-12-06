@@ -1,0 +1,28 @@
+id: entry_source_code
+name: 建檔來源代碼
+status: draft
+aliases:
+- 投保管道
+description: 保單在哪個管道建檔。UAT測試是資訊處在正式環境建的測試件（手冊沒寫，資料上全是測試金額），一律排除。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: 臨櫃
+  label: 臨櫃建檔
+- code: 行動投保
+  label: 行動投保建檔
+  aliases:
+  - 行動投保
+- code: 網路投保
+  label: 網路投保建檔
+  aliases:
+  - 網投
+- code: 經代系統
+  label: 經代系統建檔
+- code: UAT測試
+  label: UAT 測試建檔
+  aliases:
+  - UAT
+  description: 測試件，所有報表排除

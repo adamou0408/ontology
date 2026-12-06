@@ -1,0 +1,11 @@
+id: hdr_close_reason
+name: 結案原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:06+00:00'
+table: claims_header
+column: cls_rsn
+meaning: PAID 給付／NIL 不賠／DUP 重複報案註銷／WD 撤案；處理中為空
+codeset: close_reason_code

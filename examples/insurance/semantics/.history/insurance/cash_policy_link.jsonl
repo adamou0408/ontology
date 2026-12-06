@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:12+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "cash_policy_link", "name": "保費收付 → 保單", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:12+00:00"}], "from_fields": ["cash_policy"], "to_fields": ["pol_no"], "use_when": "收付屬於哪張保單"}}

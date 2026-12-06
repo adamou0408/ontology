@@ -1,0 +1,18 @@
+id: payment_method_code
+name: 收付方式代碼
+status: draft
+description: 出納收付方式。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: 代收
+  label: 超商代收
+- code: 信用卡
+  label: 信用卡收款
+- code: 現金
+  label: 現金收款
+- code: 轉帳
+  label: 轉帳收付
+  description: 退費（負數）也走轉帳

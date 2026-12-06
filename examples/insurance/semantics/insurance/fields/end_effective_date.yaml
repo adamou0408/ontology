@@ -1,0 +1,11 @@
+id: end_effective_date
+name: 批改生效日
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:01+00:00'
+table: endorsements
+column: 批改生效日
+meaning: 批改的保障變動日；已賺保費自此日攤提到保單到期日，'YYYY-MM-DD' 文字
+semantic_type: ymd_text

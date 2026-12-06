@@ -1,0 +1,12 @@
+id: ri_retention_pct
+name: 自留比例
+status: draft
+aliases:
+- 自留率
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:03+00:00'
+table: ri_treaties
+column: 自留比例
+meaning: 自留百分比（整數）；自留＝本公司毛保費（或賠款）×自留比例/100

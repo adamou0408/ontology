@@ -1,0 +1,11 @@
+id: adj_id_f
+name: 理賠人員.adj_id
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:05+00:00'
+table: adjusters
+column: adj_id
+meaning: 理賠人員代號（主鍵）
+semantic_type: adjuster_id

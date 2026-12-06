@@ -1,0 +1,11 @@
+id: cash_endorsement
+name: 收付的批改單號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:02+00:00'
+table: premium_cash
+column: 批改單號
+meaning: 退費對應的批改單號；新單收款為空
+semantic_type: endorsement_no

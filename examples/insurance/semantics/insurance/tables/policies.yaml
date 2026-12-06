@@ -1,0 +1,15 @@
+id: policies
+name: 保單主檔
+status: draft
+aliases:
+- 保單表
+description: 含測試件：業務員代號 TEST 開頭或建檔來源 UAT測試，報表一律排除。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+source: policy
+physical: 保單
+grain: 一張保單（一年期；續保是新保單號碼，前保單號碼指向上一年）
+keys:
+- 保單號碼

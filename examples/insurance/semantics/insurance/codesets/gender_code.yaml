@@ -1,0 +1,13 @@
+id: gender_code
+name: 性別代碼
+status: draft
+description: 被保險人性別；法人為空。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: 男
+  label: 男性
+- code: 女
+  label: 女性

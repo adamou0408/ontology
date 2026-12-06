@@ -1,0 +1,19 @@
+id: cession_method_code
+name: 分出方式代碼
+status: draft
+description: 再保合約的分出方式。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: 全額自留
+  label: 再保：全額自留
+- code: 比例再保
+  label: 再保：比例再保
+  aliases:
+  - 比例分保
+  - quota share
+- code: 地震基金全額分出
+  label: 再保：地震基金全額分出
+  description: 住宅地震基本保險全數分給住宅地震保險基金

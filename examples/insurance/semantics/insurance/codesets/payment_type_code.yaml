@@ -1,0 +1,19 @@
+id: payment_type_code
+name: 理賠付款類別代碼
+status: draft
+description: clm_pay.pay_typ。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: LOS
+  label: 付款類別：賠款
+  description: 給付被保險人或第三人的賠款
+- code: EXP
+  label: 付款類別：理賠費用
+  aliases:
+  - 公證費
+  - 鑑定費
+  - 律師費
+  description: 公證、鑑定、律師等費用，不屬賠款（手冊 §3）

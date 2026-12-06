@@ -1,0 +1,12 @@
+id: cat_code_f
+name: 巨災事件參照.cat_cd
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:04+00:00'
+table: cat_events
+column: cat_cd
+meaning: 巨災事件代碼（主鍵）
+semantic_type: cat_code
+codeset: cat_event_code

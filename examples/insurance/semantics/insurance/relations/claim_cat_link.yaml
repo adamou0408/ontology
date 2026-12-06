@@ -1,0 +1,12 @@
+id: claim_cat_link
+name: 理賠案件 → 巨災事件
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:13+00:00'
+from_fields:
+- hdr_cat
+to_fields:
+- cat_code_f
+use_when: 依巨災事件看理賠

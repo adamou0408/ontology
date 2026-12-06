@@ -1,0 +1,12 @@
+id: claim_cause_link
+name: 理賠案件 → 出險原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:13+00:00'
+from_fields:
+- hdr_cause
+to_fields:
+- cause_code_f
+use_when: 依出險原因看理賠

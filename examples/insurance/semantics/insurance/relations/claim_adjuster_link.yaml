@@ -1,0 +1,12 @@
+id: claim_adjuster_link
+name: 理賠案件 → 理賠人員
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:13+00:00'
+from_fields:
+- hdr_adjuster
+to_fields:
+- adj_id_f
+use_when: 依理賠人員、理賠科看案件

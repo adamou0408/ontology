@@ -1,0 +1,12 @@
+id: ins_birth_date
+name: 被保險人出生日期
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:58+00:00'
+table: insureds
+column: 出生日期
+meaning: '''YYYY-MM-DD'' 文字；法人為空（個資）'
+semantic_type: ymd_text
+sensitivity: pii

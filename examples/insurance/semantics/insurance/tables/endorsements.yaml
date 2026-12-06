@@ -1,0 +1,15 @@
+id: endorsements
+name: 批改明細
+status: draft
+aliases:
+- 批改表
+- 批單
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+source: policy
+physical: 批改
+grain: 一張批改單 × 一個險種（批改單號唯一；退保時每個險種一張批改單）
+keys:
+- 批改單號

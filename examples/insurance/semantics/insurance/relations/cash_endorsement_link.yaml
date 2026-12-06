@@ -1,0 +1,12 @@
+id: cash_endorsement_link
+name: 保費收付 → 批改
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:12+00:00'
+from_fields:
+- cash_endorsement
+to_fields:
+- end_no
+use_when: 退費對應哪張批改單

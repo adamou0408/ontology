@@ -1,0 +1,12 @@
+id: pol_plate_no
+name: 車牌號碼
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:00+00:00'
+table: policies
+column: 車牌號碼
+meaning: 車險保單的車牌（個資）；住火為空
+sensitivity: pii
+grain: row

@@ -1,0 +1,11 @@
+id: rcv_date
+name: 追償殘值日
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:10+00:00'
+table: claim_recoveries
+column: rcv_dt
+meaning: 收回（或登錄）日（date）
+semantic_type: pg_date

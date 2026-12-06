@@ -1,0 +1,11 @@
+id: hdr_pol_no
+name: 理賠案件的保單號碼
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:05+00:00'
+table: claims_header
+column: pol_no
+meaning: 出險保單號碼，對應核心保單系統 保單.保單號碼（跨系統）
+semantic_type: policy_no

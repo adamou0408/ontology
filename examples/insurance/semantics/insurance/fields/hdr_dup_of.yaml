@@ -1,0 +1,11 @@
+id: hdr_dup_of
+name: 重複報案的原案號
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:07+00:00'
+table: claims_header
+column: dup_of_clm
+meaning: 有值＝這件是重複報案（指向原案），不算任何件數；有 4 件還在處理中（OP）但已標重複
+semantic_type: claim_no

@@ -1,0 +1,11 @@
+id: hdr_test_flag
+name: 理賠測試案註記
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:07+00:00'
+table: claims_header
+column: tst_flg
+meaning: Y＝測試案（正好是保單系統測試保單的案件），一律排除
+codeset: yes_no_flag

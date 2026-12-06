@@ -1,0 +1,14 @@
+id: coverages
+name: 險種主檔
+status: draft
+aliases:
+- 險種表
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+source: policy
+physical: 險種
+grain: 一個險種
+keys:
+- 險種代碼

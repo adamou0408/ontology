@@ -1,0 +1,11 @@
+id: rcv_status
+name: 追償殘值狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:10+00:00'
+table: claim_recoveries
+column: rcv_sts
+meaning: RCV 已收回／PND 進行中／CXL 取消；只有 RCV 沖減賠款
+codeset: recovery_status_code

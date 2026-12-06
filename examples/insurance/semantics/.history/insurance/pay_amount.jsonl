@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:09+00:00", "by": "builder", "action": "propose", "kind": "field", "target": "live", "content": {"id": "pay_amount", "name": "付款金額", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:09+00:00"}], "table": "claim_payments", "column": "pay_amt", "meaning": "付款金額（本公司部分）"}}

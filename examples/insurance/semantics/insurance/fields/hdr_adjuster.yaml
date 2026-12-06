@@ -1,0 +1,11 @@
+id: hdr_adjuster
+name: 承辦理賠人員
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:07+00:00'
+table: claims_header
+column: adj_id
+meaning: 承辦理賠人員代號
+semantic_type: adjuster_id

@@ -1,0 +1,10 @@
+id: ri_year
+name: 再保合約年度
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:03+00:00'
+table: ri_treaties
+column: 合約年度
+meaning: 合約年度（西元整數）；保單依『簽單年度』（保單號碼第 3–6 碼）對應合約年度

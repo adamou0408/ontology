@@ -1,0 +1,21 @@
+id: close_reason_code
+name: 結案原因代碼
+status: draft
+description: clm_hdr.cls_rsn。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: PAID
+  label: 結案原因：給付結案
+- code: NIL
+  label: 結案原因：不賠結案
+  aliases:
+  - 零賠款結案
+  description: 查無責任或低於自負額
+- code: DUP
+  label: 結案原因：重複報案註銷
+  description: 同一事故重複報案，dup_of_clm 指向原案；不算任何件數（手冊沒寫）
+- code: WD
+  label: 結案原因：撤案

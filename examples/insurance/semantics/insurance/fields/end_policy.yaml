@@ -1,0 +1,11 @@
+id: end_policy
+name: 批改的保單號碼
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:01+00:00'
+table: endorsements
+column: 保單號碼
+meaning: 被批改的保單
+semantic_type: policy_no

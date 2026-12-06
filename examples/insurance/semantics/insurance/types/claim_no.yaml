@@ -1,0 +1,14 @@
+id: claim_no
+name: 理賠案號
+status: draft
+aliases:
+- 賠案號碼
+- claim number
+- 案號
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+examples:
+- C25M000001
+- C26F000076

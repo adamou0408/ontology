@@ -1,0 +1,12 @@
+id: cov_name
+name: 險種名稱
+status: draft
+aliases:
+- 險種名
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:56+00:00'
+table: coverages
+column: 險種名稱
+meaning: 險種中文名稱

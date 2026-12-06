@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T02:35:12+00:00", "by": "builder", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "end_coverage_link", "name": "批改 → 險種", "status": "draft", "provenance": [{"source": "conversation", "by": "builder", "at": "2026-12-06T02:35:12+00:00"}], "from_fields": ["end_coverage"], "to_fields": ["cov_code"], "use_when": "批改的險種"}}

@@ -1,0 +1,21 @@
+id: inforce_by_dates
+name: 有效保單依日期判斷
+status: draft
+aliases:
+- 有效保單不用狀態欄
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:37:53+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §5
+  quote: 狀態欄是系統現況，請洽資訊處確認。
+- document: uw_claims_handbook
+  section: §1
+  quote: 保單期間原則上一年，生效日當天起算，到期日當天不保。
+statement: 某日有效的保單＝生效日 ≤ 該日 < 到期日，且未在該日以前退保（退保日空或晚於該日）。保單狀態欄是擷取當下的現況，不能拿來算歷史時點（10
+  月底有效的保單，現在可能已是滿期）。
+condition_sql: 生效日 <= :as_of AND 到期日 > :as_of AND (退保日 IS NULL OR 退保日 > :as_of)
+sql_any:
+- 到期日 > :as_of

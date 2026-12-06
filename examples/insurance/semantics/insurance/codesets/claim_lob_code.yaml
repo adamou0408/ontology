@@ -1,0 +1,19 @@
+id: claim_lob_code
+name: 理賠險別代碼
+status: draft
+aliases:
+- lob_cd 代碼
+description: 理賠系統 lob_cd；MV＝車險、FR＝住火（對應保單系統商品別）。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: MV
+  label: 理賠險別：車險
+  aliases:
+  - motor
+- code: FR
+  label: 理賠險別：住火
+  aliases:
+  - fire

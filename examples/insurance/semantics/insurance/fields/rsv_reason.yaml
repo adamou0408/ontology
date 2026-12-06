@@ -1,0 +1,11 @@
+id: rsv_reason
+name: 準備調整原因
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:09+00:00'
+table: claim_reserves
+column: chg_rsn
+meaning: 初估／調整估損／部分給付／結案／撤案／重複報案註銷
+codeset: reserve_change_reason_code

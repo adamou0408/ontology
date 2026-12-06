@@ -1,0 +1,12 @@
+id: payment_claim_link
+name: 理賠付款 → 理賠案件
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:14+00:00'
+from_fields:
+- pay_claim
+to_fields:
+- hdr_clm_no
+use_when: 付款屬於哪一案

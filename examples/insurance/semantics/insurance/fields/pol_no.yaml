@@ -1,0 +1,11 @@
+id: pol_no
+name: 保單主檔.保單號碼
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:58+00:00'
+table: policies
+column: 保單號碼
+meaning: 保單號碼（主鍵）；前兩碼 MV 車險／FR 住火，接著 4 碼是簽單年度
+semantic_type: policy_no

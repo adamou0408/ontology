@@ -1,0 +1,49 @@
+id: coverage_code_set
+name: 險種代碼表
+status: draft
+aliases:
+- 險種別代碼
+description: 核心保單系統與理賠系統共用的險種代碼（手冊 §1）。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: CA01
+  label: 強制汽車責任保險
+  aliases:
+  - 強制險
+  - 強制車險
+  - 汽車強制險
+  description: 依法強制投保；無盈無虧原則，任意車險 KPI 不含
+- code: CA11
+  label: 車體損失保險甲式
+  aliases:
+  - 車體甲式
+  - 甲式車體
+- code: CA12
+  label: 車體損失保險乙式
+  aliases:
+  - 車體乙式
+  - 乙式車體
+- code: CA21
+  label: 第三人責任保險
+  aliases:
+  - 第三人責任險
+  - 第三責任險
+- code: CA31
+  label: 汽車竊盜損失保險
+  aliases:
+  - 竊盜險
+  - 汽車竊盜險
+- code: FR01
+  label: 住宅火災保險
+  aliases:
+  - 住火險
+  - 住宅火險
+- code: EQ01
+  label: 住宅地震基本保險
+  aliases:
+  - 地震基本險
+  - 住宅地震險
+  description: 住火自動附加；保額 150 萬，保費原則 1,350 元；全數分給住宅地震保險基金

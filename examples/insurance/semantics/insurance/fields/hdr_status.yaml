@@ -1,0 +1,11 @@
+id: hdr_status
+name: 理賠案件狀態
+status: draft
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:35:06+00:00'
+table: claims_header
+column: clm_sts
+meaning: OP 處理中／CL 已結案／WD 撤案
+codeset: claim_status_code

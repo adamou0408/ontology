@@ -1,0 +1,17 @@
+id: insured_type_code
+name: 身分別代碼
+status: draft
+description: 被保險人身分別。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:54+00:00'
+values:
+- code: 個人
+  label: 自然人
+  aliases:
+  - 個人戶
+- code: 法人
+  label: 法人戶
+  aliases:
+  - 公司戶

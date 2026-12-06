@@ -1,0 +1,21 @@
+id: endorsement_type_code
+name: 批改類別代碼
+status: draft
+description: 批改（保單簽發後的變更）類別；批改保費也算簽單保費（手冊 §2）。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:34:55+00:00'
+values:
+- code: 加保
+  label: 批改：加保
+  description: 新增險種或提高保額，批改保費為正
+- code: 減保
+  label: 批改：減保
+  description: 取消險種或降低保額，批改保費為負
+- code: 退保
+  label: 批改：退保
+  description: 整張保單退保，每個險種一筆，按日比例退還（生效日當天退保全額退還）
+- code: 更正
+  label: 批改：更正
+  description: 更正車牌、地址等，不影響保費（0 元）
