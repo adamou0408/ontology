@@ -85,3 +85,4 @@
 | 2026-12-06 | T-059（存量建議白名單） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | b075b6b＋4357465；16 個測試依 D-119 改期望；fly check load 1.6–2.5 綠（9,985 passed）；資產：tests/test_t059.py 164 例 |
 | 2026-12-06 | T-060（遮罩收尾＋T-051） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 41941d6（含 7ba412b，待驗收才合併）；fly check load ~2 綠（9,852 passed）；資產：tests/test_t060.py 42 例 |
 | 2026-12-06 | T-060 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 85c0525；PASS WITH ISSUES（T60V-1～3 中）；檢查工作樹 fly check 綠 |
+| 2026-12-06 | T-057／T-059 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | e0bd44c；T-057 FAIL、T-059 PASS WITH ISSUES；fly check load ~5.5 綠 |
