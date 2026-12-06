@@ -10,3 +10,4 @@ examples/*/mock/data/*.db
 semantics/**/.lock
 examples/**/.lock
 *.tmp
+.onboarding/
