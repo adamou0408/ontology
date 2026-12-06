@@ -139,3 +139,4 @@
 | 2026-12-06 | flywheel 代決 OQ-042～044、T-086 範圍 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-183～D-187；2 分、26 呼叫 |
 | 2026-12-06 | T-073 上手引導 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | e8d5954；資產：src/semantic_mcp/onboarding.py、tests/test_t073.py |
 | 2026-12-06 | T-081-1 analyst 可提案 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7aa2864；資產：tests/test_t081_1.py |
+| 2026-12-06 | T-073 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-073-verifier/ |
