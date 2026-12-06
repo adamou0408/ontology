@@ -1,0 +1,97 @@
+# 04 驗收題（第 4 站）— 業務專家 張美玲 出題，交分析師 林宛蓉 轉成系統驗收題
+# 正確數字來源：2024、2025 結帳後報表；2026 為 11 月月結（未過帳草稿不算）；資料日 2026-12-01
+# 比率一律用小數（0.3109 = 31.09%）；金額單位新台幣元；容許差照地圖 0.5%
+# 一題多個數字時 answer 為對照表，每個數字都要對
+items:
+  - id: V01
+    question: 2025 年營業收入是多少？
+    answer: 1968506350
+    unit: TWD
+    metric_hint: operating_revenue
+  - id: V02
+    question: 2025 年毛利率是多少？
+    answer: 0.3109
+    unit: ratio
+    metric_hint: gross_margin
+  - id: V03
+    question: 2025 年毛利率比 2024 年高還是低？差幾個百分點？
+    answer:
+      gross_margin_2024: 0.3198
+      gross_margin_2025: 0.3109
+      change_pct_points: -0.89
+    unit: ratio（change_pct_points 為百分點）
+    metric_hint: gross_margin
+    note: 須附註「2025 年起運費列營業成本，與 2024 年口徑不同」；2024 不重編
+  - id: V04
+    question: 2025 年營業利益率是多少？
+    answer: 0.1868
+    unit: ratio
+    metric_hint: operating_margin
+  - id: V05
+    question: 2025 年稅後淨利是多少？
+    answer: 256457078
+    unit: TWD
+    metric_hint: net_income
+  - id: V06
+    question: 今年（2026 年）1～11 月稅後淨利多少？比去年同期多多少？
+    answer:
+      net_income_2026_01_11: 290883009
+      net_income_2025_01_11: 208104538
+      change_amount: 82778471
+      change_rate: 0.3978
+    unit: TWD（change_rate 為 ratio）
+    metric_hint: net_income
+  - id: V07
+    question: 2025 年底總資產是多少？
+    answer: 2133663625
+    unit: TWD
+    metric_hint: total_assets
+  - id: V08
+    question: 2026 年 11 月底權益總額是多少？
+    answer: 1256065437
+    unit: TWD
+    metric_hint: total_equity
+  - id: V09
+    question: 2025 年 ROE（股東權益報酬率）是多少？
+    answer: 0.2382
+    unit: ratio
+    metric_hint: roe
+  - id: V10
+    question: 2024 年總資產週轉率是多少？
+    answer: 1.2211
+    unit: times
+    metric_hint: total_asset_turnover
+  - id: V11
+    question: 2025 年應收款項週轉天數是幾天？
+    answer: 86.80
+    unit: days
+    metric_hint: ar_turnover_days
+    note: 口徑未確認（02b 第 6 題）；分母若改銷貨淨額為 89.64 天
+  - id: V12
+    question: 2025 年 9 月底（第三季底）流動比率是多少？
+    answer: 2.0708
+    unit: times
+    metric_hint: current_ratio
+  - id: V13
+    question: 2025 年營收依產品線各是多少？
+    answer:
+      傳動齒輪: 602677435
+      精密軸承: 440757958
+      伺服馬達: 457952392
+      控制模組: 414656039
+      未分攤折讓: -9710480
+      合計: 1906333345
+    unit: TWD
+    metric_hint: net_sales
+  - id: V14
+    question: 2025 年營收最高的客戶是哪一家？金額多少？
+    answer:
+      customer_id: C00334
+      amount: 40454435
+    unit: TWD
+    metric_hint: net_sales
+  - id: V15
+    question: 2025 年業務員 S17 的業績是多少？
+    answer: 97453742
+    unit: TWD
+    metric_hint: salesrep_net_sales
