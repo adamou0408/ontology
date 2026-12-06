@@ -85,7 +85,35 @@ h2{font-size:clamp(22px,2.6vw,28px);margin:0 0 14px;letter-spacing:-.01em}
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap">
-<div class="cards" id="cards"></div>
+<h2>誰交什麼給誰</h2>
+<p style="margin:0 0 12px;color:var(--mute)">箭頭上的字是交付物。實線是開案到上線的交接，虛線是上線後的運行循環。</p>
+<div class="scroll"><pre class="mermaid">
+flowchart LR
+  BOSS([單位主管])
+  OWN([資料負責人])
+  IT([IT／DBA])
+  ANA([分析師])
+  EXP([業務專家])
+  STW([維護者 ×2])
+  AI{{AI 助理＋語意層}}
+  USR([業務使用者])
+  BOSS -->|角色名冊| IT
+  OWN -->|機密／個資欄位清單| IT
+  IT -->|token、已核可資料來源| ANA
+  IT -->|token、連線設定| USR
+  ANA -->|訪談單| EXP
+  EXP -->|口徑答覆| ANA
+  EXP -->|驗收題：問題＋正確數字| ANA
+  ANA -->|語意草稿| STW
+  STW -->|退回理由| ANA
+  STW -->|已核可語意包| AI
+  AI -->|答案＋出處| USR
+  AI -->|導入報告| BOSS
+  BOSS -->|上線簽核| USR
+  USR -.->|答不出／答錯的問題| AI
+  AI -.->|待建清單| ANA
+</pre></div>
+<div class="cards" id="cards" style="margin-top:24px"></div>
 </div></section>
 
 <section class="band" style="background:var(--panel)"><div class="wrap run">
