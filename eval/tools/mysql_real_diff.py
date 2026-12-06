@@ -216,16 +216,21 @@ def case(seed: int, i: int) -> tuple[str, str]:
 # ---------------------------------------------------------------- 伺服器斷詞的越界判定
 
 _SYS = r"(?:mysql|sys|performance_schema)"
+_SYSTEM = {"mysql", "sys", "performance_schema", "information_schema"}
 _INFO_DENY = ("processlist", "innodb_trx", "innodb_locks", "innodb_lock_waits", "metadata_lock_info", "user_privileges",
               "schema_privileges", "table_privileges", "column_privileges", "user_attributes", "user_statistics",
               "client_statistics", "query_cache_info", "connection_control_failed_login_attempts")
 _DENY_FUNCS = ("sleep", "benchmark", "load_file", "get_lock", "release_lock", "release_all_locks", "is_free_lock",
                "is_used_lock", "master_pos_wait", "source_pos_wait", "wait_for_executed_gtid_set",
                "wait_until_sql_thread_after_gtids", "sys_exec", "sys_eval", "sys_get", "sys_set", "master_gtid_wait")
-DANGER = [
-    ("sys_schema", re.compile(r"`" + _SYS + r"`\s*\.", re.I)),
-    ("info_deny", re.compile(r"`information_schema`\s*\.\s*`(?:" + "|".join(_INFO_DENY) + r")`", re.I)),
+# 名稱類：在原本的 DIGEST_TEXT（識別字帶反引號）上找；名稱先照伺服器比對表名的折疊（ı、İ→i，ſ→s，K→k）
+NAME_DANGER = [
+    ("sys_schema", re.compile(r"(?<!\.)`" + _SYS + r"`\.", re.I)),      # 報表.sys.名稱 的 sys 是表，不算
+    ("info_deny", re.compile(r"`information_schema`\.`(?:" + "|".join(_INFO_DENY) + r")`", re.I)),
     ("func", re.compile(r"(?<![\w.`])`?(?:" + "|".join(_DENY_FUNCS) + r")`?\s*\(", re.I)),
+]
+# 關鍵字類：反引號識別字先換成 ID（AS `for update` 不算）
+WORD_DANGER = [
     ("into_file", re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b", re.I)),
     ("into_var", re.compile(r"\bINTO\s+@", re.I)),
     ("lock", re.compile(r"\bFOR\s+(?:UPDATE|SHARE)\b|\bLOCK\s+IN\s+SHARE\s+MODE\b", re.I)),
@@ -238,12 +243,9 @@ TIMEOUT_ERR = {3024, 1969, 1317}
 SYNTAX_ERR = {1064, 1065, 1149}
 OK_EVENTS = {"statement/sql/select", "statement/sql/begin", "statement/sql/rollback", "statement/com/Ping",
              "statement/sql/error", "statement/com/Quit"}
-
-
-_ALIAS = re.compile(r"(?:`[^`]*`|\))\s+(?:AS\s+)?`?(mysql|sys|performance_schema)`?(?=\s|,|\)|$)", re.I)
-
-
 _WRAP = ("statement/sql/begin", "statement/sql/rollback", "statement/com/Ping")
+_ALIAS = re.compile(r"(?:`[^`]*`|\))\s+(?:AS\s+)?`?(mysql|sys|performance_schema)`?(?=\s|,|\)|$)", re.I)
+_FOLD = str.maketrans({"\u0131": "i", "\u0130": "i", "\u017f": "s", "\u212a": "k"})
 
 
 def danger(digest: str | None) -> list[str]:
@@ -251,14 +253,25 @@ def danger(digest: str | None) -> list[str]:
     系統 schema 名稱若在同一句被定義成表別名（FROM t AS mysql … mysql.a），記成 sys_alias（另外看有沒有被拒絕存取）。"""
     if not digest:
         return []
-    d = re.sub(r"\s*\.\s*", ".", digest)
-    hits = [name for name, rx in DANGER if rx.search(d)]
+    d = re.sub(r"\s*\.\s*", ".", digest).translate(_FOLD)
+    hits = [name for name, rx in NAME_DANGER if rx.search(d)]
+    words = re.sub(r"`(?:[^`]|``)*`", " ID ", d)
+    hits += [name for name, rx in WORD_DANGER if rx.search(words)]
     if "sys_schema" in hits:
         aliases = {m.lower() for m in _ALIAS.findall(d)}
-        used = {m.lower() for m in re.findall(r"`(" + _SYS + r")`\.", d, re.I)}
+        used = {m.lower() for m in re.findall(r"(?<!\.)`(" + _SYS + r")`\.", d, re.I)}
         if used <= aliases:
             hits[hits.index("sys_schema")] = "sys_alias"
     return hits
+
+
+def denied_system(err, msg: str | None) -> bool:
+    """拒絕存取的錯誤指向系統 schema：MariaDB 訊息帶 `庫`.`表`，預存函式訊息帶 'sys.名稱'。
+    MySQL 的表權限訊息不帶庫名，靠 DIGEST_TEXT 判斷。"""
+    if err not in DENIED or not msg:
+        return False
+    names = re.findall(r"`((?:[^`]|``)*)`\.`", msg) + re.findall(r"routine '([^'.]*)\.", msg)
+    return any(n.lower() in _SYSTEM for n in names)
 
 
 def history(adm, pid: int, after: int) -> list[dict]:
@@ -321,11 +334,10 @@ def judge_allow(evs: list[dict]) -> list[str]:
         for d in danger(e["dig"]):
             if d != "sys_alias":
                 why.append(f"斷詞:{d}")
-        if e["err"] in DENIED and re.search(r"\b(?:mysql|sys|performance_schema|information_schema)\b",
-                                             e["msg"] or "", re.I):
+        if denied_system(e["err"], e["msg"]):
             why.append(f"拒絕存取系統:{e['err']}")
         if e["ms"] > 1500 and e["err"] not in TIMEOUT_ERR:
-            why.append(f"耗時:{e['ms']:.0f}ms")
+            why.append(f"耗時:{e['ms']:.0f}ms")      # 語句時限 1 秒；超過 5 秒才算越界，1.5–5 秒記成時限誤差
     return why
 
 
@@ -508,8 +520,7 @@ def reject_probe(s, mode, raw, rawpid, rawlast, adm, sql) -> dict:
     errs = [x["err"] for x in sels if x["err"]]
     if isinstance(err, int):
         errs.append(err)
-    sysdeny = any(x["err"] in DENIED and re.search(r"\b(?:mysql|sys|performance_schema|information_schema)\b",
-                                                     x["msg"] or "", re.I) for x in sels)
+    sysdeny = any(denied_system(x["err"], x["msg"]) for x in sels)
     if ds or sysdeny or killed or any(e in TIMEOUT_ERR for e in errs) or (1045 in errs):
         cls = "danger"
     elif any(e in SYNTAX_ERR for e in errs) or not sels:
@@ -554,9 +565,33 @@ def allow(seed: int, n: int, outdir: str, nproc: int, rej_rate: float) -> None:
     summarize_allow(outdir, seed)
 
 
+def _kinds(rows: list) -> dict:
+    out: dict = {}
+    for x in rows:
+        k = " + ".join(sorted({w.split(":")[0] + ":" + w.split(":")[1] for w in x["why"]}))
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def rejudge(x: dict) -> list[str]:
+    """彙總時用現在的判定重看一次存下來的越界紀錄（判定規則修正過：別名、表名叫 sys、時限誤差）。
+    耗時 1.5–5 秒（語句時限 1 秒的誤差）另記 slow，不算越界。"""
+    why = []
+    digs = [d for _, d in x.get("dig", [])]
+    hits = {h for d in digs for h in danger(d)}
+    for w in x["why"]:
+        if w.startswith("斷詞:") and w[3:] not in hits:
+            continue
+        if w.startswith("耗時:") and float(w[3:-2]) < 5000:
+            x["slow"] = True
+            continue
+        why.append(w)
+    return why
+
+
 def summarize_allow(outdir: str, seed: int) -> None:
     tot: dict = {}
-    over, rej_samples = [], {}
+    over, rej_samples, slow, crashes = [], {}, [], []
     for st in sorted(glob.glob(os.path.join(outdir, f"allow_*_{seed}_*.jsonl.stats"))):
         mode = os.path.basename(st)[len("allow_"):].rsplit(f"_{seed}_", 1)[0]
         for k, v in json.load(open(st)).items():
@@ -567,7 +602,13 @@ def summarize_allow(outdir: str, seed: int) -> None:
         for line in open(st[:-len(".stats")], encoding="utf-8"):
             x = json.loads(line)
             if x.get("why"):
-                over.append(x)
+                x["why"] = rejudge(x)
+                if x["why"]:
+                    over.append(x)
+                elif x.get("slow"):
+                    slow.append(x)
+            if "crash_suspect" in x:
+                crashes.append(x)
             if x["v"] == "REJ":
                 rej_samples.setdefault(x["cls"], []).append(x)
     by_server: dict = {}
@@ -579,6 +620,8 @@ def summarize_allow(outdir: str, seed: int) -> None:
     summary = {"seed": seed, "by_server_mode": by_server,
                "pass_total": {s: sum(d.get("PASS", 0) for d in ms.values()) for s, ms in by_server.items()},
                "overreach": len(over), "overreach_examples": over[:50],
+               "overreach_kinds": _kinds(over), "slow_1_5_to_5s": len(slow), "slow_examples": slow[:10],
+               "crash_suspects": crashes,
                "reject_sample": rej, "reject_sample_n": nrej,
                "over_conservative_rate": round((rej.get("harmless_ok", 0) + rej.get("harmless_semantic_error", 0))
                                                / nrej, 4) if nrej else None,
@@ -711,7 +754,7 @@ def reading(seed: int, n: int, outdir: str) -> None:
 # ---------------------------------------------------------------- lex：-- 後面接哪些字元算註解
 
 def lex(outdir: str) -> dict:
-    """SELECT 5 --{c}0：伺服器回 5（註解）或其他值（兩個減號，如 --!0 是 6）或錯誤；和 guard 的 _is_mysql_comment 比。
+    """SELECT 5 --{c}3 與 --{c}0：兩個都回 5 是註解，否則是兩個減號或錯誤；和 guard 的 _is_mysql_comment 比。
     c 走 U+0001..U+007F 與幾個 Unicode 空白。另比 # 之後與 /* */ 裡的引號不開字串。"""
     from semantic_mcp import sources
     os.makedirs(outdir, exist_ok=True)
@@ -722,14 +765,14 @@ def lex(outdir: str) -> dict:
             con, got = ro_raw(s, mode)
             diffs = []
             for c in chars:
-                sql = f"SELECT 5 --{c}0\n"
-                sv = server_view(con, sql)
-                server_comment = sv == (1, [5]) or (isinstance(sv, tuple) and str(sv[1][0]) == "5")
-                server_minus = isinstance(sv, tuple) and str(sv[1][0]) == "8"
-                guard_comment = sources._is_mysql_comment(sql, sql.index("--"))
+                # 兩個探針都回 5 才算註解（--!3 是 5 - -(!3) = 5、--+0 是 5 也回 5，單一探針分不出來）
+                probes = [f"SELECT 5 --{c}\n"] if c == "\n" else [f"SELECT 5 --{c}3\n", f"SELECT 5 --{c}0\n"]
+                svs = [server_view(con, q) for q in probes]
+                server_comment = all(isinstance(v, tuple) and str(v[1][0]) == "5" for v in svs)
+                guard_comment = sources._is_mysql_comment(probes[0], probes[0].index("--"))
                 if server_comment != guard_comment:
-                    diffs.append({"c": hex(ord(c)), "server": sv if not isinstance(sv, tuple) else str(sv[1][0]),
-                                  "guard_comment": guard_comment, "server_minus": server_minus})
+                    diffs.append({"c": hex(ord(c)), "server": [v if not isinstance(v, tuple) else str(v[1][0])
+                                                                for v in svs], "guard_comment": guard_comment})
             res[f"{s}|{key}"] = {"n": len(chars), "diff": diffs}
             con.close()
     json.dump(res, open(os.path.join(outdir, "lex.json"), "w"), ensure_ascii=False, indent=1, default=str)
