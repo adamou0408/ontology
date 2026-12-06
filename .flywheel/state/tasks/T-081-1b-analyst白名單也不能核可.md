@@ -12,3 +12,9 @@
 - [ ] fly check --fast 綠；相關測試綠
 
 ## 結果
+
+- 狀態：待驗收（implementer）
+- 改動：src/semantic_mcp/auth.py（User.allows：analyst 先排除 ANALYST_EXCLUDED；warnings() 增加 tools 白名單列了被排除工具的警告，沿用每版一次機制）、tests/test_t081_1b.py（3 個測試）、docs/specs/T-081-1-analyst-propose.md（AP-R4 加註例外）。皆在允許路徑內：是
+- 測試：tests/test_t081_1*.py、test_t012*.py、test_http_auth*.py 共 85 passed；fly check --fast 通過。load 3.05。merge：已是最新（rc=0），無衝突
+- 新 OQ：T811V-2「analyst不含工具」缺空格。現有 tests/test_t081_1.py 第 69、72、79 行逐字比對現行訊息，修訊息會讓它們失敗，而該檔不在允許路徑，所以未修。建議預設：另派一張卡同時改訊息與那三行斷言
+- 備註：worktree 沒有 .venv，建了未追蹤的符號連結 .venv 以執行 fly（不提交）
