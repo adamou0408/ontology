@@ -118,3 +118,4 @@
 | 2026-12-06 | T-074 MCP 作答＋計分 | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 75/80（b1 28/30 vs 基準 20/30）；資產：eval/runs/2026-12-06-finance-e2e.md |
 | 2026-12-06 | T-071 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-071-verifier/（真 server 實測、故障注入、孤兒檢查） |
 | 2026-12-06 | T-074 專家修正＋expert2 核可 | domain-expert ×2 | full | strong | 雲端 | M | 0 | 0 | 0 | a614223、823d8b3；修改 17/20、核可 18/18、expert.yaml 32/32 |
+| 2026-12-06 | T-077 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 8205d5a；30 題 verify 4 項全過；資產：examples/erp_rebuild/、skill 案例 5 |

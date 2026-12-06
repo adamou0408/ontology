@@ -55,3 +55,5 @@
 ## 結果
 
 ## 驗收
+
+- lead 核對（2026-12-06）：/root/sealed 不存在於此容器（隨舊容器消失）；封存題當時的題目與作答已在 eval/runs/2026-12-05-holdout*，設計者已比對 eval/questions.yaml 與 holdout1–4，視為無重複。analyst 建置依 D-165 排在擋上線的卡之後
