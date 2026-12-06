@@ -589,6 +589,95 @@ _LOCK_WORDS = ("FOR UPDATE", "FOR SHARE", "LOCK IN SHARE MODE")
 _MSSQL_LOCK_HINTS = {"UPDLOCK", "XLOCK", "TABLOCK", "TABLOCKX", "HOLDLOCK", "SERIALIZABLE", "REPEATABLEREAD"}
 
 
+# T-042：「SELECT 運算元 ± 運算元 ± …」的長串（例如 MySQL 讀成 1 - -x - -x … 的 SELECT 1 --x\n×25000）
+# 語法樹只會有 Select、加減、負號、欄位、常數，guard 一定放行；10 萬字元時建語法樹（10 萬個節點）要 0.4 秒以上，
+# 加上建立期間的循環 GC。這種斷詞結果先在 token 上認出來，每種不同的運算元各用真的解析器解析一小段確認形狀，
+# 對得上就不建整棵語法樹。認不出來或任何一小段形狀不對就照原本整段解析（判定與訊息不變）
+_CHAIN_MIN_TOKENS = 1_000          # 短的照常解析（省不了多少時間）
+_CHAIN_MAX_UNARY = 4               # 一個運算元前面最多幾個正負號（太多時照常解析，交給原本的遞迴深度處理）
+_CHAIN_MAX_KINDS = 8               # 不同的運算元寫法最多幾種
+_CHAIN_NODES = (exp.Select, exp.Add, exp.Sub, exp.Neg, exp.Column, exp.Identifier, exp.Literal)
+
+
+@lru_cache(maxsize=None)
+def _backtrack_parser(cls):
+    """記下解析時往回退最遠幾個 token 的解析器（T-042 _plain_chain 確認運算元用）。"""
+    class Tracking(cls):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.t042_back = 0
+
+        def _advance(self, times=1):
+            if -times > self.t042_back:
+                self.t042_back = -times
+            super()._advance(times)
+    return Tracking
+
+
+def _plain_chain(toks, dia) -> bool:
+    """toks 是 SELECT 後面接一串用 + - 連起來的運算元（數字或一般名稱，前面可有幾個正負號），
+    而且每種運算元用 dia 的解析器解析出來都只有 Select／加減／負號／欄位／常數（guard 一定放行）時回 True（T-042）。"""
+    from sqlglot.tokens import Token, TokenType
+    n = len(toks)
+    if n < _CHAIN_MIN_TOKENS or toks[0].token_type != TokenType.SELECT:
+        return False
+    ops, leaves = (TokenType.PLUS, TokenType.DASH), (TokenType.NUMBER, TokenType.VAR)
+    kinds: dict[tuple, list] = {}
+    i = 1
+    while True:
+        j = i
+        while j < n and toks[j].token_type in ops:
+            j += 1
+        if j - i > _CHAIN_MAX_UNARY or j >= n or toks[j].token_type not in leaves:
+            return False
+        key = tuple((t.token_type, t.text, bool(t.comments)) for t in toks[i:j + 1])
+        if key not in kinds:
+            if len(kinds) >= _CHAIN_MAX_KINDS:
+                return False
+            kinds[key] = toks[i:j + 1]
+        i = j + 1
+        if i == n:
+            break
+        if toks[i].token_type not in ops:
+            return False
+        i += 1
+
+    def copy(t):   # 解析器會改 token 的 comments，不動斷詞快取裡的那一份
+        return Token(t.token_type, t.text, t.line, t.col, t.start, t.end, list(t.comments))
+
+    def op(tt):
+        return Token(tt, "-" if tt == TokenType.DASH else "+")
+    head, parser_cls = toks[0], _backtrack_parser(dia.parser_class)
+    for unit in kinds.values():
+        # 每種運算元都放在 SELECT 後第一個、中間、最後，前後接 - 與 + 的四種組合：解析一個運算元時往後看到的只會是 + - 或結尾。
+        # 解析器若往後多吃（例如 if 會試著把後面整串當條件、失敗再退回），長串上會變成遞迴或平方時間，
+        # 退回的距離超過一個運算元加一個運算子就不走快速路徑
+        for a, b in itertools.product((TokenType.DASH, TokenType.PLUS), repeat=2):
+            mini = [copy(head), *map(copy, unit), op(a), *map(copy, unit), op(b), *map(copy, unit)]
+            parser = parser_cls(dialect=dia)
+            try:
+                stmts = [s for s in parser.parse(mini, "") if s is not None]
+            except Exception:  # noqa: BLE001  解析不了就照原本整段解析（會拒絕）
+                return False
+            if parser.t042_back > len(unit) + 1 or len(stmts) != 1 or not isinstance(stmts[0], exp.Select) or \
+                    len(stmts[0].expressions) != 1:
+                return False
+            # 形狀要是左結合的 ((u a u) b u)，三個 u 都不含加減
+            top = stmts[0].expressions[0]
+            binary = {TokenType.DASH: exp.Sub, TokenType.PLUS: exp.Add}
+            if type(top) is not binary[b] or type(top.this) is not binary[a]:
+                return False
+            leaves = (top.this.this, top.this.expression, top.expression)
+            if any(x is None for x in leaves):
+                return False
+            for leaf in leaves:
+                nodes = list(leaf.walk())
+                if not all(isinstance(x, _CHAIN_NODES) and not isinstance(x, (exp.Add, exp.Sub, exp.Select))
+                           for x in nodes) or sum(isinstance(x, (exp.Column, exp.Literal)) for x in nodes) != 1:
+                    return False
+    return True
+
+
 def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     from sqlglot.tokens import TokenType
 
@@ -711,6 +800,8 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
         # 只看 INTO 關鍵字：字串 'into' 後面接別名 outfile 不算（T-031 T30V-5）
         if a.token_type == TokenType.INTO and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
+    if not deferred and _plain_chain(toks, dia):
+        return body                       # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
     # 解析時沿用同一次斷詞：同一段 SQL 在一次 guard 裡只斷詞一次（T-038）
     stmts = [s for s in sqlglot.parse(probe, read=dia) if s is not None]
     if len(stmts) != 1:
