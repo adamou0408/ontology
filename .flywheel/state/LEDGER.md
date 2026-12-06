@@ -151,3 +151,4 @@
 | 2026-12-06 | flywheel 代決 T-090 三件 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-198～D-200、T-091 卡 |
 | 2026-12-06 | T-081-3B | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 1bb2af7；資產：compute_derived、tests/test_t081_3b.py（40） |
 | 2026-12-06 | T-092 第 0–1 站 IT | it（演練） | full | strong | 雲端 | S | 0 | 0 | 0 | 10 分鐘；8 token、欄位級 GRANT 實測擋住；缺口 G1–G3 |
+| 2026-12-06 | T-092 第 2 站 分析師 | analyst（演練） | full | strong | 雲端 | S | 0 | 0 | 0 | 6 分鐘；訪談單 8 題；卡點 K1–K6 |
