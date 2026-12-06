@@ -16,7 +16,8 @@ HTTP 模式：每個請求要帶 `Authorization: Bearer <token>`；token 對到 
 
 角色（D-038）：工具白名單與每包權限兩者都要通過才能用。
   business  不含自由 SQL（query）、profile、evaluate 與治理寫入工具；fanout 一定要給 target（T-018：拿掉 evaluate）
-  analyst   全部讀取工具（含 query、profile、evaluate、collect），不含治理寫入工具
+  analyst   全部讀取工具（含 query、profile、evaluate、collect）＋propose、update（只產生草稿，範圍看 propose 清單）；
+            永遠不能 approve／revert／deprecate／delete，授權檔寫了 approve 也不行（載入時寫 config_warning；T-081-1）
   steward   全部工具（寫入仍看 propose／approve 的語意包清單）
 T-022：不能用 query 的身分（business、沒有 query 的 tools 白名單）對讀到機密欄位的指標不能依細粒度維度 compute（D-065，
 compute.py）；gaps 的未命中問句只給 analyst／steward；每個 token 每分鐘最多 SEMANTIC_RATE_LIMIT_PER_MIN 次（預設 120）。
@@ -56,7 +57,9 @@ WRITE_TOOLS = PROPOSE_TOOLS | APPROVE_TOOLS
 RIGHTS = ("read", "propose", "approve")
 ROLES = ("business", "analyst", "steward")
 BUSINESS_EXCLUDED = frozenset({"query", "profile", "evaluate"}) | WRITE_TOOLS   # 其餘工具（含 compute）都可用
-ANALYST_EXCLUDED = WRITE_TOOLS
+ANALYST_EXCLUDED = APPROVE_TOOLS | {"deprecate", "delete"}   # T-081-1：analyst 可 propose／update（草稿）
+# analyst 被擋的工具在拒絕訊息後補的建議（T-081-1）
+ANALYST_HINT = {"approve": "核可", "revert": "核可", "deprecate": "停用", "delete": "刪除"}
 GAPS_QUESTION_ROLES = ("analyst", "steward")   # gaps 的未命中問句原文只給這兩個角色（T-022 N-5）
 RATE_LIMIT_PER_MIN = 120                      # 每個 token 每分鐘最多幾次工具呼叫（SEMANTIC_RATE_LIMIT_PER_MIN；T-022 N-9）
 FIELDS = frozenset({"name", "token_sha256", "role", "tools", "expires", *RIGHTS})
@@ -208,11 +211,34 @@ class AuthTable:
         self._stamp = stamp
         self._lock = threading.Lock()
         self.on_config_error: Callable[[str], None] | None = None
+        self.on_config_warning: Callable[[str], None] | None = None
+        self._version = 0          # 目前使用中的使用者表版本；設定警告每個版本只報一次（T-081-1）
+        self._warned = -1
         self._set(users)
 
     def _set(self, users: list[User]):
         self.by_name = {u.name: u for u in users}
         self.users = list(users)
+        self._version += 1
+
+    def warnings(self) -> list[str]:
+        """載入成功但設定可疑的地方：role analyst 又寫了 approve（analyst 永遠不能核可，T-081-1 AP-R3）。"""
+        return [f"{u.name} 的 role 是 analyst，但寫了 approve: {list(u.approve)}；analyst 不能核可，這個設定不會生效"
+                "（要核可請改成 role: steward）"
+                for u in self.users if u.role == "analyst" and u.tools is None and u.approve]
+
+    def report_warnings(self) -> None:
+        """目前版本的設定警告：stderr＋on_config_warning（稽核 config_warning）；同一版本只報一次。"""
+        if self._warned == self._version:
+            return
+        self._warned = self._version
+        for w in self.warnings():
+            print(f"授權設定檔警告：{w}", file=sys.stderr)
+            if self.on_config_warning is not None:
+                try:
+                    self.on_config_warning(w)
+                except Exception:  # noqa: BLE001 — 稽核寫不了也不影響驗證
+                    pass
 
     @staticmethod
     def _stat(p: Path) -> tuple | None:
@@ -263,6 +289,7 @@ class AuthTable:
                 self._report(f"授權設定檔改過但有錯，沿用上一版：{e}")
                 return
             self._set(users)
+            self.report_warnings()
 
     def lookup(self, name: str | None) -> User | None:
         self.refresh()
@@ -369,6 +396,9 @@ class ToolHook:
             gov.authorize = self.authorize_write    # 寫入工具在語意包的鎖內、refresh 後再檢查一次（V-03）
         if table is not None and audit is not None:
             table.on_config_error = self._config_error   # 授權檔壞掉／不見也寫稽核（T12V-03）
+            table.on_config_warning = self._config_warning   # 載入成功但設定可疑（T-081-1）
+        if table is not None:
+            table.report_warnings()
 
     def identity(self) -> str | None:
         if self.table is not None:
@@ -405,7 +435,9 @@ class ToolHook:
             return bad
         if not u.allows(tool):
             how = "tools 白名單" if u.tools is not None else f"角色 {u.role}"
-            return _denied(f"{u.name} 的{how}不含工具 {tool}")
+            hint = (f"（analyst 不能{ANALYST_HINT[tool]}，請找 steward）"
+                    if u.tools is None and u.role == "analyst" and tool in ANALYST_HINT else "")
+            return _denied(f"{u.name} 的{how}不含工具 {tool}{hint}")
         if not self.limiter.allow(u.name):
             return {**_denied(f"{u.name} 呼叫太頻繁：每分鐘最多 {rate_limit_per_min()} 次（SEMANTIC_RATE_LIMIT_PER_MIN），"
                               "請稍後再試"), "rate_limited": True}
@@ -418,7 +450,8 @@ class ToolHook:
         if tool in PROPOSE_TOOLS:
             pkg = (args.get("package") or self.package) if tool == "propose" else self._package_of(args.get("id"))
             if not u.can("propose", pkg):
-                return _denied(f"{u.name} 沒有在語意包 {pkg} 提案（{tool}）的權限")
+                return _denied(f"{u.name} 沒有在語意包 {pkg} 提案（{tool}）的權限；"
+                               f"請 steward 在授權檔 propose 加上 {pkg}")
             return None
         if tool in APPROVE_TOOLS:
             pkg = self._package_of(args.get("id"))
@@ -539,6 +572,10 @@ class ToolHook:
 
     def _config_error(self, msg: str) -> None:
         self.audit.write(user=None, tool="(auth)", args={"file": str(self.table.path)}, status="config_error",
+                         rows=None, ms=0.0, error=msg[:500])
+
+    def _config_warning(self, msg: str) -> None:
+        self.audit.write(user=None, tool="(auth)", args={"file": str(self.table.path)}, status="config_warning",
                          rows=None, ms=0.0, error=msg[:500])
 
     def _log(self, user, tool, args, status, out, t0, error, cache: str | None = None):

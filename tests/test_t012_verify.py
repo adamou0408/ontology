@@ -188,7 +188,8 @@ def test_revenue_outputs_doc_date_and_sums_both_branches(pg):
 
 # ---------------------------------------------------------------- 角色分流（真的 HTTP）
 
-TOK = {"biz": "tok-biz-111", "ana": "tok-ana-222", "stw": "tok-stw-333", "lim": "tok-lim-444", "rev": "tok-rev-555"}
+TOK = {"biz": "tok-biz-111", "ana": "tok-ana-222", "stw": "tok-stw-333", "lim": "tok-lim-444", "rev": "tok-rev-555",
+       "ana0": "tok-ana0-666"}
 
 
 @pytest.fixture
@@ -205,6 +206,7 @@ def role_server(tmp_path, monkeypatch):
         {"name": "stw", "token_sha256": hash_token(TOK["stw"]), "role": "steward", "read": ["*"], "propose": ["*"]},
         {"name": "lim", "token_sha256": hash_token(TOK["lim"]), "tools": ["search"], "read": ["*"]},
         {"name": "rev", "token_sha256": hash_token(TOK["rev"]), "role": "steward", "read": ["*"], "approve": ["*"]},
+        {"name": "ana0", "token_sha256": hash_token(TOK["ana0"]), "role": "analyst", "read": ["*"], "propose": []},
     ]
     auth = _auth(tmp_path / "auth.yaml", users)
     monkeypatch.setenv("SEMANTIC_ROOT", str(root))
@@ -277,8 +279,14 @@ def test_business_role_cannot_use_sql_profile_or_writes_over_http(role_server):
 def test_analyst_and_tools_allowlist_over_http(role_server):
     url = role_server["url"]
     assert "rows" in hcall(url, TOK["ana"], "query", {"sql": "SELECT 1 AS x"})
-    for tool, args in BIZ_DENIED[2:8]:
+    # T-081-1：ana（propose: ["*"]）可以 propose／update；deprecate／delete／approve／revert 仍 denied
+    for tool, args in BIZ_DENIED[4:8]:
         assert hcall(url, TOK["ana"], tool, args).get("denied") is True, tool
+    for tool, args in BIZ_DENIED[2:4]:
+        assert not hcall(url, TOK["ana"], tool, args).get("denied"), tool
+    # AP-S3：propose 清單空的 analyst → denied
+    out = hcall(url, TOK["ana0"], "propose", {"kind": "concept", "id": "vip0", "data": NEW_CONCEPT})
+    assert out.get("denied") is True and "請 steward" in out["error"], out
     assert hcall(url, TOK["lim"], "get", {"id": "intake"}).get("denied") is True
     assert "candidates" in hcall(url, TOK["lim"], "search", {"text": "接單"})
 
