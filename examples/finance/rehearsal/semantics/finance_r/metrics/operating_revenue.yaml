@@ -1,0 +1,50 @@
+id: operating_revenue
+name: 營業收入
+status: draft
+aliases:
+- 營收
+- 營業收入淨額
+- 損益表營收
+- total revenue
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:09+00:00'
+source: fin_gl
+definition: 已過帳、非結帳傳票中，財報區段為營業收入的科目（銷貨收入 410001－銷貨退回 417001－銷貨折讓 419001＋工程收入 461001），貸方減借方，依傳票日期歸期（手冊
+  §3）。
+not_:
+- 只看銷貨收入 410001（漏扣退回折讓、漏工程收入）
+- 銷售系統的銷貨淨額（不含工程收入）
+- 加總 12 月試算表發生額（含 CLS 結帳，會變 0）
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, COALESCE(l.cr_amt, 0) - COALESCE(l.dr_amt,
+  0) AS value
+
+  FROM je_line l
+
+  JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND f.sect = ''營業收入'''
+time_field: jeh_je_dt
+outputs:
+- column: doc_date
+  type: pg_date
+- column: acct_no
+  type: acct_no
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_closing_entries
+- use_fs_item_classification
+examples:
+- question: 2025 年營收多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(cr_amt) FROM je_line WHERE acct_no LIKE '4%'

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:13:33+00:00'
 table: credit_notes
 column: 客戶編號
+meaning: 折讓客戶（credit_notes 表 客戶編號 欄）
 semantic_type: customer_id

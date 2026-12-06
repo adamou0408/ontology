@@ -158,3 +158,4 @@
 | 2026-12-06 | T-081-4A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES |
 | 2026-12-06 | T-093 架構師規格 | architect | full | strong | 雲端 | S | 0 | 0 | 0 | 5fec427 |
 | 2026-12-06 | flywheel 代決 T-093 A-1／A-2 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-205（建置者預設看彙總）、D-206（上線後不關、範圍不超過彙總） |
+| 2026-12-06 | T-092 第 3 站 分析師建草稿 | analyst（演練） | full | strong | 雲端 | M | 0 | 0 | 0 | 15 分鐘；249 物件、衍生 9、sensitivity 43；總帳 22 指標未驗 |

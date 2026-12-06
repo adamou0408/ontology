@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:13:56+00:00'
 table: crm_opportunity
 column: owner_id
+meaning: 商機負責業務（crm_opportunity 表 owner_id 欄）
 semantic_type: salesrep_id

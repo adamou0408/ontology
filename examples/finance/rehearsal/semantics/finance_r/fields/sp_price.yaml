@@ -7,4 +7,6 @@ provenance:
   at: '2026-12-06T16:13:48+00:00'
 table: sales_plan
 column: 計畫單價
+meaning: 計畫單價（sales_plan 表 計畫單價 欄）。資料負責人清單 01b 標為機密：query／profile 顯示 ***、不能當 compute
+  篩選，彙總指標照常計算
 sensitivity: confidential

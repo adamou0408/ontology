@@ -1,0 +1,14 @@
+id: liquidity_quarter_end
+name: 償債比率只用季底／年底
+status: draft
+aliases:
+- 非季底流動比率
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:08+00:00'
+statement: 一年內到期長期借款、租賃負債流動部分每季底才重分類、次月 1 日迴轉，非季底月份的流動負債不完整（手冊 §2）。被問非季底月份（例：10 月底）的流動比率等償債比率時，改用最近季底（9
+  月底）並說明原因。專家答覆第 8 題未確認（是否同時附照算數字要問財務長），先照預設。
+applies_to:
+- current_ratio
+- current_liabilities

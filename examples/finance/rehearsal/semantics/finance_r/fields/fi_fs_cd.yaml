@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:03+00:00'
 table: fs_item
 column: fs_cd
+meaning: 財報項目代號（fs_item 表 fs_cd 欄）
 semantic_type: fs_cd

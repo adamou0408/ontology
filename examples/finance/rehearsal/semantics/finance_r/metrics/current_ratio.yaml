@@ -1,0 +1,26 @@
+id: current_ratio
+name: 流動比率
+status: draft
+aliases:
+- current ratio
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:29+00:00'
+source: fin_gl
+definition: 流動資產 ÷ 流動負債（期末）。只用季底、年底；問非季底月份時改用最近季底並說明原因（專家答覆第 8 題，未確認，先照預設）。
+not_:
+- 直接用 10 月底（流動負債缺一年內到期部分，比率偏高）
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+  - name: ca
+    metric: current_assets
+  - name: cl
+    metric: current_liabilities
+  formula: ca / cl
+examples:
+- question: 2025 年 10 月底流動比率？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: 10 月底流動資產 ÷ 10 月底流動負債

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:13:43+00:00'
 table: quota_adjustments
 column: 業務員編號
+meaning: 調整業務員（quota_adjustments 表 業務員編號 欄）
 semantic_type: salesrep_id

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:02+00:00'
 table: gl_acct
 column: acct_no
+meaning: 科目代號（gl_acct 表 acct_no 欄）
 semantic_type: acct_no

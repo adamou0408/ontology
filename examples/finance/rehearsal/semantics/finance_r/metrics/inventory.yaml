@@ -1,0 +1,55 @@
+id: inventory
+name: 存貨
+status: draft
+aliases:
+- 存貨淨額
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:16+00:00'
+source: fin_gl
+definition: 期末存貨淨額＝原料＋製成品及商品－備抵存貨跌價損失（手冊 §3）。
+not_:
+- 沒扣備抵跌價
+- 把各月餘額相加
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no, t.end_bal AS value
+
+  FROM tb_month t
+
+  JOIN gl_acct a ON a.acct_no = t.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.fs_cd = ''130X''
+
+  UNION ALL
+
+  SELECT ''202312'' AS prd, o.acct_no AS acct_no, o.bal_amt AS value
+
+  FROM gl_open_bal o
+
+  JOIN gl_acct a ON a.acct_no = o.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.fs_cd = ''130X'''
+time_field: tbm_prd
+outputs:
+- column: prd
+  type: period_ym
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tbm_prd
+uses:
+- tb_month
+- gl_open_bal
+- gl_acct
+- fs_item
+- use_fs_item_classification
+examples:
+- question: 2025 年底存貨多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(end_bal) FROM tb_month WHERE acct_no IN ('130101','130501') AND
+    prd='202512'

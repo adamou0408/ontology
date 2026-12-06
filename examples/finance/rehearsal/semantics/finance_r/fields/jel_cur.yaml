@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:04+00:00'
 table: je_line
 column: cur
+meaning: TWD 或 USD；金額欄 dr_amt／cr_amt 推測為台幣，fx_amt 為原幣（看不到金額，無法核對）
 semantic_type: currency

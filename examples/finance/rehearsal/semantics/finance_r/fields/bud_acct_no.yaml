@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:06+00:00'
 table: bud_line
 column: acct_no
+meaning: 預算科目（bud_line 表 acct_no 欄）
 semantic_type: acct_no

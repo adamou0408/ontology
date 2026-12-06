@@ -7,4 +7,6 @@ provenance:
   at: '2026-12-06T16:12:09+00:00'
 table: salesreps
 column: 到職日
+meaning: 到職日（salesreps 表 到職日 欄）。資料負責人清單 01b 標為個資：query／profile 顯示 ***、不能當 compute
+  篩選，彙總指標照常計算
 sensitivity: pii

@@ -1,0 +1,15 @@
+id: exclude_closing_entries
+name: 排除年度結帳傳票
+status: draft
+aliases:
+- 排除結帳分錄
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:08+00:00'
+statement: 計算任何期間的損益時，CLS 年度結帳傳票不能算進去（每年 12/31 一張，把損益結轉未分配盈餘；算進去 12 月損益會變 0）。期末調整
+  ADJ 與迴轉 REV 都要算。（手冊 §2）
+applies_to:
+- je_hdr
+sql_any:
+- je_typ <> 'CLS'

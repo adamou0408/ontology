@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-06T16:12:04+00:00'
 table: je_hdr
 column: rev_je_no
+meaning: REV 迴轉傳票指回被迴轉的原傳票；JV2507-00007 運費重分類沒有被迴轉

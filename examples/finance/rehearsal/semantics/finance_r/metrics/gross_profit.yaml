@@ -1,0 +1,27 @@
+id: gross_profit
+name: 營業毛利
+status: draft
+aliases:
+- 毛利
+- 銷貨毛利
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:21+00:00'
+source: fin_gl
+definition: 營業收入－營業成本。2025 年起營業成本含運費，2024 年不含，兩年比較時附註口徑不同（專家答覆第 1 題）。
+not_:
+- 營收－銷貨成本 511001（漏工程成本、跌價損失、運費）
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+  - name: rev
+    metric: operating_revenue
+  - name: cost
+    metric: operating_cost
+  formula: rev - cost
+examples:
+- question: 2025 年毛利多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(cr_amt)-sum(dr_amt) ... WHERE acct_no IN ('410001','511001')

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:13:35+00:00'
 table: credit_notes
 column: 類型
+meaning: 退回、折讓、年度折讓三種；只有退回有料號，年度折讓沒有發票號碼
 codeset: credit_note_type

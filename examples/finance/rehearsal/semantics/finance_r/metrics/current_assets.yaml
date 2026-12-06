@@ -1,0 +1,53 @@
+id: current_assets
+name: 流動資產
+status: draft
+aliases:
+- 流動資產合計
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:18+00:00'
+source: fin_gl
+definition: 期末財報區段為流動資產的科目合計。
+not_:
+- 用科目代號 11～14 開頭判斷
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no, t.end_bal AS value
+
+  FROM tb_month t
+
+  JOIN gl_acct a ON a.acct_no = t.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.sect = ''流動資產''
+
+  UNION ALL
+
+  SELECT ''202312'' AS prd, o.acct_no AS acct_no, o.bal_amt AS value
+
+  FROM gl_open_bal o
+
+  JOIN gl_acct a ON a.acct_no = o.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.sect = ''流動資產'''
+time_field: tbm_prd
+outputs:
+- column: prd
+  type: period_ym
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tbm_prd
+uses:
+- tb_month
+- gl_open_bal
+- gl_acct
+- fs_item
+- use_fs_item_classification
+examples:
+- question: 2025 年底流動資產多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(end_bal) FROM tb_month WHERE acct_no < '150000' AND prd='202512'

@@ -1,0 +1,20 @@
+id: dealer_customer
+name: 經銷商客戶
+status: draft
+aliases:
+- 經銷客戶
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:33+00:00'
+source: sales_db
+definition: 客戶類別＝經銷商（74 家）。年度銷售折讓只給經銷商，次年 1 月開立、沒有發票號碼與料號。
+not_:
+- 關係企業
+sql: SELECT 客戶編號 AS customer_id FROM 客戶 WHERE 客戶類別 = '經銷商'
+uses:
+- customers
+examples:
+- question: 經銷商有幾家？
+  correct: '74'
+  wrong: 有年度折讓的客戶數（只算有折讓的）

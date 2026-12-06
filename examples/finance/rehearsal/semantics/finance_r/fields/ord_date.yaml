@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:11+00:00'
 table: orders
 column: 訂單日期
+meaning: 訂單日期（orders 表 訂單日期 欄）
 semantic_type: ymd_date

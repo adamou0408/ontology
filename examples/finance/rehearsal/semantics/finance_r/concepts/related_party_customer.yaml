@@ -1,0 +1,20 @@
+id: related_party_customer
+name: 關係企業客戶
+status: draft
+aliases:
+- 關係人客戶
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:19+00:00'
+source: sales_db
+definition: 客戶類別＝關係企業（12 家）；應收帳款－關係人 118001 對應這些客戶。銷售 KPI 目前不排除（手冊沒寫要排除）。
+not_:
+- 測試客戶
+sql: SELECT 客戶編號 AS customer_id FROM 客戶 WHERE 客戶類別 = '關係企業'
+uses:
+- customers
+examples:
+- question: 關係企業客戶有幾家？
+  correct: '12'
+  wrong: SELECT count(DISTINCT cp_id) FROM je_line WHERE acct_no='118001'

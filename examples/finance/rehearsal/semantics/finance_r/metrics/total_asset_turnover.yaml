@@ -1,0 +1,31 @@
+id: total_asset_turnover
+name: 總資產週轉率
+status: draft
+aliases:
+- 資產週轉率
+- 總資產週轉次數
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:27+00:00'
+source: fin_gl
+definition: 營業收入 ÷ 平均總資產（(本年底＋上年底)÷2，手冊 §4）。年中不年化（專家答覆第 7 題，未確認）。
+not_:
+- 營收 ÷ 期末總資產
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+  - name: rev
+    metric: operating_revenue
+  - name: ta
+    metric: total_assets
+  - name: ta_prev
+    metric: total_assets
+    shift:
+      years: -1
+  formula: rev / ((ta + ta_prev) / 2)
+examples:
+- question: 2025 年總資產週轉率？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: 營收 ÷ 2025 年底總資產

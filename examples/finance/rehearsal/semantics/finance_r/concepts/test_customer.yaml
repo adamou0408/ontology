@@ -1,0 +1,23 @@
+id: test_customer
+name: 測試客戶
+status: draft
+aliases:
+- 測試戶
+- 驗收客戶
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:18+00:00'
+source: sales_db
+definition: 資訊部驗收用客戶，統一編號 00000000；訂單、出貨、發票都是真流程但不入總帳。共 6 家，名稱像真公司、狀態「往來中」，2024～2026
+  發票合計約 1.75 億。所有銷售 KPI 都排除（手冊 §5）。
+not_:
+- 名稱含「測試」的客戶
+- 狀態為停止往來的客戶
+sql: SELECT 客戶編號 AS customer_id FROM 客戶 WHERE 統一編號 = '00000000'
+uses:
+- customers
+examples:
+- question: 測試客戶有幾家？
+  correct: '6'
+  wrong: SELECT count(*) FROM 客戶 WHERE 客戶名稱 LIKE '%測試%'

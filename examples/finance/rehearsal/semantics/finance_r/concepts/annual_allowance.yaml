@@ -1,0 +1,25 @@
+id: annual_allowance
+name: 年度折讓
+status: draft
+aliases:
+- 經銷商年度折讓
+- 年度銷售折讓
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:20+00:00'
+source: sales_db
+definition: 經銷商上一年度的銷售折讓，於次年 1 月開立（折讓單類型＝年度折讓），沒有發票號碼、沒有料號。損益表與依客戶看算在開立月份；依業務員看不扣（專家答覆第
+  4 題）。2025-01 開 46 張、608 萬（2024 年度）；2026-01 開 47 張、667 萬（2025 年度）。
+not_:
+- 一般折讓（延遲交貨、價格調整、數量折扣）
+sql: SELECT m.折讓單號 AS credit_note_no, m.客戶編號 AS customer_id FROM 折讓單 m JOIN 客戶 c ON
+  c.客戶編號 = m.客戶編號 WHERE m.類型 = '年度折讓' AND COALESCE(c.統一編號, '') <> '00000000'
+uses:
+- credit_notes
+- customers
+- exclude_test_customers
+examples:
+- question: 2025 年 1 月開了幾張年度折讓？
+  correct: '46'
+  wrong: WHERE 原因 LIKE '%年度%'

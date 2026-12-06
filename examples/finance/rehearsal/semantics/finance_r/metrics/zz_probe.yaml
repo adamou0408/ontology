@@ -1,6 +1,7 @@
 id: zz_probe
-name: 探測指標
+name: （誤建）探測指標，請 steward 刪除
 status: draft
+description: 分析師測試 propose 是否會用受限角色驗證 SQL 時建的探測物件；analyst 沒有 delete 權限，請 steward 刪除，不要核可。
 provenance:
 - source: conversation
   by: lin_wanrong

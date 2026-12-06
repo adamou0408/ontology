@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:13:28+00:00'
 table: invoice_lines
 column: 發票號碼
+meaning: 發票明細.發票號碼（invoice_lines 表 發票號碼 欄）
 semantic_type: invoice_no

@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-06T16:12:09+00:00'
 table: products
 column: 品名
+meaning: 品名（products 表 品名 欄）

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:03+00:00'
 table: gl_acct
 column: nrml_bal
+meaning: D 借方、C 貸方；試算表餘額一律借方為正、貸方為負
 codeset: normal_balance

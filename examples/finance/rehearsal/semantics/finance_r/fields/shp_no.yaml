@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:13+00:00'
 table: shipments
 column: 出貨單號
+meaning: 出貨單號（shipments 表 出貨單號 欄）
 semantic_type: shipment_no

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:11+00:00'
 table: orders
 column: 客戶編號
+meaning: 訂單客戶（orders 表 客戶編號 欄）
 semantic_type: customer_id

@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:03+00:00'
 table: fs_item
 column: stmt
+meaning: BS 資產負債表、IS 損益表
 codeset: fs_statement

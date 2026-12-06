@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:04+00:00'
 table: je_hdr
 column: prd
+meaning: 傳票所屬期別 YYYYMM，與傳票日期年月一致（全數核對）
 semantic_type: period_ym

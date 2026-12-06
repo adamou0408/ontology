@@ -1,0 +1,45 @@
+id: engineering_revenue
+name: 工程收入
+status: draft
+aliases:
+- 自動化設備安裝工程收入
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:10+00:00'
+source: fin_gl
+definition: 工程收入科目 461001，貸方減借方。工程收入不經銷售系統，往來對象是 PJ 開頭的工程案代號。依客戶／產品線／業務員拆營收時，另列一列「工程收入」讓總數對得上損益表（專家答覆第
+  2 題，未確認，先照預設）。
+not_:
+- 銷售系統的任何金額
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, COALESCE(l.cr_amt, 0) - COALESCE(l.dr_amt,
+  0) AS value
+
+  FROM je_line l
+
+  JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND l.acct_no = ''461001'''
+time_field: jeh_je_dt
+outputs:
+- column: doc_date
+  type: pg_date
+- column: acct_no
+  type: acct_no
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_closing_entries
+- use_fs_item_classification
+examples:
+- question: 2025 年工程收入多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(cr_amt) FROM je_line WHERE acct_no='461001'（沒排除草稿）

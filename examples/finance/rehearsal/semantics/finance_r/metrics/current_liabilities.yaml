@@ -1,0 +1,55 @@
+id: current_liabilities
+name: 流動負債
+status: draft
+aliases:
+- 流動負債合計
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:19+00:00'
+source: fin_gl
+definition: 期末財報區段為流動負債的科目合計（貸方餘額轉正）。只有季底、年底完整：一年內到期長期借款、租賃負債流動部分每季底才重分類，次月 1 日迴轉（手冊
+  §2）。
+not_:
+- 非季底月底的數字當成完整流動負債
+- 沒有轉正號（試算表貸方為負）
+sql: 'SELECT t.prd AS prd, t.acct_no AS acct_no, -t.end_bal AS value
+
+  FROM tb_month t
+
+  JOIN gl_acct a ON a.acct_no = t.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.sect = ''流動負債''
+
+  UNION ALL
+
+  SELECT ''202312'' AS prd, o.acct_no AS acct_no, -o.bal_amt AS value
+
+  FROM gl_open_bal o
+
+  JOIN gl_acct a ON a.acct_no = o.acct_no
+
+  JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE f.sect = ''流動負債'''
+time_field: tbm_prd
+outputs:
+- column: prd
+  type: period_ym
+- column: acct_no
+  type: acct_no
+- column: value
+additivity: snapshot
+snapshot_field: tbm_prd
+uses:
+- tb_month
+- gl_open_bal
+- gl_acct
+- fs_item
+- use_fs_item_classification
+examples:
+- question: 2025 年 9 月底流動負債多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: SELECT sum(end_bal) FROM tb_month WHERE acct_no LIKE '2%' AND prd='202509'

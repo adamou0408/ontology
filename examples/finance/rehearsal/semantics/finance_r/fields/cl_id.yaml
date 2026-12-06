@@ -7,3 +7,4 @@ provenance:
   at: '2026-12-06T16:13:51+00:00'
 table: crm_lead
 column: lead_id
+meaning: 名單代號（crm_lead 表 lead_id 欄）

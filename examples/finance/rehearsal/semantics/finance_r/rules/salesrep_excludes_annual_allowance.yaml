@@ -1,0 +1,13 @@
+id: salesrep_excludes_annual_allowance
+name: 業務員營收不扣年度折讓
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:17:14+00:00'
+statement: 依業務員看營收（含配額達成率）只扣退回與一般折讓，不扣經銷商年度折讓（公司政策，非業務員績效，也對不回交易）。損益表與依客戶看仍照開立月份扣（專家答覆第
+  4 題）。配額有調整單時，配額依調整單的適用年月加進去。
+applies_to:
+- salesrep_net_sales
+sql_any:
+- 類型 <> '年度折讓'

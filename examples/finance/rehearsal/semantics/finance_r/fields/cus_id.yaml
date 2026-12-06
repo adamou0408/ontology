@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:07+00:00'
 table: customers
 column: 客戶編號
+meaning: 客戶編號，與總帳往來對象 cp_id 相同（手冊 §1）
 semantic_type: customer_id

@@ -7,4 +7,6 @@ provenance:
   at: '2026-12-06T16:13:57+00:00'
 table: crm_opportunity
 column: amount
+meaning: 商機金額（crm_opportunity 表 amount 欄）。資料負責人清單 01b 標為機密：query／profile 顯示 ***、不能當
+  compute 篩選，彙總指標照常計算
 sensitivity: confidential

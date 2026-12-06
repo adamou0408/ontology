@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:11+00:00'
 table: orders
 column: 狀態
+meaning: 已結案、已取消、已確認；營收以發票為準，不看訂單
 codeset: order_status

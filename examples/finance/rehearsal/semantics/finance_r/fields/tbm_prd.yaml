@@ -7,4 +7,5 @@ provenance:
   at: '2026-12-06T16:12:05+00:00'
 table: tb_month
 column: prd
+meaning: 試算表期別 YYYYMM（2024-01～2026-11）；科目當月沒有發生額且餘額為 0 時沒有列（推測）
 semantic_type: period_ym

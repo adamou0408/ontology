@@ -1,0 +1,29 @@
+id: operating_margin
+name: 營業利益率
+status: draft
+aliases:
+- 營益率
+- 營業淨利率
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:25+00:00'
+source: fin_gl
+definition: 營業利益 ÷ 營業收入。
+not_:
+- 稅前淨利 ÷ 營收
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+  - name: rev
+    metric: operating_revenue
+  - name: cost
+    metric: operating_cost
+  - name: opex
+    metric: operating_expenses
+  formula: (rev - cost - opex) / rev
+examples:
+- question: 2025 年營業利益率？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: 稅前淨利 ÷ 營收

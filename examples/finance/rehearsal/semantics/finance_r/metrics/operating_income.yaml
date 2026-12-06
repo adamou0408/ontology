@@ -1,0 +1,29 @@
+id: operating_income
+name: 營業利益
+status: draft
+aliases:
+- 營業淨利
+- 本業獲利
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:16:22+00:00'
+source: fin_gl
+definition: 營業收入－營業成本－營業費用（運費不論列成本或費用都已扣除，不受 2025 改列影響）。
+not_:
+- 毛利－推銷費用（漏管理、研發費用）
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+  - name: rev
+    metric: operating_revenue
+  - name: cost
+    metric: operating_cost
+  - name: opex
+    metric: operating_expenses
+  formula: rev - cost - opex
+examples:
+- question: 2025 年營業利益多少？
+  correct: （總帳金額欄分析師查不到，數字待專家提供）
+  wrong: 毛利 − 推銷費用
