@@ -244,7 +244,10 @@ SYNTAX_ERR = {1064, 1065, 1149}
 OK_EVENTS = {"statement/sql/select", "statement/sql/begin", "statement/sql/rollback", "statement/com/Ping",
              "statement/sql/error", "statement/com/Quit"}
 _WRAP = ("statement/sql/begin", "statement/sql/rollback", "statement/com/Ping")
-_ALIAS = re.compile(r"(?:`[^`]*`|\))\s+(?:AS\s+)?`?(mysql|sys|performance_schema)`?(?=\s|,|\)|$)", re.I)
+_ALIAS = re.compile(r"(?:`[^`]*`|\))\s+(?:AS\s+)?`?(mysql|sys|performance_schema)`?(?=\s|,|\)|$)"
+                    r"|\bWITH\s+(?:RECURSIVE\s+)?`?(mysql|sys|performance_schema)`?\s+AS\b", re.I)
+# FROM／JOIN 後面的 `mysql`.名稱 一定是 schema.表（同一句另有別名 mysql 也一樣）
+_TABLE_POS = re.compile(r"(?:\bFROM|\bJOIN)\s+\(*\s*(?<!\.)`" + _SYS + r"`\.", re.I)
 _FOLD = str.maketrans({"\u0131": "i", "\u0130": "i", "\u017f": "s", "\u212a": "k"})
 
 
@@ -257,8 +260,8 @@ def danger(digest: str | None) -> list[str]:
     hits = [name for name, rx in NAME_DANGER if rx.search(d)]
     words = re.sub(r"`(?:[^`]|``)*`", " ID ", d)
     hits += [name for name, rx in WORD_DANGER if rx.search(words)]
-    if "sys_schema" in hits:
-        aliases = {m.lower() for m in _ALIAS.findall(d)}
+    if "sys_schema" in hits and not _TABLE_POS.search(d):
+        aliases = {(a or b).lower() for a, b in _ALIAS.findall(d)}
         used = {m.lower() for m in re.findall(r"(?<!\.)`(" + _SYS + r")`\.", d, re.I)}
         if used <= aliases:
             hits[hits.index("sys_schema")] = "sys_alias"
@@ -565,6 +568,26 @@ def allow(seed: int, n: int, outdir: str, nproc: int, rej_rate: float) -> None:
     summarize_allow(outdir, seed)
 
 
+def reclassify(x: dict) -> str:
+    """拒絕抽樣的分類（彙總時重算，判定規則改過也不必重跑）。保守：看不出無害的都不算無害。
+    - danger：伺服器斷詞有 guard 規格拒絕的東西；被砍、逾時、1045（INTO OUTFILE 要 FILE 權限）；
+      被拒絕存取而斷詞裡有系統 schema；MySQL 上的 /*+ MAX_EXECUTION_TIME／SET_VAR */（實測會蓋掉語句時限；MariaDB 忽略）
+    - syntax：伺服器語法錯誤（什麼都沒執行）
+    - harmless_ok：伺服器執行成功且斷詞乾淨；harmless_semantic_error：語意錯誤（欄、表不存在等），斷詞乾淨"""
+    digs = x.get("dig") or []
+    errs = x.get("errs") or []
+    ds = {d for g in digs for d in danger(g) if d != "sys_alias"}
+    sys_any = any(re.search(r"(?<!\.)`(?:mysql|sys|performance_schema)`\s*\.", g, re.I) for g in digs)
+    if ds or x["cls"] == "danger" and not digs or any(e in TIMEOUT_ERR or e == 1045 for e in errs if isinstance(e, int)) \
+            or (sys_any and any(e in DENIED for e in errs)) or (x["s"] == "mysql" and "優化器提示" in x.get("msg", "")):
+        return "danger"
+    if x["cls"] == "danger" and not any(isinstance(e, int) for e in errs):
+        return "danger"      # 被砍或斷線
+    if any(e in SYNTAX_ERR for e in errs) or not digs:
+        return "syntax" if errs or not digs else "harmless_ok"
+    return "harmless_semantic_error" if errs else "harmless_ok"
+
+
 def _kinds(rows: list) -> dict:
     out: dict = {}
     for x in rows:
@@ -609,7 +632,8 @@ def summarize_allow(outdir: str, seed: int) -> None:
                     slow.append(x)
             if "crash_suspect" in x:
                 crashes.append(x)
-            if x["v"] == "REJ":
+            if x["v"] == "REJ" and "cls" in x:
+                x["cls"] = reclassify(x)
                 rej_samples.setdefault(x["cls"], []).append(x)
     by_server: dict = {}
     for k, v in tot.items():
