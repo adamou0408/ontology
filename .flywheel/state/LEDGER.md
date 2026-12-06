@@ -99,3 +99,5 @@
 | 2026-12-06 | T-064（真 MySQL／MariaDB 差分） | verifier | full | strong | 雲端 | L | 0 | 0 | 0 | 391653e；放行 13.7 萬例越界 0、讀法邊界不一致 0、過度保守 1.2%；T64-1 高（MariaDB 當機）→ T-069；資產：eval/tools/mysql_real_diff.py |
 | 2026-12-06 | T-066（指標結果快取） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 快取 29 例綠；fly check 11,102 passed／1 failed（T-065 verify XPASS strict，T-068 遺留，非本卡）；revenue 10 次 1179→21 ms；資產：compute_cache.py、tests/test_t066.py |
 | 2026-12-06 | lead 合併錯誤（第 2 次） | lead | — | — | 雲端 | S | 0 | 0 | 0 | 53fccea 又把 LEDGER 衝突標記提交（合併失敗後同一行指令接著 commit）；本 commit 修正。之後合併與提交分開下指令，先看 rc |
+| 2026-12-06 | T-066（compute 快取） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1dd3229；revenue 1,179→21 ms；資產：compute_cache.py、tests/test_t066.py 29 例 |
+| 2026-12-06 | T-067（EXPLAIN 健檢） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 214fe77；perf-report；資產：perf.py、tests/test_t067.py 20 例 |
