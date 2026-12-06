@@ -40,6 +40,6 @@ T64-n（lead 另開卡）：
 
 - 限制：MySQL 951 個放行例的 digest 超過 64 KiB 被截斷；放行例有 35–44% 在伺服器是語法錯誤（產生器偏 PostgreSQL 寫法）；測試表很小，測不到大表耗時；MariaDB 用 `--no-defaults`，正式 my.cnf 的 thread_stack 不同時 T64-1 門檻會變。
 - 可重複使用資產：`eval/tools/mysql_real_diff.py`（伺服器斷詞判定 `danger()`、MariaDB 當掉自動重啟續跑、讀法比對 `guard_view`／`compare`、`lex`、`conn`），scratch `t064/run/start.sh`／`start_maria.sh`（兩台的啟動參數）、`replay_crash.py`。
-- 伺服器已停（資料目錄留在 scratch `t064/`）。pymysql 裝在 scratch（`t064/pylib`），沒有裝進 .venv，所以 `fly check` 裡伺服器測試是 skip。
+- 伺服器沒有停：收尾時發現另一個 agent（worktree agent-af6702a53b91b0f8f，scratch `t069/allow`）10:32 起用本工具對同兩台跑 allow（並用 `start_maria.sh` 自動重啟 MariaDB）；我停掉 MySQL 後立刻重啟還原，兩台留著給它。它跑完後請停：`mysqladmin -h127.0.0.1 -P3308 -uroot shutdown`；`kill $(cat <scratch>/t064/run/my8.pid)`（資料目錄留在 scratch `t064/`）。pymysql 裝在 scratch（`t064/pylib`），沒有裝進 .venv，所以 `fly check` 裡伺服器測試是 skip。
 
 ## 驗收
