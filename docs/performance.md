@@ -69,3 +69,20 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 ## 驗收檢查（`check`）
 
 約 6 秒，主要是跑驗收題；資料量變大時時間跟著長。很大的資料庫可只在核可時跑，日常用 `check --fast`。
+
+### SQL 分析的時間上限：工作行程＋每次請求 3 秒（T-071，D-136，2026-12-06）
+
+步數上限（T-058）擋不住「每一步成本和某個超長 token 成正比」，guard 之外的 tables_in_sql、遮罩名稱層級、sql_uses_param 也各有指數／平方時間（T58V-1～7，最短 119 字元的輸入就吃掉 13 秒 CPU）。改成結構性上限：所有用 sqlglot 或自寫掃描分析 SQL 的步驟都經 `analysis.call`，在獨立的工作行程（`SEMANTIC_ANALYZE_WORKERS`，預設 min(4, CPU 數)，每個約 100 MB）裡跑；一次工具呼叫的分析合計超過 `SEMANTIC_ANALYZE_TIMEOUT_S`（預設 3 秒）就殺掉那個工作行程（背景補一個）、回「查詢太複雜，無法在時限內檢查，拒絕執行」。query 在遮罩或規則檢查逾時時整個拒絕、不回資料。另有單一 token 上限（`SEMANTIC_MAX_TOKEN_CHARS`，預設 4,000 字元；字串常數另設 `SEMANTIC_MAX_STRING_CHARS`，預設不另限）。
+
+工作行程是獨立的直譯器（不從多執行緒的 server fork），啟動時載入 sqlglot 與方言、`gc.collect(); gc.freeze()`；分析本身不碰 GC。跨行程只傳字串與小結果（判定、訊息、表名、遮罩欄位置）。compute／fanout／deploy 要在本行程用語法樹的指標 SQL，先在工作行程試解析一次（時限內解析得完才在本行程解析，同一段只試一次）。
+
+| 量測（load 約 14，4 CPU，同時有其他工作） | 同行程 | 工作行程 | 多花 |
+| --- | --- | --- | --- |
+| `guard` 短查詢（80 字元）×300 | 中位數 0.20 ms | 0.37 ms | 約 0.17 ms |
+| `guard` 3 萬字元 ×40 | 111–118 ms | 119–123 ms | 約 4–7 ms（序列化＋token 長度檢查多斷詞一次） |
+| 差分產生器的正常查詢 2,000 例（中位數 756 字元，≤ 2 萬字元；每例取兩次的較小值） | 中位數 2.42 ms、p99 103 ms | 4.17 ms、p99 103 ms | 逐例差：中位數 0.36 ms、p90 5.1 ms、p99 15.8 ms（含負載抖動） |
+| 工作行程啟動（4 個同時，背景） | — | 約 7 秒 wall（單個約 1.5 秒） | 啟動時一次；被殺後背景補 |
+
+T58V-1～7 的 13 例在工作行程模式下每例 ≤ 3.5 秒 wall 回應（`tests/test_t071.py`；超長識別字由 token 上限直接拒絕）。正常大查詢不靠逾時：T58V-2 的 `ident_at` 改成前綴最大值＋二分（11,000 個命中 15.9 → 0.43 秒 CPU）、T58V-4 `_real_table` 每個 WITH 的名稱與位置只算一次、T58V-5 名稱層級每輪記憶 `body_tainted`／`item_tainted`、`cte_of` 整段記憶、CTE 範圍查表、SELECT 照前序走，污染傳遞超過 64 輪就全部遮（安全的一側）。3,000 個 CTE、1,000 層 EXISTS 都在同行程 2 秒內算完、結果和原本相同。
+
+單元測試在 pytest 主行程裡同行程跑（`tests/conftest.py` 呼叫 `analysis.set_inprocess(True)`，因為很多測試 monkeypatch guard 內部）；測試開的子行程（MCP server、計時子行程）與 `python -m semantic_mcp check` 照上線預設走工作行程。

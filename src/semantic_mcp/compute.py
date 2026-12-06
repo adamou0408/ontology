@@ -37,6 +37,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
+from . import analysis
 from .masking import (connection_peers, declared_tables, field_mask, mask_note, precise_dialect, precise_for,
                       sensitive_names)
 from .meta import norm_term
@@ -640,7 +641,7 @@ class Computer:
 
     @staticmethod
     def _parse(sql: str, dialect: str) -> exp.Expression:
-        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=parse_dialect(dialect))
+        tree = analysis.parse_one(sql.strip().rstrip(";"), read=parse_dialect(dialect))   # 先在工作行程試解析（T-071）
         return tree.transform(lambda n: _param(n.name) if isinstance(n, exp.Placeholder) and n.name else n)
 
     def dimensions(self, mi: MetricInfo) -> dict[str, list[Dim]]:

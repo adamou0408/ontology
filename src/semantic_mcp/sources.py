@@ -23,6 +23,7 @@ pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒�
 """
 from __future__ import annotations
 
+import bisect
 import itertools
 import logging
 import os
@@ -136,16 +137,28 @@ def max_sql_chars() -> int:
     return v if v > 0 else MAX_SQL_CHARS
 
 
-def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> str:
-    """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。
-    斷詞或解析時的任何錯誤（ParseError、TokenError、RecursionError…）一律當成拒絕（T-031）。
-    sql_mode：MySQL／MariaDB 伺服器的 @@sql_mode（連線時讀到的；T-032）。有給就照伺服器實際的字串讀法檢查；
-    沒給（讀不到、方言不明）就每一種讀法都檢查。
-    SQL 超過 SEMANTIC_MAX_SQL_CHARS（預設 100,000 字元）就先拒絕，不做任何檢查（T-033 T32V-2）。"""
+def _check_length(sql: str) -> None:
     limit = max_sql_chars()
     if len(sql) > limit:
         raise RejectedSQL(f"SQL 有 {len(sql):,} 字元，超過上限 {limit:,}（SEMANTIC_MAX_SQL_CHARS），拒絕執行；"
                           f"請縮短查詢（例如改用彙總、分批條件）")
+
+
+def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> str:
+    """確認是單一段唯讀查詢；不是就丟 RejectedSQL。回傳清理後的 SQL。
+    檢查在分析工作行程裡跑，有時間上限（analysis.call，T-071）；規則在 _guard_local。"""
+    _check_length(sql)                                   # 長度上限：不必進工作行程
+    from . import analysis
+    return analysis.call("guard", sql, dialect, sql_mode)
+
+
+def _guard_local(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> str:
+    """guard 的本體（在分析工作行程裡執行）。
+    斷詞或解析時的任何錯誤（ParseError、TokenError、RecursionError…）一律當成拒絕（T-031）。
+    sql_mode：MySQL／MariaDB 伺服器的 @@sql_mode（連線時讀到的；T-032）。有給就照伺服器實際的字串讀法檢查；
+    沒給（讀不到、方言不明）就每一種讀法都檢查。
+    SQL 超過 SEMANTIC_MAX_SQL_CHARS（預設 100,000 字元）就先拒絕，不做任何檢查（T-033 T32V-2）。"""
+    _check_length(sql)
     outer = sys.exception()      # 呼叫端正在處理的例外（在 except 裡呼叫 guard 時）：_drop_frames 走到它就停（T-054 T47V-2）
     try:
         return _guard(sql, dialect, sql_mode)
@@ -556,9 +569,16 @@ def _ast_unexplained(root: exp.Expression, probe_toks, seen: list[tuple[str, lis
     spans = sorted((n.meta["start"], n.meta["end"], n) for n in root.find_all(exp.Identifier)
                    if isinstance(n.meta.get("start"), int) and isinstance(n.meta.get("end"), int))
 
+    # 包含位置 k 的第一個識別字（依起點排序）：起點 ≤ k 的前綴裡，第一個終點 ≥ k 的（終點的前綴最大值二分；T58V-2）
+    starts = [a for a, _, _ in spans]
+    reach = list(itertools.accumulate((b for _, b, _ in spans), max))
+
     def ident_at(k: int):
         k = to_probe(k)
-        return next((n for a, b, n in spans if a <= k <= b), None) if k >= 0 else None
+        if k < 0:
+            return None
+        i = bisect.bisect_left(reach, k, 0, bisect.bisect_right(starts, k))
+        return spans[i][2] if i < len(spans) and spans[i][0] <= k else None
 
     funcs = {(n.name if isinstance(n, exp.Anonymous) else n.sql_name()).lower()
              for n in root.find_all(exp.Func)}
@@ -802,14 +822,11 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     probe = _PARAM.sub(_sub, body)
 
     def to_probe(k: int) -> int:
-        d = 0
-        for a, b, delta in shifts:
-            if k < a:
-                break
-            if k < b:
-                return -1
-            d = delta
-        return k + d
+        i = bisect.bisect_right(shifts, k, key=lambda s: s[0]) - 1     # 起點 ≤ k 的最後一段（T58V-2：不線性掃）
+        if i < 0:
+            return k
+        a, b, delta = shifts[i]
+        return -1 if k < b else k + delta
 
     # 同一段 SQL 只斷詞一次（T-038）：probe 的斷詞結果記下來，讀法已知的 strict 掃描（body 和 probe 相同時）、
     # INTO 檢查、解析都用這一份。解析透過 dia.tokenize 拿到同一份 token；斷詞失敗時每次都丟出同一個例外

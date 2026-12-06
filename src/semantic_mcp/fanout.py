@@ -29,6 +29,7 @@ import pandas as pd
 import sqlglot
 from sqlglot import exp
 
+from . import analysis
 from .sources import _PARAM, dialect_of, parse_dialect, run, safe_error, url_for
 
 
@@ -285,7 +286,7 @@ class _Refused(Exception):
 def _distinct_sql(sql: str, dialect: str) -> bool:
     """最外層是 SELECT DISTINCT 或 UNION（非 ALL）：分批後要再去重，才和一次查詢結果相同。"""
     try:
-        root = sqlglot.parse_one(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
+        root = analysis.parse_one(_PARAM.sub("NULL", sql), read=parse_dialect(dialect))
     except sqlglot.errors.ParseError:
         return False
     if isinstance(root, exp.Select):
@@ -331,7 +332,7 @@ def _batch_unsafe(sql: str, dialect: str) -> str:
         return f"參數 {'、'.join(twice)} 在 SQL 裡出現不只一次"
     probe = _PARAM.sub(lambda m: f"(__fanout_{m.group(1)})", sql)
     try:
-        root = sqlglot.parse_one(probe, read=parse_dialect(dialect))
+        root = analysis.parse_one(probe, read=parse_dialect(dialect))
     except sqlglot.errors.ParseError:
         return "SQL 無法解析，無法判斷能否分批"
     selects = [root] if isinstance(root, exp.Select) else list(root.find_all(exp.Select)) \
