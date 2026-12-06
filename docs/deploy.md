@@ -180,6 +180,11 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_CONNECT_TIMEOUT_S` | 連線逾時（秒） | 預設 5 |
 | `SEMANTIC_POOL_SIZE` | 每個 server 行程的連線池大小（另可再多開 3 條） | 預設 2；估算 PostgreSQL `max_connections` ≥ 行程數 × 5，人多時改用 pgbouncer |
 | `SEMANTIC_MAX_SQL_CHARS` | 一段 SQL 最多幾個字元；超過就拒絕並說明，不做任何解析與檢查（避免超長 SQL 佔住 CPU；T-033） | 預設 100000 |
+| `SEMANTIC_ANALYZE_TIMEOUT_S` | 每次工具呼叫的 SQL 分析總時限（秒）：guard、query 放行後的規則檢查與遮罩、指標 SQL 的解析都在分析工作行程裡跑，合計超過就殺掉那個工作行程（背景補一個）並回「查詢太複雜，無法在時限內檢查，拒絕執行」（T-071，D-136） | 預設 3 |
+| `SEMANTIC_ANALYZE_WORKERS` | 分析工作行程數（每個是獨立的 Python 行程，約 100 MB；server 啟動時在背景開好） | 預設 min(4, CPU 數) |
+| `SEMANTIC_MAX_TOKEN_CHARS` | SQL 裡單一個詞（識別字、數字、關鍵字）最多幾個字元，超過就拒絕（T-071） | 預設 4000 |
+| `SEMANTIC_MAX_STRING_CHARS` | SQL 裡單一個字串常數最多幾個字元（T-071） | 預設不另限（只受 `SEMANTIC_MAX_SQL_CHARS`） |
+| `SEMANTIC_ANALYZE_INPROCESS` | `1` 時 SQL 分析在 server 行程裡直接跑、**沒有時限**（只給除錯；單元測試由 tests/conftest.py 切換） | **不設**（上線一定用工作行程） |
 | `SEMANTIC_MAX_QUERY_ROWS` | query 的 limit 上限 | 預設 2000 |
 | `SEMANTIC_MAX_RESPONSE_BYTES` | query 結果超過這個大小只回前 50 列＋總列數，提示改寫成彙總 | 預設 200000 |
 | `SEMANTIC_FANOUT_MAX_ROWS` | fanout 每個函式最多幾列（max_rows 參數會被夾在這以內） | 預設 200000 |

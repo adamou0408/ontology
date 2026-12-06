@@ -137,7 +137,27 @@ def _cte_ident(cte) -> exp.Identifier | None:
     return ta.this if isinstance(ta, exp.TableAlias) and isinstance(ta.this, exp.Identifier) else None
 
 
-def _cte_scope(t: exp.Table, ctes: list, dialect: str | None):
+class _CteIndex:
+    """_cte_scope 用的查表（T58V-5）：名字 → CTE（照出現順序）、每個 WITH 裡 CTE 的位置。每段 SQL 建一次，
+    不必每個表參照都掃全部 CTE。"""
+
+    def __init__(self, ctes: list, dialect: str | None):
+        self.loose: dict[str, list] = {}
+        self.keyed: dict[str, list] = {}
+        for c in ctes:
+            self.loose.setdefault((c.alias_or_name or "").lower(), []).append(c)
+            if dialect in _FOLDING and (i := _cte_ident(c)) is not None:
+                self.keyed.setdefault(_ident(i, dialect), []).append(c)
+        self._pos: dict[int, dict[int, int]] = {}
+
+    def position(self, w: exp.With) -> dict[int, int]:
+        p = self._pos.get(id(w))
+        if p is None:
+            p = self._pos[id(w)] = {id(c): k for k, c in enumerate(w.expressions)}
+        return p
+
+
+def _cte_scope(t: exp.Table, ctes: list, dialect: str | None, index: _CteIndex | None = None):
     """表參照 t 指到哪個 CTE（T-049；T-055 依方言改寫）：回傳 CTE；確定指實體表回 None；說不準丟 _Untraceable（呼叫端多遮）。
     - 名字比對照方言識別字規則（T49V-1）：sqlite／PG 用 _ident（只折 ASCII、PG 加引號區分大小寫）；
       其他方言有「不分大小寫相同、寫法不同」的 CTE 時說不準。
@@ -145,10 +165,10 @@ def _cte_scope(t: exp.Table, ctes: list, dialect: str | None):
       sqlite 同層互相看得到（引用自己就是遞迴 → 說不準）；PG 看不到 → 指實體表；其他方言說不準。"""
     if not isinstance(t.this, exp.Identifier):
         return None
-    loose = [c for c in ctes if (c.alias_or_name or "").lower() == t.name.lower()]
+    ix = index if index is not None else _CteIndex(ctes, dialect)
+    loose = ix.loose.get(t.name.lower(), [])
     if dialect in _FOLDING:
-        key = _ident(t.this, dialect)
-        same = [c for c in ctes if (i := _cte_ident(c)) is not None and _ident(i, dialect) == key]
+        same = ix.keyed.get(_ident(t.this, dialect), [])
     else:
         same = [c for c in loose if (c.alias_or_name or "") == t.name]
         if len(same) != len(loose):
@@ -161,12 +181,12 @@ def _cte_scope(t: exp.Table, ctes: list, dialect: str | None):
     w = cte.parent
     if not isinstance(w, exp.With) or w.args.get("recursive"):
         raise _Untraceable
-    order = list(w.expressions)
+    order = ix.position(w)
     node = t
     while node is not None:
-        here = next((k for k, c in enumerate(order) if node is c), None)
+        here = order.get(id(node))
         if here is not None:                      # 引用點在同一個 WITH 某個 CTE 的定義裡
-            there = order.index(cte)
+            there = order[id(cte)]
             if here > there:
                 return cte                        # 被引用的排在前面：各方言都看得到
             if dialect == "sqlite" and here != there:
@@ -770,7 +790,22 @@ def _inline_named_windows(tree) -> None:
 
 
 def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str],
-                   tables: dict[tuple[str, str], dict[str, str]] | None = None) -> list[int]:
+                   tables: dict[tuple[str, str], dict[str, str]] | None = None, strict: bool = False) -> list[int]:
+    """結果裡要遮罩的欄位位置（規則在 _masked_columns_local；在分析工作行程裡跑，有時間上限，T-071）。
+    超過時限：strict 時丟 AnalysisTimeout（query 整個拒絕），否則全部遮罩（安全的一側）。"""
+    if not sensitive or not result_cols:
+        return []
+    from . import analysis
+    try:
+        return analysis.call("masked_columns", sql, dialect, sensitive, result_cols, tables)
+    except analysis.AnalysisTimeout:
+        if strict:
+            raise
+        return list(range(len(result_cols)))
+
+
+def _masked_columns_local(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str],
+                          tables: dict[tuple[str, str], dict[str, str]] | None = None) -> list[int]:
     """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。
     tables（T-049，declared_tables 的結果）：給了就把「追得到已宣告實體表＋欄、且該欄沒宣告機密」的結果欄放行，
     追到宣告機密的欄一定遮；追不到的維持名稱層級。"""
@@ -793,26 +828,42 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
             elif verdict is False:
                 out.discard(i)
         return sorted(out)
-    except RecursionError:   # CTE 互相引用造成名稱層級無限遞迴（T55V O-1）：不丟例外，全部遮
+    except (RecursionError, _TooManyPasses):   # CTE 互相引用造成名稱層級無限遞迴（T55V O-1）、傳遞太多層：全部遮
         return list(range(len(result_cols)))
 
 
+class _TooManyPasses(Exception):
+    """名稱層級的污染要傳遞太多輪（照全部遮罩處理，T58V-5）。"""
+
+
+MAX_TAINT_PASSES = 64
+
+
 def _name_level(tree, sensitive: set[str], result_cols: list[str], dialect: str | None = None) -> list[int]:
-    """名稱層級（D-034～D-099）的遮罩位置。"""
+    """名稱層級（D-034～D-099）的遮罩位置。
+    T58V-5：body_tainted／item_tainted 在每一輪內記憶（污染只增不減，最後一輪沒有新增，記憶的值就是最終值）；
+    cte_of 整段記憶、CTE 範圍查表；SELECT 照前序走（多數別名鏈一輪傳完）；超過 MAX_TAINT_PASSES 輪全部遮。"""
     _inline_named_windows(tree)
     cx = _Ctx({n.lower() for n in sensitive})
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(exp.CTE) if c.alias_or_name}
     cte_list = list(tree.find_all(exp.CTE))
+    cte_index = _CteIndex(cte_list, dialect)
+    cte_memo: dict[int, object] = {}
+    memo: dict[int, bool] = {}
 
     def cte_of(item):
         """表參照指到的 CTE；確定指實體表回 None（T-055：大小寫、同層順序照方言規則，T49V-1／2）。
         說不準（遞迴、同名多個…）時照舊（D-099）以名字對 CTE，但只限寫法完全相同；大小寫不同就當實體表（多遮）。
         名稱層級對欄名本來就照名字遮，這裡只影響整列參照與 *。"""
+        if id(item) in cte_memo:
+            return cte_memo[id(item)]
         try:
-            return _cte_scope(item, cte_list, dialect)
+            c = _cte_scope(item, cte_list, dialect, cte_index)
         except _Untraceable:
             c = ctes.get(item.name.lower())
-            return c if c is not None and c.alias_or_name == item.name else None
+            c = c if c is not None and c.alias_or_name == item.name else None
+        cte_memo[id(item)] = c
+        return c
 
     def leaks(node, sel=None) -> bool:
         return _leaks(node, cx.names, cx.rels, True, cx.fnrels, sel is not None and id(sel) in cx.bare)
@@ -826,10 +877,19 @@ def _name_level(tree, sensitive: set[str], result_cols: list[str], dialect: str 
         return any(item_tainted(i) for i in _from_items(sel))
 
     def body_tainted(body) -> bool:
-        return any(_is_star(p) and star_tainted(b) or not _is_star(p) and leaks(p, b)
-                   for b in _branches(body) for p in b.expressions)
+        k = ("b", id(body))
+        if k not in memo:
+            memo[k] = any(_is_star(p) and star_tainted(b) or not _is_star(p) and leaks(p, b)
+                          for b in _branches(body) for p in b.expressions)
+        return memo[k]
 
     def item_tainted(item) -> bool:
+        k = ("i", id(item))
+        if k not in memo:
+            memo[k] = _item_tainted(item)
+        return memo[k]
+
+    def _item_tainted(item) -> bool:
         if isinstance(item, exp.Table) and isinstance(item.this, exp.Identifier):
             cte = None if item.db else cte_of(item)
             return body_tainted(cte.this) if cte is not None else True   # 實體表：不知道欄位，算
@@ -854,16 +914,22 @@ def _name_level(tree, sensitive: set[str], result_cols: list[str], dialect: str 
                     break
         return add(cx.names, hit)
 
-    changed = True
+    changed, passes = True, 0
+    selects = list(tree.find_all(exp.Select, bfs=False))
+    setops = list(tree.find_all(_SETOP))
     while changed:   # 別名、欄位清單、UNION 同位置欄位、受污染關係：加入後再掃，直到不再增加
         changed = False
+        passes += 1
+        if passes > MAX_TAINT_PASSES:
+            raise _TooManyPasses
+        memo.clear()
         for name, cte in ctes.items():
             if body_tainted(cte.this):
                 changed |= add(cx.rels, [name])
             _, cols = _alias(cte)
             if cols:
                 changed |= add_positional(_branches(cte.this), cols)
-        for sel in tree.find_all(exp.Select):
+        for sel in selects:
             changed |= add(cx.names, (p.alias_or_name.lower() for p in sel.expressions if not _is_star(p) and leaks(p, sel)))
             for item in _from_items(sel):
                 alias, cols = _alias(item)
@@ -886,7 +952,7 @@ def _name_level(tree, sensitive: set[str], result_cols: list[str], dialect: str 
                 if not cols and id(sel) not in cx.bare:
                     cx.bare.add(id(sel))
                     changed = True
-        for node in list(tree.find_all(_SETOP)):
+        for node in setops:
             bs = _branches(node)
             if bs:
                 changed |= add_positional(bs, [p.alias_or_name.lower() for p in bs[0].expressions])
@@ -943,6 +1009,7 @@ class _Tracer:
         self.d, self.tables, self.rels = dialect, tables, rels
         self.unq = getattr(tables, "unqualified", "")   # 一般 dict（單元測試）：未限定＝預設 schema
         self.ctes = list(tree.find_all(exp.CTE))
+        self.cte_index = _CteIndex(self.ctes, dialect)
 
     def projection(self, sel, i: int, depth: int) -> list[tuple[tuple[str, str], str]]:
         """SELECT 第 i 個投影的來源實體欄 [((schema, 表), 欄小寫)]；追不到丟 _Untraceable。"""
@@ -1003,4 +1070,4 @@ class _Tracer:
     def _cte(self, t: exp.Table, sel):
         """表參照指到 CTE 時回傳該 CTE；確定指實體表回 None；範圍不明（遞迴、不在祖先 WITH、同名多個、
         大小寫規則不明）丟 _Untraceable。規則在 _cte_scope（T-055）。"""
-        return _cte_scope(t, self.ctes, self.d)
+        return _cte_scope(t, self.ctes, self.d, self.cte_index)
