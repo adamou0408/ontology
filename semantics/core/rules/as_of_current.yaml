@@ -1,18 +1,17 @@
 id: as_of_current
-name: 截至某日＝單據日期截止、金額用現況
+name: 截至某日＝單據日期截止、未交數量用現況
+status: approved
 aliases:
 - 截至
 - 截止到
 - 月底結帳完
-statement: 「截至某日」指單據日期 ≤ 該日，已交數量、已沖金額等累計欄位用資料庫的現值，不還原歷史快照。資料最新到 2026-11-30，所以截至 11 月底等於現況。
-applies_to:
-- unshipped_amount
-- unshipped_order
-- ar_balance
-status: approved
 provenance:
 - source: query_log
   location: eval/runs/2026-12-05-v2-35.md（作答 agent 回報的缺口）
   by: lead（代資料負責人，mock）
   at: '2026-12-05'
-  confidence: medium
+statement: 「截至某日」指單據日期 ≤ 該日。訂單的已交數量等累計欄位用資料庫的現值，不還原歷史快照；資料最新到 2026-11-30，所以截至 11 月底等於現況。應收不適用此規則：應收餘額、逾期應收、帳齡的已沖金額一律依收款日
+  ≤ 基準日（:as_of）回推（見 ar_balance），不用 ta031 現值。
+applies_to:
+- unshipped_amount
+- unshipped_order
