@@ -109,3 +109,4 @@
 | D-102 | 2026-12-06 | B | T-047：讀法不明時補「反斜線不跳脫＋ANSI_QUOTES」讀法；非 ASCII 系統名檢查只在字串有收尾的讀法執行；解析失敗時以 traceback.clear_frames 清掉例外鏈的 frame（不用 try/finally 以免改動 test_t037_verify 依原始碼比對的區塊）。差分 24 萬例：REJ→PASS 4,312 全屬 T39V-2、PASS→REJ 6,267 全屬 T39V-1。觀察：test_t042 的 0.5 秒中位數門檻在 load 3–4 下偶爾 0.52 秒紅，列入 T-047 驗收觀察 |
 | D-103 | 2026-12-06 | B | T-044／T-046 驗收 PASS WITH ISSUES：T44V-1～4 開 T-050；T46V-1（共用實體庫 fail open，T-025 起就有）依 OQ-040 assumed 預設開 T-051，等 T-049 合併後做；unicode 逐字拼回姓名列為已知限制，防線是資料庫 REVOKE |
 | D-104 | 2026-12-06 | B | 存量指標（additivity: snapshot）必須明確宣告 snapshot_mode，推斷只當建議與交叉警告（T-053）。理由：T-043、T-048 兩輪驗收各找到 5～7 個推斷靜默算錯的寫法，補規則是打地鼠；宣告為準可一次解決並封住草稿表影響已核可指標的漏洞。T43V-5 載入時只警告維持 D-100 |
+| D-105 | 2026-12-06 | B | T-052：實作者寫的 18 處計時改用 time.thread_time，門檻不變（CPU 約為負載下 wall 的一半）。t042 的 0.5 秒門檻在 load 16／4 核時 thread_time 仍偶爾 0.51；不放寬，原則改成：fly check 結論以 load < 6 時的執行為準（KNOWHOW） |
