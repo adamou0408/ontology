@@ -143,3 +143,4 @@
 | 2026-12-06 | T-081-1b | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 825446a；tests/test_t081_1b.py |
 | 2026-12-06 | T-081-1b 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS |
 | 2026-12-06 | T-081-3A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 12b927e；資產：src/semantic_mcp/derived.py、tests/test_t081_3a.py |
+| 2026-12-06 | T-081-3A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-081-3A-verifier/ |

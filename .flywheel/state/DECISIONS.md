@@ -198,3 +198,4 @@
 | D-191 | 2026-12-06 | B | 合併 T-081-1b（analyst 不論白名單一律不能核可／還原／停用／刪除，白名單列了就警告）；T811V-2 訊息空格不修（純外觀，修了要改 3 條逐字斷言，不值得一張卡） |
 | D-192 | 2026-12-06 | B | 資源整理：移除 41 個已合併且閒置的 agent worktree（1.2G→98M，保留 3 個進行中）；停掉 T-064 的 MySQL 8 與 MariaDB（目前沒有工作使用，要用時 scratchpad/t064/run/start.sh）；今天 LEDGER 99 列，強模型 84、sonnet 7、haiku 3——機械性工作（驗收重跑、小修）之後多用 sonnet |
 | D-193 | 2026-12-06 | B | 合併 T-081-3A（衍生指標格式與驗證，自寫四則解析器，66 測試，完整 fly check 綠 12043 passed）；entities.py 越界追認（規格指定）；OQ：context 簡報顯示公式與項併入 3B（允許 server.py），shift:{} 維持擋下 |
+| D-194 | 2026-12-06 | B | T-081-3A 驗收 PASS WITH ISSUES；T813AV-1 公式數字只收 ASCII 0-9，併入 T-081-3B（同一檔 derived.py，避免兩張卡改同檔） |
