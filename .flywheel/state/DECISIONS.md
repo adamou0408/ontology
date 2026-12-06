@@ -164,3 +164,4 @@
 | D-157 | 2026-12-06 | B | T-070 驗收 PASS WITH ISSUES；T70V-1～4 開 T-083：身分查詢一律加讀取逾時、取不到庫名時寬規則當同後端任一庫（寧可多遮）、MySQL 以伺服器為同庫單位 |
 | D-158 | 2026-12-06 | B | 合併 T-071（分析工作程序池＋每次工具呼叫 3 秒預算、逾時拒絕；20 萬例差分 0 判決改變）。衝突與 T-072 citation 合併；T-069 新增的 _ansi_reading_ambiguous 只由 _guard 呼叫，加入 analysis.PARSE_ALLOWED。conftest 改為測試主程序 in-process（越界 6 行，接受：正式與子程序一律走工作程序） |
 | D-159 | 2026-12-06 | A（等使用者） | T-074 專家只能核可不能修（授權檔 propose 空、approvers 只有 expert）。lead 要在 mock 授權檔給 expert propose、加 expert2 為第二核可人時被權限檢查擋下，不繞過；請使用者決定是否授權 lead 修改 mock 授權檔與 package.yaml approvers。T-080 domain-expert skill 的第 0 步要寫明這兩項（試跑發現） |
+| D-160 | 2026-12-06 | B | T-082 OQ：T82-1 照實作者預設（test_t038 的 MySQL `--x` 負號欄位串移到拒絕清單；test_t042_verify 運算元換整數 1 保留 999／1000 token 邊界）；T82-2 接受（guard 實際在 sources.py） |
