@@ -1,5 +1,5 @@
 """T-069：T-064 在真 MySQL 8／MariaDB 10.11 上找到的 T64-1～T64-6（guard 層，不需要伺服器）。
-T64-1 長 DECIMAL 運算串讓 MariaDB 當掉 → MySQL 系方言限制運算式巢狀層數（整數與欄位的加減乘不限）
+T64-1 長 DECIMAL 運算串讓 MariaDB 當掉 → MySQL 系方言限制運算式巢狀層數（整數常數的加減乘不限；T-082 起欄位也計入）
 T64-2 系統 schema 的預存函式　T64-3 := 指定　T64-4 MariaDB 序列　T64-5 @@ 系統變數與設定檢視（D-133 assumed）
 T64-6 ANSI_QUOTES＋反斜線跳脫時單引號字串的值
 """
@@ -52,10 +52,8 @@ def test_t64_1_long_chain_rejected(sql):
     assert "運算式過長" in _res(sql, "mysql", "")
 
 
+# T-082（D-154）：欄位長串（x - x …、`localtime` + …、1 - -a - - b …）改成拒絕，移到 tests/test_t082.py
 @pytest.mark.parametrize("sql", ["SELECT " + "+".join(["1"] * 450), "SELECT " + "*".join(["1"] * 450),
-                                 "SELECT " + " - ".join(["x"] * 3_000) + " FROM t",
-                                 "SELECT `localtime`" + " + `localtime`" * 450 + " FROM t",
-                                 "SELECT 1 - -a" + " - - b" * 2_000 + " FROM t",
                                  "SELECT " + "+".join(["1.5"] * 150),     # 短的照常
                                  "SELECT " + "+".join(["(" + "+".join(["1.5"] * 100) + ")"] * 4),   # 括號分段
                                  "SELECT 1 FROM t WHERE " + " OR ".join(f"a = {i}.5" for i in range(400))])
@@ -70,13 +68,15 @@ def test_t64_1_other_dialects_unchanged(dialect):
 
 
 def test_t64_1_fast_path_falls_back_for_decimals(monkeypatch):
-    """快速路徑不能放行含小數的長串；整數與欄位的長串照常走快速路徑（T-042 的計時不變）。"""
+    """快速路徑不能放行含小數的長串；整數長串照常走快速路徑放行（T-042 的計時不變）。
+    T-082（D-154）：欄位或小數的長串（MySQL 讀成 1 - -x - -x …、1.5 - 1 - …）一定超過上限時在快速路徑上直接拒絕，
+    不建整棵語法樹；訊息和整段解析相同（tests/test_t082.py 比對快速路徑開／關）。"""
     calls = []
     plain = sqlglot.parse
     monkeypatch.setattr(sources.sqlglot, "parse", lambda *a, **k: calls.append(1) or plain(*a, **k))
-    assert _res("SELECT 1 " + "--x\n" * 24_000, "mysql", "") == "PASS" and calls == []
+    assert "運算式過長" in _res("SELECT 1 " + "--x\n" * 24_000, "mysql", "") and calls == []
     assert _res("SELECT 1" + " - 1" * 24_000, "mysql", None) == "PASS" and calls == []
-    assert "運算式過長" in _res("SELECT 1.5" + " - 1" * 24_000, "mysql", "") and calls
+    assert "運算式過長" in _res("SELECT 1.5" + " - 1" * 24_000, "mysql", "") and calls == []
 
 
 # ====================================================================== T64-2 系統 schema 的函式

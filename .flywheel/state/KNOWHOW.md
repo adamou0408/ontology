@@ -75,3 +75,5 @@
 - （2026-12-06 lead）合併後不要在同一行指令接著 `git add -A .flywheel/state && git commit`：合併衝突時會把衝突標記一起提交（已發生兩次）。先單獨 `git merge`，檢查 rc 與 `git diff --name-only --diff-filter=U`，再提交。LEDGER／DECISIONS 多人同時追加最容易衝突，解法是兩邊都保留。
 
 - （2026-12-06 T-080）`fly install`／`fly sync` 每次都會把 `Bash(git push *)` 加回 `.claude/settings.json` 的 `ask`（kit PERMS 預設），ask 優先於 allow，等於還原 D-101。sync 後要把它從 ask 拿掉（flywheel.py 的 merge_settings 只追加，沒有「使用者移除過就不再加」的記憶）。另：`.flywheel/local/skills/README.md` 是 kit 檔，改了 doctor 會警告、bootstrap 升級會停；local 索引放 `INDEX.md`。
+
+- （2026-12-06 T-082 實作者）scratch `t069/dec_col.py` 會把 guard 放行的長串真的送到 MariaDB（會弄當別人在用的伺服器）。驗證「guard 擋下、不送出」改用 scratch `T-082-implementer/maria_check.py`：guard 放行的 ≥400 項串一律不送，只經 `sources.run()`（先跑 guard，被擋就丟 RejectedSQL）。另：guard 原始碼在 `src/semantic_mcp/sources.py`（沒有 guard*.py），任務單允許路徑寫 `guard*.py` 時指的是它。guard_differential_t037 的語料沒有長運算串，動巢狀上限要另跑長串語料（scratch `T-082-implementer/chain_diff.py`）。
