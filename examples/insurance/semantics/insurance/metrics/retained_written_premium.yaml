@@ -1,0 +1,67 @@
+id: retained_written_premium
+name: 自留簽單保費
+status: draft
+aliases:
+- 自留保費
+- 淨簽單保費
+- retained premium
+- net written premium
+- NWP
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:39:54+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §4
+  quote: 報表上的「自留」= 毛保費（或賠款）× 自留比例。
+source: policy
+definition: 本公司部分的簽單保費（written_premium 口徑）× 自留比例/100。自留比例依保單簽單年度（保單號碼第 3–6 碼）與險種對應再保合約表；批改跟原保單的年度。2026
+  年度比例已與手冊 §4 不同（CA11 60%、CA21 65%、FR01 40%），以合約表為準；EQ01 全數分給地震基金（0%）。
+not_:
+- 用手冊 §4 的 2025 年比例套所有年度
+- 毛保費（未扣再保分出）
+- 依批改簽單年度或事故年度對應合約
+sql: "WITH pieces AS (\n  SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日\
+  \ AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,\n         CASE WHEN p.前保單號碼 IS\
+  \ NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,\n        \
+  \ CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,\n         c.簽單保費 * p.本公司承保比例\
+  \ / 100.0 AS premium\n  FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼\n  WHERE p.業務員代號\
+  \ NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'\n  UNION ALL\n  SELECT p.保單號碼, e.險種代碼,\
+  \ e.批改簽單日, e.批改生效日, p.到期日,\n         CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保'\
+  \ END, '批改',\n         CAST(substr(p.簽單日, 1, 4) AS INTEGER),\n         e.批改保費 *\
+  \ p.本公司承保比例 / 100.0\n  FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼\n  WHERE p.業務員代號 NOT\
+  \ LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0\n)\nSELECT x.簽單日 AS doc_date,\
+  \ x.policy_no, x.coverage_code, x.business_type, x.entry_kind,\n       x.premium\
+  \ * r.自留比例 / 100.0 AS value\nFROM pieces x JOIN 再保合約 r ON r.合約年度 = x.uw_year AND\
+  \ r.險種代碼 = x.coverage_code"
+time_field: pol_sign_date
+outputs:
+- column: doc_date
+  type: ymd_text
+- column: policy_no
+  type: policy_no
+  description: 保單號碼 → 保單主檔（業務員、通路、被保險人、商品別、共保註記）
+- column: coverage_code
+  type: coverage_code
+  description: 險種代碼 → 險種主檔（商品別、強制險註記）
+- column: business_type
+  description: 新契約／續保（前保單號碼有值＝續保）
+- column: entry_kind
+  description: 簽單／批改
+- column: value
+uses:
+- policies
+- policy_coverages
+- endorsements
+- exclude_test_policies
+- premium_company_share
+- ri_treaties
+- ri_by_underwriting_year
+examples:
+- question: 2026 年 11 月自留保費？
+  correct: compute(retained_written_premium, period=202611)
+  wrong: 簽單保費 × 手冊的 70%/80%/50%
+- question: 地震險自留多少
+  correct: 0（全數分給住宅地震保險基金）
+  wrong: 照簽單保費算

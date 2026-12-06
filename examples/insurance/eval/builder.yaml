@@ -1,4 +1,334 @@
-context: 今天是 2026-12-01。
+context: 今天是 2026-12-01（SEMANTIC_TODAY）。資料擷取到 2026-11-30。
 package: insurance
-note: 建置者自出的建置驗收題。
-questions: []
+note: 建置者自出的建置驗收題（T-040）。每題寫 source；gold 依建置者的口徑、naive 是只看欄位名的直覺寫法，兩者結果不同。口徑仍待專家確認。
+questions:
+- id: B01
+  source: policy
+  uses:
+  - written_premium
+  question: 2026 年 10 月的簽單保費是多少元（本公司部分）？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    SELECT x.簽單日 AS doc_date, x.policy_no, x.coverage_code, x.business_type, x.entry_kind, x.premium AS value
+    FROM pieces x
+    ) z WHERE doc_date >= '2026-10-01' AND doc_date < '2026-11-01'
+  naive: SELECT SUM(總保費) FROM 保單 WHERE 簽單日 >= '2026-10-01' AND 簽單日 < '2026-11-01'
+- id: B02
+  source: policy
+  uses:
+  - earned_premium
+  question: 2025 年全年的已賺保費是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    , months(month_start) AS (
+      SELECT '2025-01-01'
+      UNION ALL
+      SELECT date(month_start, '+1 month') FROM months WHERE date(month_start, '+1 month') <= '2026-12-01'
+    )
+    SELECT m.month_start AS earn_month, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * (julianday(MIN(x.end_date, date(m.month_start, '+1 month'), date('2026-12-01', '+1 day'))) - julianday(MAX(x.start_date, m.month_start)))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x JOIN months m ON m.month_start < x.end_date AND date(m.month_start, '+1 month') > x.start_date
+    WHERE x.簽單日 <= '2026-12-01' AND x.start_date <= '2026-12-01' AND x.start_date < x.end_date
+    ) z WHERE earn_month >= '2025-01-01' AND earn_month < '2026-01-01'
+  naive: SELECT SUM(c.簽單保費) FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼 WHERE p.簽單日 >= '2025-01-01' AND p.簽單日 < '2026-01-01'
+- id: B03
+  source: policy
+  uses:
+  - unearned_premium
+  question: 2026 年 10 月底的未滿期保費是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    SELECT x.簽單日 AS 簽單日, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * (julianday(x.end_date) - julianday(MAX(x.start_date, date('2026-10-31', '+1 day'))))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x
+    WHERE x.簽單日 <= '2026-10-31' AND x.end_date > date('2026-10-31', '+1 day') AND x.start_date < x.end_date
+    ) z
+  naive: SELECT SUM(總保費) FROM 保單 WHERE 保單狀態 = '有效'
+- id: B04
+  source: policy
+  uses:
+  - retained_written_premium
+  question: 2026 年 11 月的自留保費（自留簽單保費）是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    SELECT x.簽單日 AS doc_date, x.policy_no, x.coverage_code, x.business_type, x.entry_kind,
+           x.premium * r.自留比例 / 100.0 AS value
+    FROM pieces x JOIN 再保合約 r ON r.合約年度 = x.uw_year AND r.險種代碼 = x.coverage_code
+    ) z WHERE doc_date >= '2026-11-01' AND doc_date < '2026-12-01'
+  naive: SELECT SUM(c.簽單保費 * CASE c.險種代碼 WHEN 'CA01' THEN 1.0 WHEN 'CA11' THEN 0.7 WHEN 'CA12' THEN 0.8 WHEN 'CA21' THEN 0.7 WHEN 'CA31' THEN 1.0 WHEN 'FR01' THEN 0.5 ELSE 0 END) FROM 保單險種 c JOIN 保單 p ON
+    p.保單號碼 = c.保單號碼 WHERE p.簽單日 >= '2026-11-01' AND p.簽單日 < '2026-12-01' AND p.業務員代號 NOT LIKE 'TEST%'
+- id: B05
+  source: policy
+  uses:
+  - inforce_policies
+  question: 2026 年 10 月 31 日當天有效的保單有幾張？【回答一個整數】
+  gold: |-
+    SELECT SUM(value) FROM (
+    SELECT p.生效日 AS 生效日, p.保單號碼 AS policy_no,
+           CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, 1 AS value
+    FROM 保單 p
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      AND p.簽單日 <= '2026-10-31' AND p.生效日 <= '2026-10-31' AND p.到期日 > '2026-10-31'
+      AND (p.退保日 IS NULL OR p.退保日 > '2026-10-31')
+    ) z
+  naive: SELECT COUNT(*) FROM 保單 WHERE 保單狀態 = '有效'
+- id: B06
+  source: policy
+  uses:
+  - issued_policies
+  - renewal_policy
+  question: 2025 年新契約（不含續保）簽發了幾張保單？【回答一個整數】
+  gold: |-
+    SELECT SUM(value) FROM (
+    SELECT p.簽單日 AS doc_date, p.保單號碼 AS policy_no,
+           CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, 1 AS value
+    FROM 保單 p
+    WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      AND NOT (p.退保日 IS NOT NULL AND p.退保日 = p.生效日)
+    ) z WHERE doc_date >= '2025-01-01' AND doc_date < '2026-01-01' AND business_type = '新契約'
+  naive: SELECT COUNT(*) FROM 保單 WHERE 簽單日 >= '2025-01-01' AND 簽單日 < '2026-01-01'
+- id: B07
+  source: claims
+  uses:
+  - paid_losses
+  question: 2026 年 11 月的已付賠款是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    SELECT p.pay_dt AS pay_dt, p.clm_no AS clm_no, p.pay_amt AS value
+    FROM clm_pay p JOIN clm_hdr h ON h.clm_no = p.clm_no
+    WHERE p.pay_typ = 'LOS' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    ) z WHERE pay_dt >= DATE '2026-11-01' AND pay_dt < DATE '2026-12-01'
+  naive: SELECT SUM(pay_amt) FROM clm_pay WHERE pay_dt >= DATE '2026-11-01' AND pay_dt < DATE '2026-12-01'
+- id: B08
+  source: claims
+  uses:
+  - outstanding_reserve
+  question: 2026 年 10 月底的未決賠款準備是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-10-31'
+    )
+    SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, l.rsv_amt AS value
+    FROM clm_hdr h JOIN last_rsv l ON l.clm_no = h.clm_no AND l.rn = 1
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-10-31' AND l.rsv_amt <> 0
+    ) z
+  naive: SELECT SUM(r.rsv_amt) FROM clm_rsv_hist r WHERE r.rsv_id IN (SELECT MAX(rsv_id) FROM clm_rsv_hist WHERE rsv_dt <= DATE '2026-10-31' GROUP BY clm_no)
+- id: B09
+  source: claims
+  uses:
+  - incurred_losses
+  question: 2025 事故年度的已發生賠款（評估日 2026-12-01）是多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-12-01'
+    ),
+    parts AS (
+      SELECT p.clm_no, '已付賠款' AS component, p.pay_amt AS amt
+      FROM clm_pay p WHERE p.pay_typ = 'LOS' AND p.pay_dt <= DATE '2026-12-01'
+      UNION ALL
+      SELECT l.clm_no, '未決賠款準備', l.rsv_amt FROM last_rsv l WHERE l.rn = 1 AND l.rsv_amt <> 0
+      UNION ALL
+      SELECT r.clm_no, '追償殘值收回', -r.rcv_amt
+      FROM clm_rcv r WHERE r.rcv_sts = 'RCV' AND r.rcv_dt <= DATE '2026-12-01'
+    )
+    SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, x.component, x.amt AS value
+    FROM clm_hdr h JOIN parts x ON x.clm_no = h.clm_no
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-12-01'
+    ) z WHERE loss_dt >= DATE '2025-01-01' AND loss_dt < DATE '2026-01-01'
+  naive: SELECT (SELECT SUM(pay_amt) FROM clm_pay WHERE pay_dt >= DATE '2025-01-01' AND pay_dt < DATE '2026-01-01') + (SELECT SUM(rsv_amt) FROM clm_rsv_hist WHERE rsv_dt >= DATE '2025-01-01' AND rsv_dt
+    < DATE '2026-01-01')
+- id: B10
+  source: claims
+  uses:
+  - reported_claims
+  question: 2026 年報案（受理）的理賠案件有幾件？【回答一個整數】
+  gold: |-
+    SELECT SUM(value) FROM (
+    SELECT h.rpt_dt AS rpt_dt, h.clm_no AS clm_no, 1 AS value
+    FROM clm_hdr h
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    ) z WHERE rpt_dt >= DATE '2026-01-01' AND rpt_dt < DATE '2027-01-01'
+  naive: SELECT COUNT(*) FROM clm_hdr WHERE rpt_dt >= DATE '2026-01-01' AND rpt_dt < DATE '2027-01-01'
+- id: B11
+  source: claims
+  uses:
+  - withdrawn_claims
+  - reported_claims
+  - claim_withdrawal_rate
+  question: 2026 年報案的撤案率是多少？【回答小數，例如 0.0512】
+  gold: |-
+    SELECT ROUND(SUM(CASE WHEN h.clm_sts = 'WD' THEN 1 ELSE 0 END)::numeric / COUNT(*), 4)
+    FROM clm_hdr h
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt >= DATE '2026-01-01' AND h.rpt_dt < DATE '2027-01-01'
+  naive: SELECT ROUND(SUM(CASE WHEN clm_sts = 'WD' THEN 1 ELSE 0 END)::numeric / SUM(CASE WHEN clm_sts <> 'WD' THEN 1 ELSE 0 END), 4) FROM clm_hdr WHERE rpt_dt >= DATE '2026-01-01' AND rpt_dt < DATE '2027-01-01'
+- id: B12
+  source: claims
+  uses:
+  - claim_cycle_days
+  question: 2026 年 11 月結案的案件，平均理賠週期（報案到結案）幾天？【回答到小數 1 位】
+  gold: |-
+    SELECT ROUND(AVG(value), 1) FROM (
+    SELECT h.cls_dt AS cls_dt, h.clm_no AS clm_no, (h.cls_dt - h.rpt_dt) AS value
+    FROM clm_hdr h
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts = 'CL' AND h.cls_rsn IN ('PAID', 'NIL')
+    ) z WHERE cls_dt >= DATE '2026-11-01' AND cls_dt < DATE '2026-12-01'
+  naive: SELECT ROUND(AVG(cls_dt - rpt_dt), 1) FROM clm_hdr WHERE cls_dt >= DATE '2026-11-01' AND cls_dt < DATE '2026-12-01'
+- id: B13
+  source: claims
+  uses:
+  - recoveries
+  question: 2026 年追償與殘值實際收回多少元？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    SELECT r.rcv_dt AS rcv_dt, r.clm_no AS clm_no, r.rcv_typ AS recovery_type, r.rcv_amt AS value
+    FROM clm_rcv r JOIN clm_hdr h ON h.clm_no = r.clm_no
+    WHERE r.rcv_sts = 'RCV' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+    ) z WHERE rcv_dt >= DATE '2026-01-01' AND rcv_dt < DATE '2027-01-01'
+  naive: SELECT SUM(rcv_amt) FROM clm_rcv WHERE rcv_dt >= DATE '2026-01-01' AND rcv_dt < DATE '2027-01-01'
+- id: B14
+  source: claims
+  uses:
+  - incurred_losses
+  - voluntary_auto
+  question: 2025 事故年度任意車險的已發生賠款是多少元（算損失率的分子）？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(z.value)) FROM (
+    WITH last_rsv AS (
+      SELECT x.clm_no, x.rsv_amt,
+             ROW_NUMBER() OVER (PARTITION BY x.clm_no ORDER BY x.rsv_dt DESC, x.rsv_seq DESC) AS rn
+      FROM clm_rsv_hist x
+      WHERE x.rsv_dt <= DATE '2026-12-01'
+    ),
+    parts AS (
+      SELECT p.clm_no, '已付賠款' AS component, p.pay_amt AS amt
+      FROM clm_pay p WHERE p.pay_typ = 'LOS' AND p.pay_dt <= DATE '2026-12-01'
+      UNION ALL
+      SELECT l.clm_no, '未決賠款準備', l.rsv_amt FROM last_rsv l WHERE l.rn = 1 AND l.rsv_amt <> 0
+      UNION ALL
+      SELECT r.clm_no, '追償殘值收回', -r.rcv_amt
+      FROM clm_rcv r WHERE r.rcv_sts = 'RCV' AND r.rcv_dt <= DATE '2026-12-01'
+    )
+    SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, x.component, x.amt AS value
+    FROM clm_hdr h JOIN parts x ON x.clm_no = h.clm_no
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.rpt_dt <= DATE '2026-12-01'
+    ) z JOIN clm_hdr h ON h.clm_no = z.clm_no
+    WHERE z.loss_dt >= DATE '2025-01-01' AND z.loss_dt < DATE '2026-01-01' AND h.cov_cd IN ('CA11', 'CA12', 'CA21', 'CA31') AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL
+  naive: SELECT SUM(p.pay_amt) FROM clm_pay p JOIN clm_hdr h ON h.clm_no = p.clm_no WHERE h.lob_cd = 'MV' AND h.loss_dt >= DATE '2025-01-01' AND h.loss_dt < DATE '2026-01-01'
+- id: B15
+  source: policy
+  uses:
+  - earned_premium
+  - voluntary_auto
+  question: 2025 年任意車險的已賺保費是多少元（算損失率的分母）？【回答一個整數】
+  gold: |-
+    SELECT ROUND(SUM(value)) FROM (
+    WITH pieces AS (
+      SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日 AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,
+             c.簽單保費 * p.本公司承保比例 / 100.0 AS premium
+      FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
+      UNION ALL
+      SELECT p.保單號碼, e.險種代碼, e.批改簽單日, e.批改生效日, p.到期日,
+             CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保' END, '批改',
+             CAST(substr(p.簽單日, 1, 4) AS INTEGER),
+             e.批改保費 * p.本公司承保比例 / 100.0
+      FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼
+      WHERE p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0
+    )
+    , months(month_start) AS (
+      SELECT '2025-01-01'
+      UNION ALL
+      SELECT date(month_start, '+1 month') FROM months WHERE date(month_start, '+1 month') <= '2026-12-01'
+    )
+    SELECT m.month_start AS earn_month, x.policy_no, x.coverage_code, x.business_type,
+           x.premium * (julianday(MIN(x.end_date, date(m.month_start, '+1 month'), date('2026-12-01', '+1 day'))) - julianday(MAX(x.start_date, m.month_start)))
+             / (julianday(x.end_date) - julianday(x.start_date)) AS value
+    FROM pieces x JOIN months m ON m.month_start < x.end_date AND date(m.month_start, '+1 month') > x.start_date
+    WHERE x.簽單日 <= '2026-12-01' AND x.start_date <= '2026-12-01' AND x.start_date < x.end_date
+    ) z WHERE earn_month >= '2025-01-01' AND earn_month < '2026-01-01' AND coverage_code IN ('CA11', 'CA12', 'CA21', 'CA31')
+  naive: SELECT SUM(c.簽單保費) FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼 WHERE p.商品別 = '車險' AND p.簽單日 >= '2025-01-01' AND p.簽單日 < '2026-01-01'
+- id: B16
+  source: claims
+  uses:
+  - claim_count
+  question: 2025 年發生事故的車險出險件數（依事故日）有幾件？【回答一個整數】
+  gold: |-
+    SELECT SUM(z.value) FROM (
+    SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, 1 AS value
+    FROM clm_hdr h
+    WHERE h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts <> 'WD'
+    ) z JOIN clm_hdr h ON h.clm_no = z.clm_no
+    WHERE z.loss_dt >= DATE '2025-01-01' AND z.loss_dt < DATE '2026-01-01' AND h.lob_cd = 'MV' AND h.tst_flg = 'N' AND h.dup_of_clm IS NULL AND h.clm_sts <> 'WD'
+  naive: SELECT COUNT(*) FROM clm_hdr WHERE lob_cd = 'MV' AND rpt_dt >= DATE '2025-01-01' AND rpt_dt < DATE '2026-01-01'

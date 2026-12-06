@@ -1,0 +1,32 @@
+id: voluntary_auto
+name: 任意車險
+status: draft
+aliases:
+- 任意險
+- 車險任意險
+- voluntary motor
+- voluntary auto
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:40:45+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §1
+  quote: 公司的任意車險 KPI（保費成長、損失率）不含強制險；車險整體數字則含強制險。
+source: policy
+definition: 車險中除強制汽車責任保險（CA01）以外的險種：車體損失保險甲式 CA11、乙式 CA12、第三人責任保險 CA21、汽車竊盜損失保險 CA31。公司的任意車險
+  KPI（保費成長、損失率）只算這些；『車險整體』才含強制險。保單系統用 險種主檔.強制險註記 = 'N' 且商品別＝車險篩選，理賠系統用 cov_cd IN 這四個代碼。
+not_:
+- 車險全部（含強制險 CA01）
+- 商品別＝車險的保單（一張車險保單可能同時有強制險與任意險，要依險種拆）
+sql: SELECT c.險種代碼 AS coverage_code FROM 險種 c WHERE c.商品別 = '車險' AND c.強制險註記 = 'N'
+  AND c.險種代碼 IN ('CA11', 'CA12', 'CA21', 'CA31')
+uses:
+- coverages
+- voluntary_auto_excludes_compulsory
+examples:
+- question: 任意車險今年簽單保費
+  correct: 'compute(written_premium, period=2026, filters={cov_compulsory_flag: N,
+    cov_product_line: 車險})'
+  wrong: 'filters={pol_product_line: 車險}（含強制險）'

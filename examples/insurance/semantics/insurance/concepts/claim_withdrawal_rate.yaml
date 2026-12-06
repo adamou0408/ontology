@@ -1,0 +1,24 @@
+id: claim_withdrawal_rate
+name: 撤案率
+status: draft
+aliases:
+- 撤案比率
+- withdrawal rate
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:40:47+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §3
+source: claims
+definition: 撤案件數 ÷ 報案件數（同一報案期間；兩者都排除測試案與重複報案）。用 compute(withdrawn_claims, ratio_to=reported_claims)。
+not_:
+- 撤案件數 ÷ 出險件數（出險件數已不含撤案）
+uses:
+- withdrawn_claims
+- reported_claims
+examples:
+- question: 2026 年撤案率
+  correct: compute(withdrawn_claims, period=2026, ratio_to=reported_claims)
+  wrong: WD 件數 ÷ COUNT(*) 全部 clm_hdr

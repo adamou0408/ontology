@@ -52,5 +52,6 @@
 - 2026-12-06 計時測試（< 1 秒）在 fly check 與其他 agent 同時跑時會因 CPU 競爭超時。實作時要留一倍餘裕（單跑 ≤ 0.5 秒），不要卡著上限過關（T-037→T-038）。
 - 2026-12-06 （使用者教的）換線是 lead 的責任：對話太長時不要等使用者開口，主動做 handoff（任務單交接區、STATE、提交 push），然後由 lead 自己開新 session 並交代它先 resume。背景中的子 agent 產物在本機 worktree，要先等它完成並 push，新 session 才拿得到。
 - 2026-12-06 出驗收題時，陷阱若在欄位名或代碼上看得出來（tst_flg、dup_of_clm、UAT測試），強模型不靠語意也能答對（產險 b1 基準 19/20）。要量語意的效益，陷阱得是資料上看不出來的公司政策（例如過時手冊、只有專家知道的口徑）。
+- 2026-12-06 雲端 session 各自一個容器：手動建的 PG mock（saas_mock、insure_claims）、.gitignore 的 sqlite 檔、/root 底下的秘密題目與計分程式，換 session 後都不在。產生器要能重跑（固定 seed）；秘密題目只存在原容器，需要秘密計分的工作要在原 session 做完再收線。
 
 - （2026-12-06 lead）新容器或 worktree 裡 fly check 紅「unable to open database file」或 saas「資料庫連不上」：mock 資料沒建。依序 `.venv/bin/python examples/clinic/mock/build_clinic.py examples/clinic/mock/data`、`examples/factory/mock/build_factory.py`、`examples/saas/mock/build_saas.py`（固定 seed，重建同一份）。worktree 沒 .venv，要 symlink 主 repo 的。

@@ -16,6 +16,9 @@ basis:
   quote: 保單期間原則上一年，生效日當天起算，到期日當天不保。
 statement: 某日有效的保單＝生效日 ≤ 該日 < 到期日，且未在該日以前退保（退保日空或晚於該日）。保單狀態欄是擷取當下的現況，不能拿來算歷史時點（10
   月底有效的保單，現在可能已是滿期）。
+applies_to:
+- inforce_policies
 condition_sql: 生效日 <= :as_of AND 到期日 > :as_of AND (退保日 IS NULL OR 退保日 > :as_of)
 sql_any:
 - 到期日 > :as_of
+- 到期日 > '
