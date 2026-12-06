@@ -43,7 +43,7 @@ flowchart LR
 | AP-R1 | `analyst` 角色的工具白名單＝全部讀取工具＋`propose`、`update` | AP-I1：`User(role="analyst").allows(t)` 對 `propose`、`update` 為真；對 `approve`、`revert`、`deprecate`、`delete` 為假 |
 | AP-R2 | 寫入範圍只看授權檔 `propose` 清單；清單空＝不能寫 | AP-I2：analyst 的 propose 清單不含語意包 P 時，對 P 的 propose／update 一律 denied（與現在 steward 的判斷相同） |
 | AP-R3 | analyst 永遠不能核可，即使授權檔寫了 `approve` | AP-I3：`role: analyst` 且 `approve` 非空時，載入時寫一筆 `config_warning` 稽核與 stderr 警告；approve／revert 仍 denied |
-| AP-R4 | `tools` 白名單優先於 role（不變） | AP-I4：有 `tools` 的使用者，結果與這次修改前完全相同 |
+| AP-R4 | `tools` 白名單優先於 role（不變）；例外（T-081-1b、D-190）：role analyst 時 approve、revert、deprecate、delete 不論 tools 一律拒絕，並發 config_warning | AP-I4：有 `tools` 的使用者，結果與這次修改前完全相同 |
 | AP-R5 | analyst 的提案和其他人一樣是草稿，作者不能核可 | AP-I5：analyst 寫過的變更，`pending().authors` 含他；他不在 approvers 中，核可只能由別人做 |
 
 為什麼 deprecate、delete 不開（B 級決定 AP-B1）：停用已核可物件仍要核可，但刪除草稿物件會**直接生效**，可能刪掉別人的草稿；要限制「只能刪自己寫的草稿」需要新的作者判斷。analyst 寫錯的草稿可以 `update` 改正或請 steward 刪除。之後真有需要再開，屬可逆。
