@@ -12,7 +12,8 @@ import yaml
 
 from semantic_mcp import Store
 from semantic_mcp.check import main as check_main
-from semantic_mcp.compute import Computer, snapshot_cross_warnings, suggest_snapshot_mode
+from semantic_mcp.compute import (SNAPSHOT_QUESTION, Computer, snapshot_cross_warnings, snapshot_inference,
+                                  suggest_snapshot_mode)
 from semantic_mcp.governance import Governance
 from test_store import write
 from test_t043 import INFORCE, META, OK
@@ -81,8 +82,8 @@ def test_direct_edit_then_approve_refused(tmp_path, dev, monkeypatch):
     write(r, "s/metrics/inforce.yaml", {**META, **_metric(INF), "id": "inforce", "status": "draft"})
     monkeypatch.setattr(Governance, "_eval_unavailable", lambda self, full: None)   # 只看語意驗證這一關
     res = Governance(r, "s", user="boss").approve("inforce")
-    assert res.get("ok") is False and any("沒有宣告 snapshot_mode" in e and "看起來像 as_of" in e
-                                          for e in res["errors"]), res
+    assert res.get("ok") is False and any("沒有宣告 snapshot_mode" in e and SNAPSHOT_QUESTION in e
+                                          and "看起來像" not in e for e in res["errors"]), res   # D-122
 
 
 def test_direct_edit_approved_metric_compute_refuses(tmp_path, dev):
@@ -103,14 +104,14 @@ def core_copy(tmp_path):
 def test_revert_real_history_to_undeclared_version_refused(core_copy, dev):
     """core.ar_balance 第 1 版（T-053 遷移前，沒有 snapshot_mode）：revert 走 _change → _try，擋下並附建議。"""
     res = Governance(core_copy, "core", user="someone").revert("ar_balance", 1)
-    assert res.get("ok") is False and any("沒有宣告 snapshot_mode" in e and "看起來像 event" in e
-                                          for e in res["errors"]), res
+    assert res.get("ok") is False and any("沒有宣告 snapshot_mode" in e and SNAPSHOT_QUESTION in e
+                                          and "看起來像" not in e for e in res["errors"]), res   # D-122
     assert "snapshot_mode: event" in (core_copy / "core/metrics/ar_balance.yaml").read_text(encoding="utf-8")
 
 
 def test_update_real_metric_drop_declaration_refused(core_copy, dev):
     res = Governance(core_copy, "core", user="someone").update("overdue_ar", {"snapshot_mode": ""})
-    assert res.get("ok") is False and any("看起來像 as_of" in e for e in res["errors"]), res
+    assert res.get("ok") is False and any(SNAPSHOT_QUESTION in e and "看起來像" not in e for e in res["errors"]), res
 
 
 # ====================================================================== V-2 有宣告以宣告為準；宣告錯模式時的交叉警告
@@ -130,7 +131,7 @@ def test_wrong_declaration_with_correct_inference_warns(tmp_path, dev):
     s = _sqlite(tmp_path, INF, snapshot_mode="last")
     q = _q3(s)
     assert q["rows"] == [[1]]   # 照宣告（last 只取 9/20 那一天）
-    assert any("交叉檢查" in a and "看起來像 as_of" in a for a in q["applied"])
+    assert any("交叉檢查" in a and "請再確認" in a and "看起來像" not in a for a in q["applied"])   # D-122：不寫推斷值
     assert len(snapshot_cross_warnings(s)) == 1
 
 
@@ -165,7 +166,8 @@ def test_snapshot_field_on_real_snapshot_table_inference_agrees(tmp_path, dev):
                                                        "meaning": "m", "semantic_type": "ymd", **OK})
     s = Store(tmp_path / "sem")
     assert _q3(s)["rows"] == [[2]]
-    assert suggest_snapshot_mode(s, "s.inforce")[0] == "last"
+    assert suggest_snapshot_mode(s, "s.inforce")[0] is None                 # D-122
+    assert snapshot_inference(s, "s.inforce")["mode"] == "last"
 
 
 def test_snapshot_field_on_event_table_warns(tmp_path, dev):

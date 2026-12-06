@@ -12,8 +12,9 @@ import yaml
 
 from semantic_mcp import Store
 from semantic_mcp.check import main as check_main
-from semantic_mcp.compute import (SNAPSHOT_MODE_MEANINGS, UNCERTAIN, Computer, snapshot_cross_warnings,
-                                  snapshot_suggestion, suggest_snapshot_mode)
+from semantic_mcp.compute import (SNAPSHOT_MODE_MEANINGS, SNAPSHOT_QUESTION, UNCERTAIN, Computer,
+                                  snapshot_cross_warnings, snapshot_inference, snapshot_suggestion,
+                                  suggest_snapshot_mode)
 from semantic_mcp.governance import Governance
 from test_store import write
 from test_t043 import INFORCE, META, OK, _db
@@ -30,12 +31,24 @@ def dev(monkeypatch):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
 
 
-def _uncertain(d: dict):
-    assert d["mode"] is None and d["uncertain"] and d["reasons"], d
+def _no_suggestion(d: dict):
+    """D-122：回應給人的內容沒有單一建議、沒有推斷值，只有三種模式的意思與判斷問題。"""
+    assert d["mode"] is None and d["inferred"] is None, d
     assert set(d["options"]) == {"as_of", "event", "last"}
-    assert d["why"].startswith(UNCERTAIN)
+    assert SNAPSHOT_QUESTION in d["why"]
     for k, v in SNAPSHOT_MODE_MEANINGS.items():
         assert f"{k}＝{v}" in d["why"]
+
+
+def _uncertain(d: dict):
+    """內部推斷（交叉警告用）：不確定。"""
+    assert d["mode"] is None and d["uncertain"] and d["reasons"], d
+    assert d["why"].startswith(UNCERTAIN)
+
+
+def _check(s):
+    _uncertain(snapshot_inference(s, "s.inforce"))
+    _no_suggestion(snapshot_suggestion(s, "s.inforce"))
 
 
 # ====================================================================== V-1 已知會推錯的結構：不給單一建議
@@ -46,9 +59,9 @@ def test_known_wrong_shapes_are_uncertain(tmp_path, dev, name, sql, good, want, 
     s = _case_store(tmp_path, sql, extra)
     q = _q3(s)
     assert "rows" not in q and q.get("suggested_snapshot_mode") is None, q
-    assert q.get("snapshot_mode_uncertain") is True and set(q["possible_snapshot_modes"]) == {"as_of", "event", "last"}
-    assert UNCERTAIN in q["error"] and "看起來像" not in q["error"]
-    _uncertain(snapshot_suggestion(s, "s.inforce"))
+    assert set(q["possible_snapshot_modes"]) == {"as_of", "event", "last"}   # D-122：不再有 snapshot_mode_uncertain
+    assert SNAPSHOT_QUESTION in q["error"] and "看起來像" not in q["error"]
+    _check(s)
     assert suggest_snapshot_mode(s, "s.inforce")[0] is None
     # 照正確的宣告仍算出手算答案
     assert _q3(_case_store(tmp_path, sql, extra, snapshot_mode=good)).get("rows") == [[want]]
@@ -75,15 +88,16 @@ def _pg(tmp_path, sql, physical="保單"):
     "SELECT s.簽單日, s.保單號碼 FROM snap.保單 s",
 ])
 def test_known_wrong_shapes_pg(tmp_path, dev, sql):
-    _uncertain(snapshot_suggestion(_pg(tmp_path, sql), "s.inforce"))
+    _check(_pg(tmp_path, sql))
 
 
 def test_other_schema_vs_declared_physical(tmp_path, dev):
     """表宣告 physical: public.保單；sql 讀 public.保單 → 確定；讀 hist.保單 → 不確定。"""
-    assert suggest_snapshot_mode(_pg(tmp_path, f"SELECT 簽單日, 保單號碼 FROM public.保單 WHERE {INFORCE}",
-                                     physical="public.保單"), "s.inforce") == ("as_of", "")
-    _uncertain(snapshot_suggestion(_pg(tmp_path, f"SELECT 簽單日, 保單號碼 FROM hist.保單 WHERE {INFORCE}",
-                                       physical="public.保單"), "s.inforce"))
+    s = _pg(tmp_path, f"SELECT 簽單日, 保單號碼 FROM public.保單 WHERE {INFORCE}", physical="public.保單")
+    assert suggest_snapshot_mode(s, "s.inforce")[0] is None                      # D-122
+    assert snapshot_inference(s, "s.inforce")["mode"] == "as_of"
+    _check(_pg(tmp_path, f"SELECT 簽單日, 保單號碼 FROM hist.保單 WHERE {INFORCE}",
+                                       physical="public.保單"))
 
 
 @pytest.mark.parametrize("sql,want", [
@@ -94,15 +108,16 @@ def test_other_schema_vs_declared_physical(tmp_path, dev):
 ])
 def test_reliable_shapes_stay_certain(tmp_path, dev, sql, want):
     s = _sqlite(tmp_path, sql, script=CAL + "create table 保單2(簽單日 text, 保單號碼 text, 終止日 text);")
-    assert suggest_snapshot_mode(s, "s.inforce") == (want, "")
-    assert not snapshot_suggestion(s, "s.inforce")["uncertain"]
+    assert suggest_snapshot_mode(s, "s.inforce")[0] is None                      # D-122：回應不給建議
+    assert snapshot_inference(s, "s.inforce")["mode"] == want                    # 內部推斷確定
+    assert not snapshot_inference(s, "s.inforce")["uncertain"]
 
 
 def test_parallel_union_is_uncertain(tmp_path, dev):
     """頂層 UNION 平行事件表：時間欄也來自別的表，不在白名單（D-117）→ 不確定，推斷值仍是 event（D-119 改期望）。"""
     s = _sqlite(tmp_path, "SELECT 簽單日, 保單號碼 FROM 保單 UNION ALL SELECT 簽單日, 保單號碼 FROM 保單2",
                 script=CAL + "create table 保單2(簽單日 text, 保單號碼 text, 終止日 text);")
-    d = snapshot_suggestion(s, "s.inforce")
+    d = snapshot_inference(s, "s.inforce")
     _uncertain(d)
     assert d["inferred"] == "event"
 
@@ -114,7 +129,7 @@ def test_real_snapshot_table_without_as_of_is_certain_last(tmp_path, dev):
     write(tmp_path / "sem", "s/fields/snap_sdt.yaml", {"name": "快照日", "table": "snap", "column": "簽單日",
                                                        "meaning": "m", "semantic_type": "ymd", **OK})
     # 沒宣告 snapshot_field 的複合主鍵表：不在白名單（D-117 規則 3 只認有宣告的）→ 不確定，推斷值仍是 last（D-119）
-    d = snapshot_suggestion(Store(tmp_path / "sem"), "s.inforce")
+    d = snapshot_inference(Store(tmp_path / "sem"), "s.inforce")
     _uncertain(d)
     assert d["inferred"] == "last"
 
@@ -126,7 +141,8 @@ def test_package_metrics_suggestions_certain_and_match_declared():
         s = Store(ROOT / rel)
         for full, o in s.of_kind("metric").items():
             if o.additivity == "snapshot":
-                d = snapshot_suggestion(s, full)
+                assert snapshot_suggestion(s, full)["mode"] is None, full   # D-122
+                d = snapshot_inference(s, full)
                 assert not d["uncertain"], (full, d["reasons"])
                 assert d["mode"] in (None, o.snapshot_mode), full
 
@@ -137,7 +153,7 @@ def test_governance_message_uncertain(tmp_path, dev):
     res = Governance(_gov_pkg(tmp_path), "s", user="builder").propose("metric", "inforce", _metric(sql))
     assert res.get("ok") is False
     msg = next(e for e in res["errors"] if "沒有宣告 snapshot_mode" in e)
-    assert UNCERTAIN in msg and "看起來像" not in msg and "last＝" in msg
+    assert SNAPSHOT_QUESTION in msg and "看起來像" not in msg and "last＝" in msg   # D-122
 
 
 # ---------------------------------------------------------------------- 英文識別字：同一組結構
@@ -192,15 +208,16 @@ ASCII_WRONG = [
 def test_known_wrong_shapes_ascii(tmp_path, dev, name, sql, good, want):
     s = _ascii(tmp_path, sql)
     q = Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3")
-    assert "rows" not in q and q.get("suggested_snapshot_mode") is None and q.get("snapshot_mode_uncertain"), q
-    _uncertain(snapshot_suggestion(s, "s.inforce"))
+    assert "rows" not in q and q.get("suggested_snapshot_mode") is None and q.get("possible_snapshot_modes"), q
+    _check(s)
     s2 = _ascii(tmp_path, sql, mode=good)
     assert Computer(s2, "s", today="2026-12-01").compute("inforce", period="2026Q3").get("rows") == [[want]]
 
 
 def test_ascii_reliable_shape_certain(tmp_path, dev):
-    assert suggest_snapshot_mode(_ascii(tmp_path, f"SELECT start_date, id FROM policy WHERE {AINF}"),
-                                 "s.inforce") == ("as_of", "")
+    s = _ascii(tmp_path, f"SELECT start_date, id FROM policy WHERE {AINF}")
+    assert suggest_snapshot_mode(s, "s.inforce")[0] is None                      # D-122
+    assert snapshot_inference(s, "s.inforce")["mode"] == "as_of"
 
 
 def test_ascii_pg_cte_shadow(tmp_path, dev):
@@ -218,7 +235,7 @@ def test_ascii_pg_cte_shadow(tmp_path, dev):
         "time_field": "sdt", "sql": f"WITH policy AS (SELECT id, start_date, end_date FROM policy WHERE id <> 'X') "
                                     f"SELECT start_date, id FROM policy WHERE {AINF}",
         "outputs": [{"column": "start_date", "type": "ymd"}, {"column": "id"}], **META})
-    _uncertain(snapshot_suggestion(Store(r), "s.inforce"))
+    _check(Store(r))
 
 
 # ====================================================================== V-1 遷移工具：預設只印；--apply 跳過不確定
@@ -247,18 +264,22 @@ def test_migrate_tool_dry_run_default(tmp_path, dev, capsys):
     assert tool.main([]) == 0
     out = yaml.safe_load(capsys.readouterr().out)
     assert out["mode"] == "dry-run"
-    assert [x["metric"] for x in out["undeclared"]] == ["s.good"] and out["undeclared"][0]["suggested"] == "as_of"
-    assert [x["metric"] for x in out["skipped_uncertain"]] == ["s.unsure"]
+    # D-122：兩個都列為需要宣告，不給建議
+    assert [x["metric"] for x in out["undeclared"]] == ["s.good", "s.unsure"]
+    assert not any("suggested" in x or "inferred" in x for x in out["undeclared"])
+    assert out["question"] == SNAPSHOT_QUESTION
     assert {p: p.read_text(encoding="utf-8") for p in (r / "s/metrics").glob("*.yaml")} == before
 
 
 def test_migrate_tool_apply_skips_uncertain(tmp_path, dev, monkeypatch):
+    """D-122：--apply 只寫人寫的對照檔列出的指標；沒列的跳過（不依推斷寫入）。"""
     r = _two_metrics(tmp_path)
     tool = _tool()
     monkeypatch.setattr(Governance, "_eval_unavailable", lambda self, full: None)
-    rows = tool.apply(tool.plan([(r.name, "s", None)], root=r.parent), root=r.parent, approvers=("boss",))
+    rows = tool.apply(tool.plan([(r.name, "s", None)], root=r.parent), {"s.good": "as_of"}, root=r.parent,
+                      approvers=("boss",))
     by = {x["metric"]: x for x in rows}
-    assert by["s.unsure"]["skipped"] == "uncertain" and "update" not in by["s.unsure"]
+    assert by["s.unsure"]["skipped"] == "not_in_mapping" and "update" not in by["s.unsure"]
     assert by["s.good"]["update"]["ok"], by["s.good"]
     assert "snapshot_mode" not in (r / "s/metrics/unsure.yaml").read_text(encoding="utf-8")
     assert "snapshot_mode: as_of" in (r / "s/metrics/good.yaml").read_text(encoding="utf-8")
@@ -269,7 +290,7 @@ def test_migrate_tool_apply_skips_uncertain(tmp_path, dev, monkeypatch):
 def test_snapshot_field_cross_check_in_check_output(tmp_path, dev, capsys):
     s = _sqlite(tmp_path, INF, snapshot_field="pol_sdt")
     ws = snapshot_cross_warnings(s)
-    assert len(ws) == 1 and "宣告 snapshot_mode: last" in ws[0] and "看起來像 as_of" in ws[0]
+    assert len(ws) == 1 and "宣告 snapshot_mode: last" in ws[0] and "請再確認" in ws[0] and "看起來像" not in ws[0]
     check_main(tmp_path / "sem", None)
     assert "交叉檢查" in capsys.readouterr().out
 

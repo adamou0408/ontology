@@ -15,7 +15,8 @@ import pytest
 
 from semantic_mcp import Store
 from semantic_mcp.check import main as check_main, undeclared_stock_metrics
-from semantic_mcp.compute import Computer, snapshot_cross_warnings, snapshot_suggestion
+from semantic_mcp.compute import (SNAPSHOT_QUESTION, Computer, snapshot_cross_warnings, snapshot_inference,
+                                  snapshot_suggestion)
 from semantic_mcp.governance import Governance
 from test_store import write
 from test_t043 import INFORCE, META, OK, _db
@@ -74,7 +75,7 @@ def test_hidden_self_join_declared_last_hand_answer(tmp_path, dev, name, sql):
 def test_hidden_self_join_current_silent_event(tmp_path, dev, name, sql):
     """原為現況記錄（T56V-1：建議確定是 event）；T-059 白名單後（D-119 改期望）：建議不確定、不給單一模式（推斷值仍是 event）。
     照 event 宣告仍算出 5（宣告錯就錯，數字照宣告），不確定所以沒有交叉警告。"""
-    d = snapshot_suggestion(_store(tmp_path / "a", sql), "s.inforce")
+    d = snapshot_inference(_store(tmp_path / "a", sql), "s.inforce")   # D-122：內部推斷（交叉警告用）
     assert d["mode"] is None and d["uncertain"] and d["inferred"] == "event"
     s = _store(tmp_path / "b", sql, snapshot_mode="event")
     assert _q3(s).get("rows") == [[5]] and snapshot_cross_warnings(s) == []
@@ -88,8 +89,8 @@ def test_hidden_self_join_not_silently_wrong(tmp_path, dev, name, sql):
 
 def test_direct_self_join_with_schema_prefix_is_uncertain(tmp_path, dev):
     """對照：同一層兩份實體表（一份寫 main.）有抓到。"""
-    d = snapshot_suggestion(_store(tmp_path, f"SELECT d.簽單日, p.保單號碼 FROM main.保單 d JOIN 保單 p ON {JD}"),
-                            "s.inforce")
+    d = snapshot_inference(_store(tmp_path, f"SELECT d.簽單日, p.保單號碼 FROM main.保單 d JOIN 保單 p ON {JD}"),
+                           "s.inforce")
     assert d["uncertain"] and d["mode"] is None
 
 
@@ -117,7 +118,7 @@ def test_setop_snapshots_not_silently_wrong(tmp_path, dev, name, sql):
 
 def test_single_undeclared_snapshot_is_uncertain(tmp_path, dev):
     """對照：同一張未宣告快照表不在 UNION 裡（T48V-5 原形）有抓到。"""
-    assert snapshot_suggestion(_store(tmp_path, "SELECT 簽單日, 保單號碼 FROM 月快照A"), "s.inforce")["uncertain"]
+    assert snapshot_inference(_store(tmp_path, "SELECT 簽單日, 保單號碼 FROM 月快照A"), "s.inforce")["uncertain"]
 
 
 # ====================================================================== T56V-3 複合主鍵事件表、沒有 :as_of
@@ -279,7 +280,8 @@ NOT_WHITELISTED = {"EXISTS 讀同表", "頂層 UNION 平行事件表"}   # 保�
 
 @pytest.mark.parametrize("name,sql,want", NORMAL_CERTAIN, ids=[c[0] for c in NORMAL_CERTAIN])
 def test_normal_shapes_certain(tmp_path, dev, name, sql, want):
-    d = snapshot_suggestion(_store(tmp_path, sql), "s.inforce")
+    assert snapshot_suggestion(_store(tmp_path, sql), "s.inforce")["mode"] is None   # D-122：回應不給建議
+    d = snapshot_inference(_store(tmp_path, sql), "s.inforce")                      # 內部推斷（交叉警告用）
     if name in NOT_WHITELISTED:
         assert d["mode"] is None and d["uncertain"] and d["inferred"] == want, d
     else:
@@ -289,7 +291,7 @@ def test_normal_shapes_certain(tmp_path, dev, name, sql, want):
 @pytest.mark.parametrize("name,sql,want", NORMAL_FLAGGED, ids=[c[0] for c in NORMAL_FLAGGED])
 def test_normal_shapes_flagged_record(tmp_path, dev, name, sql, want):
     """現況記錄（T56V-4，低）：正常的 as_of 指標被標不確定；照 as_of 宣告仍算出手算答案，沒有交叉警告。"""
-    d = snapshot_suggestion(_store(tmp_path / "a", sql), "s.inforce")
+    d = snapshot_inference(_store(tmp_path / "a", sql), "s.inforce")
     assert d["uncertain"] and d["inferred"] == "as_of"
     s = _store(tmp_path / "b", sql, snapshot_mode="as_of")
     assert _q3(s).get("rows") == [[want]] and snapshot_cross_warnings(s) == []
@@ -329,22 +331,25 @@ def test_migrate_dry_run_writes_nothing(tmp_path, dev, capsys, argv):
     out = json.loads(capsys.readouterr().out)
     assert out["mode"] == "dry-run"
     assert _tree(tmp_path) == before          # 連 .history、.lock 都沒有新增或改動
-    # T-059 白名單後（D-119 改期望）：hidden self join（T56V-1）也是不確定，和直接自我 JOIN 一起被跳過
-    assert {x["metric"]: x["suggested"] for x in out["undeclared"]} == {"s.good": "as_of"}
-    assert sorted(x["metric"] for x in out["skipped_uncertain"]) == ["s.unsure", "s.unsure2"]
+    # D-122：不推斷、不建議，三個都列為需要人宣告
+    assert sorted(x["metric"] for x in out["undeclared"]) == ["s.good", "s.unsure", "s.unsure2"]
+    assert not any("suggested" in x or "inferred" in x for x in out["undeclared"])
+    assert out["question"] == SNAPSHOT_QUESTION
 
 
 def test_migrate_apply_skips_uncertain_no_history(tmp_path, dev, monkeypatch):
     r = _mig_pkg(tmp_path)
     tool = _tool()
     monkeypatch.setattr(Governance, "_eval_unavailable", lambda self, full: None)
-    rows = tool.apply(tool.plan([(r.name, "s", None)], root=r.parent), root=r.parent, approvers=("boss",))
+    # D-122：--apply 只寫對照檔列出的指標；沒列的（不論推斷確不確定）跳過
+    rows = tool.apply(tool.plan([(r.name, "s", None)], root=r.parent), {"s.good": "as_of"}, root=r.parent,
+                      approvers=("boss",))
     by = {x["metric"]: x for x in rows}
-    assert by["s.unsure2"]["skipped"] == "uncertain" and "update" not in by["s.unsure2"]
+    assert by["s.unsure2"]["skipped"] == "not_in_mapping" and "update" not in by["s.unsure2"]
     assert "snapshot_mode" not in (r / "s/metrics/unsure2.yaml").read_text(encoding="utf-8")
     assert not any("unsure2" in str(p) for p in (r / ".history").rglob("*"))
     # T-059 白名單後（D-119 改期望）：hidden self join 不確定 → 跳過，不寫入、不留 .history
-    assert by["s.unsure"]["skipped"] == "uncertain" and "update" not in by["s.unsure"]
+    assert by["s.unsure"]["skipped"] == "not_in_mapping" and "update" not in by["s.unsure"]
     assert "snapshot_mode" not in (r / "s/metrics/unsure.yaml").read_text(encoding="utf-8")
     assert not any(p.stem == "unsure" for p in (r / ".history").rglob("*"))
 

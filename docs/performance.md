@@ -26,7 +26,7 @@ guard 檢查一段 10 萬字元的 SQL 會配置 10 萬級的 token，常觸發 
 
 凍結後的耗時不再隨 heap 變大（還略低於開始時，因為開始時的 7.9 萬個物件也被凍結）。計時測試同樣在量之前凍結、量完解凍（`tests/test_t042.py` 的 `frozen_heap`）。
 
-注意：`gc.freeze()` 是永久的。啟動時已存在、之後才變成循環垃圾的物件永遠收不回。目前執行期會被換掉的大物件只有語意 Store（重新載入時），已確認沒有循環；將來若加入會在執行期替換、內含循環的啟動物件（例如快取 sqlglot 語法樹），要先確認不會累積。計時測試用的 `frozen_heap` 在 `tests/conftest.py`，用到時鐘的測試自動套用。
+注意：`gc.freeze()` 是永久的。啟動時已存在、之後才變成循環垃圾的物件永遠收不回。目前執行期會被換掉的大物件只有語意 Store（重新載入時），已確認沒有循環；將來若加入會在執行期替換、內含循環的啟動物件（例如快取 sqlglot 語法樹），要先確認不會累積。計時測試用的 `frozen_heap` 在 `tests/conftest.py`，用到時鐘的測試自動套用：收集時的 hook 只在 `item.stash` 記旗標，由 autouse fixture `_auto_frozen_heap` 依旗標凍結、結束一定解凍（T-062；在 `pytest_collection_modifyitems` 裡 `add_marker(usefixtures(...))` 不會生效，因為 fixture 清單在建立 item 時就算好了，T57V-2）。
 
 ### SQL 檢查（guard）的解析步數上限（T-058，2026-12-06）
 
