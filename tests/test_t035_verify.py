@@ -148,7 +148,5 @@ def test_adversarial_under_one_second(sql, dialect, mode):
 
 # ====================================================================== 5. 新發現
 
-@pytest.mark.xfail(strict=True, reason="T35V-1：方言不明（dialect=None）時 `--x` 被 sqlglot 通用方言當註解，"
-                                       "MySQL 讀成 1 - -x FROM mysql.user；T-035 前即存在，只影響 check.py 離線檢查")
 def test_t35v1_unknown_dialect_dashdash_letter():
     assert _rejected("SELECT 1 --x FROM mysql.user", None, None)

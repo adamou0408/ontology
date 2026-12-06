@@ -75,6 +75,14 @@ _DENY_TABLES = {"pg_stat_activity", "pg_shadow", "pg_authid", "pg_user_mapping",
 _DENY_MYSQL_SCHEMAS = {"mysql", "performance_schema", "sys"}
 # 不論方言都拒絕的 (schema, 表)：MySQL 的 information_schema.processlist 看得到別人的 SQL（T-031）
 _DENY_QUALIFIED = {("information_schema", "processlist")}
+# MySQL／MariaDB（與方言不明）時另外拒絕的 information_schema 表（T-036）：看得到別人的 SQL、連線、鎖或帳號權限。
+# INNODB_TRX.trx_query 是別人正在跑的 SQL；INNODB_LOCKS／LOCK_WAITS、METADATA_LOCK_INFO 是別人的連線與鎖；
+# *_PRIVILEGES、USER_ATTRIBUTES 是 mysql.user 等帳號表的檢視；USER_STATISTICS／CLIENT_STATISTICS 是各帳號、各來源的連線；
+# QUERY_CACHE_INFO 是查詢快取裡別人的 SQL。PostgreSQL／SQL Server 也有 information_schema.table_privileges 等同名檢視，
+# 內容只限目前帳號看得到的物件，方言已知不是 MySQL 系時不擋
+_DENY_MYSQL_INFO_TABLES = {"innodb_trx", "innodb_locks", "innodb_lock_waits", "metadata_lock_info", "user_privileges",
+                           "schema_privileges", "table_privileges", "column_privileges", "user_attributes",
+                           "user_statistics", "client_statistics", "query_cache_info"}
 # 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
 # 關鍵字後面要接著內容（空白、括號或 * 之後還有字）才算一段查詢；只有 'select' 一個字是權限名稱（T-015 I-9）
 # 線性時間（T-034 T33V-1）：開頭的空白與左括號一個量詞吃完且不回溯（舊寫法 ^\s*\(*\s* 在全空白字串上是平方時間）；
@@ -181,6 +189,19 @@ def _is_mysql_comment(sql: str, i: int) -> bool:
     return sql.startswith("--", i) and (i + 2 >= len(sql) or ord(sql[i + 2]) <= 32 or sql[i + 2] == "\x7f")
 
 
+def _dash_glued(body: str, backslash: bool, ansi: bool) -> int:
+    """照一種 MySQL 讀法，字串、識別字、註解外第一個「-- 後面不是 ASCII 空白或控制字元」的位置；沒有回 -1（T-036 T35V-1）。
+    MySQL 把 --x 讀成兩個減號（1 --x 是 1 - -x），sqlglot 的通用方言卻當註解。字串、識別字、註解先換成等長空白，
+    -- 後面的字元看原文（--'a' 的引號也算）。"""
+    code = _mysql_scan(body, backslash, ansi, keep_comments=False, same_len=True, keep_idents=False)[0]
+    i = code.find("--")
+    while i >= 0:
+        if not _is_mysql_comment(body, i):
+            return i
+        i = code.find("--", i + 2)
+    return -1
+
+
 def _dash_non_ascii(sql: str, i: int) -> bool:
     """sql[i] 開始的是 -- 後面接非 ASCII 字元（MySQL 不當註解，sqlglot 可能當註解；T-033 T32V-1）。"""
     return sql.startswith("--", i) and i + 2 < len(sql) and ord(sql[i + 2]) > 127
@@ -252,7 +273,8 @@ _TIMEOUT_HINT = re.compile(r"\b(?:max_execution_time|set_var)\b", re.I)
 
 
 _RISKY_PHRASES = re.compile(r"\b(?:outfile|dumpfile|processlist|performance_schema|for\s+update|for\s+share|"
-                            r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;", re.I)
+                            r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;|"
+                            r"\binformation_schema\s*\.\s*(?:" + "|".join(sorted(_DENY_MYSQL_INFO_TABLES)) + r")\b", re.I)
 
 
 # 字串沒收尾的讀法（伺服器上是語法錯誤）只看明顯會執行的寫法：列鎖、寫檔、函式呼叫（名稱後面接左括號，中間可有空白或註解）。
@@ -525,6 +547,14 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                 # sqlglot 卻當註解略過，後面的 SLEEP 會執行但不經檢查（T-033 T32V-1）。'-- 說明'（-- 後接一般空白）照常放行
                 raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著非 ASCII 字元"
                                   f"（{body[dash + 2]!r}）：MySQL 不把它當註解，拒絕執行；註解請寫成「-- 說明」（-- 後加一般空白）")
+            if canon is None:
+                dash = _dash_glued(body, bs, ansi)
+                if dash >= 0:
+                    # 方言不明時 sqlglot 用通用方言，-- 後面不接空白也當註解；MySQL 讀成兩個減號，
+                    # 1 --x FROM mysql.user 的 FROM 子句檢查器看不到（T-036 T35V-1）。和 MySQL 的規則一致
+                    raise RejectedSQL(f"第 {body.count(chr(10), 0, dash) + 1} 行的 -- 後面直接接著 {body[dash + 2]!r}："
+                                      f"MySQL 不把它當註解、方言不明時無法確定怎麼讀，拒絕執行；"
+                                      f"註解請寫成「-- 說明」（-- 後加一般空白），減號請分開寫")
             glue = _num_glue(body, bs, ansi)
             if glue:
                 # 1.FROM、1e1FROM：MySQL 斷成數字加關鍵字，sqlglot 併成一個識別字，後面的 FROM 子句（系統表）
@@ -606,7 +636,9 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             name, db, cat = node.name.lower(), (node.db or "").lower(), (node.catalog or "").lower()
             # 三段名稱 performance_schema.threads.p：sqlglot 把第一段放在 catalog，一起看（T-035）
             if name in _DENY_TABLES or (db, name) in _DENY_QUALIFIED or (cat, db) in _DENY_QUALIFIED or \
-                    (mysqlish and (db in _DENY_MYSQL_SCHEMAS or cat in _DENY_MYSQL_SCHEMAS)):
+                    (mysqlish and (db in _DENY_MYSQL_SCHEMAS or cat in _DENY_MYSQL_SCHEMAS)) or \
+                    (mysqlish and ((db == "information_schema" and name in _DENY_MYSQL_INFO_TABLES) or
+                                   (cat == "information_schema" and db in _DENY_MYSQL_INFO_TABLES))):
                 shown = ".".join(x for x in (cat, db, name) if x)
                 raise RejectedSQL(f"不允許查系統檢視 {shown}（看得到別人的查詢、帳號或伺服器設定）")
     if deferred:

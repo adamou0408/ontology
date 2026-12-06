@@ -38,6 +38,12 @@ T-032 起每條新連線會讀 `@@SESSION.sql_mode`，查詢照伺服器實際�
 另外拒絕會蓋掉語句時限的優化器提示 `/*+ MAX_EXECUTION_TIME(…) */`、`/*+ SET_VAR(…) */`。
 T-035 起 MySQL／MariaDB（與方言不明）時，字串、識別字、註解外「帶小數點或指數的數字後面直接黏著文字」（`1.FROM`、`1e1FROM`）一律拒絕：
 MySQL 和檢查器在這裡斷詞不同，後面的 FROM 子句檢查器看不到。數字和後面的字之間加一個空白即可。
+T-036 起 MySQL／MariaDB（與方言不明）時另外拒絕 `information_schema` 裡看得到別人的 SQL、連線、鎖或帳號權限的表：
+`INNODB_TRX`、`INNODB_LOCKS`、`INNODB_LOCK_WAITS`、`METADATA_LOCK_INFO`、`USER_PRIVILEGES`、`SCHEMA_PRIVILEGES`、
+`TABLE_PRIVILEGES`、`COLUMN_PRIVILEGES`、`USER_ATTRIBUTES`、`USER_STATISTICS`、`CLIENT_STATISTICS`、`QUERY_CACHE_INFO`
+（`COLUMNS`、`TABLES` 等一般檢視照常可查；PostgreSQL／SQL Server 不受影響）。方言不明時（Source 沒寫 `dialect`、
+網址也看不出來，例如離線 check），字串、識別字、註解外的 `--` 後面不是空白就拒絕（MySQL 會把 `--x` 讀成兩個減號）；
+註解請寫成「`-- 說明`」。
 SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。
