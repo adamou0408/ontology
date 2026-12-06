@@ -119,3 +119,5 @@
 | 2026-12-06 | T-071 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-071-verifier/（真 server 實測、故障注入、孤兒檢查） |
 | 2026-12-06 | T-074 專家修正＋expert2 核可 | domain-expert ×2 | full | strong | 雲端 | M | 0 | 0 | 0 | a614223、823d8b3；修改 17/20、核可 18/18、expert.yaml 32/32 |
 | 2026-12-06 | T-077 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 8205d5a；30 題 verify 4 項全過；資產：examples/erp_rebuild/、skill 案例 5 |
+| 2026-12-06 | T-083 遮罩補強＋逾時 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 81c5810；資產：tests/test_t083.py（19 例）、2700 例差分 |
+| 2026-12-06 | T-082 欄位長串深度 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | deffbb4、c4b914f；資產：tests/test_t082.py、chain_diff.py、maria_check.py |
