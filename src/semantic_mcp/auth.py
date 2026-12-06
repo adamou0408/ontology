@@ -121,6 +121,8 @@ class User:
 
     def allows(self, tool: str) -> bool:
         """工具白名單：tools 優先，其次 role；兩者都沒寫＝全部工具（相容舊設定）。"""
+        if self.role == "analyst" and tool in ANALYST_EXCLUDED:   # T-081-1b（D-190）：AP-R3 優先於 tools
+            return False
         if self.tools is not None:
             return tool in self.tools
         if self.role == "business":
@@ -223,9 +225,15 @@ class AuthTable:
 
     def warnings(self) -> list[str]:
         """載入成功但設定可疑的地方：role analyst 又寫了 approve（analyst 永遠不能核可，T-081-1 AP-R3）。"""
-        return [f"{u.name} 的 role 是 analyst，但寫了 approve: {list(u.approve)}；analyst 不能核可，這個設定不會生效"
-                "（要核可請改成 role: steward）"
-                for u in self.users if u.role == "analyst" and u.tools is None and u.approve]
+        out = [f"{u.name} 的 role 是 analyst，但寫了 approve: {list(u.approve)}；analyst 不能核可，這個設定不會生效"
+               "（要核可請改成 role: steward）"
+               for u in self.users if u.role == "analyst" and u.tools is None and u.approve]
+        for u in self.users:   # T-081-1b：tools 白名單列了 analyst 不能用的工具
+            bad = [t for t in (u.tools or ()) if u.role == "analyst" and t in ANALYST_EXCLUDED]
+            if bad:
+                out.append(f"{u.name} 的 role 是 analyst，但 tools 白名單列了 {bad}；analyst 不能核可或刪除，"
+                           "這個設定不會生效（要核可請改成 role: steward）")
+        return out
 
     def report_warnings(self) -> None:
         """目前版本的設定警告：stderr＋on_config_warning（稽核 config_warning）；同一版本只報一次。"""

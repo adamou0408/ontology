@@ -194,3 +194,9 @@
 | D-187 | 2026-12-06 | A（使用者授權 flywheel，D-183） | T-086 範圍：加入 3 項中的 2 項——(1) compute 回應附「已套用規則」的業務語言句、(3) 遇到遮罩時說明附替代做法；(2)「指標宣告資料品質檢查並自動警告」不加入 T-086、現在不開卡。T-086 不拆卡，追加內容與完成條件寫在 T-086 卡「範圍追加（D-187）」段。理由：能力題小模型＋MCP 文字要點 41.5，低於小模型＋只有資料庫 49.5，差在 C（資料陷阱 6.5 vs 9）、D（拒答／追問 8 vs 12）：規則已套用卻沒說出來、遇遮罩就停（capability 解讀 3）；(1)(3) 是延伸 T-072 的 citation 與遮罩說明文字，答錯代價高、導入成本低、可逆。(2) 要在每個指標新增宣告，專家建置成本增加，證據只有每格跑 1 次、差距剛好 8 點（capability 限制段），先看 (1)(3) 做完後的效果。影響：T-086 多兩項回應文字＋一次能力題重跑；遮罩說明那項要等 T-090 合併後再動，避免兩張卡同改遮罩；排程仍在 T-085 之後。重新檢討：T-086 完成後重跑能力題，小模型＋MCP 文字要點仍低於小模型＋只有資料庫組（49.5），或 C 類仍最弱 → 開 (2) 的卡 |
 | D-188 | 2026-12-06 | B | 合併 T-073（guide 工具與 onboarding prompt、進度存 .onboarding/）；衝突與 T-078 的 store setter 合併（兩行都保留）；相關 180 passed。越界的 .gitignore 追認；guide 只在有 gov 的 server 註冊接受 |
 | D-189 | 2026-12-06 | B | 合併 T-081-1：analyst 可 propose／update，approve／revert／deprecate／delete 永遠不開；修改 D-038 的 analyst 列（analyst 原本不能提案）。deploy.md 角色表、analyst-builder skill 拿掉 tools 白名單繞路併入 T-085。實作者完整 fly check 綠 11984 passed |
+| D-190 | 2026-12-06 | B | T-081-1 驗收 PASS WITH ISSUES；T811V-1：analyst 即使 tools 白名單列了 approve 也一律不能核可／還原／停用／刪除（四眼原則優先），開 T-081-1b |
+| D-191 | 2026-12-06 | B | 合併 T-081-1b（analyst 不論白名單一律不能核可／還原／停用／刪除，白名單列了就警告）；T811V-2 訊息空格不修（純外觀，修了要改 3 條逐字斷言，不值得一張卡） |
+| D-192 | 2026-12-06 | B | 資源整理：移除 41 個已合併且閒置的 agent worktree（1.2G→98M，保留 3 個進行中）；停掉 T-064 的 MySQL 8 與 MariaDB（目前沒有工作使用，要用時 scratchpad/t064/run/start.sh）；今天 LEDGER 99 列，強模型 84、sonnet 7、haiku 3——機械性工作（驗收重跑、小修）之後多用 sonnet |
+| D-193 | 2026-12-06 | B | 合併 T-081-3A（衍生指標格式與驗證，自寫四則解析器，66 測試，完整 fly check 綠 12043 passed）；entities.py 越界追認（規格指定）；OQ：context 簡報顯示公式與項併入 3B（允許 server.py），shift:{} 維持擋下 |
+| D-194 | 2026-12-06 | B | T-081-3A 驗收 PASS WITH ISSUES；T813AV-1 公式數字只收 ASCII 0-9，併入 T-081-3B（同一檔 derived.py，避免兩張卡改同檔） |
+| D-195 | 2026-12-06 | B | 合併 T-090 第 1、3 步：list_dimensions 受限身分不列遮罩維度（與 compute 同一判斷）；26 種條件推論寫法以 xfail 記錄。修法選擇（a–d）與 SQLite 個資啟動政策依使用者「還沒決定的事情問flywheel」交 flywheel 決定；PG REVOKE 擋住條件推論的推論交驗收者實測 |

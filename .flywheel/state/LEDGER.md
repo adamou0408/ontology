@@ -139,3 +139,9 @@
 | 2026-12-06 | flywheel 代決 OQ-042～044、T-086 範圍 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-183～D-187；2 分、26 呼叫 |
 | 2026-12-06 | T-073 上手引導 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | e8d5954；資產：src/semantic_mcp/onboarding.py、tests/test_t073.py |
 | 2026-12-06 | T-081-1 analyst 可提案 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 7aa2864；資產：tests/test_t081_1.py |
+| 2026-12-06 | T-073 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-073-verifier/ |
+| 2026-12-06 | T-081-1b | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 825446a；tests/test_t081_1b.py |
+| 2026-12-06 | T-081-1b 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS |
+| 2026-12-06 | T-081-3A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 12b927e；資產：src/semantic_mcp/derived.py、tests/test_t081_3a.py |
+| 2026-12-06 | T-081-3A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-081-3A-verifier/ |
+| 2026-12-06 | T-090 第 1、3 步 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 82a71f9；26 個洩漏重現 xfail、選項代價量測；資產：tests/test_t090.py、scratchpad/T-090-implementer/cost.py、diff_dims.py |
