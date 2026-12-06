@@ -87,11 +87,18 @@ def case_word(rng, words, word):
     return build(rng, kinds, rng.choice(["first", "mid", "last", "any"]))
 
 
-def case_random(rng, words):
+CLEAN_SEPS = [" ", " ", " ", "\n", "\t", "/**/", "/* c */", "-- c\n", "\r\n", "  "]
+CLEAN_OPS = [" - ", " + ", "-", "+", " -", "+ "]
+CLEAN_LEAVES = ["x", "1", "0", "1.5", "訂單", "a1", "_x", "x$", ".5", "1e3", "ınfo", "é"]
+
+
+def case_random(rng, words, accepted):
     k = rng.choice([1, 1, 2, 3, 4, 7, 8, 8, 8, 9, 9, 10])
-    pool = NUMS + VARS + words
-    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 4, 5]), rng.choice(pool)) for _ in range(k)]
-    return build(rng, kinds, "any")
+    clean = rng.random() < 0.7
+    pool = (CLEAN_LEAVES + accepted) if clean and accepted else (NUMS + VARS + words)
+    kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 4, 5] if not clean else [0, 0, 0, 1, 2, 3, 4]), rng.choice(pool))
+             for _ in range(k)]
+    return build(rng, kinds, "any", clean)
 
 
 def unary(rng, u):
@@ -102,11 +109,11 @@ def unary(rng, u):
     return out
 
 
-def build(rng, kinds, where):
+def build(rng, kinds, where, clean=False):
     target = rng.choice([998, 999, 1000, 1001, 1002, rng.randint(1000, 1600), rng.randint(1000, 1600),
                          rng.randint(1000, 1600)] if rng.random() > 0.02 else [rng.randint(5000, 30000)])
-    sep_pool = rng.sample(SEPS, rng.randint(1, 3))
-    op_pool = rng.sample(OPSEP, rng.randint(1, 3))
+    sep_pool = rng.sample(CLEAN_SEPS if clean else SEPS, rng.randint(1, 3))
+    op_pool = rng.sample(CLEAN_OPS if clean else OPSEP, rng.randint(1, 3))
     rend = [unary(rng, u) + w for u, w in kinds]     # 同一種運算元每次寫法相同
     toks = [len(re.findall(r"[-+]", unary_s)) + 1 for unary_s in (r[:-len(w)] for r, (u, w) in zip(rend, kinds))]
     parts, n, idx = [rng.choice(LEADS), "SELECT", rng.choice([x for x in sep_pool if x] or [" "])], 1, []
@@ -126,7 +133,7 @@ def build(rng, kinds, where):
         parts[-1] = rend[0]
     elif where == "mid":
         parts[2 * (m // 2) + 3 if 2 * (m // 2) + 3 < len(parts) else -1] = rend[0]
-    if rng.random() < 0.12:
+    if rng.random() < (0.05 if clean else 0.15):
         parts.append(rng.choice(TAILS))
     if rng.random() < 0.05:
         parts.append(rng.choice(["", " ", ";", " ;", "\n", " -- end", " /* end */"]))
@@ -184,7 +191,7 @@ def work(args):
             sql = case_word(rng, words[sg_name(d)], word)
         else:
             d, m = rng.choice(CONFIGS)
-            sql = case_random(rng, words[sg_name(d)])
+            sql = case_random(rng, words[sg_name(d)], ACCEPTED.get(sg_name(d), []))
         h0 = stat["hit"]
         b = run_one(new, sql, d, m)
         a = run_one(old, sql, d, m) if b[0] != "SLOW" else ("SLOW", "skipped")
@@ -210,17 +217,37 @@ def work(args):
     return out
 
 
-def init(w):
-    global WORDS
-    WORDS = w
+def init(w, acc):
+    global WORDS, ACCEPTED
+    WORDS, ACCEPTED = w, acc
 
 
-WORDS = {}
+def accepted_words(d):
+    """d 方言裡，自己連成長串時快速路徑會放行的字（隨機段 70% 從這裡和一般名稱、數字取運算元）。"""
+    import sqlglot
+
+    import semantic_mcp.sources as new
+    dia = sqlglot.Dialect.get_or_raise(d or None)
+    ok = []
+    for word in WORDS[d]:
+        try:
+            if new._plain_chain(dia.tokenize("SELECT " + " - ".join([word] * 501)), dia):
+                ok.append(word)
+        except Exception:  # noqa: BLE001
+            pass
+    return d, ok
+
+
+WORDS, ACCEPTED = {}, {}
 
 if __name__ == "__main__":
     A_REPEAT, B_N, SEED, OUT = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
     words = _words()
-    init(words)
+    init(words, {})
+    with mp.Pool(int(os.environ.get("NPROC", "4")), initializer=init, initargs=(words, {})) as p:
+        acc = dict(p.map(accepted_words, list(words)))
+    init(words, acc)
+    print("accepted", {k: (len(words[k]), len(v)) for k, v in acc.items()}, flush=True)
     rng = random.Random(SEED)
     jobs = []
     for r in range(A_REPEAT):
@@ -232,7 +259,7 @@ if __name__ == "__main__":
         jobs.append(("B", SEED * 1_000_000 + 500_000 + k // 500, [None] * min(500, B_N - k)))
     tot = {"n": 0, "same": 0, "verdict": [], "message": [], "exc": [], "trans": {}, "hit": 0, "hit_ntok": {},
            "by_config": {}, "slow": []}
-    with mp.Pool(int(os.environ.get("NPROC", "4")), initializer=init, initargs=(words,)) as p:
+    with mp.Pool(int(os.environ.get("NPROC", "4")), initializer=init, initargs=(words, acc)) as p:
         for done, r in enumerate(p.imap_unordered(work, jobs)):
             for k in ("n", "same", "hit"):
                 tot[k] += r[k]
