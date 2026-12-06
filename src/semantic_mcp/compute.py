@@ -37,6 +37,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
+from .masking import field_mask, mask_note, sensitive_names
 from .meta import norm_term
 from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
                       time_bucket)
@@ -694,14 +695,8 @@ class Computer:
     # ---------------------------------------------------------- 機密／個資（D-034、D-038）
 
     def _sensitive_physical(self, src: str) -> set[str]:
-        """這個 Source 底下 confidential／pii 欄位的實體欄名（小寫）。"""
-        out = set()
-        for ffull, f in self.store.of_kind("field").items():
-            if f.sensitivity in MASKED_SENSITIVITY:
-                t = self._res(f.table, ffull)
-                if t and t in self.store.objects and self._res(self._obj(t).source, t) == src:
-                    out.add(f.column.lower())
-        return out
+        """這個 Source 底下 confidential／pii 欄位的實體欄名（小寫；與 query 遮罩同一個函式，T-046）。"""
+        return set(sensitive_names(self.store, src))
 
     def _leaky_outputs(self, mi: MetricInfo) -> set[str]:
         """指標 sql 的輸出欄裡，值源自機密／個資欄位的（依欄位血緣；解析不了就全部算）。"""
@@ -723,15 +718,15 @@ class Computer:
         return (src + "|" + physical_key(tobj.physical or tobj.id), f.column.lower())
 
     def _sensitive_cols(self) -> set[tuple[str, str]]:
-        """所有標 confidential／pii 的 Field 指到的實體欄（含草稿，與 query 遮罩一樣保守）。"""
+        """標 confidential／pii 的 Field 精確指到的實體欄（表＋欄；含草稿）。T-046 後只是 _sensitive 的快速路徑：
+        遮罩判斷再放寬到 masking.field_mask 的「同 Source 同實體欄名」（與 query 一致）。"""
         return {k for ffull, f in self.store.of_kind("field").items()
                 if f.sensitivity in MASKED_SENSITIVITY and (k := self._field_phys(ffull))}
 
     def _sensitive(self, mi: MetricInfo, d: Dim) -> bool:
-        """維度的值是否機密／個資：欄位維度看實體欄——同一實體欄任一 Field 標機密就算（T24V-3，與 query 遮罩一致）；
-        直接取指標輸出欄的看血緣。"""
-        if d.field and (self._obj(d.field).sensitivity in MASKED_SENSITIVITY
-                        or self._field_phys(d.field) in self._sensitive_cols()):
+        """維度的值是否機密／個資：欄位維度用 masking.field_mask（宣告，或同 Source 同實體欄名有欄位標機密；
+        與 query 遮罩、profile 樣本值同一個判斷，T-046、T24V-3）；直接取指標輸出欄的看血緣。"""
+        if d.field and (self._field_phys(d.field) in self._sensitive_cols() or field_mask(self.store, d.field)):
             return True
         if d.kind == "time":
             return mi.time_col in self._leaky_outputs(mi)
@@ -1314,6 +1309,12 @@ class Computer:
         masked = [c for c in cols if c in hidden]
         if masked:
             rows = [[MASK if c in hidden and v is not None else v for c, v in zip(cols, r)] for r in rows]
+            for d in [*dims, *(dims2 if mi2 else [])]:   # 只因同名欄被遮的維度：說明依據（T-046）
+                fm = field_mask(self.store, d.field) if d.field and d.id in hidden else None
+                if fm and fm["basis"] != "declared":
+                    note = mask_note(self.store, d.field)
+                    if note not in applied:
+                        applied.append(note)
         if mi.obj.value_column in self._leaky_outputs(mi) or (mi2 and mi2.obj.value_column in self._leaky_outputs(mi2)):
             applied.append("指標值源自機密／個資欄位，依 D-034 只提供彙總值（不遮罩）")
         if remap:
