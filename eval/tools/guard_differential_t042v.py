@@ -8,6 +8,7 @@ A 段（逐字）：每個方言設定 × 該方言斷詞成 VAR 的每個字（
 B 段（隨機）：運算元種類 1–10（偏重 8／9）、token 數 998–1002／1,000–1,600／偶爾 5,000–30,000、
   Unicode 名稱與數字、反斜線、尾端附加內容（FROM 系統表、函式、INTO OUTFILE、分號、AS 別名…）。
 用法：PYTHONPATH=<src>:<oldpkg> python guard_differential_t042v.py A_PER_CONFIG B_N SEED OUT.json
+T042V_SELF=1 時不需要舊版套件，舊版＝同一個 guard 把 _plain_chain 換成永遠 False。
 （A 段每個方言設定抽 A_PER_CONFIG 個字；IF 這類字整段解析是指數時間，每例限 3 秒，超過記成 SLOW、不比舊版）
 """
 import json
@@ -171,7 +172,7 @@ def run_one(mod, sql, d, m, limit=3):
 def work(args):
     phase, seed, items = args
     import semantic_mcp.sources as new
-    import semantic_mcp_old.sources as old
+    old = None if SELF else __import__("semantic_mcp_old.sources", fromlist=["sources"])
     words = WORDS
     stat = {"hit": 0, "hit_ntok": {}}
     orig = new._plain_chain
@@ -198,7 +199,14 @@ def work(args):
             sql = case_random(rng, words[sg_name(d)], ACCEPTED.get(sg_name(d), []))
         h0 = stat["hit"]
         b = run_one(new, sql, d, m)
-        a = run_one(old, sql, d, m) if b[0] != "SLOW" else b   # 新版逾時就不跑舊版（兩版都走整段解析，記成相同）
+        if SELF:   # 舊版＝同一個模組、快速路徑關掉（只隔離 _plain_chain，不受其他任務改 sources.py 影響）
+            new._plain_chain = lambda toks, dia: False
+            try:
+                a = run_one(new, sql, d, m) if b[0] != "SLOW" else b
+            finally:
+                new._plain_chain = counting
+        else:
+            a = run_one(old, sql, d, m) if b[0] != "SLOW" else b   # 新版逾時就不跑舊版（兩版都走整段解析，記成相同）
         if b[0] == "SLOW":
             out["slow"].append([sql[:300], d, m])
         hit = stat["hit"] - h0
@@ -243,6 +251,7 @@ def accepted_words(d):
 
 
 WORDS, ACCEPTED = {}, {}
+SELF = os.environ.get("T042V_SELF") == "1"   # 1：不用舊版套件，舊版＝現在的 guard 關掉快速路徑
 
 if __name__ == "__main__":
     A_PER_CONFIG, B_N, SEED, OUT = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
