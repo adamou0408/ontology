@@ -154,3 +154,4 @@
 | D-147 | 2026-12-06 | B（含 A 預設，assumed） | T-066／T-067 驗收 PASS WITH ISSUES → T-078：快取世代競態、位元組上限、approve 健檢位置；收回 DB 權限後最多延遲 min(TTL, 重查週期) 生效，文件寫明（若要求即時生效再改，assumed） |
 | D-148 | 2026-12-06 | B | T-072 合併：compute／fanout 回應加 server 產生的 citation 與 4 行固定 citation_text（指標＋版本＋核可人、實際期間、分組篩選、規則與套用、遮罩、來源），query 加「未經核可口徑」提示，instructions 規定原樣附上。並發時 PG 測試固定名稱互撞造成假紅，開 T-079 隔離名稱（只改測試基礎設施，不改斷言） |
 | D-149 | 2026-12-06 | B | T-069：系統 schema 函式一律拒絕（T64-2），允許從 t034_verify、t035、t035_verify 的放行清單拿掉 sys.version_major()、mysql.f(1) 兩句（其他不動）；DECIMAL 欄位長串是否讓 MariaDB 當機請實作者在真伺服器補測 |
+| D-150 | 2026-12-06 | A | 使用者：模擬角色固定成 skill／agent（T-080）：flywheel profile core→full（裝 implementer／verifier 等）；新增 5 個 local skill（domain-designer、baseline-answerer、analyst-builder、domain-expert、mcp-answerer）含能看／不能看／產出；專案規則寫給 implementer／verifier；用 T-077 試跑 |
