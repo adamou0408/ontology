@@ -54,3 +54,4 @@
 | 2026-12-06 | T-038（guard 效能） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 8975393；377 個 100k 輸入總時間 38.0→15.2 秒；tests/test_t038.py 97 例 |
 | 2026-12-06 | T-038 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | eval/runs/2026-12-06-t038-verify.md；PASS WITH ISSUES（**T38V-1 高**：併發時 GC 永不恢復，記憶體 54MB→2GB）；判定 30 萬例 0 差異 |
 | 2026-12-06 | T-041（T38V-1/2 GC） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 3d5386b；RSS 2,118→98MB；差分 20 萬例差異 0；資產：tests/test_t041.py 12 例 |
+| 2026-12-06 | T-039（T37V-1） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 0ac4f41；差分 60 萬例；資產：tests/test_t039.py 244 例、eval/tools/guard_differential_t039.py |
