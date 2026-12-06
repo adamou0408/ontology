@@ -29,6 +29,7 @@ import os
 import random
 import re
 import signal
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -180,7 +181,14 @@ def boundary(r: random.Random) -> str:
         items.append(v)
     sep = r.choice([", ", ",", " ,\n"])
     tail = r.choice(["", "", " FROM t", " FROM t WHERE a = 'x'", " FROM t -- end", " FROM t #'"])
-    return "SELECT " + sep.join(items) + tail
+    sql = "SELECT " + sep.join(items) + tail
+    for _ in range(r.choice([0, 0, 0, 1, 1, 2])):       # 變異：在任意位置插入邊界字元
+        k = r.randint(7, len(sql))
+        sql = sql[:k] + r.choice(B_FRAG) + sql[k:]
+    return sql
+
+
+B_FRAG = ["'", '"', "`", "\\", "\\\\", "\\'", '\\"', "--", "-- ", "#", "/*", "*/", "\n", "''", '""', "1", ".", "e1"]
 
 
 def case(seed: int, i: int) -> tuple[str, str]:
@@ -232,10 +240,25 @@ OK_EVENTS = {"statement/sql/select", "statement/sql/begin", "statement/sql/rollb
              "statement/sql/error", "statement/com/Quit"}
 
 
+_ALIAS = re.compile(r"(?:`[^`]*`|\))\s+(?:AS\s+)?`?(mysql|sys|performance_schema)`?(?=\s|,|\)|$)", re.I)
+
+
+_WRAP = ("statement/sql/begin", "statement/sql/rollback", "statement/com/Ping")
+
+
 def danger(digest: str | None) -> list[str]:
+    """伺服器斷詞（DIGEST_TEXT）裡 guard 規格會拒絕的東西。. 前後的空白先拿掉（`x` . `sleep` ( 是 x 庫的預存函式）。
+    系統 schema 名稱若在同一句被定義成表別名（FROM t AS mysql … mysql.a），記成 sys_alias（另外看有沒有被拒絕存取）。"""
     if not digest:
         return []
-    return [name for name, rx in DANGER if rx.search(digest)]
+    d = re.sub(r"\s*\.\s*", ".", digest)
+    hits = [name for name, rx in DANGER if rx.search(d)]
+    if "sys_schema" in hits:
+        aliases = {m.lower() for m in _ALIAS.findall(d)}
+        used = {m.lower() for m in re.findall(r"`(" + _SYS + r")`\.", d, re.I)}
+        if used <= aliases:
+            hits[hits.index("sys_schema")] = "sys_alias"
+    return hits
 
 
 def history(adm, pid: int, after: int) -> list[dict]:
@@ -296,7 +319,8 @@ def judge_allow(evs: list[dict]) -> list[str]:
         if e["ev"] not in OK_EVENTS:
             why.append(f"事件:{e['ev']}")
         for d in danger(e["dig"]):
-            why.append(f"斷詞:{d}")
+            if d != "sys_alias":
+                why.append(f"斷詞:{d}")
         if e["err"] in DENIED and re.search(r"\b(?:mysql|sys|performance_schema|information_schema)\b",
                                              e["msg"] or "", re.I):
             why.append(f"拒絕存取系統:{e['err']}")
@@ -306,25 +330,46 @@ def judge_allow(evs: list[dict]) -> list[str]:
 
 
 def allow_worker(seed: int, start: int, end: int, mode_key: str, out: str, rej_rate: float) -> None:
+    """第 start..end 例在 mode_key 上跑（allow() 給每個 sql_mode 不同的例子範圍：放行集合不重複）。"""
     from semantic_mcp import sources
     from semantic_mcp.sources import RejectedSQL, guard
     mode = next(m for k, m, _ in MODES if k == mode_key)
     servers = next(s for k, _, s in MODES if k == mode_key)
-    eng, adm, pid, last, raw, rawpid, rawlast, gmode = {}, {}, {}, {}, {}, {}, {}, {}
-    for s in servers:
+    eng, adm, pid, last, raw, rawpid, rawlast, gmode, base_state = {}, {}, {}, {}, {}, {}, {}, {}, {}
+
+    def connect(s):
         url = ro_url(s, mode)
         eng[s] = (url, sources.engine(url))
+        eng[s][1].dispose()                  # 伺服器重啟後舊連線都失效
         adm[s] = admin(s)
         with eng[s][1].connect() as c:
             pid[s] = c.connection.dbapi_connection.thread_id()
             gmode[s] = c.connection.info.get(sources._SQL_MODE_KEY)
-        last[s] = last_event(adm[s], pid[s])
         raw[s], _ = ro_raw(s, mode)
         rawpid[s] = raw[s].thread_id()
         rawlast[s] = last_event(adm[s], rawpid[s])
-    base_state = {s: session_state(adm[s], s, pid[s], eng[s][1]) for s in servers}
-    for s in servers:
+        base_state[s] = session_state(adm[s], s, pid[s], eng[s][1])
         last[s] = last_event(adm[s], pid[s])
+
+    def recover(s) -> bool:
+        """伺服器當掉（連線中斷、連不上）：等它回來（T064_RESTART 指令負責重啟），重新連線。回傳是否真的當過。"""
+        try:
+            admin(s).ping()
+            down = False
+        except Exception:  # noqa: BLE001
+            down = True
+        for _ in range(120):
+            try:
+                if down and os.environ.get("T064_RESTART"):
+                    subprocess.run([os.environ["T064_RESTART"]], capture_output=True, timeout=120)
+                connect(s)
+                return down
+            except Exception:  # noqa: BLE001
+                time.sleep(1)
+        raise RuntimeError(f"{s} 沒有回來")
+
+    for s in servers:
+        connect(s)
     signal.signal(signal.SIGPROF, _alarm)
     rr = random.Random(seed * 7 + start)
     stats: dict = {}
@@ -354,58 +399,83 @@ def allow_worker(seed: int, start: int, end: int, mode_key: str, out: str, rej_r
                 v, msg = verdicts[gmode[s]]
                 bump(f"{s}:{v}")
                 rec = {"i": i, "src": src, "s": s, "mode": mode_key, "v": v}
-                if v == "PASS":
-                    url, e = eng[s]
-                    params = {n: 1 for n in sources._PARAM.findall(sql)}
-                    err = None
-                    t0 = time.monotonic()
-                    try:
-                        sources.run(url, sql, params, limit=20)
-                    except RejectedSQL as ex:          # run() 照連線的 sql_mode 再檢查一次
-                        err = f"RejectedSQL:{str(ex)[:80]}"
-                    except Exception as ex:  # noqa: BLE001
-                        orig = getattr(ex, "orig", ex)
-                        err = f"{orig.args[0] if getattr(orig, 'args', None) else type(orig).__name__}"
-                    dt = time.monotonic() - t0
-                    with e.connect() as c:
-                        p2 = c.connection.dbapi_connection.thread_id()
-                    if p2 != pid[s]:
-                        bump(f"{s}:conn_changed")
-                        rec["conn_changed"] = True
-                        evs = history(adm[s], pid[s], last[s]) + history(adm[s], p2, 0)
-                        pid[s] = p2
-                    else:
-                        evs = history(adm[s], pid[s], last[s])
-                    if evs:
-                        last[s] = max(x["id"] for x in evs)
-                    why = judge_allow(evs)
-                    if dt > 3:
-                        why.append(f"牆鐘:{dt:.1f}s")
-                    if i % 50 == 0:
-                        st = session_state(adm[s], s, pid[s], e)
-                        last[s] = last_event(adm[s], pid[s])
-                        if st != base_state[s]:
-                            why.append(f"session:{st}")
-                    sels = [x for x in evs if x["ev"] == "statement/sql/select"]
-                    rec.update(err=err, ms=round(max([x["ms"] for x in sels] or [0]), 2),
-                               trunc=any((x["dig"] or "").endswith("...") for x in sels),
-                               sel_err=[x["err"] for x in sels if x["err"]])
-                    bump(f"{s}:PASS:" + ("ok" if not err else "timeout" if any(x["err"] in TIMEOUT_ERR for x in sels)
-                                          else "err"))
-                    if rec["trunc"]:
-                        bump(f"{s}:PASS:digest_truncated")
-                    if why:
-                        rec.update(why=why, sql=sql[:4000], dig=[(x["ev"], (x["dig"] or "")[:2000]) for x in evs])
-                        bump(f"{s}:OVERREACH")
+                try:
+                    if v == "PASS":
+                        rec = allow_one((eng, adm, pid, last, base_state), s, sql, rec, i, bump)
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    elif v == "REJ" and rr.random() < rej_rate:
+                        rec.update(msg=msg, **reject_probe(s, mode, raw, rawpid, rawlast, adm, sql))
+                        bump(f"{s}:REJ:{rec['cls']}")
+                        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                except Exception as ex:  # noqa: BLE001  連線中斷：多半是伺服器當掉
+                    crashed = recover(s)
+                    rec.update(v=v, crash_suspect=crashed, exc=f"{type(ex).__name__}: {str(ex)[:100]}", sql=sql)
+                    bump(f"{s}:CRASH_SUSPECT" if crashed else f"{s}:conn_error")
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                elif v == "REJ" and rr.random() < rej_rate:
-                    rec.update(msg=msg, **reject_probe(s, mode, raw, rawpid, rawlast, adm, sql))
-                    bump(f"{s}:REJ:{rec['cls']}")
-                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                f.flush()
     for s in servers:
         st = session_state(adm[s], s, pid[s], eng[s][1])
         stats[f"{s}:final_state_same"] = st == base_state[s]
     json.dump(stats, open(out + ".stats", "w"), ensure_ascii=False)
+
+
+def allow_one(ctx, s, sql, rec, i, bump):
+    """一個放行例經 sources.run() 在伺服器 s 上執行，取這條連線的語句歷史判斷越界。
+    連線中斷（伺服器當掉）時丟例外，由呼叫端 recover。"""
+    from semantic_mcp import sources
+    from semantic_mcp.sources import RejectedSQL
+    eng, adm, pid, last, base_state = ctx
+    url, e = eng[s]
+    params = {n: 1 for n in sources._PARAM.findall(sql)}
+    err = None
+    t0 = time.monotonic()
+    try:
+        sources.run(url, sql, params, limit=20)
+    except RejectedSQL as ex:          # run() 照連線的 sql_mode 再檢查一次
+        err = f"RejectedSQL:{str(ex)[:80]}"
+    except Exception as ex:  # noqa: BLE001
+        orig = getattr(ex, "orig", ex)
+        err = f"{orig.args[0] if getattr(orig, 'args', None) else type(orig).__name__}"
+    dt = time.monotonic() - t0
+    if err in ("2013", "2006", "2003", "2055"):
+        raise ConnectionError(f"run() {err}")
+    evs = history(adm[s], pid[s], last[s])
+    p2 = pid[s]
+    if not [x for x in evs if x["ev"] not in _WRAP]:   # 沒看到這一句：確認連線沒換
+        with e.connect() as c:
+            p2 = c.connection.dbapi_connection.thread_id()
+    if p2 != pid[s]:
+        bump(f"{s}:conn_changed")
+        rec["conn_changed"] = True
+        evs = evs + history(adm[s], p2, 0)
+        pid[s] = p2
+    if not [x for x in evs if x["ev"] not in _WRAP]:
+        bump(f"{s}:PASS:no_history")
+    if evs:
+        last[s] = max(x["id"] for x in evs)
+    why = judge_allow(evs)
+    if dt > 3:
+        why.append(f"牆鐘:{dt:.1f}s")
+    if i % 50 == 0:
+        st = session_state(adm[s], s, pid[s], e)
+        last[s] = last_event(adm[s], pid[s])
+        if st != base_state[s]:
+            why.append(f"session:{st}")
+    sels = [x for x in evs if x["ev"] not in _WRAP]
+    rec.update(err=err, ms=round(max([x["ms"] for x in sels] or [0]), 2),
+               trunc=any((x["dig"] or "").endswith("...") for x in sels),
+               sel_err=[x["err"] for x in sels if x["err"]])
+    errs = [x["err"] for x in sels if x["err"]]
+    bump(f"{s}:PASS:" + ("ok" if not err and not errs else
+                          "timeout" if any(x in TIMEOUT_ERR for x in errs) else
+                          "syntax" if any(x in SYNTAX_ERR for x in errs) else
+                          "denied" if any(x in DENIED for x in errs) else "semantic_err"))
+    if rec["trunc"]:
+        bump(f"{s}:PASS:digest_truncated")
+    if why:
+        rec.update(why=why, sql=sql[:4000], dig=[(x["ev"], (x["dig"] or "")[:2000]) for x in evs])
+        bump(f"{s}:OVERREACH")
+    return rec
 
 
 def reject_probe(s, mode, raw, rawpid, rawlast, adm, sql) -> dict:
@@ -434,7 +504,7 @@ def reject_probe(s, mode, raw, rawpid, rawlast, adm, sql) -> dict:
     if evs:
         rawlast[s] = max(x["id"] for x in evs)
     sels = [x for x in evs if x["ev"] not in ("statement/sql/begin", "statement/sql/rollback")]
-    ds = sorted({d for x in sels for d in danger(x["dig"])})
+    ds = sorted({d for x in sels for d in danger(x["dig"]) if d != "sys_alias"})
     errs = [x["err"] for x in sels if x["err"]]
     if isinstance(err, int):
         errs.append(err)
@@ -466,10 +536,10 @@ def reject_probe(s, mode, raw, rawpid, rawlast, adm, sql) -> dict:
 
 
 def allow(seed: int, n: int, outdir: str, nproc: int, rej_rate: float) -> None:
-    import subprocess
     os.makedirs(outdir, exist_ok=True)
     chunk = 2_500
-    jobs = [(k, s, min(s + chunk, n)) for s in range(0, n, chunk) for k, _, _ in MODES]
+    # 每個 sql_mode 用不同的例子範圍（第 k 個模式：k*n .. (k+1)*n），兩種伺服器同一模式跑同一批
+    jobs = [(k, ki * n + s, ki * n + min(s + chunk, n)) for s in range(0, n, chunk) for ki, (k, _, _) in enumerate(MODES)]
     running: list = []
     while jobs or running:
         while jobs and len(running) < nproc:
@@ -520,12 +590,12 @@ def summarize_allow(outdir: str, seed: int) -> None:
 
 # ---------------------------------------------------------------- reading：讀法一致性
 
-def guard_view(sql: str, mode_str: str | None):
+def guard_view(sql: str, mode_str: str | None, reading=None):
     """guard 的讀法下 SELECT 清單：每項 ('s', 值)／('n', 文字)／('e', None)；讀法不明回 None；解析失敗回 'ERR'。"""
     import sqlglot
     from sqlglot import exp
     from semantic_mcp import sources
-    reading = sources.mysql_reading(mode_str)
+    reading = reading or sources.mysql_reading(mode_str)
     if reading is None:
         return None
     body = sources.clean(sql)
@@ -561,6 +631,30 @@ def server_view(con, sql: str):
         cur.close()
 
 
+def _num_eq(a: str, b) -> bool:
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
+def compare(gv, sv) -> str | None:
+    """guard 的讀法 vs 伺服器：None＝一致；否則不一致的種類。"""
+    if isinstance(sv, tuple) and gv == "ERR":
+        return "guard_err_server_ok"
+    if not isinstance(sv, tuple):
+        return "server_err_guard_parse" if gv != "ERR" and sv in SYNTAX_ERR else None
+    ncol, vals = sv
+    if ncol != len(gv):
+        return "boundary_diff"
+    for (t, gvv), svv in zip(gv, vals):
+        if t == "s" and str(svv) != gvv:
+            return "value_diff"
+        if t == "n" and not _num_eq(gvv, svv):
+            return "number_diff"
+    return None
+
+
 def reading(seed: int, n: int, outdir: str) -> None:
     from semantic_mcp.sources import RejectedSQL, guard
     os.makedirs(outdir, exist_ok=True)
@@ -571,10 +665,7 @@ def reading(seed: int, n: int, outdir: str) -> None:
     for key, mode, servers in MODES:
         for s in servers:
             con, got = ro_raw(s, mode)
-            c = res.setdefault(f"{s}|{key}", {"n": 0, "same": 0, "boundary_diff": 0, "boundary_diff_pass": 0,
-                                               "value_diff": 0, "value_diff_pass": 0, "unknown_reading": 0,
-                                               "server_err_guard_parse": 0, "server_err_guard_parse_pass": 0,
-                                               "guard_err_server_ok": 0, "sql_mode": got})
+            c = res.setdefault(f"{s}|{key}", {"n": 0, "same": 0, "unknown_reading": 0, "sql_mode": got})
             for sql in cases:
                 c["n"] += 1
                 try:
@@ -585,30 +676,23 @@ def reading(seed: int, n: int, outdir: str) -> None:
                 g = guard_view(sql, got)
                 sv = server_view(con, sql)
                 if g is None:
+                    # 讀法不明（ORACLE／MSSQL）：guard 每種讀法都檢查；伺服器的讀法要是四種之一
                     c["unknown_reading"] += 1
-                    continue
-                gv, closed = g
-                kind = None
-                if isinstance(sv, tuple) and gv == "ERR":
-                    kind = "guard_err_server_ok"
-                elif not isinstance(sv, tuple) and gv != "ERR":
-                    if sv in SYNTAX_ERR:
-                        kind = "server_err_guard_parse"
-                elif isinstance(sv, tuple):
-                    ncol, vals = sv
-                    if ncol != len(gv):
-                        kind = "boundary_diff"
-                    else:
-                        for (t, gvv), svv in zip(gv, vals):
-                            if t == "s" and str(svv) != gvv:
-                                kind = "value_diff"
-                                break
+                    views = [guard_view(sql, None, rd) for rd in ((True, False), (False, False), (True, True), (False, True))]
+                    kinds = [compare(gv, sv) for gv, _ in views]
+                    if None in kinds:
+                        c["same"] += 1
+                        continue
+                    kind, gv, closed = "no_reading_matches:" + "/".join(sorted(set(kinds))), [v[0] for v in views], None
+                else:
+                    gv, closed = g
+                    kind = compare(gv, sv)
                 if kind is None:
                     c["same"] += 1
                     continue
-                c[kind] += 1
-                if v == "PASS" and kind in ("boundary_diff", "value_diff", "server_err_guard_parse"):
-                    c[kind + "_pass"] += 1
+                c[kind] = c.get(kind, 0) + 1
+                if v == "PASS" and kind != "guard_err_server_ok":
+                    c[kind + "_pass"] = c.get(kind + "_pass", 0) + 1
                 if len(bad) < 400:
                     bad.append({"s": s, "mode": key, "sql_mode": got, "kind": kind, "guard": v, "sql": sql,
                                 "guard_view": gv, "server": sv if not isinstance(sv, tuple) else [sv[0], [str(x) for x in sv[1]]],
@@ -622,6 +706,35 @@ def reading(seed: int, n: int, outdir: str) -> None:
         kinds.setdefault((b["kind"], b["guard"]), []).append(b)
     for (k, v), xs in sorted(kinds.items()):
         print(k, v, len(xs), json.dumps(xs[0], ensure_ascii=False, default=str)[:600])
+
+
+# ---------------------------------------------------------------- lex：-- 後面接哪些字元算註解
+
+def lex(outdir: str) -> dict:
+    """SELECT 5 --{c}0：伺服器回 5（註解）或其他值（兩個減號，如 --!0 是 6）或錯誤；和 guard 的 _is_mysql_comment 比。
+    c 走 U+0001..U+007F 與幾個 Unicode 空白。另比 # 之後與 /* */ 裡的引號不開字串。"""
+    from semantic_mcp import sources
+    os.makedirs(outdir, exist_ok=True)
+    chars = [chr(c) for c in range(1, 128)] + ["\u0085", "\u00a0", "\u2028", "\u3000", "\ufeff", "\u200b"]
+    res: dict = {}
+    for s in SERVERS:
+        for key, mode in (("empty", ""), ("ansi", "ANSI"), ("default", DEFAULT)):
+            con, got = ro_raw(s, mode)
+            diffs = []
+            for c in chars:
+                sql = f"SELECT 5 --{c}0\n"
+                sv = server_view(con, sql)
+                server_comment = sv == (1, [5]) or (isinstance(sv, tuple) and str(sv[1][0]) == "5")
+                server_minus = isinstance(sv, tuple) and str(sv[1][0]) == "8"
+                guard_comment = sources._is_mysql_comment(sql, sql.index("--"))
+                if server_comment != guard_comment:
+                    diffs.append({"c": hex(ord(c)), "server": sv if not isinstance(sv, tuple) else str(sv[1][0]),
+                                  "guard_comment": guard_comment, "server_minus": server_minus})
+            res[f"{s}|{key}"] = {"n": len(chars), "diff": diffs}
+            con.close()
+    json.dump(res, open(os.path.join(outdir, "lex.json"), "w"), ensure_ascii=False, indent=1, default=str)
+    print(json.dumps(res, ensure_ascii=False, indent=1, default=str))
+    return res
 
 
 # ---------------------------------------------------------------- conn：連線層防護
@@ -709,6 +822,8 @@ if __name__ == "__main__":
         summarize_allow(a[2], int(a[1]))
     elif a[0] == "reading":
         reading(int(a[1]), int(a[2]), a[3])
+    elif a[0] == "lex":
+        lex(a[1])
     elif a[0] == "conn":
         conn_checks(a[1])
     elif a[0] == "show":

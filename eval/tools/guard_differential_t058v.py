@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -227,7 +228,7 @@ def case(seed: int, i: int):
     return sql, d, mode
 
 
-def worker(src: str, seed: int, start: int, end: int, out: str) -> None:
+def worker(src: str, seed: int, start: int, end: int, out: str, idx: list[int] | None = None) -> None:
     sys.path.insert(0, src)
     from semantic_mcp import sources
     from semantic_mcp.sources import RejectedSQL, guard
@@ -246,7 +247,7 @@ def worker(src: str, seed: int, start: int, end: int, out: str) -> None:
     signal.signal(signal.SIGPROF, alarm)
     guard("SELECT 1", "postgresql")
     with open(out, "w", encoding="utf-8") as f:
-        for i in range(start, end):
+        for i in (idx if idx is not None else range(start, end)):
             sql, d, mode = case(seed, i)
             used.clear()
             t = time.thread_time()
@@ -286,7 +287,24 @@ def run(new: str, old: str, outdir: str, seed: int, n: int, nproc: int) -> None:
     summarize(outdir, seed, n)
 
 
-def summarize(outdir: str, seed: int, n: int) -> None:
+_MISSING_KW = re.compile(r"Required keyword: '\w+' missing for")
+
+
+def recheck(new: str, old: str, outdir: str, seed: int, idx: list[int]) -> dict:
+    """差異例在 PYTHONHASHSEED=0 下新舊各重跑一次（sqlglot 的「Required keyword: 'X' missing」挑哪個參數依雜湊順序而定，
+    同一版本不同行程訊息就可能不同）。回傳 {i: (新, 舊)}。"""
+    res = {}
+    for tag, src in (("new", new), ("old", old)):
+        out = os.path.join(outdir, f"recheck_{tag}_{seed}.jsonl")
+        subprocess.run([sys.executable, os.path.abspath(__file__), "worker", src, str(seed), "0", "0", out,
+                        ",".join(map(str, idx))], env=dict(os.environ, PYTHONHASHSEED="0"), check=True)
+        for line in open(out, encoding="utf-8"):
+            x = json.loads(line)
+            res.setdefault(x["i"], {})[tag] = x
+    return res
+
+
+def summarize(outdir: str, seed: int, n: int, new: str | None = None, old: str | None = None) -> None:
     def load(tag):
         rows = {}
         for s in range(0, n, 2_000):
@@ -294,6 +312,7 @@ def summarize(outdir: str, seed: int, n: int) -> None:
                 x = json.loads(line)
                 rows[x["i"]] = x
         return rows
+    new_src, old_src = new, old
     new, old = load("new"), load("old")
     cats: dict[str, int] = {}
     diffs = []
@@ -311,7 +330,19 @@ def summarize(outdir: str, seed: int, n: int) -> None:
             diffs.append({"i": i, "new": a, "old": b})
         cats[key] = cats.get(key, 0) + 1
     ratios.sort(reverse=True)
-    summary = {"seed": seed, "n": n, "cats": cats, "diffs": diffs[:200],
+    rechecked: dict[str, int] = {}
+    if diffs and new_src and old_src:
+        again = recheck(new_src, old_src, outdir, seed, [x["i"] for x in diffs])
+        for x in diffs:
+            a, b = again[x["i"]]["new"], again[x["i"]]["old"]
+            if a["v"] == b["v"] and a["m"] == b["m"]:
+                key = "same under PYTHONHASHSEED=0" + (" (missing-keyword wording)" if
+                                                       _MISSING_KW.search(x["new"]["m"] + x["old"]["m"]) else "")
+            else:
+                key = f"STILL DIFFERENT old {b['v']} -> new {a['v']}"
+            x["recheck"] = key
+            rechecked[key] = rechecked.get(key, 0) + 1
+    summary = {"seed": seed, "n": n, "cats": cats, "rechecked": rechecked, "diffs": diffs[:200],
                "max_new_t": max(x["t"] for x in new.values()), "max_old_t": max(x["t"] for x in old.values()),
                "len_ge_10k": sum(x["len"] >= 10_000 for x in new.values()),
                "len_ge_50k": sum(x["len"] >= 50_000 for x in new.values()),
@@ -326,11 +357,11 @@ def summarize(outdir: str, seed: int, n: int) -> None:
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "worker":
-        worker(a[1], int(a[2]), int(a[3]), int(a[4]), a[5])
+        worker(a[1], int(a[2]), int(a[3]), int(a[4]), a[5], [int(x) for x in a[6].split(",")] if len(a) > 6 else None)
     elif a[0] == "run":
         run(a[1], a[2], a[3], int(a[4]), int(a[5]), int(a[6]) if len(a) > 6 else 3)
-    elif a[0] == "summarize":
-        summarize(a[1], int(a[2]), int(a[3]))
+    elif a[0] == "summarize":       # summarize OUT_DIR SEED N [NEW_SRC OLD_SRC]（給新舊來源時重跑差異例）
+        summarize(a[1], int(a[2]), int(a[3]), *(a[4:6] if len(a) > 5 else (None, None)))
     elif a[0] == "show":
         sql, d, mode = case(int(a[1]), int(a[2]))
         print(d, mode, len(sql))
