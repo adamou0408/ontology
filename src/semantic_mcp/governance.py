@@ -47,7 +47,7 @@ from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
                       sample_sql, url_for)
-from .store import Problem, Store, norm_sql, pick_package, source_dialect
+from .store import Problem, Store, norm_sql, pick_package, snapshot_mode_problems, source_dialect
 
 HISTORY = ".history"
 DRAFTS = ".drafts"
@@ -498,6 +498,9 @@ class Governance:
         cand = Store(self.root, overrides)
         before = {str(p) for p in self.store.errors()}
         new = [str(p) for p in cand.errors() if str(p) not in before]
+        # snapshot_mode 的宣告錯誤（載入時只是 warning）：存檔的物件本身有就擋下，不等到 compute 才失敗（T43V-5）
+        new += [f"{f}：{m}" for f in sorted(focus & set(cand.objects))
+                for m in snapshot_mode_problems(cand.objects[f], cand.dialect_of(f))]
         if not new:
             new += [str(p) for p in check_sql(cand, only=focus & set(cand.objects))]
         return cand, new

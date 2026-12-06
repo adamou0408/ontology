@@ -174,10 +174,16 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
   - **明確宣告算法 `snapshot_mode`**（T-043，建議存量型都寫）：`as_of`＝時間欄是事件日、SQL 用 `:as_of` 算期末存量
     （期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，只取期間內最後一個。
-    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE、`AS` 改名都追），
-    追到 time_field 的實體欄就是事件日；**推斷不到**（UNION 各分支不一致、欄位來源追不到、SQL 解析不了）時拒絕並請你寫
-    `snapshot_mode`，不會靜默改成「只取最後一個快照日」。回應的 `applied` 會寫「存量算法：… 用 as_of（依 sql 推斷）」
-    或「（snapshot_mode 宣告）」。`as_of` 要 SQL 有 `:as_of`；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。
+    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE（依所在範圍）、`AS` 改名都追），
+    追到 time_field 的**表＋欄**就是事件日；只有常數、`generate_series` 等函式表、`VALUES` 產生的值，
+    以及同一個 Source 裡宣告成實體快照表（複合主鍵含該欄，例如 `keys: [snap, cust]`）的欄，才當成快照日。
+    **推斷不到**時拒絕並請你寫 `snapshot_mode`，不會靜默改成「只取最後一個快照日」或「依期間篩事件日」：UNION 各分支
+    不一致、欄位來源追不到、SQL 解析不了；時間欄是 time_field 以外的實體欄（例如批改生效日、終止日）；時間欄是別的實體表的
+    同名欄而且 time_field 的表也在同一層 FROM／JOIN（例如日曆表 `dim_date.date` JOIN 事實表 `fact.date`）（T-048）。
+    UNION 各支是平行的事件表（保單.簽單日 UNION 團險.簽單日）仍推斷為事件日。回應的 `applied` 會寫「存量算法：… 用 as_of
+    （依 sql 推斷）」或「（snapshot_mode 宣告）」。`as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x`
+    都不算）；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。這三條宣告錯誤在 propose／update／approve
+    時就擋下，`fly check` 列為 warning（T-048）。
     ```yaml
     additivity: snapshot
     time_field: 保單_簽單日
@@ -214,8 +220,9 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
 - compute 只 JOIN 與指標**同一個 Source** 的表（T-017）：別的資料庫的欄位不會出現在 `list_dimensions`，
   要求時回錯誤。跨系統的問題分兩次 compute（各自依共同的鍵分組，例如客戶代號）再對照；`ratio_to` 也要同一個 Source。
   `ratio_to` 指到別的 Source（例如損失率＝理賠系統的已發生賠款 ÷ 保單系統的已賺保費）時，compute 回錯誤並給兩步算法：
-  同一個 `period`、`group_by`、`filters` 各算一次分子、分母，再依分組值對齊相除；錯誤回應的 `two_step`、`shared_dimensions`
-  列出兩個指標與兩邊都有的維度（T-043）。
+  同一個 `period`、`group_by`、`filters` 各算一次分子、分母，再依分組值對齊相除；錯誤回應的 `two_step`（每一步的
+  metric、period、group_by、filters）、`shared_dimensions`（兩邊都有的維度）照著呼叫即可（T-043）。分母到不了的
+  group_by／filters 不會放進第二步，錯誤訊息改說「分母整體一個數」或改用共同維度（T-048）。
   跨系統的關聯照實宣告 `n-1` 即可，compute 不會沿它走。
 - 機密／個資（`confidential`／`pii`）欄位：當維度時值遮罩成 `***`，不能當篩選條件；指標值即使源自機密欄位，
   彙總後照常提供（D-034）。
