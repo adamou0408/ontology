@@ -166,6 +166,7 @@ SECRETS = ["周俊翰zq", "林雅婷zq", "王小明zq", "Chouzq", "Linzq", "Wang
 @pytest.fixture(autouse=False)
 def _guards(monkeypatch):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")   # 本檔驗的是 D-099 名稱層級；T-055 起預設是依表精確遮罩
     clear_privilege_guards()
     yield
     clear_privilege_guards()
