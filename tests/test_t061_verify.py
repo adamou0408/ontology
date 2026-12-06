@@ -316,8 +316,6 @@ def test_default_insurance_all_paths(tmp_path, monkeypatch, ins):
 
 # ===================================================================== T61V-1（低，預設）：非核可／未設環境變數的 Source 的宣告不合併
 
-@pytest.mark.xfail(strict=True, reason="T61V-1：connection_peers 只收已核可、且正式環境只看環境變數；宣告只存在於草稿／"
-                                       "已停用 Source，或那個 Source 在正式環境沒設環境變數時，從另一個 Source 讀同庫明文")
 @pytest.mark.parametrize("case", ["draft", "deprecated", "prod_env_unset"])
 def test_t61v_1_declaration_in_unmerged_source(tmp_path, monkeypatch, case):
     u = _sqlite_db(tmp_path)
@@ -343,8 +341,6 @@ def test_t61v_1_declaration_in_unmerged_source(tmp_path, monkeypatch, case):
 
 # ===================================================================== T61V-2（低，預設）：查詢端 Source 沒寫 dialect 時「PG 連不上」不合併
 
-@pytest.mark.xfail(strict=True, reason="T61V-2：connection_peers 的「連不上當成可能相同」用 Source.dialect 判斷後端；"
-                                       "查詢端 Source 沒寫 dialect（允許，網址是 PG）時不合併，讀到另一個 Source 宣告的 pii 明文")
 @pytest.mark.parametrize("peer", ["unreachable_port", "nologin_role"])
 def test_t61v_2_dialectless_source_unreachable_peer(tmp_path, pg_url, peer):
     root = tmp_path / "sem"
@@ -373,8 +369,6 @@ def _two_spellings(root, dialect, url, a_phys, b_phys):
     return s
 
 
-@pytest.mark.xfail(strict=True, reason="T61V-3：_ident 只對 sqlite／PG 折大小寫；mssql（預設不分大小寫）、沒寫 dialect 時，"
-                                       "同一張表兩種大小寫寫法分成兩個 key，未標機密的那個 key 讓精確模式放行")
 @pytest.mark.parametrize("dialect,url", [("mssql", "mssql+pyodbc://u:p@127.0.0.1:1/x"), ("", "sqlite:///x.db")])
 def test_t61v_3_case_insensitive_dialect_two_spellings(tmp_path, monkeypatch, dialect, url):
     monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
@@ -386,8 +380,6 @@ def test_t61v_3_case_insensitive_dialect_two_spellings(tmp_path, monkeypatch, di
     assert rows == [[MASK]], rows
 
 
-@pytest.mark.xfail(strict=True, reason="T61V-3：PG 網址但 Source 沒寫 dialect 時 _unqualified_key 不查 search_path（T55V-1 復發），"
-                                       "也不折大小寫；角色 search_path = erp, public 時讀到 erp.agents 明文")
 def test_t61v_3_dialectless_pg_ignores_search_path(tmp_path, monkeypatch, pg_url):
     _admin("create schema erp", "create table erp.agents(agt_id text, nm text, region text)",
            "insert into erp.agents values ('E1','ERP_SECRETzq','N')", "grant usage on schema erp to t061v_r",
@@ -410,8 +402,6 @@ def test_t61v_3_dialectless_pg_ignores_search_path(tmp_path, monkeypatch, pg_url
 
 # ===================================================================== T61V-4（低，開關開啟）：三段名（catalog）宣告的機密欄不加到同表
 
-@pytest.mark.xfail(strict=True, reason="T61V-4：declared_tables 對自己 Source 的機密欄，表 key 解析不了（三段名）就略過；"
-                                       "同一張表另一個兩段寫法的 Table 已宣告 → 精確模式放行")
 def test_t61v_4_catalog_qualified_sensitive_table(tmp_path, monkeypatch, pg_url):
     monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
     s = _two_spellings(tmp_path / "sem", "postgresql", pg_url, PG["ins"], f"t061v_main.public.{PG['ins']}")

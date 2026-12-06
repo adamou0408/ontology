@@ -67,6 +67,50 @@ def precise_enabled() -> bool:
     return os.environ.get(PRECISE_ENV, "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
+_PRECISE_DIALECTS = {"sqlite", "postgresql"}
+
+
+def _scheme(url: str) -> str | None:
+    """連線字串的後端（canonical：postgresql、sqlite、mysql、mssql…）；看不出來回 None。"""
+    from .store import canonical_dialect
+    u = (url or "").strip()
+    return canonical_dialect(u.split(":", 1)[0]) if ":" in u else None
+
+
+def _source_urls(store, source_full: str, wide: bool = False) -> list[str]:
+    """這個 Source 可能用到的連線字串：url_env、compute_url_env 的環境變數值；dev_url 只在開發環境（wide＝True 時一律算）。"""
+    src = store.objects.get(source_full)
+    if src is None:
+        return []
+    out = [os.environ[e] for e in (getattr(src, "url_env", None), getattr(src, "compute_url_env", None))
+           if e and os.environ.get(e)]
+    dev = getattr(src, "dev_url", None)
+    if dev and (wide or dev_mode()):
+        out.append(dev)
+    return out
+
+
+def precise_dialect(store, source_full: str) -> str | None:
+    """T-063 T61V-3：精確遮罩可用的方言。Source.dialect 與實際會用到的連線網址都確定是同一個，而且是 sqlite 或
+    postgresql 時回 "sqlite"／"postgresql"；沒寫又看不出網址、彼此不一致、其他方言（mssql、mysql…）一律 None
+    （名稱層級；識別字大小寫、search_path 規則只對這兩種確定）。"""
+    from .store import canonical_dialect
+    src = store.objects.get(source_full)
+    if src is None:
+        return None
+    cands = set()
+    if d := canonical_dialect(getattr(src, "dialect", "") or ""):
+        cands.add(d)
+    for u in _source_urls(store, source_full):
+        cands.add(_scheme(u) or "?")
+    return next(iter(cands)) if len(cands) == 1 and cands <= _PRECISE_DIALECTS else None
+
+
+def precise_for(store, source_full: str) -> bool:
+    """這個 Source 用依表精確遮罩嗎：開關開啟，而且方言確定是 sqlite／PostgreSQL（T-063 T61V-3）；否則名稱層級。"""
+    return precise_enabled() and precise_dialect(store, source_full) is not None
+
+
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 _FOLDING = {"sqlite", "postgres"}   # 識別字大小寫規則確定的方言（T-055）；其他方言名字只能照原樣比
 
@@ -303,10 +347,11 @@ def _url_ids(url: str, base: Path | None) -> set[str]:
     return {n}
 
 
-def _conn_ids(store, source_full: str) -> set[str]:
+def _conn_ids(store, source_full: str, wide: bool = False) -> set[str]:
     """這個 Source 可能連到的實體資料庫識別：連線環境變數名、環境變數的值（與開發環境的 dev_url）實際連到的庫
     （SQLite 檔案 inode、PG 連上後查到的庫；其他照正規化連線字串）。正式環境不用 dev_url（T60V-2：複製範本的
-    dev_url 相同不代表同庫，而且 dev_url 誰都能提案）。PG 連不上記成「?postgresql」（可能是任何一個 PG 庫）。"""
+    dev_url 相同不代表同庫，而且 dev_url 誰都能提案）。PG 連不上記成「?postgresql」（可能是任何一個 PG 庫）。
+    wide（名稱層級用，T-063 T61V-1）：正式環境也比對 dev_url（只會多合併＝多遮）。"""
     src = store.objects.get(source_full)
     if src is None:
         return set()
@@ -317,7 +362,7 @@ def _conn_ids(store, source_full: str) -> set[str]:
             if os.environ.get(env):
                 ids |= _url_ids(os.environ[env], None)
     dev = getattr(src, "dev_url", None)
-    if dev and dev_mode():
+    if dev and (wide or dev_mode()):
         ids |= _url_ids(dev, store.root.parent)
     return ids
 
@@ -326,16 +371,30 @@ def _approved(store, f: str) -> bool:
     return getattr(store.objects.get(f), "status", None) == "approved"
 
 
-def _backend(store, f: str) -> str:
-    d = (getattr(store.objects.get(f), "dialect", None) or "").lower()
-    return "postgresql" if "postgres" in d else d
+def _backends(store, f: str, ids: set[str]) -> set[str]:
+    """這個 Source 的後端：Source.dialect 加上實際連線識別看得出來的（T-063 T61V-2：dialect 可以不寫，網址才準）。"""
+    from .store import canonical_dialect
+    out = set()
+    if d := canonical_dialect(getattr(store.objects.get(f), "dialect", None) or ""):
+        out.add(d)
+    for x in ids:
+        if x.startswith(_UNKNOWN):
+            out.add(x[len(_UNKNOWN):])
+        elif x.startswith("pgid:"):
+            out.add("postgresql")
+        elif x.startswith("sqlite"):
+            out.add("sqlite")
+        elif "://" in x:
+            out.add(x.split("://", 1)[0])
+    return out
 
 
-def _groups(store, ids_of: dict[str, set[str]]) -> list[tuple[set[str], set[str]]]:
-    """已核可的 Source 依確定的共同識別分組（遞移）。草稿 Source 不參與（T60V-2：不能用草稿把兩群 Source 串起來）。"""
+def _groups(store, ids_of: dict[str, set[str]], wide: bool = False) -> list[tuple[set[str], set[str]]]:
+    """已核可的 Source 依確定的共同識別分組（遞移）。草稿 Source 不參與（T60V-2：不能用草稿把兩群 Source 串起來）。
+    wide（名稱層級，T-063 T61V-1）：草稿、已停用的 Source 也參與（多合併只會多遮）。"""
     groups: list[tuple[set[str], set[str]]] = []
     for f, i in ids_of.items():
-        if not _approved(store, f):
+        if not wide and not _approved(store, f):
             continue
         sure = {x for x in i if not x.startswith(_UNKNOWN)}
         members, keys = {f}, set(sure)
@@ -353,27 +412,29 @@ def connection_groups(store) -> list[set[str]]:
     return [g[0] for g in _groups(store, ids_of)]
 
 
-def connection_peers(store, source_full: str) -> set[str]:
+def connection_peers(store, source_full: str, wide: bool = False) -> set[str]:
     """和這個 Source 可能連到同一個實體資料庫的 Source（含自己）。peers 只用來「加」遮罩（T60V-2），所以判斷不了就算：
     - 確定識別相同（遞移）的已核可 Source；草稿 Source 自己也收（它查詢時一樣遮），但不當橋接別人。
-    - 有一方是 PG 連不上（?postgresql）：當成可能和每一個 PG Source 同庫（不遞移）。"""
+    - 有一方是 PG 連不上（?postgresql）：當成可能和每一個 PG Source 同庫（不遞移）；後端看實際網址（T61V-2）。
+    wide（名稱層級用，T-063 T61V-1）：草稿、已停用的 Source 也合併、正式環境也比對 dev_url（＝T-060 的寬規則；
+    名稱層級多合併只會多遮）。精確模式的 declared_tables 用嚴格規則（wide=False）。"""
     sources = list(store.of_kind("source"))
     if len(sources) < 2 or source_full not in store.objects:
         return {source_full}
-    ids_of = {f: _conn_ids(store, f) for f in sources}
+    ids_of = {f: _conn_ids(store, f, wide) for f in sources}
     mine = ids_of.get(source_full, set())
     sure = {x for x in mine if not x.startswith(_UNKNOWN)}
     wild = {x[len(_UNKNOWN):] for x in mine if x.startswith(_UNKNOWN)}
     out = {source_full}
-    for members, keys in _groups(store, ids_of):
+    for members, keys in _groups(store, ids_of, wide):
         if source_full in members or keys & sure:
             out |= members
-    me = _backend(store, source_full)
+    me = _backends(store, source_full, mine)
     for f in sources:
-        if f == source_full or not _approved(store, f):
+        if f == source_full or (not wide and not _approved(store, f)):
             continue
         fwild = {x[len(_UNKNOWN):] for x in ids_of[f] if x.startswith(_UNKNOWN)}
-        if _backend(store, f) in wild or me in fwild:
+        if _backends(store, f, ids_of[f]) & wild or me & fwild:
             out.add(f)
     return out
 
@@ -398,8 +459,25 @@ class DeclaredTables(dict):
 
 
 def _source_dialect(store, source_full: str) -> str | None:
+    """精確遮罩用的 sqlglot 方言：方言確定是 sqlite／PG 時用它（Source 沒寫 dialect、網址是 PG 也算，T61V-3：
+    才會查 search_path、照 PG 規則折大小寫）；否則照 Source.dialect（呼叫端應先用 precise_for 退回名稱層級）。"""
     src = store.objects.get(source_full)
-    return parse_dialect(getattr(src, "dialect", None) or None) if src is not None else None
+    if src is None:
+        return None
+    return parse_dialect(precise_dialect(store, source_full) or getattr(src, "dialect", None) or None)
+
+
+def _table_name(store, ffull: str, dialect: str | None) -> str | None:
+    """欄位所在表的實體表名（不看 schema、catalog；照方言識別字規則）；解析不了回 None。"""
+    f = store.objects[ffull]
+    t = _res(store, f.table, ffull)
+    if not t or t not in store.objects:
+        return None
+    try:
+        node = exp.to_table(store.objects[t].physical or store.objects[t].name, dialect=dialect)
+    except Exception:  # noqa: BLE001
+        return None
+    return _ident(node.this, dialect) if isinstance(node.this, exp.Identifier) else None
 
 
 def _field_table_key(store, ffull: str, dialect: str | None, unqualified: str | None = "") -> tuple[str, str] | None:
@@ -435,8 +513,14 @@ def declared_tables(store, source_full: str, extra_urls=()) -> DeclaredTables:
         col = f.column.lower()
         if fs == source_full:
             k = _field_table_key(store, ffull, d, unq)
-            if k is not None and k in out:
-                out[k].setdefault(col, ffull)
+            if k is not None:
+                if k in out:
+                    out[k].setdefault(col, ffull)
+                continue
+            name = _table_name(store, ffull, d)    # T61V-4：三段名等解析不了的寫法 → 加到同表名（認不出表名就全部）
+            for kk in out:
+                if name is None or kk[1] == name:
+                    out[kk].setdefault(col, ffull)
         elif fs in peers:
             pk = _field_table_key(store, ffull, d, "")
             for k in out:
@@ -472,7 +556,7 @@ def _field_source(store, ffull: str) -> str | None:
 def sensitive_names(store, source_full: str) -> dict[str, str]:
     """這個 Source（與連到同一個實體資料庫的其他 Source，T-051）底下要遮罩的實體欄名：
     {實體欄名小寫: 宣告機密／個資的欄位全名}（同名多個時優先取這個 Source 自己的，再取第一個）。"""
-    peers = connection_peers(store, source_full)
+    peers = connection_peers(store, source_full, wide=True)   # 名稱層級：寬規則（T-063 T61V-1）
     out: dict[str, str] = {}
     items = sorted(store.of_kind("field").items(), key=lambda kv: _field_source(store, kv[0]) != source_full)
     for ffull, f in items:
@@ -493,7 +577,7 @@ def field_mask(store, ffull: str, extra_urls=()) -> dict | None:
     src = _field_source(store, ffull)
     if not f.column or src is None:
         return None
-    if precise_enabled():   # T-049：同一張實體表的同一欄有欄位宣告機密才遮；表解析不了就退回名稱層級
+    if precise_for(store, src):   # T-049：同一張實體表的同一欄有欄位宣告機密才遮；表解析不了就退回名稱層級
         dt = declared_tables(store, src, extra_urls)
         k = _field_table_key(store, ffull, _source_dialect(store, src), dt.unqualified)
         if k is not None and k in dt:

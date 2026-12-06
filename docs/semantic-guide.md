@@ -110,18 +110,22 @@ codeset: confirm_code
      同一個連線的判斷（T-061）：同一個連線環境變數，或實際連到的庫相同——SQLite 比檔案（裝置＋inode：相對路徑、symlink、
      hardlink、`?`／`#` 之後的參數、百分比編碼都算同一個）；PostgreSQL 連上後查伺服器啟動時間＋埠＋庫名
      （service file、主機名稱、hostaddr、socket、帳號、驅動的寫法差異都不算），**連不上就當成可能和每個 PostgreSQL Source
-     同庫**（多遮）；其他資料庫比正規化後的連線字串。正式環境（`SEMANTIC_ALLOW_DEV_URL` 不是 1）不看 `dev_url`；
-     草稿 Source 自己查詢時會收同庫 Source 的宣告，但不會把兩群 Source 串在一起。合併**只會多遮**：別的 Source 宣告的
-     機密欄會加上，但別的 Source 宣告過的表不算本 Source 已宣告（精確遮罩時仍照名稱層級）。`fly check` 會對這種 Source 發警告。
+     同庫**（多遮；後端看實際網址，Source 沒寫 dialect 也算，T-063）；其他資料庫比正規化後的連線字串。
+     名稱層級（預設）用寬規則（T-063）：草稿、已停用的 Source 也一起合併，正式環境也比對 `dev_url`（多合併只會多遮）。
+     精確遮罩的「同一張表同一欄」用嚴格規則：只合併已核可的 Source，正式環境不看 `dev_url`（草稿 Source 不會把兩群串在一起）。
+     合併**只會多遮**：別的 Source 宣告的機密欄會加上，但別的 Source 宣告過的表不算本 Source 已宣告（精確遮罩時仍照名稱層級）。
+     `fly check` 會對這種 Source 發警告。
 
   依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
   被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
   （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或開啟下面的依表精確遮罩（選用，預設關閉）。
 
   **依表精確遮罩（T-049；選用，預設關閉，環境變數 `SEMANTIC_MASK_PRECISE=1` 開啟；D-120：連三輪驗收在開啟時找到漏遮，上線版維持上面的名稱層級）**：
+  - 只在 Source 的方言**確定**是 SQLite 或 PostgreSQL 時啟用（T-063：`dialect` 與實際連線網址一致；沒寫 `dialect` 時看網址，
+    PostgreSQL 網址一樣查 search_path）；其他資料庫（SQL Server、MySQL…）、看不出方言、或 `dialect` 與網址不一致時一律名稱層級。
   - `get`、compute 維度、profile：只有同一個 Source、**同一張實體表（schema＋表名）的同一欄**有欄位宣告機密才遮
     （另一個 Table 物件指到同一張實體表也算）。「表已宣告」只採這個 Source **已核可**的 Table（T-061：草稿 Table 不算，
-    仍照名稱層級多遮）；機密欄的宣告含草稿欄位與同庫的其他 Source（只會多遮）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
+    仍照名稱層級多遮）；機密欄的宣告含草稿欄位與同庫的其他 Source（只會多遮）；機密欄所在表的寫法解析不了（三段名 `庫.schema.表` 等）時，加到同表名的每個寫法（T-063）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
   - query（含 fanout）：結果欄沿著純欄位參照（改名、表別名、子查詢、CTE、每一段都追得到的 UNION）追到
     **語意層宣告過的實體表＋欄**時，依那一欄的宣告；追到宣告機密的欄一定遮。
   - 追不到一律照名稱層級多遮（fail closed）：運算式包裝（`UPPER(姓名)`、`姓名||''`、CASE、MIN、CAST…）、
