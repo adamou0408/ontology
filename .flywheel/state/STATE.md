@@ -2,7 +2,7 @@
 
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
-- 專案：通用語意層 MCP server（D-005）；最後更新 2026-12-06 03:55（T-042/043 合併；產險端到端完成；T-044/046/047/048 派工）（lead，/goal 自主推進，D-026）
+- 專案：通用語意層 MCP server（D-005）；最後更新 2026-12-06 05:10（T-044/046/048 合併，fly check 綠；舊 session 關閉）（lead，/goal 自主推進，D-026）
 - 本輪目標（/goal）：可上線＋完整驗收；用不同種類 mock 從頭到尾驗收，證明不綁應用類型
 - 對應假設：H-002、H-003、H-004
 - 結論：**有條件上線**（試營運可；正式上線 4 個條件，含用真 MySQL 跑一次 guard 差分）→ `eval/runs/2026-12-05-acceptance-report.md`
@@ -17,15 +17,14 @@
 | SaaS（PG）b1／b2 未見 | 0/20／— | 20/20／6（數值 10/10） |
 | 產險（SQLite 中文＋PG）b1／b2／b3 未見 | 19/20／8/10／15/15（強模型直查） | 20/20／9/10／14/15（數值 15） |
 
-## 進行中（2026-12-06 03:55；新 session 負責 src，舊 session 負責產險回歸驗收）
+## 進行中（2026-12-06 05:10；舊 session 已關閉，全部由本 session 負責）
 
 | 任務 | 狀態 | 下一個動作 |
 | --- | --- | --- |
-| T-038～T-043 | 已合併；T-038、T-039/041、T-043 已獨立驗收（PASS WITH ISSUES → T-041、T-047、T-048） | T-042 待獨立驗收 |
-| T-040 第五領域產險 | **完成**（eval/runs/2026-12-06-insurance-e2e.md） | — |
-| T-044 evaluate 讀 expect、T-046 遮罩一致（上線條件）、T-047 guard、T-048 存量推斷 | 4 個實作 agent 進行中 | 依序合併 → fly check → 獨立驗收 → 通知舊 session 跑產險回歸 |
-| T-045 產險作答功能缺口 | 未派 | 先做第 1 項（compute as_of） |
-| 學習循環 | ERP 兩輪、診所一輪 | 下一輪：診所 HIS 民國月份（C22） |
+| T-042、T-044、T-046、T-048 | 已合併；fly check 綠（8519 passed）；產險回歸 0 非預期差異（25a56db） | 等獨立驗收 A（t042、t044-t046、t048-verify） |
+| T-047 guard（T39V、T41V-2） | 實作中 | 合併 → 差分 → 驗收 |
+| T-049 依表精確遮罩、T-045 功能缺口 | 未派 | T-049 先（產險 I20、I41 因姓名遮罩答不出） |
+| 產險 | 端到端完成；機密題 I01–I45 隨舊容器消失 | 再驗需重新出題；升級前跑 examples/insurance/tools/semantic_regress.py |
 
 做法循環（T-024 起每張都一樣）：開卡 → worktree 實作 agent → lead 合併、記 D-0NN 與 LEDGER → fly check → 新 agent 獨立驗收 → 新問題開下一張卡。guard 改動一律用 eval/tools/guard_differential_t037.py 對前一版差分。
 

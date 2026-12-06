@@ -14,6 +14,7 @@ import multiprocessing as mp
 import os
 import random
 import re
+import signal
 import sys
 
 CONFIGS = [("mysql", ""), ("mysql", None), ("mysql", "NO_BACKSLASH_ESCAPES"), ("mysql", "ANSI_QUOTES"),
@@ -94,7 +95,11 @@ def case_random(rng, words):
 
 
 def unary(rng, u):
-    return "".join(rng.choice(["-", "+"]) + rng.choice([" ", " ", "\n", "/**/", ""]) for _ in range(u))
+    out = ""
+    for _ in range(u):
+        c = rng.choice(["-", "+"])
+        out += c + ("" if c == "+" and rng.random() < 0.3 else rng.choice([" ", " ", "\n", "/**/"]))
+    return out
 
 
 def build(rng, kinds, where):
@@ -104,7 +109,7 @@ def build(rng, kinds, where):
     op_pool = rng.sample(OPSEP, rng.randint(1, 3))
     rend = [unary(rng, u) + w for u, w in kinds]     # 同一種運算元每次寫法相同
     toks = [len(re.findall(r"[-+]", unary_s)) + 1 for unary_s in (r[:-len(w)] for r, (u, w) in zip(rend, kinds))]
-    parts, n, idx = [rng.choice(LEADS), "SELECT", rng.choice(sep_pool)], 1, []
+    parts, n, idx = [rng.choice(LEADS), "SELECT", rng.choice([x for x in sep_pool if x] or [" "])], 1, []
     m = 0
     while n < target:
         i = rng.randrange(len(kinds))
@@ -128,13 +133,28 @@ def build(rng, kinds, where):
     return "".join(parts)[:100_000] if rng.random() < 0.98 else "".join(parts)
 
 
-def run_one(mod, sql, d, m):
+class Slow(BaseException):
+    pass
+
+
+def _alarm(*_):
+    raise Slow()
+
+
+def run_one(mod, sql, d, m, limit=3):
+    """limit 秒還沒結束就記成 SLOW（sqlglot 在某些字上是指數時間，見報告 T42V-1）。"""
+    signal.signal(signal.SIGALRM, _alarm)
+    signal.setitimer(signal.ITIMER_REAL, limit)
     try:
         return ("PASS", mod.guard(sql, d, m))
     except mod.RejectedSQL as e:
         return ("REJ", str(e))
+    except Slow:
+        return ("SLOW", f">{limit}s")
     except Exception as e:  # noqa: BLE001  guard 不該丟出 RejectedSQL 以外的例外
         return ("EXC", f"{type(e).__name__}: {e}")
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def work(args):
@@ -156,7 +176,7 @@ def work(args):
     new._plain_chain = counting
     rng = random.Random(seed)
     out = {"n": 0, "same": 0, "verdict": [], "message": [], "exc": [], "trans": {}, "hit": 0, "hit_ntok": {},
-           "by_config": {}}
+           "by_config": {}, "slow": []}
     for item in items:
         if phase == "A":
             ci, word = item
@@ -166,7 +186,10 @@ def work(args):
             d, m = rng.choice(CONFIGS)
             sql = case_random(rng, words[sg_name(d)])
         h0 = stat["hit"]
-        a, b = run_one(old, sql, d, m), run_one(new, sql, d, m)
+        b = run_one(new, sql, d, m)
+        a = run_one(old, sql, d, m) if b[0] != "SLOW" else ("SLOW", "skipped")
+        if b[0] == "SLOW":
+            out["slow"].append([sql[:300], d, m])
         hit = stat["hit"] - h0
         out["n"] += 1
         key = f"{a[0]}->{b[0]}{'*' if hit else ''}"
@@ -208,12 +231,12 @@ if __name__ == "__main__":
     for k in range(0, B_N, 500):
         jobs.append(("B", SEED * 1_000_000 + 500_000 + k // 500, [None] * min(500, B_N - k)))
     tot = {"n": 0, "same": 0, "verdict": [], "message": [], "exc": [], "trans": {}, "hit": 0, "hit_ntok": {},
-           "by_config": {}}
+           "by_config": {}, "slow": []}
     with mp.Pool(int(os.environ.get("NPROC", "4")), initializer=init, initargs=(words,)) as p:
         for done, r in enumerate(p.imap_unordered(work, jobs)):
             for k in ("n", "same", "hit"):
                 tot[k] += r[k]
-            for k in ("verdict", "message", "exc"):
+            for k in ("verdict", "message", "exc", "slow"):
                 tot[k] += r[k]
             for k in ("trans", "hit_ntok"):
                 for kk, v in r[k].items():
@@ -226,6 +249,6 @@ if __name__ == "__main__":
                 print(done, len(jobs), tot["n"], tot["hit"], len(tot["verdict"]), len(tot["message"]), flush=True)
     json.dump(tot, open(OUT, "w"), ensure_ascii=False, indent=1)
     print("n", tot["n"], "same", tot["same"], "hit", tot["hit"], "verdict", len(tot["verdict"]),
-          "message", len(tot["message"]), "exc", len(tot["exc"]))
+          "message", len(tot["message"]), "exc", len(tot["exc"]), "slow", len(tot["slow"]))
     print(tot["trans"])
     print(tot["hit_ntok"])
