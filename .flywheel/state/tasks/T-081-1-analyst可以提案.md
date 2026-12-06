@@ -54,3 +54,10 @@ merge：開工時 fetch claude/eloquent-faraday-o5nh8z 後 merge rc=0（Already 
 ### 新 OQ
 
 - OQ（技術、低）：規格介面契約例子「的角色 analyst 不含工具 approve」中間有空格，現行字串是「的角色 analyst不含工具」（how 與「不含」之間無空格）。規格也說「只在現有字串後補一句」，所以照現行字串；預設假設：維持無空格。deprecate／delete 的建議用「analyst 不能停用／刪除，請找 steward」（規格寫「同上格式」）。
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS WITH ISSUES
+
+- AP-S1～S7、AP-I1～I5 成立；提案範圍受 propose 清單限制；business 不變；158 passed
+- T811V-1（中）role analyst＋tools 白名單列 approve 時 approve／revert／deprecate／delete 放行、也沒有警告 → T-081-1b（D-190：analyst 不論白名單一律不能核可／還原／停用／刪除）
+- T811V-2（低）訊息缺空格 → 併入 T-081-1b
+- T811V-3 範圍外項目已併入 T-085（D-189）
