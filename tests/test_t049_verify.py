@@ -12,7 +12,10 @@ from semantic_mcp.masking import declared_tables, field_mask, masked_columns, se
 from semantic_mcp.server import Tools
 from test_t046 import PG_ADMIN, PG_NAMES, SQLITE_NAMES, _package, _sqlite
 
-PG_DB = "t049v_mask"           # 本驗收自己的資料庫
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
+PG_DB = f"t049v_mask{_SFX}"           # 本驗收自己的資料庫
 SECRET = {"sqlite": "王小明", "pg": "Wang"}
 
 

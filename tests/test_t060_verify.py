@@ -27,9 +27,12 @@ from semantic_mcp.server import Tools  # noqa: E402
 from test_store import write  # noqa: E402
 from test_t046 import META, OK, PG_ADMIN, PG_NAMES, SQLITE_NAMES, _package, _sqlite  # noqa: E402
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 ROOT = Path(__file__).resolve().parents[1]
 N = SQLITE_NAMES
-QROLE, CROLE = "t060v_q", "t060v_c"
+QROLE, CROLE = f"t060v_q{_SFX}", f"t060v_c{_SFX}"
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +118,7 @@ ERP = ["create schema erp", "create table erp.agents(agt_id text, nm text, regio
 def test_alter_database_search_path(tmp_path, tag, setting, unq):
     extra = ERP + ['create schema "ERP"', 'create table "ERP".agents(agt_id text, nm text, region text)',
                    "insert into \"ERP\".agents values ('E2','UPPER_SECRET','N')"]
-    name = f"t060v_sp{tag}"
+    name = f"t060v_sp{_SFX}{tag}"
     url = _db(name, extra)
     _admin(f"ALTER DATABASE {name} SET search_path = {setting}")
     s = _package(tmp_path / "sem", url, "postgresql", PG_NAMES)
@@ -136,7 +139,7 @@ def test_alter_database_search_path(tmp_path, tag, setting, unq):
     "SET search_path = erp; SELECT nm FROM agents",
 ])
 def test_search_path_cannot_be_changed_in_query(tmp_path, sql):
-    url = _db("t060v_setc", ERP)
+    url = _db(f"t060v_setc{_SFX}", ERP)
     s = _package(tmp_path / "sem", url, "postgresql", PG_NAMES)
     r = _q(s, sql)
     assert "error" in r and "ERP_SECRET" not in str(r), r
@@ -145,14 +148,14 @@ def test_search_path_cannot_be_changed_in_query(tmp_path, sql):
 
 def test_pg_second_source_other_role_same_db(tmp_path):
     """不同帳號（非 superuser 角色）連同一個庫：合併，被保險人.nm 從第二個 Source 也遮。"""
-    url = _db("t060v_role")
+    url = _db(f"t060v_role{_SFX}")
     _admin(f"DROP ROLE IF EXISTS {QROLE}", f"CREATE ROLE {QROLE} LOGIN PASSWORD 'x'")
     with _psycopg().connect(url, autocommit=True) as con:
         con.execute(f"grant select on all tables in schema public to {QROLE}")
     root = tmp_path / "sem"
     _package(root, url, "postgresql", PG_NAMES)
     write(root, "p/sources/db2.yaml", {"name": "db2", "type": "database", "dialect": "postgresql", "url_env": "T60V_U2",
-                                       "dev_url": f"postgresql+psycopg://{QROLE}:x@127.0.0.1:5432/t060v_role"
+                                       "dev_url": f"postgresql+psycopg://{QROLE}:x@127.0.0.1:5432/t060v_role{_SFX}"
                                                   "?sslmode=disable&connect_timeout=5", **OK})
     write(root, "p/tables/ins2.yaml", {"name": "被保險人2", "source": "db2", "physical": "insureds", "grain": "一位",
                                        "keys": ["ins_id"], **OK})
@@ -161,7 +164,7 @@ def test_pg_second_source_other_role_same_db(tmp_path):
     for sql in ("SELECT nm FROM insureds", "SELECT * FROM insureds", "SELECT nm FROM PUBLIC.insureds"):
         assert "Wang" not in str(_q(s, sql, "db2")), sql
     assert "Wang" not in str(Governance(root, "p", user="alice").profile("db2", "insureds"))
-    _admin("DROP DATABASE IF EXISTS t060v_role WITH (FORCE)", f"DROP ROLE IF EXISTS {QROLE}")   # T-061：T60V-1 要重建同名角色
+    _admin(f"DROP DATABASE IF EXISTS t060v_role{_SFX} WITH (FORCE)", f"DROP ROLE IF EXISTS {QROLE}")   # T-061：T60V-1 要重建同名角色
 
 
 # =============================================================== 通過：URL 正規化（應合併的寫法）
@@ -291,15 +294,15 @@ def test_insurance_second_source_same_file(tmp_path, monkeypatch, ins):
 # =============================================================== T60V-1：compute 連線的 search_path 沒進 field_mask
 
 def test_t60v_1_compute_role_search_path_dimension(tmp_path, monkeypatch):
-    url = _db("t060v_cmp", ERP + ["insert into erp.agents values ('A1','ERP_SECRET_A1','N')"])
+    url = _db(f"t060v_cmp{_SFX}", ERP + ["insert into erp.agents values ('A1','ERP_SECRET_A1','N')"])
     _admin(f"DROP ROLE IF EXISTS {QROLE}", f"CREATE ROLE {QROLE} LOGIN PASSWORD 'x'",
            f"DROP ROLE IF EXISTS {CROLE}", f"CREATE ROLE {CROLE} LOGIN PASSWORD 'x'",
-           f"ALTER ROLE {CROLE} IN DATABASE t060v_cmp SET search_path = erp, public")
+           f"ALTER ROLE {CROLE} IN DATABASE t060v_cmp{_SFX} SET search_path = erp, public")
     with _psycopg().connect(url, autocommit=True) as con:
         for r in (QROLE, CROLE):
             con.execute(f"grant usage on schema erp, public to {r}")
             con.execute(f"grant select on all tables in schema erp, public to {r}")
-    qurl, curl = (f"postgresql://{r}:x@localhost/t060v_cmp" for r in (QROLE, CROLE))
+    qurl, curl = (f"postgresql://{r}:x@localhost/t060v_cmp{_SFX}" for r in (QROLE, CROLE))
     root = tmp_path / "sem"
     _package(root, qurl, "postgresql", PG_NAMES)
     write(root, "p/sources/db.yaml", {"name": "db", "type": "database", "dialect": "postgresql", "url_env": "T046_URL",
@@ -367,11 +370,11 @@ def _variant_url(tmp_path, monkeypatch, how):
             os.link(path, tmp_path / "hard.db")
             return url, "sqlite", f"sqlite:///{tmp_path / 'hard.db'}"
         return url, "sqlite", "sqlite:///" + str(path.parent / "%70.db")        # SQLite URI 會把 %70 解成 p
-    url = _db("t060v_svc")
-    (tmp_path / "pg_service.conf").write_text("[t060v_svc]\nhost=localhost\nport=5432\ndbname=t060v_svc\n"
+    url = _db(f"t060v_svc{_SFX}")
+    (tmp_path / "pg_service.conf").write_text(f"[t060v_svc{_SFX}]\nhost=localhost\nport=5432\ndbname=t060v_svc{_SFX}\n"
                                               "user=dev\npassword=dev\n")
     monkeypatch.setenv("PGSERVICEFILE", str(tmp_path / "pg_service.conf"))
-    return url, "postgresql", "postgresql+psycopg://?service=t060v_svc"
+    return url, "postgresql", f"postgresql+psycopg://?service=t060v_svc{_SFX}"
 
 
 @pytest.mark.parametrize("how", ["hardlink", "percent", "pg_service"])
