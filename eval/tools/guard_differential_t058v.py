@@ -270,12 +270,14 @@ def run(new: str, old: str, outdir: str, seed: int, n: int, nproc: int) -> None:
     os.makedirs(outdir, exist_ok=True)
     chunk = 2_000
     jobs = [(tag, src, s, min(s + chunk, n)) for s in range(0, n, chunk) for tag, src in (("new", new), ("old", old))]
+    if os.environ.get("T058V_REVERSE"):       # 第二個行程從尾端做（兩個同時跑時加速；已存在的檔案一律略過）
+        jobs.reverse()
     running: list = []
     while jobs or running:
         while jobs and len(running) < nproc:
             tag, src, s, e = jobs.pop(0)
             out = os.path.join(outdir, f"{tag}_{seed}_{s}.jsonl")
-            if os.path.exists(out) and sum(1 for _ in open(out)) == e - s:
+            if os.path.exists(out) and (os.environ.get("T058V_REVERSE") or sum(1 for _ in open(out)) == e - s):
                 continue
             p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "worker", src, str(seed), str(s), str(e), out])
             running.append(p)
