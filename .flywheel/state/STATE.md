@@ -2,7 +2,7 @@
 
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
-- 專案：通用語意層 MCP server（D-005）；最後更新 2026-12-06 02:10（T-038 合併、fly check 綠；換 session 交接）（lead，/goal 自主推進，D-026）
+- 專案：通用語意層 MCP server（D-005）；最後更新 2026-12-06 02:15（新 session 接手；T-039、T-041 派工）（lead，/goal 自主推進，D-026）
 - 本輪目標（/goal）：可上線＋完整驗收；用不同種類 mock 從頭到尾驗收，證明不綁應用類型
 - 對應假設：H-002、H-003、H-004
 - 結論：**有條件上線**（試營運可；正式上線 4 個條件，含用真 MySQL 跑一次 guard 差分）→ `eval/runs/2026-12-05-acceptance-report.md`
@@ -21,8 +21,10 @@
 | 任務 | 狀態 | 下一個動作 |
 | --- | --- | --- |
 | T-024～T-037 | 全部已合併；每張都有獨立驗收（eval/runs/*-t0NN-verify.md） | — |
-| T-038 guard 效能 | 已合併；fly check 連兩次綠（7661 passed） | 讀 eval/runs/2026-12-06-t038-verify.md；若不存在，重新派獨立驗收（輸入見任務單） |
-| T37V-1（低） | 未開卡 | 開 T-039：讀法不明時，系統 schema 加點號後接非 ASCII 名稱就拒絕（見 2026-12-06-t037-verify.md） |
+| T-038 guard 效能 | 驗收 PASS WITH ISSUES（T38V-1 高：併發時 GC 不恢復） | → T-041 |
+| T-039（T37V-1 低） | 實作 agent 進行中（新 session） | 合併 → 差分 → 獨立驗收 |
+| T-041（T38V-1/2） | 實作 agent 進行中（新 session） | 合併 → gcload RSS → 獨立驗收 |
+| T-040 第五領域產險 | 舊 session 負責 | — |
 | 學習循環 | ERP 兩輪、診所一輪完成 | 下一輪：診所 HIS 月份民國格式（C22） |
 
 做法循環（T-024 起每張都一樣）：開卡 → worktree 實作 agent → lead 合併、記 D-0NN 與 LEDGER → fly check → 新 agent 獨立驗收 → 新問題開下一張卡。guard 改動一律用 eval/tools/guard_differential_t037.py 對前一版差分。
