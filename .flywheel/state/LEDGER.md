@@ -90,3 +90,4 @@
 | 2026-12-06 | T-058（解析步數上限） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | d9e0eb3；11,520 例掃描 0 不合格；差分 22 萬例只有預期類；資產：tests/test_t058.py 86 例、eval/tools/t058/ |
 | 2026-12-06 | T-062（不給單一建議、凍結修正） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 146c488；fly check load 1.2–2.6 綠（10,425 passed）；資產：tests/test_t062.py 57 例 |
 | 2026-12-06 | T-061 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 26d76ba；PASS WITH ISSUES（預設可上線）；fly check 綠 10,741 passed |
+| 2026-12-06 | 15 個存量宣告獨立複核 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | cbb2b76；15/15 同意；找到 ar_balance 口徑錯誤 |
