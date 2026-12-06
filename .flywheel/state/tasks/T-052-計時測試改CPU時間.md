@@ -38,3 +38,5 @@ CPU 時間是 wall 的約一半（wall 被搶 CPU 灌水），未放寬門檻；
 fly check：8760 passed、1 failed（test_t042::test_sql0_median_under_half_second[mysql-]：thread_time 讀數 [0.239, 0.535, 0.511]，中位 0.511>0.5）。當時 load 約 16／4 核（還加上整套測試並行的 busy-loop 之外的其他 agent）；同一測試在 load 約 9 重跑 2 passed。thread_time 在超高負載下仍會因超執行緒／快取爭用而讀高，不是完全免疫；t042 的 0.5s 門檻（實際 CPU 約 0.23s）在極端負載下仍可能偶爾跳。若要再穩，需放寬門檻或改 min 取樣，屬規格變更，留給 lead 決定。
 
 ## 驗收
+
+（獨立驗收，2026-12-06，eval/runs/2026-12-06-t050-t052-t054-verify.md）PASS；fly check 在 load<6 連兩次綠（9,572 passed）。低等級問題 T50V-1／T50V-2／T54V-1 → T-057
