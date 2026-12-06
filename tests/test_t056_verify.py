@@ -79,8 +79,6 @@ def test_hidden_self_join_current_silent_event(tmp_path, dev, name, sql):
     assert _q3(s).get("rows") == [[5]] and snapshot_cross_warnings(s) == []
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1：time_field 的表自我 JOIN 但其中一份經子查詢／CTE 包住，"
-                                       "不確定判斷只數同一層的實體表 → 建議確定 event，照建議宣告算出 5（應為 2）")
 @pytest.mark.parametrize("name,sql", SELF, ids=[c[0] for c in SELF])
 def test_hidden_self_join_not_silently_wrong(tmp_path, dev, name, sql):
     n = iter(range(10))
@@ -110,8 +108,6 @@ def test_setop_snapshots_declared_last_hand_answer(tmp_path, dev, name, sql):
     assert _q3(_store(tmp_path, sql, snapshot_mode="last")).get("rows") == [[2]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-2：頂層 UNION 的分支一律當「平行事件表」→ 未宣告的快照表（T48V-5 類）"
-                                       "放進 UNION 就變成確定的 event，照建議宣告算出 5（應為 2）")
 @pytest.mark.parametrize("name,sql", SETOP, ids=[c[0] for c in SETOP])
 def test_setop_snapshots_not_silently_wrong(tmp_path, dev, name, sql):
     n = iter(range(10))
@@ -132,8 +128,6 @@ def test_composite_event_no_as_of_declared_event_hand_answer(tmp_path, dev):
     assert _q3(_store(tmp_path, ENDO_SQL, extra=[ENDO], snapshot_mode="event")).get("rows") == [[3]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-3：複合主鍵含日期欄的「不確定」只在 sql 用 :as_of 時才標；"
-                                       "沒有 :as_of 的事件表（批改）建議確定 last，照建議宣告算出 1（應為 3）")
 def test_composite_event_no_as_of_not_silently_wrong(tmp_path, dev):
     n = iter(range(10))
     _not_silently_wrong(lambda **kw: _store(tmp_path / str(next(n)), ENDO_SQL, extra=[ENDO], **kw), 3)
@@ -190,7 +184,6 @@ def test_ascii_declared_hand_answer(tmp_path, dev, name, sql, good, want):
     assert Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3").get("rows") == [[want]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1／2／3 英文識別字：同樣的結構建議確定但錯")
 @pytest.mark.parametrize("name,sql,good,want", ASCII, ids=[c[0] for c in ASCII])
 def test_ascii_not_silently_wrong(tmp_path, dev, name, sql, good, want):
     url = _db(tmp_path / "a.db", ASCII_DB)
@@ -251,7 +244,6 @@ def test_pg_declared_last_hand_answer(tmp_path, dev, monkeypatch, pg_url, name, 
     assert Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3").get("rows") == [[2]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1／2 PG：LATERAL／CTE 自我 JOIN、快照表 UNION 建議確定 event，照建議宣告算出 5")
 @pytest.mark.parametrize("name,sql,ascii_", PG, ids=[c[0] for c in PG])
 def test_pg_not_silently_wrong(tmp_path, dev, monkeypatch, pg_url, name, sql, ascii_):
     monkeypatch.setenv("SEMANTIC_ALLOW_SUPERUSER", "1")

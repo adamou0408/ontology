@@ -130,12 +130,11 @@ def suggestion_tip(name: str | None, why: str) -> str:
 
 
 def _cross_text(full: str, declared: str, d: dict) -> str:
-    """宣告與推斷值不同時的交叉警告（推斷不出來時不警告；不確定時照比，並註明）。"""
-    name = d.get("inferred")
-    if not name or name == declared:
+    """宣告與推斷值不同時的交叉警告：只在建議確定（白名單，D-117）時比對；推斷不出來、不確定都不警告。"""
+    name = d.get("mode")
+    if not name or name == declared or d.get("uncertain"):
         return ""
-    unsure = f"（推斷不確定：{'；'.join(d['reasons'])}）" if d.get("uncertain") else ""
-    return (f"存量算法交叉檢查：{full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}{unsure}；"
+    return (f"存量算法交叉檢查：{full} 宣告 snapshot_mode: {declared}，但依 sql 推斷看起來像 {name}；"
             "以宣告為準，請確認宣告沒寫錯")
 
 
@@ -209,6 +208,9 @@ class _Target:
     union: bool = False   # 頂層是 UNION（平行事件表的同名欄規則只在這裡可靠）
     # 推斷途中碰到「已知不可靠」的結構（T48V-1～6）：只收集、不改推斷結果；建議據此標「不確定」（T-056）
     notes: list = field(default_factory=list, compare=False, hash=False)
+    # 時間欄追到的源頭種類（T-059 白名單用）：tf＝time_field 的實體欄、gen＝常數／函式表／VALUES、
+    # snap＝依複合主鍵推成快照日的欄、other＝別的實體表或別的實體欄、unknown＝追不到
+    leaves: set = field(default_factory=set, compare=False, hash=False)
 
 
 def _sources(sel: exp.Select) -> dict[str, object]:
@@ -285,6 +287,7 @@ def _at(q: exp.Expression, idx: int, tf: _Target, seen: frozenset) -> bool | Non
 def _expr_from(e: exp.Expression, sel: exp.Select, tf: _Target, seen: frozenset) -> bool | None:
     cols = [c for c in e.find_all(exp.Column) if not isinstance(c.this, exp.Star)]
     if not cols:
+        tf.leaves.add("gen")
         return False          # 常數、函式產生的日期（generate_series 等）：不是實體欄
     res = [_column_from(c, sel, tf, seen) for c in cols]
     if True in res and any(r is not True for r in res):   # T48V-4：事件日與非事件日混在同一個運算式
@@ -298,9 +301,11 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
     if c.table:
         t = c.table.lower()
         if t not in srcs:
+            tf.leaves.add("unknown")
             return None             # 外層查詢的欄位（相關子查詢）等：來源追不到
         targets = [srcs[t]]
     elif not srcs:
+        tf.leaves.add("unknown")
         return None
     elif len(srcs) == 1:
         targets = list(srcs.values())
@@ -311,6 +316,7 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
         if hits:
             targets = hits
         elif any(v is _UNKNOWN for v in srcs.values()) or len(derived) == len(srcs):
+            tf.leaves.add("unknown")
             return None
         else:
             phys = {v.key for v in srcs.values() if isinstance(v, _Phys)}
@@ -327,13 +333,17 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
             if v.key == tf.key and name == tf.col:
                 if sum(1 for x in srcs.values() if isinstance(x, _Phys) and x.key == tf.key) > 1:   # T48V-6
                     tf.notes.append("time_field 的表在同一層自我 JOIN（其中一份可能是當快照日用）")
+                tf.leaves.add("tf")
                 out.append(True)
             elif (v.key, name) in tf.snaps:
                 tf.notes.append(f"snaps:{v.key}.{name}")   # 依複合主鍵推成快照日（T48V-3：事件表也可能這樣設主鍵）
+                tf.leaves.add("snap")
                 out.append(False)
             elif name != tf.col:
+                tf.leaves.add("other")
                 out.append(None)
             else:
+                tf.leaves.add("other")
                 hit = None if _reads_table(sel, tf.key) else True
                 if hit and (seen or not tf.union):   # T48V-1、T48V-5：別的實體表的同名欄（日曆表、快照表）
                     tf.notes.append(f"時間欄取自別的實體表 {v.key} 的同名欄 {name}"
@@ -341,6 +351,7 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
                                     "，可能是日曆表或快照表，不一定是事件日")
                 out.append(hit)
         elif v is _UNKNOWN:
+            tf.leaves.add("gen")
             out.append(False)        # 函式表、VALUES 產生的值（例如 generate_series 的月底）
         else:
             q, qcols = v
@@ -348,6 +359,8 @@ def _column_from(c: exp.Column, sel: exp.Select, tf: _Target, seen: frozenset) -
                 out.append(False)    # 遞迴 CTE 引用自己：不帶來新的來源
             else:
                 out.append(_derived_from(q, c.name, tf, seen | {id(q)}, qcols))
+    if None in out:
+        tf.leaves.add("unknown")
     return _merge(out)
 
 
@@ -740,7 +753,7 @@ class Computer:
         return mode
 
     def _cross_check(self, mi: MetricInfo, declared: str) -> str:
-        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。推斷不確定時仍比對，並註明不確定。"""
+        """宣告與推斷不同時的警告文字（不改數字；推斷不出來時不警告）。只在建議確定時比對（D-117）。"""
         return _cross_text(mi.full, declared, self.snapshot_suggestion(mi))
 
     def suggest_snapshot_mode(self, mi: MetricInfo) -> tuple[str | None, str]:
@@ -750,31 +763,50 @@ class Computer:
         return (d["mode"], "") if d["mode"] else (None, d["why"])
 
     def snapshot_suggestion(self, mi: MetricInfo) -> dict:
-        """建議的完整內容：mode（確定時才有）、inferred（推斷值，不論確不確定）、uncertain、reasons、options、why。"""
+        """建議的完整內容：mode（確定時才有）、inferred（推斷值，不論確不確定）、uncertain、reasons、options、why。
+        白名單（D-117、T-059）：只有已證明可靠的寫法給確定建議，其他一律「不確定」並列出三種模式的意思：
+        1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 sql（含 CTE、子查詢、LATERAL、UNION 分支）只出現一次
+           → 依 :as_of 有無給 as_of／event（表是複合主鍵、主鍵含這個日期欄時不算，見 3）
+        2. 時間欄完全不是實體欄（常數、generate_series 等函式表、VALUES）→ last
+        3. 宣告了 snapshot_field 的實體快照表（複合主鍵含這個日期欄，T-022），而且那張表只出現一次（其餘同 1）→ last；
+           沒宣告 snapshot_field 的複合主鍵表不確定（也可能是把事件日放進主鍵的事件表，T56V-3）。
+           snapshot_field 宣告在單欄主鍵的表上不算快照表，照規則 1 推斷，交叉檢查會提醒（T53V-2）
+        判斷只看語法樹結構（源頭種類、實體表出現次數），不看識別字文字。"""
         try:
-            internal, notes = self._infer_snapshot_detail(mi)
+            internal, notes, misses = self._infer_snapshot_full(mi)
         except ComputeError as e:
             return {"mode": None, "inferred": None, "uncertain": False, "reasons": [], "options": {}, "why": str(e)}
         name = {v: k for k, v in SNAPSHOT_MODES.items()}[internal]
-        if not notes:
+        if not misses:
             return {"mode": name, "inferred": name, "uncertain": False, "reasons": [], "options": {}, "why": ""}
+        reasons = list(dict.fromkeys(misses + notes))
         options = dict(SNAPSHOT_MODE_MEANINGS)
-        why = (f"{UNCERTAIN}（{'；'.join(notes)}）。依 sql 的推斷是 {name}，但這類寫法已知常推錯，不能直接照用；"
-               "可能的模式：" + "；".join(f"{k}＝{v}" for k, v in options.items())
-               + "。請依指標的實際語意選一個宣告（可以分別宣告後 compute，比對期末數字與手算是否相符）")
-        return {"mode": None, "inferred": name, "uncertain": True, "reasons": notes, "options": options, "why": why}
+        why = (f"{UNCERTAIN}（{'；'.join(reasons)}）。依 sql 的推斷是 {name}，但這個寫法不在已證明可靠的範圍"
+               "（時間欄只取自 time_field 的表且那張表在 sql 只出現一次；或時間欄是常數、generate_series、VALUES；"
+               "或宣告了 snapshot_field 的快照表只出現一次），不能直接照用；可能的模式："
+               + "；".join(f"{k}＝{v}" for k, v in options.items())
+               + "。自我 JOIN 若只是取別的欄位（例如前約）、或 UNION 的是平行的事件表，多半是 as_of／event；"
+               "時間欄是日曆、月底或快照表的日期則是 last。請依指標的實際語意選一個宣告"
+               "（可以分別宣告後 compute，比對期末數字與手算是否相符）")
+        return {"mode": None, "inferred": name, "uncertain": True, "reasons": reasons, "options": options, "why": why}
 
     def _infer_snapshot_mode(self, mi: MetricInfo) -> str:
-        return self._infer_snapshot_detail(mi)[0]
+        return self._infer_snapshot_full(mi)[0]
 
     def _infer_snapshot_detail(self, mi: MetricInfo) -> tuple[str, list[str]]:
-        """回傳（內部算法名稱, 不確定的原因）。原因非空＝sql 有已知會推錯的結構（T48V-1～6），推斷只能當參考（T-056）。
+        """回傳（內部算法名稱, 不確定的原因）；原因非空＝不在白名單（D-117）。"""
+        internal, notes, misses = self._infer_snapshot_full(mi)
+        return internal, list(dict.fromkeys(misses + notes))
+
+    def _infer_snapshot_full(self, mi: MetricInfo) -> tuple[str, list[str], list[str]]:
+        """回傳（內部算法名稱, 已知不可靠結構的註記, 不在白名單的原因）。第三項是空的才是確定的建議（D-117、T-059）。
         沿輸出的時間欄往回追（頂層 UNION 的每個分支、子查詢、CTE（依範圍）、改名都追）：
         由 time_field 的實體欄算出＝事件日（有 :as_of → end，沒有 → event）；確定不是實體欄＝快照日（last）；
         推斷不到（各分支不一致、解析不了、欄位來源不明、時間欄來自 time_field 以外的實體表或實體欄）→ ComputeError。
-        已知會推錯的寫法見 eval/runs/2026-12-06-t048-verify.md（T48V-1～6），所以只當建議（D-104）。"""
+        推斷本身只當參考：已知會推錯的寫法見 eval/runs/2026-12-06-t048-verify.md、t056-verify.md，
+        所以確定與否不靠列舉會錯的形狀，而是只認白名單（見 snapshot_suggestion）。"""
         if not mi.time_col:
-            return "last", []
+            return "last", [], []
         tf = self._res(mi.obj.time_field, mi.full) if mi.obj.time_field else None
         phys = (self._obj(tf).column or "").lower() if tf else ""
         t = self._res(self._obj(tf).table, tf) if tf else None
@@ -805,14 +837,42 @@ class Computer:
         if not event:
             if as_of and any(n.startswith("snaps:") for n in target.notes):
                 notes.append(composite)
-            return "last", list(dict.fromkeys(notes))
-        # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
-        # → 當成快照日（T-022 T21V-2）；單欄主鍵（一天一列）不推論
-        if len(keys) > 1 and phys in keys:
+            internal = "last"
+        elif len(keys) > 1 and phys in keys:
+            # 實體快照表沒宣告 snapshot_field：time_field 的實體欄是「複合」主鍵的一部分（每個日期 × 對象一列）
+            # → 推成快照日（T-022 T21V-2）；單欄主鍵（一天一列）不推論
             if as_of:
                 notes.append(composite)
-            return "last", list(dict.fromkeys(notes))
-        return ("end" if as_of else "event"), list(dict.fromkeys(notes))
+            internal = "last"
+        else:
+            internal = "end" if as_of else "event"
+        return internal, list(dict.fromkeys(notes)), self._whitelist_misses(mi, tree, target, tkey, keys, notes)
+
+    def _whitelist_misses(self, mi: MetricInfo, tree: exp.Expression, target: _Target, tkey: str,
+                          keys: set, notes: list[str]) -> list[str]:
+        """不在白名單（D-117）的原因；空＝確定。只看語法樹結構：時間欄源頭的種類、time_field 實體表出現的次數。"""
+        leaves = target.leaves
+        if not target.col:
+            return ["指標沒有可追的 time_field，看不出時間欄是事件日還是快照日"]
+        if leaves and leaves <= {"gen"}:
+            return []                                    # 規則 2：常數、generate_series、VALUES → last
+        out = []
+        if leaves != {"tf"}:
+            kinds = {"snap": "依複合主鍵推成快照日的欄", "other": "別的實體表或別的實體欄", "unknown": "追不到來源的欄",
+                     "gen": "常數或函式產生的值"}
+            mix = "、".join(kinds[k] for k in ("other", "snap", "unknown", "gen") if k in leaves)
+            out.append(f"時間欄不是只取自 time_field 的表 {tkey}（還來自{mix}）")
+        n = sum(1 for x in tree.find_all(exp.Table)
+                if isinstance(x.this, exp.Identifier) and physical_key(x.name) == tkey and _cte_for(x) is None)
+        if n != 1:
+            out.append(f"time_field 的表 {tkey} 在整段 sql 出現 {n} 次（自我 JOIN、子查詢、CTE、LATERAL、UNION 分支、"
+                       "EXISTS 都算），其中一份可能是當快照日用")
+        if notes and not out:
+            out.append("sql 有已知會推錯的結構")
+        if not out and len(keys) > 1 and target.col in keys and not mi.obj.snapshot_field:
+            out.append("時間欄所在的表是複合主鍵、主鍵含這個日期欄，但指標沒宣告 snapshot_field：可能是快照表"
+                       "（每個日期×對象一列），也可能是把事件日放進主鍵的事件表")
+        return out
 
     @staticmethod
     def _check_per_period(m: MetricInfo, period, dims: list[Dim], label: str = "period") -> None:
