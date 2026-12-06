@@ -58,6 +58,27 @@ flowchart LR
 
 確認內容後再說「提案」（`propose`；改既有草稿或已核可指標用 `update`，現行版本在核可前照常生效）。草稿不影響任何人，核可要由你以外的 steward 做，驗收題全過才生效。若回「沒有在語意包 X 提案（propose）的權限」，請 steward 在授權檔你的 `propose` 加上 X。
 
+### 4.1 要寫比率？用衍生指標，不用複製 SQL
+
+「總資產週轉率」「ROE」「總資產成長率」這類由已核可指標算出來的比率，用衍生指標（`derived`）：不寫 SQL，寫「用哪幾個指標、各取哪一期、公式」。例（E7，營業收入 ÷ 平均資產）：
+
+```yaml
+additivity: per_period       # 一律這個
+period_grain: year           # 年度比率寫 year；月度寫 month
+derived:
+  terms:
+    - {name: rev, metric: revenue}
+    - {name: ta, metric: total_assets}                              # 本期（當年 12 月底）
+    - {name: ta_prev, metric: total_assets, shift: {years: -1}}     # 前期（上年 12 月底）
+  formula: rev / ((ta + ta_prev) / 2)
+```
+
+- 營收這類流量，項取該桶位整段加總；資產、權益這類存量，取該桶位**期末**，`shift: {years: -1}` 取上一年期末。
+- ROE：`pti / ((eq + eq_prev) / 2)`；F13 成長率：`(ta - ta_prev) / ta_prev`。
+- 公式只能用項名、數字、`+ - * /`、括號；每個項都要用到。
+- 當年還沒結束、前期沒資料、分母為 0，結果是空值並說明原因。
+- 寫錯時 propose 的錯誤訊息會附格式範例；完整欄位與錯誤對照見 `docs/semantic-guide.md` 的「衍生指標」。`guide(topic="propose")` 也有同樣範例。
+
 ## 5. 常見問題
 
 **Q：我寫的 SQL 被拒絕了？** 看拒絕訊息：多半是用到系統表、寫入、過長或太複雜的寫法。改寫成單純的 SELECT，或拆小。

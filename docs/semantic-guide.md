@@ -275,6 +275,92 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
   period 跨多個桶位（或不給 period）時要依同粒度或更細的時間分組，否則 compute 拒絕；更粗的時間分組也拒絕。
   跨期的數字（例如季流失＝季初、季末直接比較）請另外寫指標。
 
+### 衍生指標（`derived`）：比率、本期對前期，不寫 SQL
+
+要寫「營業收入 ÷ 平均資產」「(本期 − 上年) ÷ 上年」這類由其他指標算出來的指標，用衍生指標：不寫 `sql`，改寫「用哪幾個已核可指標、各取哪一期、怎麼加減乘除」，伺服器依期間逐桶位組一段 SQL 算完。口徑改在被引用的基礎指標一處，用到它的比率一起跟著變。規格：`docs/specs/T-081-3-derived-metric.md`。
+
+**欄位**
+
+| 欄位 | 怎麼寫 |
+| --- | --- |
+| `additivity` | 一律 `per_period`（寫別的會被擋） |
+| `period_grain` | `month`、`quarter` 或 `year`；選「這個比率一個值代表多長的期間」：年度比率（ROE、週轉率）寫 `year`，月毛利率寫 `month` |
+| `derived.terms` | 1～8 項，每項 `{name, metric, shift?}`；`name` 小寫英文字母開頭、只用小寫英數字與底線、最多 31 字，不能用 value、rank、numerator、denominator、compare_value、diff、growth、day、month、quarter、year |
+| `derived.terms[].metric` | 已核可的指標（同一個 Source；不能是衍生指標或 `aggregate: ratio`） |
+| `derived.terms[].shift` | 取哪一期：`{years: -1}`＝上一年同桶位；`{months: -1}`＝上個月；`{quarters: -1}`＝上一季。只有一個鍵，值 -60～-1，單位不能比 `period_grain` 細（年度比率不能用 months）；不寫＝本期 |
+| `derived.formula` | 只用項名、數字、`+ - * /`、括號（≤ 300 字）；數字只寫十進位（`0.17`，不用 `1e3`）；每個項都要用到、不能用沒宣告的名稱 |
+| `sql`、`time_field`、`outputs`、`value_column`、`aggregate`、`snapshot_mode`、`snapshot_field` | 不寫 |
+
+**每一項取哪一期**（和單獨 `compute` 那個指標完全一致）
+
+| 項的指標種類 | 取值 |
+| --- | --- |
+| 可加（`additive`，例如營收） | 位移後桶位整段加總：`period_grain: year`、桶位 2025 → 2025-01-01～12-31 |
+| 存量（`snapshot`，例如資產總額、權益） | 位移後桶位的**期末**（依該指標宣告的 `snapshot_mode`）：2025 → 2025-12-31；`shift: {years: -1}` → 2024-12-31。月度比率 2026-10 的 `{years: -1}` → 2025-10 月底 |
+| 逐期（`per_period`） | 該指標的 `period_grain` 必須等於衍生指標的 `period_grain` |
+
+- 桶位還沒結束（含今天）的年度比率值是空值，`incomplete` 會說明（只算完整期間）；桶位整段在今天之後不計算。前期沒有資料、分母為 0 也是空值，並說明哪一項、哪一期缺，不會用 0 代替。
+- 除法一律是小數除法（整數項不會截斷）。
+- 問法：`compute(metric=jcic_e7d, period="2025")`；跨桶位要 `group_by: ["year"]`；`ratio_to`、`compare` 不支援（用 period 範圍＋依 year 分組比較各期）。分組與篩選的維度要每個項都到得了；`list_dimensions(衍生指標)` 只列各項共通的維度。
+
+**範例（finance 的基礎指標 `revenue`、`total_assets`、`total_equity`、`pretax_income` 已核可；以下新增衍生版，不改既有 `jcic_e7` 等物件）**
+
+E7 總資產週轉率＝營業收入 ÷ ((本期資產 + 前期資產) ÷ 2)：
+```yaml
+id: jcic_e7d
+name: 總資產週轉率（E7）
+source: fin_gl
+definition: 聯徵 58 項 E7：營業收入／【(本期資產總額＋前期資產總額)/2】。年度比率，本期＝當年 12 月底，前期＝上年 12 月底。
+not_: [平均數直接用期末數代替]
+additivity: per_period
+period_grain: year
+derived:
+  terms:
+    - {name: rev, metric: revenue}
+    - {name: ta, metric: total_assets}
+    - {name: ta_prev, metric: total_assets, shift: {years: -1}}
+  formula: rev / ((ta + ta_prev) / 2)
+```
+
+ROE（P6，稅前）：
+```yaml
+derived:
+  terms:
+    - {name: pti, metric: pretax_income}
+    - {name: eq, metric: total_equity}
+    - {name: eq_prev, metric: total_equity, shift: {years: -1}}
+  formula: pti / ((eq + eq_prev) / 2)
+```
+
+F13 總資產成長率（本期對前期；含常數、括號的公式也一樣寫）：
+```yaml
+derived:
+  terms:
+    - {name: ta, metric: total_assets}
+    - {name: ta_prev, metric: total_assets, shift: {years: -1}}
+  formula: (ta - ta_prev) / ta_prev
+```
+含常數：`formula: (pti_after_tax + fin_cost * (1 - 0.17)) / ((ta + ta_prev) / 2)`。
+
+**常見錯誤訊息對照**
+
+| 訊息（片段） | 原因與改法 |
+| --- | --- |
+| `additivity 要寫 per_period` | 衍生指標一律逐桶位；改成 `per_period` |
+| `period_grain 只能是 month、quarter、year` | 沒寫或寫了別的粒度；年度比率寫 `year` |
+| `不能寫 sql、…` | 衍生指標由伺服器組 SQL；刪掉那些欄位 |
+| `shift 只能有一個鍵` ／ `shift 單位 … 比 period_grain 細` | 只寫 `years`、`quarters` 或 `months` 其中一個；年度比率用 `{years: -1}`，不是 `{months: -12}` |
+| `項名「…」不合規則` ／ `是保留字` | 項名用小寫英文字母開頭的英數底線；避開 value、year 等保留字 |
+| `公式用了未宣告的名稱 x` ／ `項 x 有宣告但公式沒用到` | `terms` 與 `formula` 的名稱要一一對應 |
+| `公式第 N 個字「…」不認得` ／ `用了科學記號` ／ `括號沒有對應` | 公式只能用項名、十進位數字、`+ - * /` 與括號 |
+| `衍生指標不能再引用衍生指標` ／ `指到 aggregate: ratio` | 項要指到一般指標；改用它的分子、分母指標當項 |
+| `Source … 不同` | 第一版所有項要在同一個 Source；跨 Source 分兩步 compute 再相除 |
+| `還沒核可`（compute／approve 時） | 先核可每個項的指標，再核可衍生指標 |
+| `要給 period` ／ `period 跨了 N 個桶位 … 請在 group_by 加 "year"` | 衍生指標逐桶位算：給 period，跨年時 `group_by: ["year"]` |
+| `分組與篩選維度要每個項都到得了` | 某個項到不了那個維度；用 `list_dimensions(衍生指標)` 查共通的維度 |
+| `不支援 ratio_to、compare` | 改用 period 範圍＋依 year 分組比較各期 |
+
+
 - 時間欄不要先轉型或套函式；期間條件會用欄位原生格式比較（例如 `'YYYYMMDD'` 字串），索引才用得到。
   含時分秒的字串（語意型別 `format: 'YYYY-MM-DD hh:mm:ss'`）可以直接用：邊界只排到日（`>= '2026-11-01' AND < '2026-12-01'`），
   格式要以年、月、日依序開頭。資料庫原生的 timestamp 欄，語意型別寫 `base: date`、不寫 `format`（T-017）。

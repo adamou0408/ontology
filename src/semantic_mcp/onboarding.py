@@ -20,6 +20,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
+from .derived import FORMAT_EXAMPLE
+
 ORDER = ("start", "ask", "read_answer", "explore", "gaps", "propose", "approve")
 TITLES = {
     "start": "開始：你能做什麼、先問什麼",
@@ -388,6 +390,8 @@ def topic_body(topic: str, c: Caller, tools, pkgs: list[str], ex: list[dict], ap
             "try_asking": ["業務常問的「X」目前沒有指標；請把它寫成語意草稿：定義、SQL、同義詞，"
                            "附一題驗收題（問句、正確答案、常見的錯誤算法）。先給我看，不要提案。"],
             "you_will_see": "一份草稿（定義、SQL、同義詞、驗收題）；草稿不影響任何人，核可後才生效。",
+            "derived_metric_format": "要寫比率或「本期對前期」的指標（例如總資產週轉率）用衍生指標，不寫 SQL："
+                                     + FORMAT_EXAMPLE + "。完整說明見 docs/semantic-guide.md「衍生指標」。",
         }
     if topic == "approve":
         return {
