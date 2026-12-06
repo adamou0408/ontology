@@ -127,3 +127,4 @@
 | 2026-12-06 | T-074 作答③ haiku | mcp-answerer | full | haiku | 雲端 | M | 0 | 0 | 0 | 77/80；11.2 分、53 呼叫、24.8 萬 token |
 | 2026-12-06 | T-084 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS；資產：scratchpad/T-084-verifier/exp4.py |
 | 2026-12-06 | T-087 大整數長串 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 119f444；資產：tests/test_t087.py（219 例）、diff087.py、私有 MariaDB 驗證 |
+| 2026-12-06 | T-087 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；4.1 分、16 呼叫；資產：scratchpad/T-087-verifier/probe.py、rdiff.py、docprobe.py |
