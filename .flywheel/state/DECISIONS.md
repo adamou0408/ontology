@@ -118,3 +118,4 @@
 | D-111 | 2026-12-06 | B | T-054：serve 建好 server 後呼叫一次 deploy.freeze_startup_heap()（gc.collect＋gc.freeze），guard 仍不碰 GC；heap 49.5 萬物件時 guard 由 1.9 倍降到 0.86 倍。T47V-1 改為吞掉斷詞例外時整條 traceback 拿掉；T47V-2 走到進入時已在處理的例外就停。frozen_heap fixture 目前只套 t042 sql0，其他計時測試改用待驗收後決定 |
 | D-112 | 2026-12-06 | B | T-053 驗收 PASS WITH ISSUES → T-056。T53V-3：check CLI 對已核可存量指標未宣告報錯，Store 載入仍警告、草稿只警告。另記：T-053 遷移的核可人 expert／expert2 是 agent 代操作身分，上線前需真人複核 15 個存量宣告 |
 | D-113 | 2026-12-06 | B | T-056：推斷碰到已知不可靠結構時建議標「不確定」並列出可能模式；migrate 工具預設 dry-run、--apply 才寫、不確定跳過；snapshot_field 也交叉檢查；check 對已核可未宣告存量指標紅燈（D-112）。接受實作者改 test_t053_verify 一個期望（check_main==0→1），因該測試記錄的正是 D-112 要改的行為 |
+| D-114 | 2026-12-06 | B | T-055 第一個 commit（9cf1755，修 T49V-1～3，名稱層級 CTE 判斷也改用方言規則＝只會多遮）合併；第二個 commit（7ba412b，精確遮罩預設開啟，名稱層級既有測試明確設 SEMANTIC_MASK_PRECISE=0、期望不變）待獨立驗收通過才合併 |
