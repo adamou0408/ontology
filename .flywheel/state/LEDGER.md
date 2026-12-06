@@ -117,3 +117,4 @@
 | 2026-12-06 | T-074 領域專家 | domain-expert | full | strong | 雲端 | M | 0 | 0 | 0 | e4906ab；355 核可、expert.yaml 29 題 24/29；資產：examples/finance/eval/expert.yaml、runs/expert-log.md |
 | 2026-12-06 | T-074 MCP 作答＋計分 | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 75/80（b1 28/30 vs 基準 20/30）；資產：eval/runs/2026-12-06-finance-e2e.md |
 | 2026-12-06 | T-071 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-071-verifier/（真 server 實測、故障注入、孤兒檢查） |
+| 2026-12-06 | T-074 專家修正＋expert2 核可 | domain-expert ×2 | full | strong | 雲端 | M | 0 | 0 | 0 | a614223、823d8b3；修改 17/20、核可 18/18、expert.yaml 32/32 |
