@@ -1,0 +1,46 @@
+id: v13_net_sales_by_product_line_2025
+name: 2025 年營收依產品線
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:31:18+00:00'
+source: sales_db
+question: 2025 年營收依產品線各是多少？
+uses:
+- net_sales
+- unallocated_allowance_by_product_line
+- exclude_test_customers
+- usd_monthly_avg_rate
+gold: "WITH fx(mon, rate) AS (VALUES ('202401',30.9553), ('202402',31.3281), ('202403',31.3332),\
+  \ ('202404',31.383), ('202405',31.3221), ('202406',31.1909), ('202407',30.9658),\
+  \ ('202408',30.907), ('202409',30.9531), ('202410',30.9961), ('202411',30.7084),\
+  \ ('202412',30.4888), ('202501',30.1886), ('202502',29.6188), ('202503',29.6408),\
+  \ ('202504',29.6311), ('202505',29.6588), ('202506',29.7257), ('202507',29.9041),\
+  \ ('202508',29.922), ('202509',29.9177), ('202510',29.8368), ('202511',29.9458),\
+  \ ('202512',30.0512), ('202601',30.3183), ('202602',30.5544), ('202603',30.7296),\
+  \ ('202604',30.8714), ('202605',30.7535), ('202606',30.6493), ('202607',30.7834),\
+  \ ('202608',30.9236), ('202609',30.9635), ('202610',30.7442), ('202611',30.7377)),\n\
+  ns AS (\nSELECT h.發票日期 AS doc_date, h.客戶編號 AS customer_id, d.料號 AS item_no, o.業務員編號\
+  \ AS salesrep_id, '發票' AS doc_type,\n d.金額 * CASE WHEN h.幣別 = 'USD' THEN (SELECT\
+  \ rate FROM fx WHERE fx.mon = substr(h.發票日期,1,4) || substr(h.發票日期,6,2)) ELSE 1 END\
+  \ AS value\nFROM 發票明細 d JOIN 發票 h ON h.發票號碼 = d.發票號碼 JOIN 出貨單 s ON s.出貨單號 = h.出貨單號\
+  \ JOIN 訂單 o ON o.訂單號碼 = s.訂單號碼 JOIN 客戶 c ON c.客戶編號 = h.客戶編號\nWHERE COALESCE(c.統一編號,\
+  \ '') <> '00000000'\nUNION ALL\nSELECT m.折讓日期, m.客戶編號, m.料號, CASE WHEN m.類型 = '年度折讓'\
+  \ THEN NULL ELSE o.業務員編號 END, m.類型,\n -m.未稅金額 * CASE WHEN c.交易幣別 = 'USD' THEN (SELECT\
+  \ rate FROM fx WHERE fx.mon = substr(m.折讓日期,1,4) || substr(m.折讓日期,6,2)) ELSE 1 END\n\
+  FROM 折讓單 m JOIN 客戶 c ON c.客戶編號 = m.客戶編號 LEFT JOIN 發票 h ON h.發票號碼 = m.發票號碼 LEFT JOIN\
+  \ 出貨單 s ON s.出貨單號 = h.出貨單號 LEFT JOIN 訂單 o ON o.訂單號碼 = s.訂單號碼\nWHERE COALESCE(c.統一編號,\
+  \ '') <> '00000000'\n)\nSELECT p.產品線 AS product_line, SUM(ns.value) AS net_sales\n\
+  FROM ns LEFT JOIN 產品 p ON p.料號 = ns.item_no\nWHERE ns.doc_date >= '2025-01-01' AND\
+  \ ns.doc_date < '2026-01-01'\nGROUP BY p.產品線"
+naive: SELECT p.產品線, SUM(d.金額) FROM 發票明細 d JOIN 發票 h ON h.發票號碼 = d.發票號碼 JOIN 客戶 c
+  ON c.客戶編號 = h.客戶編號 JOIN 產品 p ON p.料號 = d.料號 WHERE c.統一編號 <> '00000000' AND h.發票日期
+  >= '2025-01-01' AND h.發票日期 < '2026-01-01' GROUP BY p.產品線
+expect: None / -9710480 / 伺服馬達 / 457952392 / 傳動齒輪 / 602677435 / 控制模組 / 414656039 /
+  精密軸承 / 440757958
+compute:
+  metric: net_sales
+  period: '2025'
+  group_by:
+  - prd_line
