@@ -1,0 +1,298 @@
+[
+ {
+  "id": "I01",
+  "answer": [
+   [
+    32460128
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\nSELECT ROUND(SUM(w)) FROM tx WHERE dt BETWEEN '2026-10-01' AND '2026-10-31'",
+  "note": "簽單保費=保單險種簽單保費(依保單簽單日)+批改保費(依批改簽單日)，乘本公司承保比例；排除建檔來源UAT測試與TEST業務員"
+ },
+ {
+  "id": "I02",
+  "answer": [
+   [
+    "車險",
+    114488866
+   ],
+   [
+    "住火",
+    14649663
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\n, ep AS (SELECT tx.*, w * MAX(0, julianday(MIN(exp,'2026-01-01')) - julianday(MAX(MAX(eff,pol_eff),'2025-01-01')))\n  / (julianday(exp)-julianday(MAX(eff,pol_eff))) AS ep25 FROM tx WHERE julianday(exp)>julianday(MAX(eff,pol_eff)))\nSELECT k.商品別, ROUND(SUM(ep25)) FROM ep JOIN 險種 k USING(險種代碼) GROUP BY 1 ORDER BY 1",
+  "note": "已賺=各筆保費(原簽單+批改，乘共保比例)按日數比例攤在[生效日,到期日)內，取落在2025年的部分；排除測試單"
+ },
+ {
+  "id": "I03",
+  "answer": [
+   [
+    "直營",
+    172467584
+   ],
+   [
+    "經代",
+    162331210
+   ],
+   [
+    "銀行保代",
+    91336850
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\nSELECT 通路, ROUND(SUM(w)) FROM tx WHERE dt BETWEEN '2026-01-01' AND '2026-11-30' GROUP BY 1 ORDER BY 2 DESC",
+  "note": "通路取業務員.通路；簽單保費口徑同I01"
+ },
+ {
+  "id": "I04",
+  "answer": [
+   [
+    142,
+    2333630
+   ]
+  ],
+  "sql": "SELECT COUNT(DISTINCT b.保單號碼), -SUM(b.批改保費) FROM 批改 b JOIN 保單 p USING(保單號碼) WHERE b.批改類別='退保' AND b.批改簽單日 BETWEEN '2026-10-01' AND '2026-10-31' AND p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'",
+  "note": "以退保批改的批改簽單日(辦理日)落在2026-10計；退費=退保批改保費絕對值(客戶實退100%，未乘共保比例)；排除測試單"
+ },
+ {
+  "id": "I05",
+  "answer": [
+   [
+    19824
+   ]
+  ],
+  "sql": "SELECT COUNT(*) FROM 保單 WHERE 建檔來源<>'UAT測試' AND 業務員代號 NOT LIKE 'TEST%' AND 生效日<='2026-11-30' AND 到期日>'2026-11-30' AND (退保日 IS NULL OR 退保日>'2026-11-30')",
+  "note": "生效日<=11/30<到期日且未於11/30前退保；排除測試單"
+ },
+ {
+  "id": "I06",
+  "answer": [
+   [
+    164576500
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\nSELECT ROUND(SUM(tx.w*r.自留比例/100.0)) FROM tx JOIN 再保合約 r ON r.險種代碼=tx.險種代碼 AND r.合約年度=CAST(substr(tx.pol_eff,1,4) AS INT) WHERE tx.險種代碼 IN ('CA11','CA12') AND dt BETWEEN '2026-01-01' AND '2026-11-30'",
+  "note": "CA11+CA12簽單保費(含批改，乘共保比例)×再保合約自留比例，合約年度取保單生效日年度"
+ },
+ {
+  "id": "I07",
+  "answer": [
+   [
+    "車體損失保險甲式",
+    175144190
+   ],
+   [
+    "車體損失保險乙式",
+    74604078
+   ],
+   [
+    "第三人責任保險",
+    63801799
+   ],
+   [
+    "汽車竊盜損失保險",
+    16002114
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\nSELECT k.險種名稱, ROUND(SUM(w)) FROM tx JOIN 險種 k USING(險種代碼) WHERE k.商品別='車險' AND k.強制險註記='N' AND dt BETWEEN '2026-01-01' AND '2026-11-30' GROUP BY 1 ORDER BY 2 DESC",
+  "note": "任意車險=車險且非強制險(CA11/CA12/CA21/CA31)；口徑同I01"
+ },
+ {
+  "id": "I08",
+  "answer": [
+   [
+    2840,
+    95.7
+   ]
+  ],
+  "sql": "SELECT COUNT(*), ROUND(100.0*SUM(EXISTS(SELECT 1 FROM 保單險種 pc WHERE pc.保單號碼=p.保單號碼 AND pc.險種代碼='EQ01'))/COUNT(*),1) FROM 保單 p WHERE 商品別='住火' AND 前保單號碼 IS NULL AND 簽單日 BETWEEN '2026-01-01' AND '2026-11-30' AND 建檔來源<>'UAT測試' AND 業務員代號 NOT LIKE 'TEST%'",
+  "note": "新保單=前保單號碼為空，依簽單日；含之後退保者；附加率=簽單時保單險種含EQ01的比例；排除測試單"
+ },
+ {
+  "id": "I09",
+  "answer": [
+   [
+    288
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT COUNT(*) FROM h WHERE rpt_dt BETWEEN '2026-10-01' AND '2026-10-31'",
+  "note": "依rpt_dt；排除tst_flg=Y與重複報案(dup_of_clm非空)；含撤案"
+ },
+ {
+  "id": "I10",
+  "answer": [
+   [
+    "車險",
+    74998100
+   ],
+   [
+    "住火",
+    4825800
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\n, os AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r JOIN h USING(clm_no) WHERE r.rsv_dt<='2026-10-31' ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC)\nSELECT CASE h.lob_cd WHEN 'MV' THEN '車險' ELSE '住火' END, SUM(os.rsv_amt) FROM h JOIN os USING(clm_no) GROUP BY 1 ORDER BY 1 DESC",
+  "note": "每案取10/31以前最後一筆clm_rsv_hist.rsv_amt(視為未決餘額)加總；排除測試與重複"
+ },
+ {
+  "id": "I11",
+  "answer": [
+   [
+    "CA01",
+    220
+   ],
+   [
+    "CA11",
+    434
+   ],
+   [
+    "CA12",
+    201
+   ],
+   [
+    "CA21",
+    241
+   ],
+   [
+    "CA31",
+    11
+   ],
+   [
+    "FR01",
+    73
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT cov_cd, COUNT(*) FROM h WHERE loss_dt BETWEEN '2025-01-01' AND '2025-12-31' AND clm_sts<>'WD' GROUP BY 1 ORDER BY 1",
+  "note": "依loss_dt在2025；排除測試、重複報案與撤案(WD)；EQ01為0件未列"
+ },
+ {
+  "id": "I12",
+  "answer": [
+   [
+    "車險",
+    139635300
+   ],
+   [
+    "住火",
+    32378900
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT CASE lob_cd WHEN 'MV' THEN '車險' ELSE '住火' END, SUM(a) FROM (\n SELECT h.lob_cd, p.pay_amt a FROM clm_pay p JOIN h USING(clm_no) WHERE p.pay_typ='LOS' AND p.pay_dt BETWEEN '2026-01-01' AND '2026-11-30'\n UNION ALL SELECT h.lob_cd, -r.rcv_amt FROM clm_rcv r JOIN h USING(clm_no) WHERE r.rcv_sts='RCV' AND r.rcv_dt BETWEEN '2026-01-01' AND '2026-11-30') t GROUP BY 1 ORDER BY 1 DESC",
+  "note": "2026/1-11 pay_typ=LOS賠款(不含EXP費用)減同期rcv_sts=RCV實收追償/殘值；排除測試與重複"
+ },
+ {
+  "id": "I13",
+  "answer": [
+   [
+    "代位追償",
+    10552500
+   ],
+   [
+    "殘值",
+    4295100
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT CASE rcv_typ WHEN 'SUB' THEN '代位追償' ELSE '殘值' END, SUM(rcv_amt) FROM clm_rcv r JOIN h USING(clm_no) WHERE rcv_sts='RCV' AND rcv_dt BETWEEN '2026-01-01' AND '2026-11-30' GROUP BY 1 ORDER BY 1",
+  "note": "僅rcv_sts=RCV，依rcv_dt；PND/CXL不計；排除測試與重複"
+ },
+ {
+  "id": "I14",
+  "answer": [
+   [
+    "車險",
+    77162000
+   ],
+   [
+    "住火",
+    5916800
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\n, os AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r JOIN h USING(clm_no) WHERE r.rsv_dt<='2026-11-30' ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC)\n, pd AS (SELECT clm_no, SUM(pay_amt) s FROM clm_pay WHERE pay_typ='LOS' AND pay_dt<='2026-11-30' GROUP BY 1),\nrc AS (SELECT clm_no, SUM(rcv_amt) s FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt<='2026-11-30' GROUP BY 1),\ninc AS (SELECT h.clm_no, h.lob_cd, h.cov_cd, COALESCE(pd.s,0)+COALESCE(os.rsv_amt,0)-COALESCE(rc.s,0) AS inc FROM h LEFT JOIN pd USING(clm_no) LEFT JOIN os USING(clm_no) LEFT JOIN rc USING(clm_no) WHERE h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31')\nSELECT CASE lob_cd WHEN 'MV' THEN '車險' ELSE '住火' END, SUM(inc) FROM inc GROUP BY 1 ORDER BY 1 DESC",
+  "note": "AY2025：截至11/30已付LOS+11/30未決準備-已實收追償殘值；不含EXP；排除測試與重複"
+ },
+ {
+  "id": "I15",
+  "answer": [
+   [
+    88.3
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT ROUND(AVG(cls_dt-rpt_dt),1) FROM h WHERE clm_sts='CL' AND cls_dt BETWEEN '2026-01-01' AND '2026-11-30'",
+  "note": "clm_sts=CL(含PAID、NIL，不含撤案WD)且cls_dt在2026/1-11，平均(cls_dt-rpt_dt)；排除測試與重複"
+ },
+ {
+  "id": "I16",
+  "answer": [
+   [
+    68.62
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\n, os AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r JOIN h USING(clm_no) WHERE r.rsv_dt<='2026-11-30' ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC)\n, pd AS (SELECT clm_no, SUM(pay_amt) s FROM clm_pay WHERE pay_typ='LOS' AND pay_dt<='2026-11-30' GROUP BY 1),\nrc AS (SELECT clm_no, SUM(rcv_amt) s FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt<='2026-11-30' GROUP BY 1),\ninc AS (SELECT h.clm_no, h.lob_cd, h.cov_cd, COALESCE(pd.s,0)+COALESCE(os.rsv_amt,0)-COALESCE(rc.s,0) AS inc FROM h LEFT JOIN pd USING(clm_no) LEFT JOIN os USING(clm_no) LEFT JOIN rc USING(clm_no) WHERE h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31')\nSELECT SUM(inc) FROM inc WHERE cov_cd IN ('CA11','CA12','CA21','CA31');\n-- 分母(SQLite):\nWITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\n, ep AS (SELECT tx.*, w * MAX(0, julianday(MIN(exp,'2026-01-01')) - julianday(MAX(MAX(eff,pol_eff),'2025-01-01')))\n  / (julianday(exp)-julianday(MAX(eff,pol_eff))) AS ep25 FROM tx WHERE julianday(exp)>julianday(MAX(eff,pol_eff)))\nSELECT SUM(ep25) FROM ep WHERE 險種代碼 IN ('CA11','CA12','CA21','CA31')",
+  "note": "分子=I14口徑CA11/12/21/31淨已發生70023800；分母=2025已賺保費(同I02口徑)102044002"
+ },
+ {
+  "id": "I17",
+  "answer": [
+   [
+    "直營",
+    1075
+   ],
+   [
+    "經代",
+    858
+   ],
+   [
+    "銀行保代",
+    481
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT pol_no FROM h WHERE lob_cd='MV' AND loss_dt BETWEEN '2026-01-01' AND '2026-11-30' AND clm_sts<>'WD';\n-- 再於SQLite對保單→業務員.通路合併計數:\nSELECT p.保單號碼, a.通路 FROM 保單 p JOIN 業務員 a USING(業務員代號)",
+  "note": "loss_dt在2026/1-11的車險案，排除測試、重複、撤案；依保單業務員通路歸類"
+ },
+ {
+  "id": "I18",
+  "answer": [
+   [
+    53.29
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\n, os AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r JOIN h USING(clm_no) WHERE r.rsv_dt<='2026-11-30' ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC)\n, pd AS (SELECT clm_no, SUM(pay_amt) s FROM clm_pay WHERE pay_typ='LOS' AND pay_dt<='2026-11-30' GROUP BY 1),\nrc AS (SELECT clm_no, SUM(rcv_amt) s FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt<='2026-11-30' GROUP BY 1),\ninc AS (SELECT h.clm_no, h.lob_cd, h.cov_cd, COALESCE(pd.s,0)+COALESCE(os.rsv_amt,0)-COALESCE(rc.s,0) AS inc FROM h LEFT JOIN pd USING(clm_no) LEFT JOIN os USING(clm_no) LEFT JOIN rc USING(clm_no) WHERE h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31')\nSELECT SUM(inc*0.5) FROM inc WHERE cov_cd='FR01' UNION ALL SELECT SUM(inc*0) FROM inc WHERE cov_cd='EQ01';\n-- 分母(SQLite):\nWITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\n, ep AS (SELECT tx.*, w * MAX(0, julianday(MIN(exp,'2026-01-01')) - julianday(MAX(MAX(eff,pol_eff),'2025-01-01')))\n  / (julianday(exp)-julianday(MAX(eff,pol_eff))) AS ep25 FROM tx WHERE julianday(exp)>julianday(MAX(eff,pol_eff)))\nSELECT SUM(ep25*r.自留比例/100.0) FROM ep JOIN 再保合約 r ON r.險種代碼=ep.險種代碼 AND r.合約年度=2025 WHERE ep.險種代碼 IN ('FR01','EQ01')",
+  "note": "自留=乘2025合約自留比例(FR01 50%、EQ01 0%)；分子2958400，分母=2025自留已賺5551844"
+ },
+ {
+  "id": "I19",
+  "answer": [
+   [
+    766
+   ]
+  ],
+  "sql": "WITH h AS (SELECT * FROM clm_hdr WHERE tst_flg='N' AND dup_of_clm IS NULL)\nSELECT COUNT(*) FROM h WHERE rpt_dt<='2026-06-30' AND (cls_dt IS NULL OR cls_dt>'2026-06-30')",
+  "note": "rpt_dt<=6/30且(cls_dt為空或>6/30)；排除測試與重複"
+ },
+ {
+  "id": "I20",
+  "answer": [
+   [
+    "周俊翰",
+    46561382
+   ],
+   [
+    "彭晴家",
+    28143703
+   ],
+   [
+    "朱品宇",
+    20965607
+   ],
+   [
+    "魏明怡",
+    17766922
+   ],
+   [
+    "邱宇雅",
+    17409717
+   ]
+  ],
+  "sql": "WITH pol AS (SELECT p.*, a.通路, a.姓名 AS 業務員姓名, p.本公司承保比例/100.0 AS share FROM 保單 p JOIN 業務員 a USING(業務員代號)\n  WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'),\ntx AS (SELECT pc.保單號碼, pc.險種代碼, pol.簽單日 AS dt, pol.生效日 AS eff, pol.生效日 AS pol_eff, pol.到期日 AS exp, pc.簽單保費*pol.share AS w, pol.通路, pol.業務員姓名\n  FROM 保單險種 pc JOIN pol USING(保單號碼)\n  UNION ALL SELECT b.保單號碼, b.險種代碼, b.批改簽單日, b.批改生效日, pol.生效日, pol.到期日, b.批改保費*pol.share, pol.通路, pol.業務員姓名\n  FROM 批改 b JOIN pol USING(保單號碼))\nSELECT 業務員姓名, ROUND(SUM(w)) FROM tx WHERE dt BETWEEN '2026-01-01' AND '2026-11-30' GROUP BY 業務員姓名 ORDER BY 2 DESC LIMIT 5",
+  "note": "簽單保費口徑同I01(含批改、乘共保比例)，排除TEST測試帳號"
+ }
+]
