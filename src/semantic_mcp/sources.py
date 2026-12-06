@@ -82,7 +82,18 @@ _DENY_QUALIFIED = {("information_schema", "processlist")}
 # 內容只限目前帳號看得到的物件，方言已知不是 MySQL 系時不擋
 _DENY_MYSQL_INFO_TABLES = {"innodb_trx", "innodb_locks", "innodb_lock_waits", "metadata_lock_info", "user_privileges",
                            "schema_privileges", "table_privileges", "column_privileges", "user_attributes",
-                           "user_statistics", "client_statistics", "query_cache_info"}
+                           "user_statistics", "client_statistics", "query_cache_info",
+                           # connection_control 外掛：列出其他帳號登入失敗的 user@host（T-037 T36V-3）
+                           "connection_control_failed_login_attempts"}
+# MySQL／MariaDB 的系統 schema：底下的表名、欄名都是 ASCII（T-037 T36V-2）
+_MYSQL_SYSTEM_SCHEMAS = _DENY_MYSQL_SCHEMAS | {"information_schema"}
+# MariaDB 用 utf8_general_ci 比 information_schema 表名，這幾個非 ASCII 字元等同 ASCII 字母；比對前先換掉再轉小寫（T-037 T36V-2）
+_MYSQL_FOLD = str.maketrans({"\u0131": "i", "\u0130": "i", "\u017f": "s", "\u212a": "k"})
+
+
+def _mysql_fold(name: str) -> str:
+    """MySQL／MariaDB 系統表名比對用：ı、İ→i，ſ→s，K（U+212A）→k，再轉小寫。"""
+    return name.translate(_MYSQL_FOLD).lower()
 # 函式的字串參數長得像一段查詢 → 拒絕（不論函式叫什麼名字）
 # 關鍵字後面要接著內容（空白、括號或 * 之後還有字）才算一段查詢；只有 'select' 一個字是權限名稱（T-015 I-9）
 # 線性時間（T-034 T33V-1）：開頭的空白與左括號一個量詞吃完且不回溯（舊寫法 ^\s*\(*\s* 在全空白字串上是平方時間）；
@@ -529,6 +540,10 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
 
     from .store import canonical_dialect, mysql_exec_comment
     body = clean(sql)
+    if "\x00" in body:
+        # NUL：sqlglot 把它併進識別字（innodb_trx\x00），系統表比對不到；字串邊界又依方言與 sql_mode 而不同，
+        # 不分字串內外、不分方言一律拒絕（T-037 T36V-1）
+        raise RejectedSQL(f"第 {body.count(chr(10), 0, body.index(chr(0))) + 1} 行含 NUL 字元（\\x00），拒絕執行")
     canon = canonical_dialect(dialect)
     mysqlish = canon in ("mysql", None)
     read = parse_dialect(dialect)
@@ -540,7 +555,10 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
         known = mysql_reading(sql_mode) if canon == "mysql" else None
         if known and known != _SQLGLOT_READING:
             read = _reading_dialect(*known)   # 伺服器的讀法和 sqlglot 預設不同：用伺服器的讀法解析，下面的檢查都照它（T-032）
-        for bs, ansi in ([known] if known else _ALL_READINGS):
+        # 讀法不明時：沒有反斜線就不必分反斜線讀法、沒有雙引號就不必分 ANSI_QUOTES，掃描結果相同的讀法只掃一次（T-037）
+        readings = [known] if known else list(dict.fromkeys(
+            (bs if "\\" in body else True, ansi if '"' in body else False) for bs, ansi in _ALL_READINGS))
+        for bs, ansi in readings:
             code, hints, closed, dash = _mysql_scan(body, bs, ansi)
             if dash >= 0:
                 # MySQL 的 -- 後面要接 ASCII 空白或控制字元才是註解；接 U+00A0、U+3000 等不是註解（是兩個減號加識別字），
@@ -614,6 +632,7 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     root = stmts[0]
     if not isinstance(root, _READ_ROOTS):
         raise RejectedSQL(f"只能執行 SELECT，這是 {type(root).__name__}")
+    fold = mysqlish and not body.isascii()   # 全是 ASCII 時名稱不會有非 ASCII 字元，也不必折疊（T-037）
     for node in root.walk():
         if isinstance(node, _FORBIDDEN):
             raise RejectedSQL(f"查詢裡含有不允許的 {type(node).__name__}")
@@ -632,8 +651,20 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                 if isinstance(arg, (exp.Literal, exp.RawString)) and arg.is_string and _SQL_TEXT.match(arg.name) \
                         and not _PRIV_LIST.match(arg.name):
                     raise RejectedSQL(f"函式 {fname} 的字串參數是一段 SQL；字串裡的查詢不經過唯讀檢查，拒絕執行")
+        if fold and isinstance(node, (exp.Table, exp.Column)):
+            # 系統 schema（mysql、sys、performance_schema、information_schema）底下的表名、欄名都是 ASCII；
+            # 含非 ASCII 字元時伺服器可能用 utf8_general_ci 折疊成某張敏感表，一律拒絕（T-037 T36V-2）
+            parts = [node.catalog or "", node.db or "", node.name] if isinstance(node, exp.Table) else \
+                [node.catalog or "", node.db or "", node.table or "", node.name]
+            # 欄位只看 schema.表.欄 的 schema 位置：兩段的 sys.名稱 是表（或別名）sys 的欄，不是系統 schema
+            for k, part in enumerate(parts[:-1] if isinstance(node, exp.Table) else parts[:2]):
+                if _mysql_fold(part) in _MYSQL_SYSTEM_SCHEMAS and not all(x.isascii() for x in parts[k + 1:]):
+                    shown = ".".join(x for x in parts if x)
+                    raise RejectedSQL(f"系統 schema {part} 底下的名稱含非 ASCII 字元（{shown}），拒絕執行")
         if isinstance(node, exp.Table):
             name, db, cat = node.name.lower(), (node.db or "").lower(), (node.catalog or "").lower()
+            if fold:
+                name, db, cat = _mysql_fold(node.name), _mysql_fold(node.db or ""), _mysql_fold(node.catalog or "")
             # 三段名稱 performance_schema.threads.p：sqlglot 把第一段放在 catalog，一起看（T-035）
             if name in _DENY_TABLES or (db, name) in _DENY_QUALIFIED or (cat, db) in _DENY_QUALIFIED or \
                     (mysqlish and (db in _DENY_MYSQL_SCHEMAS or cat in _DENY_MYSQL_SCHEMAS)) or \

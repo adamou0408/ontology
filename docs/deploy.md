@@ -44,6 +44,9 @@ T-036 起 MySQL／MariaDB（與方言不明）時另外拒絕 `information_schem
 （`COLUMNS`、`TABLES` 等一般檢視照常可查；PostgreSQL／SQL Server 不受影響）。方言不明時（Source 沒寫 `dialect`、
 網址也看不出來，例如離線 check），字串、識別字、註解外的 `--` 後面不是空白就拒絕（MySQL 會把 `--x` 讀成兩個減號）；
 註解請寫成「`-- 說明`」。
+T-037 起所有方言都拒絕含 NUL 字元（`\x00`）的 SQL；拒絕清單另加 `CONNECTION_CONTROL_FAILED_LOGIN_ATTEMPTS`；
+MySQL／MariaDB（與方言不明）時，`mysql`、`sys`、`performance_schema`、`information_schema` 底下的表名或欄名含非 ASCII 字元
+（例如 `processlıst`）一律拒絕，比對系統表前也先把 `ı`、`İ`、`ſ`、`K`（U+212A）換成 ASCII。一般資料庫的中文表名、欄名不受影響。
 SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。

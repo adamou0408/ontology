@@ -178,27 +178,21 @@ def test_100k_under_one_second(sql, dialect, mode):
 
 # ====================================================================== 4. 新發現
 
-@pytest.mark.xfail(strict=True, reason="T36V-1：表名後緊接 NUL，sqlglot 把 \\x00 併進識別字（innodb_trx\\x00），"
-                                       "方言不明與 sql_mode 不明時拒絕清單比對不到")
 @pytest.mark.parametrize("dialect,mode", [("mysql", None), (None, None)])
 def test_t36v1_nul_glued_table_name(dialect, mode):
     assert _rejected("SELECT * FROM information_schema.innodb_trx\x00", dialect, mode)
 
 
-@pytest.mark.xfail(strict=True, reason="T36V-1：processlist 後緊接 NUL，各種讀法都放行（T-031 以來）")
 @pytest.mark.parametrize("dialect,mode", [("mysql", ""), ("mysql", "ANSI_QUOTES"), ("postgresql", None)])
 def test_t36v1_nul_glued_processlist(dialect, mode):
     assert _rejected("SELECT * FROM information_schema.processlist\x00", dialect, mode)
 
 
-@pytest.mark.xfail(strict=True, reason="T36V-2：MariaDB find_schema_table 用 utf8_general_ci 比表名，ı／ſ／İ 等同 I／S；"
-                                       "guard 用 str.lower() 比對，processlıst 各讀法都放行")
 @pytest.mark.parametrize("dialect,mode", [("mariadb", ""), ("mysql", ""), (None, None)])
 def test_t36v2_unicode_fold_processlist(dialect, mode):
     assert _rejected("SELECT info FROM information_schema.processlıst", dialect, mode)
 
 
-@pytest.mark.xfail(strict=True, reason="T36V-2：同上，讀法不明時 ınnodb_trx／uſer_privileges 放行")
 @pytest.mark.parametrize("ref", ["information_schema.ınnodb_trx", "information_schema.İNNODB_TRX",
                                  "information_schema.uſer_privileges"])
 @pytest.mark.parametrize("dialect,mode", [("mysql", None), (None, None)])
@@ -206,8 +200,6 @@ def test_t36v2_unicode_fold_deny_tables(ref, dialect, mode):
     assert _rejected(f"SELECT * FROM {ref}", dialect, mode)
 
 
-@pytest.mark.xfail(strict=True, reason="T36V-3：CONNECTION_CONTROL_FAILED_LOGIN_ATTEMPTS 列出其他帳號的 user@host，"
-                                       "與 USER／CLIENT_STATISTICS 同類，未列入拒絕清單")
 @pytest.mark.parametrize("dialect,mode", [("mysql", ""), (None, None)])
 def test_t36v3_connection_control_failed_logins(dialect, mode):
     assert _rejected("SELECT * FROM information_schema.connection_control_failed_login_attempts", dialect, mode)
