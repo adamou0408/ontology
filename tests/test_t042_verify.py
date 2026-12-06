@@ -119,7 +119,6 @@ T42V1 = textwrap.dedent("""
 """)
 
 
-@pytest.mark.xfail(strict=True, reason="T42V-1：IF 連成的 26 個運算元（約 130 字元）整段解析是指數時間，guard 沒有時限")
 @pytest.mark.parametrize("dialect", ["postgresql", "mysql"])
 def test_if_chain_guard_finishes_quickly(dialect):
     try:
@@ -129,8 +128,6 @@ def test_if_chain_guard_finishes_quickly(dialect):
     assert float(out.stdout.strip()) < 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="T42V-2：athena 的解析器把 parse 轉給內部另一個解析器物件，_backtrack_parser 的 _advance "
-                                       "記錄不到往回退，IF 長串走快速路徑放行；整段解析是「巢狀太深」拒絕")
 @pytest.mark.parametrize("sql", ["SELECT " + " - ".join(["if"] * 600), "SELECT x" + " - if" * 600,
                                  "SELECT " + " - ".join(["if", "x"] * 300)])
 def test_athena_if_chain_same_as_full_parse(monkeypatch, sql):

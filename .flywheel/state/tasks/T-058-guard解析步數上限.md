@@ -15,4 +15,19 @@
 
 ## 結果
 
+實作者 2026-12-06。完成條件五項都做了（勾選留給驗收）。修前＝0e3c7e1（sources.py 與整包現抽到 scratch `t058/old/`）。
+
+| 項目 | 做法 | 數字 |
+| --- | --- | --- |
+| T42V-1 上限 | `_step_limited(cls)`：解析器子類別，每次 `_advance`（前進、退回都算）扣共用剩餘步數，扣完丟 `_ParseBudgetExceeded`（非 ValueError／ParseError，sqlglot 不會攔）。上限＝token 數×5＋2 萬，放在這次 guard 自己的方言物件上（`dia.t058_left`、`dia.parser_class`）；解析器建立時連同屬性裡的解析器（athena 的 trino／hive）一起換類別、共用同一份；`/*+ */` 提示另建的解析器也扣同一份。`guard` 接住後 `_drop_frames` 再回「查詢太複雜（解析時要反覆往回重試），無法在時限內檢查，拒絕執行；請簡化查詢」 | 正常查詢：整個測試套件 67,119 次整段解析，長查詢每 token 1.0–2.0 步、短查詢最多約 500 步；41 種常見寫法×4 方言最高 1.88 步／token。額外成本：解析本身 +5%（27.5k 步 0.123→0.129 s），guard 10 萬字元 +0–13%（load 7 時量，雜訊大） |
+| 不只 IF | 隨機短串找「步數／token」高者再量成長，另找到 4 種：`x JOIN y, x JOIN y, …`、`JOIN START JOIN START …`、`STRUCT ( STRUCT ( …`、`BINARY(BINARY(…1…))`（mysql ×3／段，其他方言 ×2）。掃描過：4,455 字連成單字串（7 種分隔×6 方言、21 種分隔×3 方言）、42 種巢狀模板×9 方言、66 種語句模板×14 方言、每個字的 `W(`／`W ` 巢狀×16 方言、隨機短串 2 萬例×10 方言 | sweep（每例子行程，新版逾時 10 s、修前 5 s）：6 種（IF 大小寫）×n=1–60×32 方言設定＝**11,520 例，0 例不合格，每例最長 0.303 s CPU**。9,119 例「查詢太複雜」拒絕（約 n≥12 起；修前 n=12–18 放行但要 0.06–3.6 s，19 起逾時）、1,760 例放行與修前相同、641 例拒絕且訊息與修前相同 |
+| T42V-2 | `_backtrack_parser` 也數 `_advance` 次數；小段解析後次數 < 小段 token 數（追蹤沒生效）就不走快速路徑 | athena 一律退回整段解析；IF 長串回到修前（≥45 段「巢狀太深」、短的被上限拒絕）。其他方言快速路徑照舊（測試確認 postgres／mysql／trino／presto／不明） |
+| 差分 | scratch `t058/tools/diff_t058.py`（沿用 t042v 的 case_word／case_random 與 t047v 的 gen，判定＋訊息全文，每例新舊各限 3 s） | **22 萬例**：t042v 語料 12 萬（seed 5801）＝相同 119,976、修前逾時→新版「太複雜」19、athena T42V-2 類 5（4 例修前快速路徑放行→新「巢狀太深」、1 例→新「太複雜」）、其他 0；t047v 語料 10 萬（seed 5802）＝**全部相同** |
+| fly check | 一次通過（497 s；開始 load 3.3、結束 2.5） | 9,810 passed、6 skipped、30 xfailed；4 個語意包 ✓ |
+
+- 新測試 `tests/test_t058.py` 86 例（約 110 s）：IF 1–60×6 主要方言、IF 抽樣×其他 24 方言、其他 4 種寫法×9 方言（都在子行程、設逾時）；4 種寫法無上限時確實指數；訊息；athena 內部解析器與 hint 解析器共用上限；6 種正常大查詢用量 < 上限一半；長 `IF(…)` 函式放行；athena 不走快速路徑、其他方言照走；GC 關著時被上限拒絕的呼叫不留方言與 token。對修前：非子行程的 10 例失敗，子行程的會逾時。
+- tests/test_t042_verify.py 只移除 5 個 xfail 標記（T42V-1×2、T42V-2×3），檔頭 docstring 沒動。tests/test_t041.py 全綠，guard 內沒有 gc 呼叫。
+- 剩餘風險（寫進 docs/performance.md）：上限與 token 數成比例，前面墊 10 萬字元便宜 token 再接指數寫法可吃滿：多數 1.0–2.5 s，最壞 MySQL `JOIN START` 串約 5 s（修前是幾小時到無限）。要更緊需另加 CPU 時間上限（會讓判定受負載影響），未做，交 lead 決定。
+- 可重複使用資產：scratch `t058/tools/`：`sweep.py`（每例子行程＋kill 的指數案例掃描）、`fuzz_ratio.py`／`find_exp.py`／`find_nest.py`（找回退寫法）、`stepstats_plugin.py`（pytest 外掛記每次整段解析步數）、`padded.py`（最壞情況）、`diff_t058.py`。
+
 ## 驗收
