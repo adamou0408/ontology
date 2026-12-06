@@ -1,0 +1,16 @@
+id: erp_mock
+name: ERP 抄寫庫
+status: draft
+aliases:
+- ERP
+- 鼎新
+provenance:
+- source: human
+  by: domain-designer（T-077 骨架；待 steward 核可）
+  at: '2026-12-06'
+type: database
+dialect: postgresql
+url_env: ERP_PG_URL
+dev_url: postgresql+psycopg://dev:dev@localhost/erp_mock
+refreshed: 每天從鼎新 ERP 抄寫一次（mock 資料截至 2026-11-30）
+description: 鼎新 ERP 抄寫到 PostgreSQL 的資料（共用庫，只讀）。日期欄位是 'YYYYMMDD' 字串。

@@ -1,0 +1,4 @@
+description: ERP 由分析師從空白重建（鼎新 ERP 抄寫到 PostgreSQL erp_mock，只讀；T-077）
+imports: []
+approvals_required: 1
+approvers: [expert, expert2]
