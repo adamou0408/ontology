@@ -145,3 +145,4 @@
 | D-138 | 2026-12-06 | A | 使用者：上手指南改由 AI 聊天室透過 MCP 對話引導（T-073：guide 工具依角色與可見語意包產生下一步與實例問題、記住進度、instructions 要求新手先呼叫 guide）；文件只當備份；排在 T-072 之後 |
 | D-139 | 2026-12-06 | B | T-066 合併：compute 結果快取（記憶體 LRU＋TTL 300 秒、1,000 筆）；key 含語意世代、呼叫者整筆授權摘要（同 role 不同人也不共用）、基準日、參數；換 Store 即清空；命中前仍做權限檢查；稽核記 cache: hit。量測 revenue 1,179→21 ms、ar_balance 393→29 ms |
 | D-140 | 2026-12-06 | B | T-067 合併：核可／evaluate 時取執行計畫（PG EXPLAIN 不加 ANALYZE、SQLite EXPLAIN QUERY PLAN，唯讀、先過 guard），大表整張掃描且有未涵蓋候選欄才警告（perf_warnings，不影響核可）；新增 perf-report 產出建議索引清單 |
+| D-141 | 2026-12-06 | A | 使用者要求加強財務與銷售：開第六領域 T-074（總帳財報 PG＋銷售 CRM SQLite，35 個月，80 題：財務比率、銷售 KPI、教科書應用），照 T-040 角色隔離流程；58 項公式清單待 OQ-041，先用預設 |
