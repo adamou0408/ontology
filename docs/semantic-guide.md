@@ -37,6 +37,7 @@
 | document | `documents/` | SOP、定義書；可被 basis 引用 | `documents/collection_sop.yaml` |
 | action | `actions/` | 可對系統做的事；寫入要人確認 | core 目前沒有 |
 | shortcut | `shortcuts/` | 常用組合（例如週報） | core 目前沒有 |
+| question | `questions/` | 語意包驗收題（不屬於任何同義詞層；見第 5 節） | core 目前沒有 |
 
 以下例子都節錄自 `semantics/core/`（省略 `provenance`）。
 
@@ -424,7 +425,8 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
 
 ## 5. 驗收題與核可關卡
 
-驗收題在 `eval/questions.yaml`（受保護檔，改動要經 lead）。每題：
+驗收題有兩種來源：**題目檔**（`eval/questions.yaml`，受保護檔，改動要經 lead）與**語意包題**
+（`kind: question`，放在 `semantics/<包>/questions/<id>.yaml`，經 propose → approve；見本節最後「語意包題」）。題目檔每題：
 
 ```yaml
 - id: Q01
@@ -500,13 +502,39 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
 
 新增一個語意時，建議同時補一題用到它的驗收題，否則它沒有關卡保護。
 
+**語意包題**（T-081-4）：有提案權的人（analyst）可以用 `propose("question", id, data)` 提一題，
+格式同題目檔一題（`question`、`uses`、`gold`、`naive` 必填；`expect`、`compute` 可選；`source` 在語意包只看得到一個
+Source 時可省略，propose 會寫明它，多個 Source 時要寫）：
+
+```yaml
+# semantics/finance/questions/e7_2025.yaml
+id: e7_2025
+name: 2025 年總資產週轉率
+uses: [jcic_e7d]
+question: 2025 年的總資產週轉率是多少？
+gold: WITH ta AS (...) SELECT rev / ((ta25 + ta24) / 2.0) FROM ...
+naive: SELECT rev / ta25 FROM ...
+expect: '0.5455'
+```
+
+- 草稿題**不進核可關卡、不算分**；`evaluate` 的 `draft_questions` 另列預覽（`gold_ok`、`would_pass`、`reasons`）。
+  未核可的題目 SQL 一律走受限連線（`url_env`，與 query 同一條路：guard、遮罩），不用 `compute_url_env`。
+- 核可（steward，非作者）前先確認題目本身可信：gold 有結果、gold 與 naive 有鑑別力、有 `expect` 時相符、`uses` 解析得到；
+  題號和題目檔撞（例：`E09`）一律拒絕「題號 E09 已在題目檔，請換 id」，`fly check` 也報錯（題目檔為準）。
+  還沒有任何驗收題時，第一題也能這樣核可。
+- 核可後和題目檔題一樣進核可關卡與 `evaluate` 分數（gold 改走 compute 連線，D-069）；id 用全名（例 `finance.e7_2025`），
+  `evaluate` 回應的 `sources` 分列兩種來源的題數（例 `{"file": 32, "package": 1}`）。
+  題目檔不存在、但有核可的語意包題時，evaluate 與 approve 照常執行。
+- 題目不進作答路徑：`search`、`context` 不回傳；不能用 query 的身分（business 等）`get` 題目被拒絕。
+  **評測時作答者要用 business token**（或不含 query 的 tools 白名單）：analyst 的 token `get(id)` 讀得到核可題的 gold 與 expect。
+
 ### 5.1 從空白開始（起步順序）
 
 1. 註冊 Source：`propose("source", …)`（只寫 `url_env`；連線字串由管理員設在伺服器）。
 2. 另一位 steward 核可 Source（還沒有驗收題也可以，回應標 `untested`；草稿 Source 不能連線）。
 3. `describe_source`、`profile` 看資料。
 4. propose 結構：table、field、semantic_type、codeset、relation（document 的 `sha256` 沒給時依檔案自動算）；這些都可以先核可。
-5. 寫驗收題（`eval/questions.yaml`，每題 gold／naive；多個 Source 時每題寫 `source`）。
+5. 寫驗收題（`eval/questions.yaml`，每題 gold／naive；多個 Source 時每題寫 `source`），或 `propose("question", …)` 提語意包題、由另一位 steward 核可。
 6. propose 規則、指標、概念、函式。
 7. 由作者以外的人 approve（這時驗收題關卡開始生效）。
 

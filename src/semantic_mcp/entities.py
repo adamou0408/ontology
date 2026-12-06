@@ -5,8 +5,9 @@
 """
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
+from annotated_types import MinLen
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from .meta import Example, Ref, Semantic, Sensitivity, content_hash, entity, executable, gap
@@ -202,3 +203,17 @@ class Document(Semantic):
     version: str = ""
     owner: str = ""
     sha256: str = content_hash("path")
+
+
+@entity("question", layer="question")
+class Question(Semantic):
+    """語意包驗收題（T-081-4）：analyst 提案、steward（非作者）核可後才進核可關卡與 evaluate 分數。
+    不進任何同義詞層，search／context 不回傳（DQ-R5）；gold／naive 提案時在受限連線驗證可執行（DQ-R6）。
+    source 可省略：語意包只看得到一個 Source 時用它（同題目檔）；多 Source 的包要寫。"""
+    source: Ref["source"] | None = None
+    question: str
+    uses: Annotated[list[Ref["*"]], MinLen(1)]
+    gold: str = executable()
+    naive: str = executable()
+    expect: str | int | float | list | None = None    # 格式同題目檔（docs/semantic-guide.md 第 5 節）
+    compute: dict | None = None                         # 作答呼叫（T-081-7）

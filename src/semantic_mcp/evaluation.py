@@ -454,6 +454,44 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
         pick_package(store, data.get("package") or package)
     except ValueError as e:
         return [Problem(str(eval_file.name), str(e))], len(questions)
+    problems = [Problem(full, m) for full, m in id_collisions(store, questions)]   # DQ-I4（T-081-4）
+    problems += check_question_list(store, data, questions, package, gold_cache, failing)
+    return problems, len(questions)
+
+
+def package_questions(store: Store, packages: list[str] | None = None, status: str | None = "approved") -> list[dict]:
+    """語意包裡的驗收題（kind: question，T-081-4）轉成題目檔格式的 dict：id 用全名、package 是所在語意包。
+    packages：只取這些語意包（None＝全部）；status：只取這個狀態（None＝全部）。"""
+    return [question_dict(store, full) for full, obj in sorted(store.of_kind("question").items())
+            if (packages is None or store.package_of(full) in packages) and (status is None or obj.status == status)]
+
+
+def question_dict(store: Store, full: str) -> dict:
+    """一個語意包題 → 題目檔格式的 dict（origin: package；題目檔最上層的 package／source 不套用到它）。"""
+    obj = store.objects[full]
+    q = {"id": full, "package": store.package_of(full), "question": obj.question, "uses": list(obj.uses),
+         "gold": obj.gold, "naive": obj.naive, "origin": "package"}
+    for k in ("source", "expect", "compute"):
+        if getattr(obj, k) is not None:
+            q[k] = getattr(obj, k)
+    return q
+
+
+def collision_message(oid: str) -> str:
+    return f"題號 {oid} 已在題目檔，請換 id"
+
+
+def id_collisions(store: Store, file_questions: list[dict]) -> list[tuple[str, str]]:
+    """語意包題的 id 與題目檔題號相同（DQ-I4）：[(語意包題全名, 訊息)]；題目檔為準。"""
+    ids = {str(q.get("id")) for q in file_questions if isinstance(q, dict) and q.get("id") is not None}
+    return [(full, collision_message(obj.id)) for full, obj in sorted(store.of_kind("question").items())
+            if obj.id in ids]
+
+
+def check_question_list(store: Store, data: dict, questions: list[dict], package: str | None = None,
+                        gold_cache: dict | None = None, failing: dict | None = None) -> list[Problem]:
+    """一批題目的 gold 檢查（check_questions 的本體）：data 是題目檔最上層（語意包題給 {}），每題走 compute 連線
+    （已核可的題目，D-069）。"""
     problems, ids = [], set()
     for q in questions:
         qid = q.get("id", "?")
@@ -504,7 +542,32 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
             problems.append(Problem(qid, "gold 沒有結果"))
         elif match(g, n):
             problems.append(Problem(qid, no_discrimination(g, n)))
-    return problems, len(questions)
+    return problems
+
+
+def draft_question_check(q: dict, run_sql) -> dict:
+    """未核可的題目（草稿題預覽、核可題目時的關卡；DQ-R3、R6）：gold 跑得出結果、gold 與 naive 有鑑別力、
+    有 expect 時相符。run_sql(sql) 由呼叫端提供，走 query 同一條路（受限連線、guard、遮罩），回傳結果列或錯誤字串。
+    回傳 {"gold_ok", "would_pass", "reasons"}。"""
+    reasons = [f"缺 {k}" for k in ("question", "gold", "naive", "uses") if not q.get(k)]
+    gold_ok = False
+    if q.get("gold"):
+        g = run_sql(q["gold"])
+        if isinstance(g, str):
+            reasons.append(f"gold SQL 錯誤：{g}")
+        elif not g or all(v is None for v in g[0]):
+            reasons.append("gold 沒有結果")
+        else:
+            gold_ok = True
+            if q.get("expect") is not None and (msg := expect_problem(q["expect"], g)):
+                reasons.append(msg)
+            if q.get("naive"):
+                n = run_sql(q["naive"])
+                if isinstance(n, str):
+                    reasons.append(f"naive SQL 錯誤：{n}")
+                elif match(g, n):
+                    reasons.append(no_discrimination(g, n))
+    return {"gold_ok": gold_ok, "would_pass": not reasons, "reasons": reasons}
 
 
 def score(store: Store, eval_file: Path, answers_file: Path, package: str | None = None) -> int:
