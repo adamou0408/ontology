@@ -7,3 +7,4 @@ questions:
   uses: [mes]
   question: 生產報工資料表一共有幾列？【回答一個數字】
   gold: SELECT COUNT(*) FROM bg
+  naive: SELECT COUNT(*) FROM bg WHERE zf <> 'Y'   # 題目問實體列數；套用「排除作廢單」是讀錯題（T-044 補 naive）

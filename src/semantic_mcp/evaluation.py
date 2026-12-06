@@ -111,10 +111,13 @@ def rows(url: str, sql: str, cap: int | None = None, strict: bool = True) -> lis
     return [tuple(norm(v) for v in r) for r in rs]
 
 
+TOLERANCE = 0.005   # same() 的相對容差（0.5%）
+
+
 def same(a, b) -> bool:
     num = (int, float)
     if isinstance(a, num) and isinstance(b, num) and not isinstance(a, bool) and not isinstance(b, bool):
-        return a == b or abs(a - b) <= max(0.005 * max(abs(a), abs(b)), 1e-6)   # 相對 0.5%；不設 0.01 的絕對下限（比例會被放水）
+        return a == b or abs(a - b) <= max(TOLERANCE * max(abs(a), abs(b)), 1e-6)   # 相對 0.5%；不設 0.01 的絕對下限（比例會被放水）
     return str(a).strip() == str(b).strip()
 
 
@@ -146,9 +149,85 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
     return True
 
 
+def _num(v):
+    """字串裡的數字轉成數字（'81931.00' → 81931.0）；不是數字就原樣回傳。"""
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        return float(str(v).strip().replace(",", ""))
+    except ValueError:
+        return str(v).strip()
+
+
+def expect_values(expect) -> list:
+    """題目的 expect 拆成值的清單：多個值用「 / 」分隔（例：'52 / -73225.25'），依 gold 結果的欄、列順序。"""
+    if isinstance(expect, (list, tuple)):
+        return [_num(v) for v in expect]
+    if isinstance(expect, str):
+        return [_num(v) for v in expect.split(" / ")]
+    return [_num(expect)]
+
+
+def _fmt(vals: list) -> str:
+    return " / ".join(str(int(v)) if isinstance(v, float) and v.is_integer() else str(v) for v in vals)
+
+
+def expect_problem(expect, gold: list[tuple]) -> str | None:
+    """gold 結果與題目的 expect 不符時回傳說明（T-044）；相符回傳 None。數字比對用 same()（相對 0.5%）。
+    gold 依列攤平成一串值後依序比對；多列結果的順序不固定，依序比不上時再試「不計順序」。"""
+    want = expect_values(expect)
+    got = [_num(v) for r in gold for v in r]
+    if len(want) == len(got):
+        if all(same(a, b) for a, b in zip(want, got)):
+            return None
+        if len(gold) > 1:
+            left = list(got)
+            for w in want:
+                i = next((i for i, g in enumerate(left) if same(w, g)), None)
+                if i is None:
+                    break
+                left.pop(i)
+            else:
+                return None
+    return f"gold 結果 {_fmt(got)} 與題目的 expect {_fmt(want)} 不符（題目或語意過時？請以正式口徑核對後更新其中一方）"
+
+
+def _gap(gold: list[tuple], naive: list[tuple]) -> float | None:
+    """gold 與 naive 對應位置數字的最大相對差距（形狀相同且都是數字時）；算不出來回傳 None。"""
+    if len(gold) != len(naive) or any(len(a) != len(b) for a, b in zip(gold, naive)):
+        return None
+    gap = 0.0
+    for a, b in zip((v for r in gold for v in r), (v for r in naive for v in r)):
+        if a is None and b is None:
+            continue
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)):
+            if str(a).strip() != str(b).strip():
+                return None
+            continue
+        m = max(abs(a), abs(b))
+        if m:
+            gap = max(gap, abs(a - b) / m)
+    return gap
+
+
+def no_discrimination(gold: list[tuple], naive: list[tuple]) -> str:
+    """gold 與 naive 比對相同時的說明：完全相同，或差距落在容差內（T-044：不要把容差內說成「相同」）。"""
+    gap = _gap(gold, naive)
+    if gap:
+        vals = ""
+        if len(gold) == 1 and len(gold[0]) == 1:
+            vals = f"（gold {gold[0][0]}、naive {naive[0][0]}）"
+        return (f"gold 與 naive 差距 {gap * 100:.2f}% 小於容差 {TOLERANCE * 100:g}%，鑑別力不足{vals}；"
+                "請改題讓錯誤讀法的結果差得更多")
+    return "gold 與 naive 結果相同，題目沒有鑑別力"
+
+
 def check_questions(store: Store, eval_file: Path, package: str | None = None,
-                    gold_cache: dict | None = None) -> tuple[list[Problem], int]:
-    """gold_cache：{(url, 題號): gold 結果列或錯誤字串}；有給就順便填好，之後 Governance.score 不必再查一次。"""
+                    gold_cache: dict | None = None, failing: dict | None = None) -> tuple[list[Problem], int]:
+    """gold_cache：{(url, 題號): gold 結果列或錯誤字串}；有給就順便填好，之後 Governance.score 不必再查一次。
+    failing：{題號: [原因]}；有給就把「該題要判紅」的原因（目前是 expect 不符，T-044）填進去。"""
     data = load(eval_file) or {}
     questions = data.get("questions") or []
     if not questions:                       # 空的題目檔：0 題，不是錯誤（多個 Source 也一樣）
@@ -185,6 +264,13 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
             continue
         if gold_cache is not None:
             gold_cache[(url, qid)] = g
+        if q.get("expect") is not None and g:
+            if (msg := expect_problem(q["expect"], g)):
+                problems.append(Problem(qid, msg))
+                if failing is not None:
+                    failing.setdefault(qid, []).append(msg)
+        if not q.get("naive"):              # 已回報「缺 naive」；不再拿不存在的 SQL 去跑（T-044）
+            continue
         try:
             n = rows(url, q["naive"])
         except Exception as e:  # noqa: BLE001
@@ -193,7 +279,7 @@ def check_questions(store: Store, eval_file: Path, package: str | None = None,
         if not g or all(v is None for v in g[0]):
             problems.append(Problem(qid, "gold 沒有結果"))
         elif match(g, n):
-            problems.append(Problem(qid, "gold 與 naive 結果相同，題目沒有鑑別力"))
+            problems.append(Problem(qid, no_discrimination(g, n)))
     return problems, len(questions)
 
 
