@@ -67,9 +67,7 @@
 | 2026-12-06 | T-046（遮罩一致） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | bd245a7；masking.field_mask 單一來源；資產：tests/test_t046.py 6 例 |
 | 2026-12-06 | T-048（T43V-1～6） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | ac6962a；16 個存量指標推斷不變；資產：tests/test_t048.py 24 例 |
 | 2026-12-06 | T-047（T39V-1/2、T41V-2） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | d38e706；差分 24 萬例分類全符合；資產：tests/test_t047.py 96 例 |
-<<<<<<< HEAD
 | 2026-12-06 | T-052（計時改 CPU） | implementer | full | mid | 雲端 | S | 0 | 0 | 0 | e43ceb6；9 檔 18 處；6 個 busy-loop 下 222 測試 3 次全綠 |
 | 2026-12-06 | T-050（T44V-1～4） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 9c6b129；資產：tests/test_t050.py 27 例 |
-=======
 | 2026-12-06 | T-049（依表精確遮罩） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | SEMANTIC_MASK_PRECISE=1 開啟、預設維持 D-099；四包回歸 0 差異；資產：tests/test_t049.py 38 例、masking._Tracer |
->>>>>>> 209cf34
+| 2026-12-06 | lead 合併錯誤 | lead | — | — | 雲端 | S | 0 | 0 | 0 | 42b1c3e 把 LEDGER 衝突標記一起提交，下一個 commit 修正；之後合併改用 git merge 檢查回傳值再 commit |

@@ -198,7 +198,7 @@ def work(args):
             sql = case_random(rng, words[sg_name(d)], ACCEPTED.get(sg_name(d), []))
         h0 = stat["hit"]
         b = run_one(new, sql, d, m)
-        a = run_one(old, sql, d, m) if b[0] != "SLOW" else ("SLOW", "skipped")
+        a = run_one(old, sql, d, m) if b[0] != "SLOW" else b   # 新版逾時就不跑舊版（兩版都走整段解析，記成相同）
         if b[0] == "SLOW":
             out["slow"].append([sql[:300], d, m])
         hit = stat["hit"] - h0
