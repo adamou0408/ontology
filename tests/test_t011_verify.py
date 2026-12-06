@@ -642,7 +642,10 @@ CORE = {
     "ar_balance_to_oct_by_customer_type": (
         dict(metric="ar_balance", period="..2026-10-31", group_by=["customer_type_code"]),
         ["customer_type_code", "value"],
-        "SELECT cu.ma017, SUM(a.ta029 - a.ta031) FROM acrta a JOIN copma cu ON cu.ma001 = a.ta004 "
+        # T-065：期末口徑＝應收 − 收款日 ≤ 10/31 的已確認沖帳（不再用目前的已沖金額 ta031）
+        "SELECT cu.ma017, SUM(a.ta029 - COALESCE((SELECT SUM(l.tl007) FROM acrtl l JOIN acrtk k "
+        "ON k.tk001 = l.tl001 AND k.tk002 = l.tl002 WHERE l.tl005 = a.ta001 AND l.tl006 = a.ta002 "
+        "AND k.tk020 = 'Y' AND k.tk003 <= '20261031'), 0)) FROM acrta a JOIN copma cu ON cu.ma001 = a.ta004 "
         "WHERE a.ta020 = 'Y' AND a.ta003 <= '20261031' GROUP BY 1 ORDER BY 1"),
 }
 

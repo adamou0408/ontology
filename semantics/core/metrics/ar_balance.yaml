@@ -1,5 +1,6 @@
 id: ar_balance
 name: 應收餘額
+status: approved
 aliases:
 - 應收帳款餘額
 - 欠款
@@ -11,29 +12,34 @@ aliases:
 - 未收帳款
 - 未收總額
 - 未收款
+provenance:
+- source: human
+  confidence: high
+  by: lead（代資料負責人，mock）
+  at: '2026-12-05'
 source: erp_pg
-definition: 已確認結帳單的應收金額（含稅）減已沖金額。含關係企業（財務事實）。
+definition: 基準日（:as_of）那天已確認結帳單的應收金額（含稅）減「收款日 ≤ 基準日的已確認收款沖帳合計」。只算結帳日 ≤ 基準日的結帳單；含關係企業（財務事實）。基準日由伺服器綁成今天（SEMANTIC_TODAY）；問過去期末（例如
+  10 月底）時綁期末，期末之後才收的錢不先扣。
 not_:
 - 銷貨金額（未稅、也還沒結帳）
 - 只看收款單
-sql: |-
-  SELECT a.ta003 AS doc_date, a.ta004 AS customer_id, a.ta001 || '-' || a.ta002 AS ar_key, a.ta029 - a.ta031 AS value
-  FROM acrta a WHERE a.ta020 = 'Y'
-value_column: value
-aggregate: sum
+sql: "SELECT a.ta003 AS doc_date, a.ta004 AS customer_id, a.ta001 || '-' || a.ta002\
+  \ AS ar_key,\n       a.ta029 - COALESCE(p.paid, 0) AS value\nFROM acrta a\nLEFT\
+  \ JOIN (SELECT l.tl005, l.tl006, SUM(l.tl007) AS paid\n           FROM acrtl l JOIN\
+  \ acrtk k ON k.tk001 = l.tl001 AND k.tk002 = l.tl002\n           WHERE k.tk020 =\
+  \ 'Y' AND to_date(k.tk003, 'YYYYMMDD') <= :as_of\n           GROUP BY l.tl005, l.tl006)\
+  \ p ON p.tl005 = a.ta001 AND p.tl006 = a.ta002\nWHERE a.ta020 = 'Y' AND to_date(a.ta003,\
+  \ 'YYYYMMDD') <= :as_of"
 time_field: ar_date
 additivity: snapshot
-snapshot_mode: event
+snapshot_mode: as_of
 uses:
 - ar_headers
+- receipt_headers
+- receipt_lines
 - confirmed_only
+- date_strings
 examples:
 - question: 客戶 C00010 還欠多少
   correct: SUM(value) WHERE customer_id = 'C00010'
   wrong: SUM(ta029)
-status: approved
-provenance:
-- source: human
-  by: lead（代資料負責人，mock）
-  at: '2026-12-05'
-  confidence: high

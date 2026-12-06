@@ -16,6 +16,7 @@ basis:
 source: billing
 definition: 月底快照：已開立（非作廢、非草稿）發票的非稅明細中，服務期間落在結帳日（台北月底）之後的部分（逐日攤提），沿用發票開立日即期匯率，不重新換算。一次性服務不遞延；折讓單不調整。存量型：每列是某個台北月底快照（snapshot_date＝該月最後一天）的一筆貢獻；period
   一次只給一個月（例如 2026-10 ＝ 10 月底），給季或年會把多個月底加總而失真。2024-12-31 列是 2025-01-01 系統上線時的期初帳。
+  快照時點以 :as_of（基準日）為上限。
 not_:
 - 未來 12 個月 MRR
 - 未開立的合約金額
@@ -27,14 +28,14 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
   \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
-  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
-  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
-  \ month') AS m\n),\ninv AS (\n  SELECT i.invoice_id, i.account_id, i.currency, i.status,\
-  \ i.total, i.due_at, i.issued_at, t.customer_id,\n         (i.issued_at AT TIME\
-  \ ZONE 'Asia/Taipei')::date AS issue_date, power(10, cu.exponent) * sfx.rate AS\
-  \ divisor\n  FROM invoices i\n  JOIN tree t ON t.account_id = i.account_id AND NOT\
-  \ t.excluded\n  JOIN currencies cu ON cu.currency_code = i.currency\n  JOIN LATERAL\
-  \ (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency\
+  \  FROM generate_series(DATE '2024-12-01', date_trunc('month', CAST(:as_of AS date))::date,\
+  \ INTERVAL '1 month') AS m\n  WHERE (m + INTERVAL '1 month' - INTERVAL '1 day')::date\
+  \ <= CAST(:as_of AS date)\n),\ninv AS (\n  SELECT i.invoice_id, i.account_id, i.currency,\
+  \ i.status, i.total, i.due_at, i.issued_at, t.customer_id,\n         (i.issued_at\
+  \ AT TIME ZONE 'Asia/Taipei')::date AS issue_date, power(10, cu.exponent) * sfx.rate\
+  \ AS divisor\n  FROM invoices i\n  JOIN tree t ON t.account_id = i.account_id AND\
+  \ NOT t.excluded\n  JOIN currencies cu ON cu.currency_code = i.currency\n  JOIN\
+  \ LATERAL (SELECT f.rate FROM fx_rates f WHERE f.rate_type = 'spot' AND f.quote_currency\
   \ = i.currency\n               AND f.rate_date <= (i.issued_at AT TIME ZONE 'Asia/Taipei')::date\
   \ ORDER BY f.rate_date DESC LIMIT 1) sfx ON true\n  WHERE i.status NOT IN ('void',\
   \ 'draft')\n),\nrl AS (\n  SELECT l.line_id, l.plan_id, inv.customer_id, inv.issue_date,\

@@ -213,8 +213,10 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
   - 時間欄是快照日（SQL 產生的月底等，不是 time_field 的實體欄）：只取期間內最後一個快照日，
     `mrr` 給 `2026Q3` 等於 9 月底，不會把三個月底相加。
   - 時間欄是事件日（由 time_field 的實體欄算出，例如看診日）而且 SQL 用 `:as_of` 算存量：期末那天的結果就是答案，不再依事件日篩列。
-  - 時間欄是事件日、SQL 沒有 `:as_of`（例如 `ar_balance`）：period 篩的是事件日（「10/31 以前結帳、現在仍未收」），
-    不是期末存量，`applied` 會註明。
+  - 時間欄是事件日、SQL 沒有 `:as_of`（`snapshot_mode: event`）：period 照一般期間篩事件日，不是期末存量，`applied` 會註明。
+    `period=2026-10` 只算 10 月的事件；要「10/31 以前的事件、現在仍有效」得給 `..2026-10-31`。兩者都不是 10/31 的期末數，
+    因為 SQL 用的是**目前**的累計欄（例如已沖金額）。要問過去期末，SQL 要依 `:as_of` 回推並宣告 `as_of`
+    （例如 `ar_balance`：應收金額減收款日 ≤ `:as_of` 的沖帳合計、結帳日 ≤ `:as_of`，T-065）。
   - **實體快照表**（表裡每個快照日存一整份存量，time_field 的實體欄本身就是快照日）：寫 `snapshot_field: <快照日欄位>`
     （與 `time_field` 相同；沒寫 `time_field` 時就當成時間欄）。給 period 時只取期間內最後一個快照日，多期不相加（T-022）。
     寫了 `snapshot_field` 就等於宣告 `snapshot_mode: last`，不必再寫。`snapshot_field` 只能配 `additivity: snapshot`。
