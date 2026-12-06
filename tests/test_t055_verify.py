@@ -286,7 +286,6 @@ def _fresh_sp_url() -> str:
     return _SP_CACHE["url"]
 
 
-@pytest.mark.xfail(strict=True, reason="T55V-1：PG 未限定的表名一律當成 public（_DEFAULT_SCHEMAS），不照 search_path")
 def test_t55v_1_search_path_user_schema(tmp_path):
     """宣告 業務員 = public.agents（nm 不機密）。登入角色 dev 有同名 schema，`agents` 實際讀 dev.agents（未宣告）。
     開關關閉時名稱層級會遮（nm 與 被保險人.nm 同名）；開啟時被當成已宣告的 public.agents 而放行。"""
@@ -303,7 +302,6 @@ def test_t55v_1_explicit_schema_is_masked(tmp_path):
     assert {r[0] for r in t.query("SELECT nm FROM public.agents", source="db")["rows"]} == {"Chou", "Lin"}
 
 
-@pytest.mark.xfail(strict=True, reason="T55V-2：schema 名先 lower() 再比對預設 schema；PG 的 \"PUBLIC\" 不是 public")
 def test_t55v_2_quoted_upper_public_schema(pg_pkg):
     s, _, _ = pg_pkg
     q = Tools(s, "p", "2026-12-01").query(T55V_SQL[0], source="db")

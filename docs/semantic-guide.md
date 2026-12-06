@@ -105,6 +105,10 @@ codeset: confirm_code
      各路徑都照名稱層級遮。例：產險包 `被保險人.姓名` 標 `pii`，`業務員.姓名`（internal）在 query、compute
      `group_by: [agt_name]`、profile 都回 `***`，也不能當 compute 篩選條件。
   3. 沒有依欄名字面（「姓名」「phone」…）猜的啟發式：沒有任何同名欄位宣告機密就不遮。
+  4. **同一個實體資料庫註冊成多個 Source**（T-051／T-060，OQ-040）：上面的「同一個 Source」改成「連到同一個實體資料庫的
+     所有 Source」合併判斷——任一個 Source 宣告機密／個資，從其他 Source 讀同一張表（或名稱層級的同名欄）也遮。
+     同一個連線的判斷：同一個連線環境變數、或連線字串正規化後相同（SQLite 取真實路徑，相對路徑、symlink 都算；
+     PostgreSQL 取主機＋埠＋資料庫，帳號、驅動、`localhost`／`127.0.0.1`、預設埠的寫法差異不算）。`fly check` 會對這種 Source 發警告。
 
   依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
   被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
@@ -120,7 +124,12 @@ codeset: confirm_code
     **語意層沒宣告的表或 view**、別的 schema、實體表別名欄位清單、解析不了的 SQL。
   - 比對實體表名與 CTE 名（T-055）：SQLite 只對 ASCII 不分大小寫；PostgreSQL 未加引號只把 ASCII 轉小寫、加引號照原樣
     （`WITH "Insureds" AS (…) SELECT … FROM insureds` 讀的是實體表）；其他方言 CTE 名只差大小寫時算追不到；
-    `public`／`main`／`dbo` 視同沒寫 schema。
+    schema 名也照同樣的識別字規則比對（T-060）：SQLite 的 `main`、PostgreSQL 的 `public` 視同沒寫 schema；
+    PostgreSQL 加引號的 `"PUBLIC"`、名叫 `main`／`dbo` 的 schema 都是別的 schema（未宣告 → 名稱層級遮）。
+  - PostgreSQL 沒寫 schema 的表名（T-060）：伺服器對每個連線查 `current_schemas(false)`（快取 30 秒），
+    結果**只有 `public`** 時才當成 public.表；有和登入角色同名的 schema（預設 search_path `"$user", public`）、
+    `ALTER ROLE … SET search_path` 指到別的 schema、或查不到（連不上、沒設連線），未限定的表名（查詢裡與語意層宣告裡的）
+    一律當成未宣告 → 名稱層級多遮。要精確放行就把 `physical` 寫成 `public.表名` 並在 SQL 裡寫 schema，或把 search_path 設成只有 public。
   - 同一個非 RECURSIVE 的 WITH 裡引用自己或排在後面的 CTE（T-055）：PostgreSQL 指實體表、SQLite 同層看得到
     （引用自己是遞迴 → 追不到）、其他方言追不到。
   - profile 依資料庫裡的實際表名（等同加引號）對宣告；資料庫有只差大小寫的同名表（PostgreSQL 的 `agents` 與 `"Agents"`）時

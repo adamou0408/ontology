@@ -376,10 +376,8 @@ def test_pending_downgrade_draft_does_not_unmask(sqlite_pkg):
     assert t.get("agt_name").get("masked") is True
 
 
-# ---------------------------------------------------------------- T-046 缺陷（xfail strict）
+# ---------------------------------------------------------------- T-046 缺陷（T-060 已修，原 xfail strict）
 
-@pytest.mark.xfail(strict=True, reason="T46V-1：遮罩依 Source 判斷；同一個實體資料庫註冊成第二個 Source 時，"
-                                       "從那個 Source query／profile 讀到明文（get 也說不遮）")
 @pytest.mark.parametrize("dialect", ["sqlite", "pg"])
 def test_t46v1_second_source_same_database(request, tmp_path, dialect, _guards):
     if dialect == "sqlite":

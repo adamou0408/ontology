@@ -1438,6 +1438,17 @@ class Tables(dict):
         self.setdefault(table.lower(), []).append((col, typ))
 
 
+def search_schemas(url: str) -> tuple[str, ...] | None:
+    """PostgreSQL 連線未限定表名依序找的（存在的）schema：current_schemas(false)（T-060 T55V-1，遮罩用）。
+    其他方言回 None；連不上、查詢失敗照常丟例外（呼叫端當成不知道、多遮）。"""
+    if dialect_of(url) != "postgresql":
+        return None
+    with engine(url).connect() as con:
+        v = con.execute(text("SELECT current_schemas(false)")).scalar()
+        con.rollback()
+    return tuple(str(x) for x in v) if isinstance(v, (list, tuple)) else None
+
+
 def columns(url: str) -> Tables:
     """實體表（含檢視）與欄位：{小寫表名: [(欄位名, 型別)]}，.real 查實際表名。
     PostgreSQL 讀 information_schema（目前 schema）；SQLite 讀 pragma_table_info；其他方言用 SQLAlchemy inspector。"""
