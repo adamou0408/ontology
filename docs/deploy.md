@@ -36,6 +36,8 @@ T-031 起連線層也有防護：每條新連線送 `SET SESSION TRANSACTION REA
 T-032 起每條新連線會讀 `@@SESSION.sql_mode`，查詢照伺服器實際的字串讀法檢查（反斜線跳脫的字串不再誤擋）；
 讀不到、或 `sql_mode` 含 `ORACLE`／`MSSQL` 等不認得的相容模式時，每一種讀法都檢查（較保守）。
 另外拒絕會蓋掉語句時限的優化器提示 `/*+ MAX_EXECUTION_TIME(…) */`、`/*+ SET_VAR(…) */`。
+T-035 起 MySQL／MariaDB（與方言不明）時，字串、識別字、註解外「帶小數點或指數的數字後面直接黏著文字」（`1.FROM`、`1e1FROM`）一律拒絕：
+MySQL 和檢查器在這裡斷詞不同，後面的 FROM 子句檢查器看不到。數字和後面的字之間加一個空白即可。
 SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。

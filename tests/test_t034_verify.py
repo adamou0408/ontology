@@ -180,9 +180,6 @@ def test_known_still_blocked(mode, sql):
     "SELECT 9.FROM t, sys.user_summary s",
     "SELECT a, 1.FROM t, `mysql`.`user` u",
 ])
-@pytest.mark.xfail(strict=True, reason="T34V-1：mysql 讀法已知時 `數字.FROM` 把 FROM 黏進 VAR token，"
-                   "sqlglot 不把 mysql.user 解析成 Table，B1 的 _unseen_risky 將 mysql./sys. 命中交給 AST "
-                   "而 AST 看不到，系統表讀取被放行（3084b93^ 由 strict 掃描擋下）")
 def test_t34v1_numdot_keyword_system_table_bypass(mode, sql):
     assert _rej(sql, "mysql", mode)
 
