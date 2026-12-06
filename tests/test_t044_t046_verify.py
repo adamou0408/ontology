@@ -120,20 +120,17 @@ def test_discrimination_message_within_tolerance(root, tmp_path):
     assert "結果相同" in p
 
 
-# ---------------------------------------------------------------- T-044 缺陷（xfail strict）
+# ---------------------------------------------------------------- T-044 缺陷（T-050 已修，原 xfail strict）
 
-@pytest.mark.xfail(strict=True, reason="T44V-1：多列不計順序時把整個結果攤平成一袋值比對，列內配對（哪個區域配哪個數）不見了")
 def test_t44v1_swapped_pairs_must_be_red(root, tmp_path):
     _one(tmp_path, "SELECT 'A', 1 UNION ALL SELECT 'B', 2", "A / 2 / B / 1")   # A 配 2、B 配 1：答案錯
     assert _red(root)
 
 
-@pytest.mark.xfail(strict=True, reason="T44V-2：文字結果看起來像數字時轉成 float 比，代碼 '007' 與 expect 7 被當成相符")
 def test_t44v2_code_text_with_leading_zero():
     assert expect_problem("7", [("007",)]) is not None
 
 
-@pytest.mark.xfail(strict=True, reason="T44V-3：_gap 依位置比，欄序／列序不同或接近 0 時算出 50%、100% 卻寫「小於容差 0.5%」")
 @pytest.mark.parametrize("gold,naive", [
     ([(1, 2)], [(2, 1)]),                           # 同一列欄序不同（match 不看欄序）
     ([(100,), (200,)], [(200.5,), (100,)]),         # 列序不同
@@ -146,7 +143,6 @@ def test_t44v3_gap_message_never_exceeds_tolerance(gold, naive):
     assert pct <= 0.5, msg
 
 
-@pytest.mark.xfail(strict=True, reason="T44V-3：列序不同又有文字欄時 _gap 回 None，容差內的差異被說成「結果相同」")
 def test_t44v3_reordered_within_tolerance_not_called_identical():
     gold, naive = [("A", 100), ("B", 200)], [("B", 200.5), ("A", 100)]
     assert match(gold, naive)

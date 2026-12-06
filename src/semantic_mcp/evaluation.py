@@ -150,7 +150,7 @@ def match(gold: list[tuple], cand: list[tuple]) -> bool:
 
 
 def _num(v):
-    """字串裡的數字轉成數字（'81931.00' → 81931.0）；不是數字就原樣回傳。"""
+    """字串裡的數字轉成數字（'81931.00' → 81931.0）；不是數字就原樣回傳（去頭尾空白）。"""
     if isinstance(v, bool) or v is None:
         return v
     if isinstance(v, (int, float)):
@@ -161,13 +161,33 @@ def _num(v):
         return str(v).strip()
 
 
+def _raw(v):
+    """expect 的單一值：YAML 日期轉 ISO 字串，其他原樣（是否轉數字看對應的 gold 值，見 _expect_same）。"""
+    return v.isoformat() if isinstance(v, (date, datetime)) else v
+
+
 def expect_values(expect) -> list:
-    """題目的 expect 拆成值的清單：多個值用「 / 」分隔（例：'52 / -73225.25'），依 gold 結果的欄、列順序。"""
+    """題目的 expect 拆成值的清單：多個值用「 / 」分隔（例：'52 / -73225.25'），依 gold 結果的欄、列順序。
+    值保留原樣（T44V-2：要不要當數字比由 gold 值的型別決定）。"""
     if isinstance(expect, (list, tuple)):
-        return [_num(v) for v in expect]
+        return [_raw(v) for v in expect]
     if isinstance(expect, str):
-        return [_num(v) for v in expect.split(" / ")]
-    return [_num(expect)]
+        return expect.split(" / ")
+    return [_raw(expect)]
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _expect_same(w, g) -> bool:
+    """expect 的一個值 w 與 gold 的一個值 g 是否相符。gold 是數字才把 w 轉數字比（容差同 same）；
+    gold 是文字就用字串比（去頭尾空白），代碼 '007' 不等於 expect 7（T44V-2）。"""
+    if _is_num(g):
+        return same(_num(w), g)
+    if isinstance(g, str):
+        return isinstance(w, (str, int, float)) and not isinstance(w, bool) and str(w).strip() == g.strip()
+    return same(_num(w), g)
 
 
 def _fmt(vals: list) -> str:
@@ -176,49 +196,72 @@ def _fmt(vals: list) -> str:
 
 def expect_problem(expect, gold: list[tuple]) -> str | None:
     """gold 結果與題目的 expect 不符時回傳說明（T-044）；相符回傳 None。數字比對用 same()（相對 0.5%）。
-    gold 依列攤平成一串值後依序比對；多列結果的順序不固定，依序比不上時再試「不計順序」。"""
+    gold 依列攤平成一串值後依序比對；多列結果的順序不固定，依序比不上時再以「列」為單位不計列序比對：
+    expect 依 gold 的欄數切成列，每一列 expect 要對到一列 gold（列內依欄位順序），列內配對不能拆開（T44V-1）。"""
     want = expect_values(expect)
-    got = [_num(v) for r in gold for v in r]
+    got = [v for r in gold for v in r]
     if len(want) == len(got):
-        if all(same(a, b) for a, b in zip(want, got)):
+        if all(_expect_same(a, b) for a, b in zip(want, got)):
             return None
-        if len(gold) > 1:
-            left = list(got)
-            for w in want:
-                i = next((i for i, g in enumerate(left) if same(w, g)), None)
+        width = len(gold[0]) if gold else 0
+        if len(gold) > 1 and width and all(len(r) == width for r in gold):
+            left = list(gold)
+            for k in range(0, len(want), width):
+                w = want[k:k + width]
+                i = next((i for i, g in enumerate(left) if all(_expect_same(a, b) for a, b in zip(w, g))), None)
                 if i is None:
                     break
                 left.pop(i)
             else:
                 return None
-    return f"gold 結果 {_fmt(got)} 與題目的 expect {_fmt(want)} 不符（題目或語意過時？請以正式口徑核對後更新其中一方）"
+    return (f"gold 結果 {_fmt(got)} 與題目的 expect {_fmt(want)} 不符"
+            "（題目或語意過時？請以正式口徑核對後更新其中一方）")
+
+
+def _row_gap(cand: tuple, gold: tuple) -> float | None:
+    """與 row_covers 相同的配對規則；配得上時回傳配對數字的最大相對差距，配不上回傳 None。"""
+    used, gap = [False] * len(cand), 0.0
+    for g in gold:
+        for i, c in enumerate(cand):
+            if not used[i] and same(g, c):
+                used[i] = True
+                if _is_num(g) and _is_num(c) and (m := max(abs(g), abs(c))):
+                    gap = max(gap, abs(g - c) / m)
+                break
+        else:
+            return None
+    return gap
 
 
 def _gap(gold: list[tuple], naive: list[tuple]) -> float | None:
-    """gold 與 naive 對應位置數字的最大相對差距（形狀相同且都是數字時）；算不出來回傳 None。"""
-    if len(gold) != len(naive) or any(len(a) != len(b) for a, b in zip(gold, naive)):
+    """gold 與 naive 依 match() 的規則配對列與值之後，配對數字的最大相對差距（T44V-3：不依位置比）；
+    配不上回傳 None。"""
+    gold = [r for r in gold if any(v is not None for v in r)]
+    left = [r for r in naive if any(v is not None for v in r)]
+    if len(gold) != len(left):
         return None
     gap = 0.0
-    for a, b in zip((v for r in gold for v in r), (v for r in naive for v in r)):
-        if a is None and b is None:
-            continue
-        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (a, b)):
-            if str(a).strip() != str(b).strip():
-                return None
-            continue
-        m = max(abs(a), abs(b))
-        if m:
-            gap = max(gap, abs(a - b) / m)
+    for g in gold:
+        for i, c in enumerate(left):
+            if (d := _row_gap(c, g)) is not None:
+                gap = max(gap, d)
+                left.pop(i)
+                break
+        else:
+            return None
     return gap
 
 
 def no_discrimination(gold: list[tuple], naive: list[tuple]) -> str:
-    """gold 與 naive 比對相同時的說明：完全相同，或差距落在容差內（T-044：不要把容差內說成「相同」）。"""
+    """gold 與 naive 比對相同時的說明：完全相同，或差距落在容差內（T-044：不要把容差內說成「相同」）。
+    差距依 match() 的配對計算；超過相對容差的只會是落在絕對誤差 1e-6 內的接近 0 的值（T44V-3）。"""
     gap = _gap(gold, naive)
     if gap:
         vals = ""
-        if len(gold) == 1 and len(gold[0]) == 1:
+        if len(gold) == 1 and len(gold[0]) == 1 and len(naive) == 1 and len(naive[0]) == 1:
             vals = f"（gold {gold[0][0]}、naive {naive[0][0]}）"
+        if gap > TOLERANCE:
+            return f"gold 與 naive 差距在絕對誤差 1e-6 內，鑑別力不足{vals}；請改題讓錯誤讀法的結果差得更多"
         return (f"gold 與 naive 差距 {gap * 100:.2f}% 小於容差 {TOLERANCE * 100:g}%，鑑別力不足{vals}；"
                 "請改題讓錯誤讀法的結果差得更多")
     return "gold 與 naive 結果相同，題目沒有鑑別力"
