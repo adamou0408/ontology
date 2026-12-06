@@ -20,7 +20,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
-from . import matching
+from . import citation, matching
 from .matching import spans as _spans
 from .meta import Semantic, norm_term
 from .compute import Computer
@@ -39,6 +39,7 @@ INSTRUCTIONS = """這個 server 提供資料的語意層（指標口徑、業務
 3. 指標問題（某指標、期間、分組、篩選、排名、佔比、比較）先用 compute：metric 從目錄挑，再給 period、group_by、filters、top、ratio_to、compare；可用維度用 list_dimensions(metric) 查。
 4. compute 表達不了時才自己寫 SQL，依簡報的 SQL 範本與規則用 query(sql) 執行；回應的 warnings 若說可能漏了規則，修正後再執行。
 5. 答案裡說明走的是哪條路（compute 或 query）與採用的指標口徑。
+6. 回答用到 compute、query 或 fanout 回應的數字時，答案最後必須原樣附上該回應的 citation_text（逐字照貼，不改寫、不摘要、不翻譯）；數字照回應裡的值引用，不得改寫或自行換算後冒充原值。
 有疑義時：search(詞) 找同義詞與候選、get(id) 看完整定義與規則、describe_source 看實際的表與欄位、list_functions 看函式池。
 不要猜代碼值與日期格式；簡報裡沒有的東西用 search／describe_source 查。"""
 
@@ -491,7 +492,8 @@ class Tools:
         truncated = len(rows) > limit
         out_rows, masked = self.mask(sql, src, cols, [[jsonable(v) for v in r] for r in rows[:limit]])
         out = {"columns": cols, "rows": out_rows, "row_count": len(out_rows),
-               "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL}
+               "truncated": truncated, "warnings": self.rule_warnings(sql, src), **FREE_SQL,
+               "citation_text": citation.free_sql_text(sql, redact_pii)}   # T-072：自由查詢的固定提示
         size = len(compact_json(out_rows).encode())
         if size > MAX_RESPONSE_BYTES:   # 太大的結果 agent 用不了：只回樣本，提示改寫成彙總
             out["rows"] = out_rows[:RESPONSE_SAMPLE_ROWS]
@@ -968,6 +970,10 @@ class Tools:
                 frame["rows"], masked = self.mask(f.sql, src, frame["columns"], frame["rows"])
                 if masked:
                     frame["masked"] = masked
+        if tgt:   # T-072：有 target 時附固定出處
+            fr = out["frames"]
+            m_all = sorted({c for f in fr.values() for c in f.get("masked", [])})
+            out["citation_text"] = citation.fanout_text(full, tgt, self._obj(full).name, self._obj(tgt).name, m_all)
         return out
 
 

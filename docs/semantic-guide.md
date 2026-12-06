@@ -303,6 +303,13 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
 
 稽核紀錄（`.audit/audit.jsonl`）的 `tool` 欄就是走哪條路（compute／fanout／query）。
 
+**回答固定附出處**（T-072）：compute 回應有 `citation`（結構化）與 `citation_text`（4 行繁中，server 產生，不經模型），
+server instructions 要求用戶端模型在答案最後原樣附上 `citation_text`、不改寫數字。內容：指標全名＋中文名＋版本與核可人、
+核可時間（取 `.history` 最近一次生效的 approve；手寫的語意檔沒有紀錄時照實寫）、實際起訖日期（存量寫「截至 期末」，含基準日）、
+分組與篩選、必須套用的規則與 `applied` 的每一條、遮罩欄與小組隱藏數、Source 名稱。不放連線字串、SQL 參數值與資料列的值。
+compute 快取（T-066）連 citation 一起存，命中時內容相同。query 回應的 `citation_text` 是「以下為自由查詢結果，未經核可指標口徑；
+SQL：…（前 200 字，個資樣式遮掉）」；fanout 有 target 時寫串接的兩個函式。
+
 **rule**（見第 3 節）
 ```yaml
 id: confirmed_only
