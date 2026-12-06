@@ -143,7 +143,7 @@ def pg_pkg(tmp_path, pg_url):
 @pytest.mark.parametrize("pkg", ["sqlite_pkg", "pg_pkg"])
 def test_same_name_column_masked_on_all_paths(request, pkg, monkeypatch):
     """被保險人.姓名 標 pii → 業務員.姓名（internal）在 get、query、compute、profile 一律遮（T-046 重現情境）。
-    T-055 起依表精確遮罩預設開啟；名稱層級（D-099）要 SEMANTIC_MASK_PRECISE=0。"""
+    名稱層級（D-099）；D-120 起是預設，仍明確設 SEMANTIC_MASK_PRECISE=0。"""
     monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "0")
     s, root, n = request.getfixturevalue(pkg)
     r = _three_paths(s, root, n)
@@ -158,8 +158,8 @@ def test_same_name_column_masked_on_all_paths(request, pkg, monkeypatch):
 
 @pytest.mark.parametrize("pkg", ["sqlite_pkg", "pg_pkg"])
 def test_precise_default_agent_name_plain_on_all_paths(request, pkg, monkeypatch):
-    """T-055：預設（依表精確遮罩）業務員.姓名 在 get、query、compute、profile 都是明文；被保險人.姓名 照遮。"""
-    monkeypatch.delenv("SEMANTIC_MASK_PRECISE", raising=False)
+    """T-055：依表精確遮罩（D-120 起預設關閉，明確開啟）業務員.姓名 在 get、query、compute、profile 都是明文；被保險人.姓名 照遮。"""
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")
     s, root, n = request.getfixturevalue(pkg)
     r = _three_paths(s, root, n)
     assert (r["get"], r["query"], r["compute"], r["profile"]) == (False, False, False, False), r

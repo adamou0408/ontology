@@ -44,7 +44,7 @@ MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位遮罩（D-03
 #    `SELECT 姓名 FROM 業務員` 會因為「被保險人.姓名」標 pii 而遮；compute 以同欄當維度、profile 回樣本值也必須遮，
 #    否則同一個值一條路徑遮、另一條明文（T-046）。沒有依欄名字面（「姓名」「phone」…）猜的啟發式。
 #
-# T-049 依表精確遮罩（T-055 起預設開啟；SEMANTIC_MASK_PRECISE=0 關閉、改回 D-099 名稱層級）：
+# T-049 依表精確遮罩（選用：SEMANTIC_MASK_PRECISE=1 開啟；預設關閉＝D-099 名稱層級，D-120）：
 # 2'. get／compute 維度／profile：只有「同一個 Source、同一張實體表（schema＋表名）、同一個實體欄」有欄位宣告機密才遮。
 #     query：結果欄能沿著純欄位參照（改名、子查詢、CTE、每段都追得到的 UNION）追到「已宣告的實體表＋欄」時，
 #     依該欄宣告決定；追不到（運算式、JOIN 沒指明表、SELECT *、表函式、LATERAL、未宣告的表或 view…）
@@ -62,8 +62,8 @@ _DIALECT_DEFAULT_SCHEMA = {"sqlite": "main", "postgres": "public"}   # 已照 _i
 
 
 def precise_enabled() -> bool:
-    """T-049 依表精確遮罩是否開啟：T-055 起預設開啟，環境變數 SEMANTIC_MASK_PRECISE=0 關閉（回到 D-099 名稱層級）。"""
-    return os.environ.get(PRECISE_ENV, "1").strip().lower() not in {"0", "false", "no", "off"}
+    """T-049 依表精確遮罩是否開啟：預設關閉（D-120，D-099 名稱層級），SEMANTIC_MASK_PRECISE=1／true／yes／on 開啟。"""
+    return os.environ.get(PRECISE_ENV, "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")

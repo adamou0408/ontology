@@ -100,7 +100,7 @@ codeset: confirm_code
   都用它，同一個欄位在每條路徑的結果一樣。規則（宣告優先、寧可多遮）：
   1. 欄位自己宣告 `confidential`／`pii` → 遮。
   2. **同一個 Source 裡實體欄名相同**（不分大小寫）的欄位，只要其中一個宣告機密／個資，其他同名欄位也遮
-     （D-099 名稱層級；`SEMANTIC_MASK_PRECISE=0` 時全面適用，預設的依表精確遮罩只在追不到來源時用它）。
+     （D-099 名稱層級；預設全面適用。選用的依表精確遮罩 `SEMANTIC_MASK_PRECISE=1` 只在追不到來源時用它）。
      原因：query 的遮罩在 SQL 名稱層級判斷，分不出結果欄來自哪張表；為了不讓 compute／profile 以明文洩漏 query 遮掉的值，
      各路徑都照名稱層級遮。例：產險包 `被保險人.姓名` 標 `pii`，`業務員.姓名`（internal）在 query、compute
      `group_by: [agt_name]`、profile 都回 `***`，也不能當 compute 篩選條件。
@@ -112,9 +112,9 @@ codeset: confirm_code
 
   依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
   被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
-  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或使用下面的依表精確遮罩（預設開啟）。
+  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或開啟下面的依表精確遮罩（選用，預設關閉）。
 
-  **依表精確遮罩（T-049；T-055 起預設開啟，環境變數 `SEMANTIC_MASK_PRECISE=0` 關閉、改回上面的名稱層級）**：
+  **依表精確遮罩（T-049；選用，預設關閉，環境變數 `SEMANTIC_MASK_PRECISE=1` 開啟；D-120：連三輪驗收在開啟時找到漏遮，上線版維持上面的名稱層級）**：
   - `get`、compute 維度、profile：只有同一個 Source、**同一張實體表（schema＋表名）的同一欄**有欄位宣告機密才遮
     （另一個 Table 物件指到同一張實體表也算）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
   - query（含 fanout）：結果欄沿著純欄位參照（改名、表別名、子查詢、CTE、每一段都追得到的 UNION）追到

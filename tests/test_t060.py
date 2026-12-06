@@ -29,7 +29,7 @@ SECRET = {"sqlite": "王小明", "pg": "Wang"}
 def _env(monkeypatch):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
     monkeypatch.setenv("SEMANTIC_ALLOW_SUPERUSER", "1")
-    monkeypatch.delenv("SEMANTIC_MASK_PRECISE", raising=False)      # 預設開（T-055）
+    monkeypatch.setenv("SEMANTIC_MASK_PRECISE", "1")      # 精確遮罩（D-120 起預設關閉，本檔明確開啟）
     clear_search_path_cache()
     yield
     clear_search_path_cache()
