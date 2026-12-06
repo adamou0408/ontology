@@ -133,3 +133,4 @@
 | 2026-12-06 | T-088 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 39aa28b；20 題、rubric 62 要點、verify 全過 |
 | 2026-12-06 | T-081 架構師規格 | architect | full | strong | 雲端 | M | 0 | 0 | 0 | d248946；10.4 分、51 呼叫；資產：docs/specs/T-081-1/3/4/7 |
 | 2026-12-06 | T-079 PG 測試名稱隔離 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | 0af46f3；卡住一次（舊 t070）由 lead 停掉重跑 |
+| 2026-12-06 | T-088 作答 MCP haiku | mcp-answerer | full | haiku | 雲端 | S | 0 | 0 | 0 | 20 題，拒答／追問 4 題 |
