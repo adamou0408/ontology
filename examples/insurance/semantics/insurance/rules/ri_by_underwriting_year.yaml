@@ -16,6 +16,9 @@ statement: 自留＝本公司毛保費（或賠款）× 自留比例/100。自�
   vs 生效年度 vs 事故年度）待精算確認。
 applies_to:
 - ri_treaties
+- retained_written_premium
+- retained_earned_premium
+- retained_incurred_losses
 condition_sql: 再保合約.合約年度 = 保單簽單年度 AND 再保合約.險種代碼 = 險種代碼
 sql_any:
 - uw_year

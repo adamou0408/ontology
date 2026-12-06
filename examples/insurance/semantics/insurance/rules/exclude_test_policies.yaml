@@ -21,4 +21,6 @@ applies_to:
 condition_sql: p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
 sql_any:
 - 業務員代號 NOT LIKE 'TEST%' AND 建檔來源 <> 'UAT測試'
+- p.業務員代號 NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'
 - 建檔來源 <> 'UAT測試' AND 業務員代號 NOT LIKE 'TEST%'
+- p.建檔來源 <> 'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'

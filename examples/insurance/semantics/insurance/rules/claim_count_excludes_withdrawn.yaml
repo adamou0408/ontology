@@ -12,6 +12,8 @@ basis:
   section: §3
   quote: 撤案：客戶報案後撤回（clm_sts = 'WD'），不計入出險件數，但算在理賠受理（報案）件數裡。
 statement: 撤案（clm_sts='WD'）不計入出險件數，但算在報案（受理）件數裡；撤案率＝撤案件數÷報案件數。
+applies_to:
+- claim_count
 condition_sql: clm_hdr.clm_sts <> 'WD'
 sql_any:
 - clm_sts <> 'WD'

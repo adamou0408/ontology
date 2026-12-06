@@ -1,0 +1,45 @@
+id: claim_count
+name: 出險件數
+status: draft
+aliases:
+- 理賠件數
+- 賠案件數
+- 出險數
+- claim count
+- number of claims
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:39:55+00:00'
+basis:
+- document: uw_claims_handbook
+  section: §3
+  quote: 撤案：客戶報案後撤回（clm_sts = 'WD'），不計入出險件數，但算在理賠受理（報案）件數裡。
+source: claims
+definition: 依事故日（事故年度）計的理賠案件數，不含撤案（WD）、測試案與重複報案；含不賠結案（NIL）與處理中。
+not_:
+- 報案件數（含撤案）
+- 依報案日歸屬
+- 只算有付款的案件
+sql: 'SELECT h.loss_dt AS loss_dt, h.clm_no AS clm_no, 1 AS value
+
+  FROM clm_hdr h
+
+  WHERE h.tst_flg = ''N'' AND h.dup_of_clm IS NULL AND h.clm_sts <> ''WD'''
+time_field: hdr_loss_dt
+outputs:
+- column: loss_dt
+  type: pg_date
+- column: clm_no
+  type: claim_no
+  description: 理賠案號 → 理賠案件主檔（險種、出險原因、巨災、理賠人員、出險縣市）
+- column: value
+uses:
+- claims_header
+- exclude_test_claims
+- exclude_duplicate_claims
+- claim_count_excludes_withdrawn
+examples:
+- question: 2025 年車體險出險幾件？
+  correct: 'compute(claim_count, period=2025, filters={hdr_cov_cd: [CA11, CA12]})'
+  wrong: 含撤案或依報案日
