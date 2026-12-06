@@ -286,9 +286,6 @@ def test_prod_fly_check_cli_never_connects(tmp_path, listeners):
     assert took < 30, took
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-4：已核可 MySQL Source 的伺服器收連線但不回應（停住、半掛）時，db_identity 的 "
-                                       "pymysql 握手沒有讀取逾時 → 永遠卡住；sensitive_names 對所有 Source 算身分，"
-                                       "其他 Source（這裡是 SQLite）的查詢也一起卡住")
 @pytest.mark.parametrize("scheme", ["mysql+pymysql", "mariadb+pymysql"])
 def test_t70v_4_hung_mysql_peer_does_not_block_other_sources(tmp_path, monkeypatch, listeners, scheme):
     pytest.importorskip("pymysql")
@@ -334,8 +331,6 @@ def test_dev_mode_approved_dev_url_is_the_used_connection(tmp_path, monkeypatch,
     assert forms[form] in engines
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-2：開發環境已核可 Source 設了 url_env 時，url_for 不用 dev_url，"
-                                       "_conn_ids 仍對 dev_url 實際查身分")
 @pytest.mark.parametrize("form", ["pg", "mysql"])
 def test_t70v_2_dev_mode_env_set_dev_url_not_connected(tmp_path, monkeypatch, listeners, engines, form):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
@@ -459,8 +454,6 @@ def test_wide_pg_query_side_forms_merge(tmp_path, monkeypatch, pg, a_form):
     assert out["rows"] == [[MASK]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-1：查詢端正式連線用 service（或 ?database= 等字串看不出庫名的寫法），"
-                                       "宣告端只有離線的 dev_url／草稿：查到的身分沒有轉成「後端-db:庫名」鍵 → 漏判、明文")
 @pytest.mark.parametrize("b_state", ["draft_dev", "approved_env_unset"])
 def test_t70v_1_query_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     forms, svc = _pg_forms(tmp_path)
@@ -470,8 +463,6 @@ def test_t70v_1_query_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     assert out["rows"] == [[MASK]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-1：宣告端離線連線字串看不出庫名（service）→ 沒有任何可比對的鍵，"
-                                       "建議當成同後端萬用（多遮）")
 @pytest.mark.parametrize("b_state", ["draft_dev", "approved_env_unset", "draft_env_set"])
 def test_t70v_1_declaring_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     forms, svc = _pg_forms(tmp_path)
@@ -527,8 +518,6 @@ def test_prod_live_query_not_slowed(tmp_path, monkeypatch, pg, listeners):
     ("mssql+pyodbc://r:p@sql1/erp?driver=x", "mssql+pyodbc://r:p@erp_dsn"),
     ("mssql+pyodbc://r:p@sql1/erp?driver=x", "mssql+pyodbc:///?odbc_connect=SERVER%3Dsql1%3BDATABASE%3Derp"),
 ])
-@pytest.mark.xfail(strict=True, reason="T70V-1：離線那一方的庫名寫在 query／DSN 裡，normalize_url 取不到 → 沒有 -db 鍵、"
-                                       "也不萬用 → 漏判")
 def test_t70v_1_offline_db_name_not_in_path(tmp_path, monkeypatch, a, b):
     monkeypatch.setattr(masking, "db_identity", lambda u: None)
     root = tmp_path / "sem"
@@ -677,8 +666,6 @@ def test_mysql_identity_wrong_password_falls_back_and_warns(tmp_path, monkeypatc
     assert any("p.b" in w and "查不到資料庫伺服器身分" in w for w in shared_connection_warnings(s))
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-3：MySQL 身分含 DATABASE()；同一台伺服器、預設庫不同的 Source，"
-                                       "帳號可用 庫.表 跨庫讀 → 宣告在另一個庫的 pii 欄名不遮（T-051 起的邊界，O-1 沒涵蓋）")
 @pytest.mark.parametrize("server", list(_SERVERS))
 def test_t70v_3_mysql_cross_database_same_server(tmp_path, monkeypatch, server):
     port = _need(server)

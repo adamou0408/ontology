@@ -1646,10 +1646,39 @@ def pg_identity(url: str) -> str | None:
     if dialect_of(url) != "postgresql":
         return None
     with engine(url).connect() as con:
+        # T-083（T70V-4）：查身分的語句時限＝連線逾時（不用一般查詢的 statement_timeout）
+        con.execute(text(f"SET LOCAL statement_timeout = {identity_timeout_s() * 1000}"))
         row = con.execute(text("SELECT pg_postmaster_start_time()::text, current_setting('port'), "
                                "current_database()")).one()
         con.rollback()
     return "pgid:" + "|".join(str(x) for x in row)
+
+
+def identity_timeout_s() -> int:
+    """查身分（db_identity）的讀寫／語句逾時（秒，T-083 T70V-4）：沿用連線逾時 SEMANTIC_CONNECT_TIMEOUT_S。"""
+    return _connect_timeout_s()
+
+
+def _mysql_identity_row(url: str, sql: str) -> tuple:
+    """MySQL／MariaDB 查身分：用 engine 的方言另開一條帶 read_timeout／write_timeout 的連線（不進連線池），
+    伺服器收了連線卻不回應時握手也會逾時（T-083 T70V-4；一般查詢的 engine 沒有讀取逾時）。"""
+    eng = engine(url)
+    cargs, cparams = eng.dialect.create_connect_args(eng.url)
+    if eng.url.get_driver_name().lower() in _MYSQL_TIMEOUT_DRIVERS:
+        t = identity_timeout_s()
+        for k in ("connect_timeout", "read_timeout", "write_timeout"):
+            cparams.setdefault(k, t)
+    con = eng.dialect.connect(*cargs, **cparams)
+    try:
+        cur = con.cursor()
+        cur.execute(sql)
+        row = cur.fetchone()
+        cur.close()
+    finally:
+        con.close()
+    if row is None:
+        raise RuntimeError("查不到資料庫身分")
+    return tuple(row)
 
 
 _IDENTITY_SQL = {
@@ -1672,9 +1701,12 @@ def db_identity(url: str) -> str | None:
     if backend not in _IDENTITY_SQL:
         return None
     prefix, sql = _IDENTITY_SQL[backend]
-    with engine(url).connect() as con:
-        row = con.execute(text(sql)).one()
-        con.rollback()
+    if backend == "mysql":
+        row = _mysql_identity_row(url, sql)
+    else:
+        with engine(url).connect() as con:
+            row = con.execute(text(sql)).one()
+            con.rollback()
     if any(x is None for x in row):
         return None
     return prefix + "|".join(str(x).lower() for x in row)

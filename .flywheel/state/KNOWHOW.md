@@ -75,3 +75,5 @@
 - （2026-12-06 lead）合併後不要在同一行指令接著 `git add -A .flywheel/state && git commit`：合併衝突時會把衝突標記一起提交（已發生兩次）。先單獨 `git merge`，檢查 rc 與 `git diff --name-only --diff-filter=U`，再提交。LEDGER／DECISIONS 多人同時追加最容易衝突，解法是兩邊都保留。
 
 - （2026-12-06 T-080）`fly install`／`fly sync` 每次都會把 `Bash(git push *)` 加回 `.claude/settings.json` 的 `ask`（kit PERMS 預設），ask 優先於 allow，等於還原 D-101。sync 後要把它從 ask 拿掉（flywheel.py 的 merge_settings 只追加，沒有「使用者移除過就不再加」的記憶）。另：`.flywheel/local/skills/README.md` 是 kit 檔，改了 doctor 會警告、bootstrap 升級會停；local 索引放 `INDEX.md`。
+
+- （2026-12-06 T-083 實作者）查資料庫身分這類「旁路」連線要自己帶讀取逾時：pymysql 的 `connect_timeout` 只管 TCP，握手讀取靠 `read_timeout`（預設 None＝永遠等）。要讓測試的 `sources.engine` 記錄器仍看得到連線字串，又不污染連線池，可用 `eng = engine(url)` 再 `eng.dialect.create_connect_args(eng.url)` 加參數、`eng.dialect.connect(...)` 開一條原始連線；另外 `masking._live_id` 用背景執行緒＋join 時限兜底（任何驅動卡住都只算「身分未知」）。遮罩合併規則的差分可用 scratch T-083-implementer/tool/diff_merge.py（假 db_identity × URL 組合 × Source 狀態，舊版用 `git archive <commit> src` 抽出來比）。

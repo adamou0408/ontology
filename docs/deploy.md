@@ -78,6 +78,11 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
   判斷同庫看實際連到的庫（T-061）：PostgreSQL 連不上時當成可能和每個 PostgreSQL Source 同庫（多遮），`fly check` 也會警告。
   PostgreSQL 的唯讀副本（read replica）不會被認成同一個庫（伺服器啟動時間不同）：主庫與副本各註冊一個 Source 時，
   副本的 Source 要另外寫上同樣的機密／個資宣告（T-063）。
+  名稱層級（預設）判同庫寧可多遮（T-083，D-157）：連線字串看不出庫名（PG 的 `service`、MySQL 的 `?database=`、
+  SQL Server 的 DSN 或 `odbc_connect`）的草稿 Source 或 dev_url，當成可能是同後端任何一個庫；MySQL／MariaDB
+  同一台伺服器（`@@hostname`＋`@@port`）上不同庫的 Source 也合併，因為帳號通常能用 `庫.表` 跨庫讀。
+  查伺服器身分時有讀取逾時（等於 `SEMANTIC_CONNECT_TIMEOUT_S`，預設 5 秒），而且整段最多等 2×逾時＋1 秒：
+  某台資料庫收了連線卻不回應時，其他 Source 的查詢最多被拖這麼久，該 Source 當成「身分未知」（30 秒內不重查）。
 
 ```sql
 -- 每個部門一個登入角色（以業務部為例），繼承共用的唯讀設定
