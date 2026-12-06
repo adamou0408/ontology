@@ -153,3 +153,4 @@
 | D-146 | 2026-12-06 | A | 使用者：驗收報告與 STATE 標註 ERP 為人工建置、不代表流程能力；開 T-077 由模擬 analyst 在新語意根目錄從空白重建 ERP，用全新 30 題與現有 core 對照；排在 T-074 analyst 流程之後 |
 | D-147 | 2026-12-06 | B（含 A 預設，assumed） | T-066／T-067 驗收 PASS WITH ISSUES → T-078：快取世代競態、位元組上限、approve 健檢位置；收回 DB 權限後最多延遲 min(TTL, 重查週期) 生效，文件寫明（若要求即時生效再改，assumed） |
 | D-148 | 2026-12-06 | B | T-072 合併：compute／fanout 回應加 server 產生的 citation 與 4 行固定 citation_text（指標＋版本＋核可人、實際期間、分組篩選、規則與套用、遮罩、來源），query 加「未經核可口徑」提示，instructions 規定原樣附上。並發時 PG 測試固定名稱互撞造成假紅，開 T-079 隔離名稱（只改測試基礎設施，不改斷言） |
+| D-149 | 2026-12-06 | B | T-069：系統 schema 函式一律拒絕（T64-2），允許從 t034_verify、t035、t035_verify 的放行清單拿掉 sys.version_major()、mysql.f(1) 兩句（其他不動）；DECIMAL 欄位長串是否讓 MariaDB 當機請實作者在真伺服器補測 |
