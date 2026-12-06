@@ -20,7 +20,7 @@ import pytest
 from semantic_mcp.sources import RejectedSQL, guard
 
 ROOT = Path(__file__).resolve().parent.parent
-LIMIT = 2.0                  # 秒（CPU）：驗收門檻
+LIMIT = 3.5                  # 秒（wall，T71V-1）：工作行程時限 3 秒＋殺行程與回應的餘裕；量 wall 才量得到工作行程
 CPU_KILL = 6                 # 子行程 RLIMIT_CPU（秒）：超過就終止，記成「超過門檻」
 MYSQL8_MODE = ("ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,"
                "NO_ENGINE_SUBSTITUTION")
@@ -33,13 +33,13 @@ PRELUDE = textwrap.dedent(f"""
     from semantic_mcp.sources import guard, RejectedSQL
 
     def report(f):
-        t = time.thread_time()
+        t = time.monotonic()
         try:
             r = f()
             v = "OK" if not isinstance(r, str) else r
         except RejectedSQL as e:
             v = "REJ:" + str(e)[:60]
-        print(json.dumps({{"v": v, "t": time.thread_time() - t}}, ensure_ascii=False))
+        print(json.dumps({{"v": v, "t": time.monotonic() - t}}, ensure_ascii=False))
 """)
 
 

@@ -282,7 +282,9 @@ def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
     if http and (w := host_warning(host)):
         print(w, file=sys.stderr)
     from . import analysis
-    analysis.start()     # SQL 分析的工作行程（T-071）：forkserver 先載入 sqlglot，工作行程啟動時各自 gc.freeze
+    if w := analysis.inprocess_warning():
+        print(w, file=sys.stderr)
+    analysis.start()     # SQL 分析的工作行程（T-071）：subprocess 獨立直譯器，各自載入 sqlglot 並 gc.freeze
     if not http:
         server = build_stdio_server(tools, gov, audit)
         freeze_startup_heap()

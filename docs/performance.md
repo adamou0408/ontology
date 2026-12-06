@@ -134,4 +134,6 @@ mock 資料量小，要看候選清單時把門檻調低（例如 `--min-rows 10
 
 T58V-1～7 的 13 例在工作行程模式下每例 ≤ 3.5 秒 wall 回應（`tests/test_t071.py`；超長識別字由 token 上限直接拒絕）。正常大查詢不靠逾時：T58V-2 的 `ident_at` 改成前綴最大值＋二分（11,000 個命中 15.9 → 0.43 秒 CPU）、T58V-4 `_real_table` 每個 WITH 的名稱與位置只算一次、T58V-5 名稱層級每輪記憶 `body_tainted`／`item_tainted`、`cte_of` 整段記憶、CTE 範圍查表、SELECT 照前序走，污染傳遞超過 64 輪就全部遮（安全的一側）。3,000 個 CTE、1,000 層 EXISTS 都在同行程 2 秒內算完、結果和原本相同。
 
+總 wall 上限（T-084，T71V-4）：每次 `analysis.call` 從進入起，等空閒工作行程、開／補工作行程、分析合計不超過 `SEMANTIC_ANALYZE_TOTAL_S`（預設 分析時限＋5 秒，即 8 秒）；超過就拒絕（fail closed，不分析）。`SEMANTIC_ANALYZE_INPROCESS=1` 沒有時限，server 啟動時會在 stderr 印警告。
+
 單元測試在 pytest 主行程裡同行程跑（`tests/conftest.py` 呼叫 `analysis.set_inprocess(True)`，因為很多測試 monkeypatch guard 內部）；測試開的子行程（MCP server、計時子行程）與 `python -m semantic_mcp check` 照上線預設走工作行程。
