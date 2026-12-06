@@ -212,9 +212,8 @@ def test_backslash_non_ascii_100k_under_two_seconds(sql, dialect, mode):
 
 # ====================================================================== 新發現
 
-@pytest.mark.xfail(strict=True, reason="T37V-1：讀法不明時，另一種讀法（反斜線／ANSI_QUOTES）下字串外的系統 schema "
-                                       "非 ASCII 名稱只靠 _RISKY_PHRASES 正規式（re.I 只等同 ı／ſ／İ／K），"
-                                       "T36V-2 的「非 ASCII 一律拒絕」沒有套用")
+# T37V-1：讀法不明時，另一種讀法（反斜線／ANSI_QUOTES）下字串外的系統 schema 非 ASCII 名稱只靠 _RISKY_PHRASES 正規式，
+# T36V-2 的「非 ASCII 一律拒絕」沒有套用。T-039 修正（原為 xfail(strict=True)，斷言不變）
 @pytest.mark.parametrize("sql,dialect,mode", [
     ("SELECT '\\' FROM information_schema.prócesslist -- '", "mysql", None),
     ("SELECT '\\' FROM information_schema.ínnodb_trx -- '", "mariadb", None),
