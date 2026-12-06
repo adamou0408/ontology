@@ -32,6 +32,7 @@
 ## 等使用者（早上確認）
 
 - assumed：D-029、D-038、D-044→D-056、OQ-034、OQ-036、OQ-037（token 表）、OQ-032 真實結構
+- 環境 setup script 加跑 build_saas／build_clinic／build_factory／build_insurance（D-095，需使用者核准環境變更）
 - 新 open：OQ-038（ERP 補 5 題驗收題）、OQ-039（真實機密欄位清單）
 
 ## 注意
