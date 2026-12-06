@@ -67,3 +67,10 @@
 **檢查**：`fly check` 連跑兩次都通過（6573 passed, 6 skipped, 2 xfailed；176 秒、173 秒）
 
 **可重複使用的資產**：tests/test_t038.py 的 `_ref_scan`（逐字元參考掃描）與斷詞計數 fixture `tokenize_calls`；計時方法：把各計時測試的 guard 輸入收集起來、新舊各量 3 次取中位數
+
+## 交接（lead，2026-12-06 02:10）
+
+- 做到哪裡：8975393 已合併進 claude/eloquent-faraday-o5nh8z，主 repo fly check 連兩次綠（7661 passed、180／193 秒）；D-091、LEDGER 已記。
+- 下一個動作：看 eval/runs/2026-12-06-t038-verify.md 的判定；若檔案不存在（驗收 agent 隨舊 session 結束），重新派一個獨立驗收 agent，要點：自己寫產生器對 8975393^ 做 ≥20 萬例差分、_mysql_scan 分塊等價、tokenize 快取跨執行緒、GC 暫停一定恢復、負載下計時 5 次取最大。
+- 還沒提交的東西：無（驗收 agent 的 tests/test_t038_verify.py 以 WIP 提交過，驗收完要再提交一次）。
+- 踩過的坑：計時測試別卡著上限過關，負載下會超時（KNOWHOW）；驗收和 fly check 同時跑會互相拖慢。
