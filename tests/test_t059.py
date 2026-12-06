@@ -22,6 +22,9 @@ from test_t043 import META, OK, POLICY
 from test_t053_verify import MIGRATED, PACKAGES
 from test_t056_verify import ASCII, ENDO_SQL, NORMAL_CERTAIN, NORMAL_FLAGGED, PG, SELF, SETOP
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 ROOT = Path(__file__).resolve().parent.parent
 SNAP = """
     create table 月快照(簽單日 text, 保單號碼 text);
@@ -44,7 +47,7 @@ PG_SCRIPT = [
     "('2026-09-30','P3')",
 ]
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-PG_DB = "t059_whitelist"
+PG_DB = f"t059_whitelist{_SFX}"
 DUMMY_PG = "postgresql://nobody@127.0.0.1:1/none"   # 建議只解析 sql、不連線
 
 

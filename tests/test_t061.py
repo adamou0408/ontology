@@ -15,6 +15,9 @@ from semantic_mcp.server import Tools
 from test_store import write
 from test_t046 import OK, PG_ADMIN, PG_NAMES, SQLITE_NAMES, _package, _sqlite
 
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
 N = SQLITE_NAMES
 AGT = f"SELECT {N['name']} FROM {N['agt']}"
 
@@ -226,26 +229,26 @@ def _cleanup_pg():
 
 def test_pg_service_urls_to_different_dbs_not_merged(tmp_path, monkeypatch):
     """T60V-2 (b)：兩個 ?service= 連線字串（正規化後一樣）連到不同庫 → 依實際的庫，不合併。"""
-    _pg("t061_a")
-    _pg("t061_b")
+    _pg(f"t061_a{_SFX}")
+    _pg(f"t061_b{_SFX}")
     conf = tmp_path / "pg_service.conf"
     conf.write_text("".join(f"[{d}]\nhost=localhost\nport=5432\ndbname={d}\nuser=dev\npassword=dev\n"
-                            for d in ("t061_a", "t061_b")))
+                            for d in (f"t061_a{_SFX}", f"t061_b{_SFX}")))
     monkeypatch.setenv("PGSERVICEFILE", str(conf))
     root = tmp_path / "sem"
-    _package(root, "postgresql+psycopg://?service=t061_a", "postgresql", PG_NAMES)
-    _src(root, "db2", "postgresql+psycopg://?service=t061_b", "postgresql")
+    _package(root, f"postgresql+psycopg://?service=t061_a{_SFX}", "postgresql", PG_NAMES)
+    _src(root, "db2", f"postgresql+psycopg://?service=t061_b{_SFX}", "postgresql")
     s = Store(root)
-    assert masking.normalize_url("postgresql+psycopg://?service=t061_a") == \
-        masking.normalize_url("postgresql+psycopg://?service=t061_b")
+    assert masking.normalize_url(f"postgresql+psycopg://?service=t061_a{_SFX}") == \
+        masking.normalize_url(f"postgresql+psycopg://?service=t061_b{_SFX}")
     assert connection_peers(s, "p.db2") == {"p.db2"}
-    _src(root, "db3", "postgresql://dev:dev@127.0.0.1:5432/t061_b", "postgresql")
+    _src(root, "db3", f"postgresql://dev:dev@127.0.0.1:5432/t061_b{_SFX}", "postgresql")
     assert connection_peers(Store(root), "p.db2") == {"p.db2", "p.db3"}
 
 
 def test_pg_unreachable_treated_as_possibly_same(tmp_path):
     """連不上（判斷不了是哪個庫）→ 當成可能和每個 PG Source 同庫（多遮），fly check 警告；不遞移。"""
-    url = _pg("t061_c")
+    url = _pg(f"t061_c{_SFX}")
     root = tmp_path / "sem"
     _package(root, url, "postgresql", PG_NAMES)
     _src(root, "dbx", "postgresql://dev:dev@localhost:1/nowhere?connect_timeout=1", "postgresql")

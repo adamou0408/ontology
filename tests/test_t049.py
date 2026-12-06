@@ -16,7 +16,10 @@ from semantic_mcp.server import Tools
 from test_store import write
 from test_t046 import PG_ADMIN, PG_NAMES, SQLITE_NAMES, _package, _sqlite
 
-PG_DB = "t049_mask"   # 自己的資料庫（不與 test_t046 的 t046_mask 共用）
+import os as _os  # T-079
+_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
+
+PG_DB = f"t049_mask{_SFX}"   # 自己的資料庫（不與 test_t046 的 t046_mask 共用）
 
 
 def _pg() -> str:
