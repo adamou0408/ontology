@@ -156,7 +156,6 @@ def _q3(s):
     return Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3")
 
 
-@pytest.mark.xfail(strict=True, reason="T43V-1")
 def test_other_physical_column_not_assumed_snapshot_date(tmp_path, dev):
     """時間欄是實體表的另一個事件日欄（不是 time_field 的欄）：推斷成「確定不是實體欄」→ 靜默 last，
     只算期間內最後一個批改生效日（9/20）那 1 筆；期末存量應是 3（或拒絕請宣告）。"""
@@ -165,7 +164,6 @@ def test_other_physical_column_not_assumed_snapshot_date(tmp_path, dev):
     assert "error" in q or q["rows"] == [[3]], q.get("rows")
 
 
-@pytest.mark.xfail(strict=True, reason="T43V-2")
 def test_physical_calendar_table_same_column_name_not_event(tmp_path, dev):
     """實體日曆表的欄與 time_field 的欄同名：只比欄名、不比表 → 推成 event，Q3 把 3 個月底的存量相加（5，應為 2 或拒絕）。"""
     s = _stock_cal(tmp_path, "SELECT c.簽單日, p.保單號碼 FROM 曆 c JOIN 保單 p ON p.簽單日 <= c.簽單日 "
@@ -180,7 +178,6 @@ def test_physical_calendar_declared_last_is_correct(tmp_path, dev):
     assert _q3(s)["rows"] == [[2]]
 
 
-@pytest.mark.xfail(strict=True, reason="T43V-3")
 def test_nested_cte_with_same_name_does_not_change_inference(tmp_path, dev):
     """_cte_map 不分範圍：WHERE 子查詢裡另一個同名 CTE m 蓋掉外層 m → 由 last（2）變成 event（4）。"""
     gen = "WITH m AS (SELECT '2026-08-31' AS d UNION ALL SELECT '2026-09-30') "
@@ -193,7 +190,6 @@ def test_nested_cte_with_same_name_does_not_change_inference(tmp_path, dev):
     assert q.get("rows") == [[2]], q.get("rows")
 
 
-@pytest.mark.xfail(strict=True, reason="T43V-4")
 def test_declared_as_of_requires_real_parameter(tmp_path, dev):
     """宣告 as_of 的驗證是 ':as_of' in sql 原文：字串常數裡的 ':as_of' 也過，結果是全部列（3）卻標成期末存量。"""
     s = _stock(tmp_path, "SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE p.保單號碼 <> ':as_of'", snapshot_mode="as_of")
@@ -248,7 +244,6 @@ def test_cross_source_ratio_runs_no_sql_and_leaks_nothing(tmp_path, dev, monkeyp
     assert "X1" not in blob and "idno" not in blob and "rows" not in q
 
 
-@pytest.mark.xfail(strict=True, reason="T43V-6")
 def test_two_step_hint_does_not_suggest_unreachable_group_by(tmp_path, dev):
     """group_by 的維度分母指標到不了（shared_dimensions 是空的），提示仍叫你第二步用同一個 group_by／filters，照做會失敗。"""
     s = _two_sources(tmp_path)
