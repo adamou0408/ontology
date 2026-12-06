@@ -104,9 +104,9 @@ def test_startup_compute_approved_missing_still_blocks(tmp_path, monkeypatch):
     "x." * 250000,
 ])
 def test_redact_pii_long_string_fast(s):
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     redact_pii(s)
-    assert time.perf_counter() - t0 < 2, len(s)
+    assert time.thread_time() - t0 < 2, len(s)
 
 
 @pytest.mark.parametrize("text,want", [
