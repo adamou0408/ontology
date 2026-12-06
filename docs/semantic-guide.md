@@ -348,7 +348,12 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   gold: |                         # 依 core 語意寫的標準答案
     WITH rev AS (...) SELECT SUM(v) FROM rev WHERE d >= '20261101' AND d < '20261201'
   naive: SELECT SUM(tc029) FROM coptc WHERE ...   # 只看欄位名的直覺寫法；check 確認兩者結果不同
+  expect: '1234567'               # 可選：gold 應得的值；多個值用「 / 」分隔（依欄、列順序）
 ```
+
+- 有 `expect` 時，`evaluate`／`check` 比對 gold 的結果（數字容許相對 0.5%）；不符時該題紅、`gold_ok` 為 false。
+  語意改了口徑而題目沒跟上（或反過來）時，靠這一條發現；請以正式口徑核對後更新其中一方，不要放寬。
+- gold 與 naive 差距落在 0.5% 容差內也算沒有鑑別力，訊息會寫出差距（例：「差距 0.24% 小於容差 0.5%」）。
 
 多個 Source 的語意包：每一題可以各自寫 `source`（與 `package`），覆蓋題目檔最上層的設定；
 題目檔有多個 Source 可選、某一題又沒寫時，只有那一題回錯誤（evaluate／check 列出題號），核可則 fail closed。

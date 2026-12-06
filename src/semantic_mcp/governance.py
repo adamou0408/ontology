@@ -814,11 +814,17 @@ class Governance:
             return {"error": f"找不到驗收題 {self.eval_file}"}
         from .evaluation import check_questions
         cache: dict = {}     # gold 只查一次：check_questions 查過的結果給 score 用（R-08）
+        expect_bad: dict = {}   # T-044：gold 與 expect 不符的題目判紅
         try:
-            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache)
+            problems, n = check_questions(self.store, self.eval_file, self.package, gold_cache=cache,
+                                          failing=expect_bad)
         except Exception as e:  # noqa: BLE001
             return {"error": f"驗收題無法執行：{safe_error(e)}"}
         sc = self.score(self.store, gold_cache=cache)
+        for qid, msgs in expect_bad.items():
+            if qid in sc:
+                sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
+                sc[qid]["ok"] = False
         ok = sum(1 for r in sc.values() if r["ok"])
         return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,
