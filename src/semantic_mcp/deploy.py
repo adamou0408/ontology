@@ -261,6 +261,15 @@ def build_stdio_server(tools, gov, audit):
     return build_server(tools, gov, hook=ToolHook(tools.package, audit, None, gov))
 
 
+def freeze_startup_heap() -> None:
+    """載入語意包、建好 server 後呼叫一次（只在啟動時；guard 內不碰 GC，T-041）：把啟動時的長期物件移到 GC 永久代，
+    之後的老年代回收不再掃它們。guard 一次配置 10 萬級 token 會觸發老年代回收，回收耗時和 heap 大小成正比，
+    不凍結時 heap 越大 guard 越慢（T-054 T47V-3，數字見 docs/performance.md）。"""
+    import gc
+    gc.collect()
+    gc.freeze()
+
+
 def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
     import logging
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)   # 資料庫完整錯誤只進伺服器日誌（stderr），不回給用戶端
@@ -274,8 +283,12 @@ def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
     if http and (w := host_warning(host)):
         print(w, file=sys.stderr)
     if not http:
-        build_stdio_server(tools, gov, audit).run("stdio")
+        server = build_stdio_server(tools, gov, audit)
+        freeze_startup_heap()
+        server.run("stdio")
         return 0
     import uvicorn
-    uvicorn.run(build_http_app(tools, gov, audit, table, host), host=host, port=port, log_level="warning")
+    app = build_http_app(tools, gov, audit, table, host)
+    freeze_startup_heap()
+    uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0

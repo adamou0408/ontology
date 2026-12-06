@@ -6,6 +6,7 @@
 3. 認不出來的長串照原本整段解析
 4. 計時：t036 sql0 等 100k 例中位數 ≤ 0.5 秒
 """
+import gc
 import random
 import statistics
 import time
@@ -141,11 +142,24 @@ def test_short_chain_parses_as_before(full_parses):
 
 # ====================================================================== 4. 計時（中位數）
 
+@pytest.fixture
+def frozen_heap():
+    """量之前把行程裡既有的物件凍結（gc.freeze），老年代回收不掃它們，耗時不隨前面跑過多少測試而變；量完一定解凍（T-054 T47V-3）。"""
+    gc.collect()
+    gc.freeze()
+    try:
+        yield
+    finally:
+        gc.unfreeze()
+
+
 @pytest.mark.parametrize("dialect,mode", [("mysql", ""), ("mysql", None)])
-def test_sql0_median_under_half_second(dialect, mode):
+def test_sql0_median_under_half_second(frozen_heap, full_parses, dialect, mode):
+    # 主要斷言是走快速路徑（不建整棵語法樹，確定性）；計時門檻不變，只抓數量級的退步（T-054 T47V-3）
     ts = []
     for _ in range(3):
         t = time.thread_time()
         _res(SQL0, dialect, mode)
         ts.append(time.thread_time() - t)
+    assert full_parses == []
     assert statistics.median(ts) < 0.5, ts

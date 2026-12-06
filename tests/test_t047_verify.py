@@ -249,8 +249,6 @@ def test_threads_same_result_no_residue():
 
 # ====================================================================== 5. T47V-1（xfail strict）
 
-@pytest.mark.xfail(strict=True, reason="T47V-1：讀法已知、斷詞失敗、有危險命中時由 _split_risky 先拒絕，memo['err'] 的 traceback "
-                                       "連回 probe_tokens 的 frame（閉包拿著 memo）成環，GC 關著時整份 token 留著")
 @pytest.mark.parametrize("mode", ["", "ANSI_QUOTES"])
 @pytest.mark.parametrize("head", ["SELECT sleep(1),", "SELECT 1 FROM t FOR UPDATE,", "SELECT * FROM mysql.user WHERE",
                                   "SELECT 1; SELECT"])
@@ -274,7 +272,6 @@ def _raise_with_local():
     raise ValueError("連線失敗")
 
 
-@pytest.mark.xfail(strict=True, reason="T47V-2：_drop_frames 沿 __context__ 走到呼叫端正在處理的例外，清掉呼叫端已結束 frame 的區域變數")
 def test_t47v2_caller_exception_frames_untouched():
     try:
         _raise_with_local()
