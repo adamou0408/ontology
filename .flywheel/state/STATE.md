@@ -24,7 +24,7 @@
 | T-025 | 已合併、fly check 綠（1489）；驗收 PASS WITH ISSUES（T25V-1～4） | T-026 修 T25V-1／2 |
 | T-026 | 已合併、fly check 綠（1567）；驗收 PASS WITH ISSUES（T26V-1～3 低） | T-027 修 |
 | T-027 | 已合併、fly check 綠；獨立驗收 **PASS** | — |
-| T-028～T-037 | 已合併；**fly check 紅**：計時測試 test_100k_under_one_second 在負載下 1.03 秒（上限 1 秒） | T-038 加速 guard（不放寬測試）；T-037 獨立驗收進行中 |
+| T-028～T-038 | 已合併；fly check 連兩次綠（7661 passed）；T-038 guard 加速（最慢 0.86→0.41 秒） | T-038 獨立驗收；下一張 T37V-1（低） |
 | 學習循環 | ERP 兩輪、診所一輪完成 | 下一輪：診所 HIS 月份民國格式（C22） |
 
 ## 等使用者（早上確認）
