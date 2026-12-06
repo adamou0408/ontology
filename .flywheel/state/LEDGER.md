@@ -92,3 +92,4 @@
 | 2026-12-06 | T-061 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 26d76ba；PASS WITH ISSUES（預設可上線）；fly check 綠 10,741 passed |
 | 2026-12-06 | 15 個存量宣告獨立複核 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | cbb2b76；15/15 同意；找到 ar_balance 口徑錯誤 |
 | 2026-12-06 | T-063（合併規則） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | c43a694；fly check 綠 10,769 passed；資產：tests/test_t063.py 19 例 |
+| 2026-12-06 | T-065（應收期末口徑） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 74979ca＋7f26468；10/31 兩數字＝真值；fly check 綠 10,778 passed（load 7.5–10.4）；資產：tests/test_t065.py 7 例 |
