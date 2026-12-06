@@ -94,6 +94,10 @@
 | 2026-12-06 | T-063（合併規則） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | c43a694；fly check 綠 10,769 passed；資產：tests/test_t063.py 19 例 |
 | 2026-12-06 | T-065（應收期末口徑） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 74979ca＋7f26468；10/31 兩數字＝真值；fly check 綠 10,778 passed（load 7.5–10.4）；資產：tests/test_t065.py 7 例 |
 | 2026-12-06 | T-068（應收規則與帳齡） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 8f0a773；fly check 綠 11,019 passed；資產：tests/test_t068.py 4 例 |
+<<<<<<< HEAD
 | 2026-12-06 | T-063 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 70ed1c3；PASS WITH ISSUES（T63V-1 中）；fly check 綠 11,015 passed（load 4） |
 | 2026-12-06 | T-058 獨立驗收 | verifier | full | strong | 雲端 | L | 0 | 0 | 0 | 6003c70；FAIL（7 類 > 2 秒 CPU）；資產：eval/tools/guard_differential_t058v.py |
 | 2026-12-06 | T-064（真 MySQL／MariaDB 差分） | verifier | full | strong | 雲端 | L | 0 | 0 | 0 | 391653e；放行 13.7 萬例越界 0、讀法邊界不一致 0、過度保守 1.2%；T64-1 高（MariaDB 當機）→ T-069；資產：eval/tools/mysql_real_diff.py |
+=======
+| 2026-12-06 | T-066（指標結果快取） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 快取 29 例綠；fly check 11,102 passed／1 failed（T-065 verify XPASS strict，T-068 遺留，非本卡）；revenue 10 次 1179→21 ms；資產：compute_cache.py、tests/test_t066.py |
+>>>>>>> 1dd3229
