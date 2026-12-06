@@ -25,7 +25,7 @@ INF = f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"
 PACKAGES = [("semantics", "core"), ("examples/clinic/semantics", "clinic"), ("examples/factory/semantics", "factory"),
             ("examples/saas/semantics", "saas"), ("examples/insurance/semantics", "insurance")]
 # T-053 遷移後的宣告（＝修前 b9e4024 的推斷值；驗收時逐一讀 sql 判斷語意也正確）
-MIGRATED = {"core.ar_balance": "event", "core.overdue_ar": "as_of", "clinic.active_patient_count": "as_of",
+MIGRATED = {"core.ar_balance": "as_of", "core.overdue_ar": "as_of", "clinic.active_patient_count": "as_of",
             "insurance.inforce_policies": "as_of", "insurance.outstanding_reserve": "as_of",
             "insurance.unearned_premium": "as_of",
             **{f"saas.{m}": "last" for m in ("accounts_receivable", "arr", "deferred_revenue", "mrr", "mrr_local",
@@ -106,7 +106,7 @@ def test_revert_real_history_to_undeclared_version_refused(core_copy, dev):
     res = Governance(core_copy, "core", user="someone").revert("ar_balance", 1)
     assert res.get("ok") is False and any("沒有宣告 snapshot_mode" in e and SNAPSHOT_QUESTION in e
                                           and "看起來像" not in e for e in res["errors"]), res   # D-122
-    assert "snapshot_mode: event" in (core_copy / "core/metrics/ar_balance.yaml").read_text(encoding="utf-8")
+    assert "snapshot_mode: as_of" in (core_copy / "core/metrics/ar_balance.yaml").read_text(encoding="utf-8")
 
 
 def test_update_real_metric_drop_declaration_refused(core_copy, dev):
