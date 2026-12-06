@@ -1,0 +1,11 @@
+id: cus_owner
+name: 目前負責業務
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:08+00:00'
+table: customers
+column: 負責業務
+meaning: 客戶現在的負責人；業務員營收不用這欄（用訂單的接單業務員）
+semantic_type: salesrep_id

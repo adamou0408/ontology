@@ -1,0 +1,15 @@
+id: credit_notes
+name: 折讓單
+status: draft
+aliases:
+- 銷貨折讓單
+- 退回單
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:02+00:00'
+source: sales_db
+physical: 折讓單
+grain: 一張折讓單（退回、一般折讓、年度折讓）
+keys:
+- 折讓單號

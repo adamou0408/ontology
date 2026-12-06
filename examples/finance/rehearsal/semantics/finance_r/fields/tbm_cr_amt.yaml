@@ -1,0 +1,11 @@
+id: tbm_cr_amt
+name: 本月貸方發生額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:05+00:00'
+table: tb_month
+column: cr_amt
+meaning: 12 月含 CLS 結帳分錄
+sensitivity: confidential

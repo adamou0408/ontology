@@ -1,0 +1,14 @@
+id: customers
+name: 客戶
+status: draft
+aliases:
+- 客戶主檔
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:01+00:00'
+source: sales_db
+physical: 客戶
+grain: 一位客戶（含潛在客戶與測試客戶）
+keys:
+- 客戶編號

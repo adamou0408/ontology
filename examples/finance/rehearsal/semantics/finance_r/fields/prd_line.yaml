@@ -1,0 +1,11 @@
+id: prd_line
+name: 產品線
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:09+00:00'
+table: products
+column: 產品線
+meaning: 精密軸承、傳動齒輪（自製）；伺服馬達、控制模組（外購）
+semantic_type: product_line

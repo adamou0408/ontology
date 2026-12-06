@@ -1,0 +1,10 @@
+id: shp_order
+name: 出貨單.訂單號碼
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:13+00:00'
+table: shipments
+column: 訂單號碼
+semantic_type: order_no

@@ -1,0 +1,10 @@
+id: jel_ln_memo
+name: 分錄摘要
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:05+00:00'
+table: je_line
+column: ln_memo
+sensitivity: confidential

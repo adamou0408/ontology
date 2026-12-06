@@ -1,0 +1,11 @@
+id: inv_date
+name: 發票日期
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:14+00:00'
+table: invoices
+column: 發票日期
+meaning: 銷貨淨額依發票日期（折讓依折讓日期）歸期
+semantic_type: ymd_date

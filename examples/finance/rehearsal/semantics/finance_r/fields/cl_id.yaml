@@ -1,0 +1,9 @@
+id: cl_id
+name: 名單代號
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:51+00:00'
+table: crm_lead
+column: lead_id

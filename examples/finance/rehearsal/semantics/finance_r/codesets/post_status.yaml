@@ -1,0 +1,14 @@
+id: post_status
+name: 傳票過帳狀態
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:00+00:00'
+values:
+- code: P
+  label: 已過帳
+- code: U
+  label: 草稿
+  aliases:
+  - 未過帳

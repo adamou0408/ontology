@@ -1,0 +1,12 @@
+id: shipment_order
+name: 出貨單 → 訂單
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:10+00:00'
+from_fields:
+- shp_order
+to_fields:
+- ord_no
+use_when: 出貨對應的訂單（接單業務員在訂單）

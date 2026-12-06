@@ -1,0 +1,10 @@
+id: shp_date
+name: 出貨日期
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:13+00:00'
+table: shipments
+column: 出貨日期
+semantic_type: ymd_date

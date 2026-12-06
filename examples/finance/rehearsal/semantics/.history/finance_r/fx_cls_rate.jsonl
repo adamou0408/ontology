@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:06+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "fx_cls_rate", "name": "月底匯率", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:06+00:00"}], "table": "fx_rate", "column": "cls_rate", "meaning": "月底評價貨幣性項目用"}}

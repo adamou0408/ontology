@@ -1,0 +1,12 @@
+id: cn_invoice
+name: 折讓單 → 發票
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:16+00:00'
+from_fields:
+- cn_inv
+to_fields:
+- inv_no
+use_when: 一般折讓、退回對應的發票（年度折讓沒有）

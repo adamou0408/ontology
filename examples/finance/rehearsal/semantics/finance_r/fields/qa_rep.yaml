@@ -1,0 +1,10 @@
+id: qa_rep
+name: 調整業務員
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:43+00:00'
+table: quota_adjustments
+column: 業務員編號
+semantic_type: salesrep_id

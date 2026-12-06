@@ -1,0 +1,12 @@
+id: normal_balance
+name: 正常餘額方向
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:00+00:00'
+values:
+- code: D
+  label: 借方
+- code: C
+  label: 貸方

@@ -1,0 +1,9 @@
+id: ord_opp
+name: 商機編號
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:11+00:00'
+table: orders
+column: 商機編號

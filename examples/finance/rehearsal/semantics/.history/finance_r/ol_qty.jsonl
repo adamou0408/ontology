@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:12+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ol_qty", "name": "訂單數量", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:12+00:00"}], "table": "order_lines", "column": "數量", "sensitivity": "confidential"}}

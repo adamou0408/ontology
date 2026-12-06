@@ -1,0 +1,12 @@
+id: order_salesrep
+name: 訂單 → 接單業務員
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:12+00:00'
+from_fields:
+- ord_rep
+to_fields:
+- rep_id
+use_when: 業務員營收算給接單的人

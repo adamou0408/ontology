@@ -1,0 +1,14 @@
+id: gl_open_bal
+name: 期初餘額
+status: draft
+aliases:
+- 開帳餘額
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:01+00:00'
+source: fin_gl
+physical: gl_open_bal
+grain: 一個科目在 2023-12-31 的期初餘額（只有資產負債科目）
+keys:
+- acct_no

@@ -1,0 +1,12 @@
+id: quota_salesrep
+name: 業務配額 → 業務員
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:20+00:00'
+from_fields:
+- sq_rep
+to_fields:
+- rep_id
+use_when: 配額

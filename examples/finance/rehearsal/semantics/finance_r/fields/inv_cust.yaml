@@ -1,0 +1,10 @@
+id: inv_cust
+name: 發票客戶
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:14+00:00'
+table: invoices
+column: 客戶編號
+semantic_type: customer_id

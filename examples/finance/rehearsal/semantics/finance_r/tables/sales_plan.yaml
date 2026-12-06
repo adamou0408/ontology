@@ -1,0 +1,14 @@
+id: sales_plan
+name: 銷售計畫
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:02+00:00'
+source: sales_db
+physical: 銷售計畫
+grain: 一個料號一個月份的計畫
+keys:
+- 年度
+- 月份
+- 料號

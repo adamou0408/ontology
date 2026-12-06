@@ -1,0 +1,14 @@
+id: credit_note_type
+name: 折讓單類型
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:00+00:00'
+values:
+- code: 退回
+  label: 銷貨退回（有料號）
+- code: 折讓
+  label: 一般折讓（有發票號碼、無料號）
+- code: 年度折讓
+  label: 經銷商年度折讓（次年1月開立，無發票號碼、無料號）

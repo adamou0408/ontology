@@ -1,0 +1,10 @@
+id: cq_amount
+name: 報價金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:59+00:00'
+table: crm_quote
+column: amount
+sensitivity: confidential

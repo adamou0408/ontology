@@ -1,0 +1,9 @@
+id: jeh_rev_je_no
+name: 被迴轉的傳票號碼
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:04+00:00'
+table: je_hdr
+column: rev_je_no

@@ -1,0 +1,10 @@
+id: inv_ship
+name: 發票.出貨單號
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:13+00:00'
+table: invoices
+column: 出貨單號
+semantic_type: shipment_no

@@ -1,0 +1,10 @@
+id: jel_fx_amt
+name: 原幣金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:05+00:00'
+table: je_line
+column: fx_amt
+sensitivity: confidential

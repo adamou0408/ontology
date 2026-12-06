@@ -1,0 +1,10 @@
+id: qa_amt
+name: 調整金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:44+00:00'
+table: quota_adjustments
+column: 調整金額
+sensitivity: confidential

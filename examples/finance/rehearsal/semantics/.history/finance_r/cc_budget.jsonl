@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:13:49+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "cc_budget", "name": "活動預算", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:13:49+00:00"}], "table": "crm_campaign", "column": "budget", "sensitivity": "confidential"}}

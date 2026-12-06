@@ -1,0 +1,10 @@
+id: inv_amt
+name: 發票未稅金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:14+00:00'
+table: invoices
+column: 未稅金額
+sensitivity: confidential

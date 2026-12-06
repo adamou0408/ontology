@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:14:13+00:00", "by": "lin_wanrong", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "orderline_order", "name": "訂單明細 → 訂單", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:14:13+00:00"}], "from_fields": ["ol_no"], "to_fields": ["ord_no"], "use_when": "明細屬於哪張訂單"}}

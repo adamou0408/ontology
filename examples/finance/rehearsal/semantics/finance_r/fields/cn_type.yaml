@@ -1,0 +1,10 @@
+id: cn_type
+name: 折讓類型
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:35+00:00'
+table: credit_notes
+column: 類型
+codeset: credit_note_type

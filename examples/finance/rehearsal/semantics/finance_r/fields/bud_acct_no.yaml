@@ -1,0 +1,10 @@
+id: bud_acct_no
+name: 預算科目
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:06+00:00'
+table: bud_line
+column: acct_no
+semantic_type: acct_no

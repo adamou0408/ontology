@@ -1,0 +1,14 @@
+id: fs_item
+name: 財報項目
+status: draft
+aliases:
+- 報表項目
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:01+00:00'
+source: fin_gl
+physical: fs_item
+grain: 一個財報項目（報表上的一列）
+keys:
+- fs_cd

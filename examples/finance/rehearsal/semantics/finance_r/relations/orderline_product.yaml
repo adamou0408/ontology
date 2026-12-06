@@ -1,0 +1,12 @@
+id: orderline_product
+name: 訂單明細 → 產品
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:14+00:00'
+from_fields:
+- ol_item
+to_fields:
+- prd_item
+use_when: 訂單料號

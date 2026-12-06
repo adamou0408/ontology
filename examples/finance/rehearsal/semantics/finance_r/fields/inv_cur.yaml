@@ -1,0 +1,11 @@
+id: inv_cur
+name: 發票幣別
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:14+00:00'
+table: invoices
+column: 幣別
+meaning: USD 發票金額是美元原幣、稅額 0
+semantic_type: currency

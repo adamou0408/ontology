@@ -1,0 +1,10 @@
+id: rep_hire
+name: 到職日
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:09+00:00'
+table: salesreps
+column: 到職日
+sensitivity: pii

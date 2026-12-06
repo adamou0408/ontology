@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:05+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "tbm_acct_no", "name": "試算表科目", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:05+00:00"}], "table": "tb_month", "column": "acct_no", "semantic_type": "acct_no"}}

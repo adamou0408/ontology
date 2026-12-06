@@ -1,0 +1,15 @@
+id: fx_rate
+name: 匯率
+status: draft
+aliases:
+- 月平均匯率
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:01+00:00'
+source: fin_gl
+physical: fx_rate
+grain: 一個月份一種外幣的月平均與月底匯率
+keys:
+- rate_mon
+- cur

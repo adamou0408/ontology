@@ -1,0 +1,12 @@
+id: invoice_shipment
+name: 發票 → 出貨單
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:09+00:00'
+from_fields:
+- inv_ship
+to_fields:
+- shp_no
+use_when: 發票對應的出貨

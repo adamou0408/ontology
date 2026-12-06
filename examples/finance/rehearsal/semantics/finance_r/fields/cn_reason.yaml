@@ -1,0 +1,11 @@
+id: cn_reason
+name: 折讓原因
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:38+00:00'
+table: credit_notes
+column: 原因
+meaning: 01b 標個資（自由文字）；實際值只有 8 種固定原因
+sensitivity: pii

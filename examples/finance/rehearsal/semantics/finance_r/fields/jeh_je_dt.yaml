@@ -1,0 +1,11 @@
+id: jeh_je_dt
+name: 傳票日期
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:03+00:00'
+table: je_hdr
+column: je_dt
+meaning: 損益依傳票日期歸期；迴轉傳票在次月 1 日
+semantic_type: pg_date

@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:13:55+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "co_account", "name": "商機客戶", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:13:55+00:00"}], "table": "crm_opportunity", "column": "account_id", "semantic_type": "customer_id"}}

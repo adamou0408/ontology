@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:06+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "bud_fy", "name": "預算年度", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:06+00:00"}], "table": "bud_line", "column": "fy"}}

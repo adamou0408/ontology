@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:13:39+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "sq_rep", "name": "配額業務員", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:13:39+00:00"}], "table": "sales_quota", "column": "業務員編號", "semantic_type": "salesrep_id"}}

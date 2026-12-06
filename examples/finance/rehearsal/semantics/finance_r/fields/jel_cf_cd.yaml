@@ -1,0 +1,9 @@
+id: jel_cf_cd
+name: 現金流量代碼
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:04+00:00'
+table: je_line
+column: cf_cd

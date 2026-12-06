@@ -1,0 +1,9 @@
+id: cq_id
+name: 報價單號
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:58+00:00'
+table: crm_quote
+column: quote_id

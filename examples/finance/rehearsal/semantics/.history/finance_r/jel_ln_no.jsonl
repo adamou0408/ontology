@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:04+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "jel_ln_no", "name": "分錄行號", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:04+00:00"}], "table": "je_line", "column": "ln_no"}}

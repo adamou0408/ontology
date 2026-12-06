@@ -1,0 +1,10 @@
+id: tbm_prd
+name: 試算表期別
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:05+00:00'
+table: tb_month
+column: prd
+semantic_type: period_ym

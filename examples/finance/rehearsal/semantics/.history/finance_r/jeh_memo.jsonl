@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:04+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "jeh_memo", "name": "傳票摘要", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:04+00:00"}], "table": "je_hdr", "column": "memo", "meaning": "自由文字，01b 標個資", "sensitivity": "pii"}}

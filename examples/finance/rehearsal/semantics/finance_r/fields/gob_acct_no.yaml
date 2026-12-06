@@ -1,0 +1,10 @@
+id: gob_acct_no
+name: 期初科目
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:06+00:00'
+table: gl_open_bal
+column: acct_no
+semantic_type: acct_no

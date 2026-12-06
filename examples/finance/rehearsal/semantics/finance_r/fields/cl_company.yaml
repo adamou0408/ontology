@@ -1,0 +1,10 @@
+id: cl_company
+name: 名單公司名稱
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:53+00:00'
+table: crm_lead
+column: company_name
+sensitivity: pii

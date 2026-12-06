@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:14:05+00:00", "by": "lin_wanrong", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "bud_acct", "name": "預算 → 會計科目", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:14:05+00:00"}], "from_fields": ["bud_acct_no"], "to_fields": ["ga_acct_no"], "use_when": "預算科目"}}

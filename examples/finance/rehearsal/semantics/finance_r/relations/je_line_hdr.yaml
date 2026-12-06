@@ -1,0 +1,12 @@
+id: je_line_hdr
+name: 傳票明細 → 傳票表頭
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:00+00:00'
+from_fields:
+- jel_je_no
+to_fields:
+- jeh_je_no
+use_when: 分錄屬於哪張傳票（過帳狀態、類型、日期在表頭）

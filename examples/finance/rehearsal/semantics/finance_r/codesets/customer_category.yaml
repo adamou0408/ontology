@@ -1,0 +1,16 @@
+id: customer_category
+name: 客戶類別
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:00+00:00'
+values:
+- code: 一般
+  label: 一般客戶
+- code: 經銷商
+  label: 經銷商
+- code: 關係企業
+  label: 關係企業
+  aliases:
+  - 關係人

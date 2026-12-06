@@ -1,0 +1,11 @@
+id: cus_currency
+name: 交易幣別
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:07+00:00'
+table: customers
+column: 交易幣別
+meaning: 折讓單沒有幣別欄，依客戶交易幣別換算
+semantic_type: currency

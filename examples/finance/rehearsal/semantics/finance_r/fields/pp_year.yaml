@@ -1,0 +1,9 @@
+id: pp_year
+name: 價格年度
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:10+00:00'
+table: product_prices
+column: 年度

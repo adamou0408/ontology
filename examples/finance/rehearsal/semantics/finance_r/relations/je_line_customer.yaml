@@ -1,0 +1,12 @@
+id: je_line_customer
+name: 傳票明細 → 客戶（跨系統）
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:06+00:00'
+from_fields:
+- jel_cp_id
+to_fields:
+- cus_id
+use_when: 往來對象是客戶時；PJ 開頭的工程案對不到客戶；跨系統，compute 不會沿它走

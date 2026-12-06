@@ -1,0 +1,12 @@
+id: open_bal_acct
+name: 期初餘額 → 會計科目
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:14:04+00:00'
+from_fields:
+- gob_acct_no
+to_fields:
+- ga_acct_no
+use_when: 期初科目

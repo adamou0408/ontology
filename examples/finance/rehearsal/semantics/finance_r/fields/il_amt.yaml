@@ -1,0 +1,11 @@
+id: il_amt
+name: 發票明細金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:31+00:00'
+table: invoice_lines
+column: 金額
+meaning: 原幣未稅；各項次加總＝發票未稅金額（2025 年全數核對相符）
+sensitivity: confidential

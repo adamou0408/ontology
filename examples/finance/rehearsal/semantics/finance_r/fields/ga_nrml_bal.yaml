@@ -1,0 +1,10 @@
+id: ga_nrml_bal
+name: 正常餘額方向
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:03+00:00'
+table: gl_acct
+column: nrml_bal
+codeset: normal_balance

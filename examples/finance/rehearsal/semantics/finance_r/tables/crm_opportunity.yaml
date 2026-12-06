@@ -1,0 +1,12 @@
+id: crm_opportunity
+name: 商機
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:02+00:00'
+source: sales_db
+physical: crm_opportunity
+grain: 一個商機
+keys:
+- opp_id

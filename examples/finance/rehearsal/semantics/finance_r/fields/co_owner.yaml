@@ -1,0 +1,10 @@
+id: co_owner
+name: 商機負責業務
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:56+00:00'
+table: crm_opportunity
+column: owner_id
+semantic_type: salesrep_id

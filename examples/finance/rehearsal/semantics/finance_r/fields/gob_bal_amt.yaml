@@ -1,0 +1,11 @@
+id: gob_bal_amt
+name: 期初餘額金額
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:25+00:00'
+table: gl_open_bal
+column: bal_amt
+meaning: 借方為正、貸方為負
+sensitivity: confidential

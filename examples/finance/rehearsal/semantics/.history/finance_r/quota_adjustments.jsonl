@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:02+00:00", "by": "lin_wanrong", "action": "propose", "kind": "table", "target": "live", "content": {"id": "quota_adjustments", "name": "配額調整", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:02+00:00"}], "source": "sales_db", "physical": "配額調整", "grain": "一張配額調整單", "keys": ["調整單號"]}}

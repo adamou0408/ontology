@@ -1,0 +1,15 @@
+id: product_prices
+name: 產品年度價格
+status: draft
+aliases:
+- 標準成本表
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:01+00:00'
+source: sales_db
+physical: 產品年度價格
+grain: 一個料號一個年度的牌價與標準成本
+keys:
+- 料號
+- 年度

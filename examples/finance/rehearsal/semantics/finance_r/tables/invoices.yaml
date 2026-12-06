@@ -1,0 +1,14 @@
+id: invoices
+name: 發票
+status: draft
+aliases:
+- 發票表頭
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:02+00:00'
+source: sales_db
+physical: 發票
+grain: 一張發票（一張出貨單一張）
+keys:
+- 發票號碼

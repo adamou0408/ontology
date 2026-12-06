@@ -1,0 +1,14 @@
+id: crm_lead
+name: 潛在客戶名單
+status: draft
+aliases:
+- 名單
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:12:02+00:00'
+source: sales_db
+physical: crm_lead
+grain: 一筆名單
+keys:
+- lead_id

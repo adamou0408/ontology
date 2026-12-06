@@ -1,0 +1,10 @@
+id: cn_qty
+name: 折讓數量
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:37+00:00'
+table: credit_notes
+column: 數量
+sensitivity: confidential

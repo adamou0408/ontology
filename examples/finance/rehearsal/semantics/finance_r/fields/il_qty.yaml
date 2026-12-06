@@ -1,0 +1,10 @@
+id: il_qty
+name: 發票數量
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:29+00:00'
+table: invoice_lines
+column: 數量
+sensitivity: confidential

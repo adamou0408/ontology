@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:12:03+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "ga_inactv_dt", "name": "科目停用日", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:12:03+00:00"}], "table": "gl_acct", "column": "inactv_dt"}}

@@ -1,0 +1,10 @@
+id: il_price
+name: 發票單價
+status: draft
+provenance:
+- source: conversation
+  by: lin_wanrong
+  at: '2026-12-06T16:13:30+00:00'
+table: invoice_lines
+column: 單價
+sensitivity: confidential

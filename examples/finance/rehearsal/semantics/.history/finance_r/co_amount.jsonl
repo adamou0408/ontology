@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:13:57+00:00", "by": "lin_wanrong", "action": "propose", "kind": "field", "target": "live", "content": {"id": "co_amount", "name": "商機金額", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:13:57+00:00"}], "table": "crm_opportunity", "column": "amount", "sensitivity": "confidential"}}

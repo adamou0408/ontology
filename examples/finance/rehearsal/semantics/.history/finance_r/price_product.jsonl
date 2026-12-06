@@ -1,0 +1,1 @@
+{"version": 1, "at": "2026-12-06T16:14:19+00:00", "by": "lin_wanrong", "action": "propose", "kind": "relation", "target": "live", "content": {"id": "price_product", "name": "產品年度價格 → 產品", "status": "draft", "provenance": [{"source": "conversation", "by": "lin_wanrong", "at": "2026-12-06T16:14:19+00:00"}], "from_fields": ["pp_item"], "to_fields": ["prd_item"], "use_when": "標準成本"}}
