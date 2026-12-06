@@ -37,7 +37,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
-from .masking import field_mask, mask_note, sensitive_names
+from .masking import declared_tables, field_mask, mask_note, precise_enabled, sensitive_names
 from .meta import norm_term
 from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
                       time_bucket)
@@ -779,7 +779,8 @@ class Computer:
             from .server import masked_columns   # 避免循環匯入
             sel = self._selects(mi.full, mi.obj.sql, mi.dialect)
             sens = self._sensitive_physical(mi.source)
-            mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel)} if sens else set()
+            tables = declared_tables(self.store, mi.source) if sens and precise_enabled() else None   # T-049
+            mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel, tables)} if sens else set()
         return mi.leaky
 
     def _field_phys(self, ffull: str) -> tuple[str, str] | None:

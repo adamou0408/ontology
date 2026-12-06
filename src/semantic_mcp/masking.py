@@ -21,6 +21,7 @@ CTE／子查詢、參數沾到敏感欄位的表函式（unnest、json_each、js
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import sqlglot
@@ -39,6 +40,84 @@ MASKED_SENSITIVITY = {"confidential", "pii"}   # 這兩級的欄位遮罩（D-03
 #    query 的遮罩是在 SQL 的名稱層級判斷（masked_columns 不知道結果欄來自哪張表），
 #    `SELECT 姓名 FROM 業務員` 會因為「被保險人.姓名」標 pii 而遮；compute 以同欄當維度、profile 回樣本值也必須遮，
 #    否則同一個值一條路徑遮、另一條明文（T-046）。沒有依欄名字面（「姓名」「phone」…）猜的啟發式。
+#
+# T-049 依表精確遮罩（SEMANTIC_MASK_PRECISE=1 時生效；預設照 D-099 名稱層級）：
+# 2'. get／compute 維度／profile：只有「同一個 Source、同一張實體表（schema＋表名）、同一個實體欄」有欄位宣告機密才遮。
+#     query：結果欄能沿著純欄位參照（改名、子查詢、CTE、每段都追得到的 UNION）追到「已宣告的實體表＋欄」時，
+#     依該欄宣告決定；追不到（運算式、JOIN 沒指明表、SELECT *、表函式、LATERAL、未宣告的表或 view…）
+#     一律照 2. 名稱層級多遮（fail closed）。
+
+PRECISE_ENV = "SEMANTIC_MASK_PRECISE"
+_DEFAULT_SCHEMAS = {"", "public", "main", "dbo"}
+
+
+def precise_enabled() -> bool:
+    """T-049 依表精確遮罩是否開啟（環境變數 SEMANTIC_MASK_PRECISE=1）。"""
+    return os.environ.get(PRECISE_ENV, "0") == "1"
+
+
+def _ident(node, dialect: str | None) -> str:
+    """識別字比對用的正規化：sqlite 不分大小寫；PostgreSQL 未加引號轉小寫、加引號照原樣；其他方言照寫法原樣
+    （對不上就當成未宣告的表 → 名稱層級多遮，安全的一側）。"""
+    if node is None:
+        return ""
+    name = node.name if isinstance(node, exp.Identifier) else str(node)
+    quoted = isinstance(node, exp.Identifier) and node.quoted
+    if dialect == "sqlite" or (dialect == "postgres" and not quoted):
+        return name.lower()
+    return name
+
+
+def _table_key(t, dialect: str | None) -> tuple[str, str] | None:
+    """實體表參照 → (schema, 表名)；預設 schema（public、main、dbo、沒寫）一律記成 ""。三段名（catalog）回 None。"""
+    if not isinstance(t, exp.Table) or not isinstance(t.this, exp.Identifier) or t.args.get("catalog"):
+        return None
+    schema = _ident(t.args.get("db"), dialect)
+    return ("" if schema.lower() in _DEFAULT_SCHEMAS else schema, _ident(t.this, dialect))
+
+
+def _physical_key(physical: str, dialect: str | None) -> tuple[str, str] | None:
+    try:
+        return _table_key(exp.to_table(physical, dialect=dialect), dialect)
+    except Exception:  # noqa: BLE001  解析不了：當成未宣告（名稱層級多遮）
+        return None
+
+
+def _source_dialect(store, source_full: str) -> str | None:
+    src = store.objects.get(source_full)
+    return parse_dialect(getattr(src, "dialect", None) or None) if src is not None else None
+
+
+def _field_table_key(store, ffull: str, dialect: str | None) -> tuple[str, str] | None:
+    f = store.objects[ffull]
+    t = _res(store, f.table, ffull)
+    if not t or t not in store.objects:
+        return None
+    tobj = store.objects[t]
+    return _physical_key(tobj.physical or tobj.name, dialect)
+
+
+def declared_tables(store, source_full: str) -> dict[tuple[str, str], dict[str, str]]:
+    """這個 Source 底下語意層宣告過的實體表（含草稿）：{(schema, 表名): {要遮的實體欄名小寫: 宣告的欄位全名}}。
+    多個 Table 物件指到同一張實體表時合併。不在這裡的表（未宣告的表、view）只能名稱層級判斷。"""
+    d = _source_dialect(store, source_full)
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    for tfull, t in store.of_kind("table").items():
+        if _res(store, t.source, tfull) == source_full and (k := _physical_key(t.physical or t.name, d)):
+            out.setdefault(k, {})
+    for ffull, f in store.of_kind("field").items():
+        if f.sensitivity not in MASKED_SENSITIVITY or not f.column or _field_source(store, ffull) != source_full:
+            continue
+        k = _field_table_key(store, ffull, d)
+        if k is not None:
+            out.setdefault(k, {}).setdefault(f.column.lower(), ffull)
+    return out
+
+
+def table_sensitive(store, source_full: str, physical: str) -> dict[str, str] | None:
+    """profile 用：這張實體表要遮的欄 {實體欄名小寫: 宣告的欄位全名}；表沒宣告過回 None（呼叫端改用名稱層級）。"""
+    k = _physical_key(physical, _source_dialect(store, source_full))
+    return declared_tables(store, source_full).get(k) if k else None
 
 def _res(store, ref, from_full):
     return store.resolve(ref, store.package_of(from_full)) if ref else None
@@ -72,6 +151,11 @@ def field_mask(store, ffull: str) -> dict | None:
     src = _field_source(store, ffull)
     if not f.column or src is None:
         return None
+    if precise_enabled():   # T-049：同一張實體表的同一欄有欄位宣告機密才遮；表解析不了就退回名稱層級
+        k = _field_table_key(store, ffull, _source_dialect(store, src))
+        if k is not None:
+            by = declared_tables(store, src).get(k, {}).get(f.column.lower())
+            return {"masked": True, "basis": "same_physical_column", "declared_by": by} if by else None
     by = sensitive_names(store, src).get(f.column.lower())
     return {"masked": True, "basis": "same_column_name", "declared_by": by} if by else None
 
@@ -84,6 +168,9 @@ def mask_note(store, ffull: str) -> str | None:
     if m["basis"] == "declared":
         return f"{ffull} 標為 {store.objects[ffull].sensitivity}，值遮罩成 ***"
     by = m["declared_by"]
+    if m["basis"] == "same_physical_column":
+        return (f"{ffull} 本身未標機密，但同一張實體表同一欄（{store.objects[ffull].column}）的 {by}"
+                f"（{store.objects[by].sensitivity}）有宣告，值遮罩成 ***（T-049）；彙總值照常可查")
     return (f"{ffull} 本身未標機密，但同一個 Source 的 {by}（{store.objects[by].sensitivity}）實體欄名也是"
             f"「{store.objects[ffull].column}」；遮罩在欄名層級判斷、寧可多遮，所以 query、compute 維度、profile 樣本值都遮"
             "（T-046）；彙總值照常可查")
@@ -212,8 +299,11 @@ def _inline_named_windows(tree) -> None:
                 w.set("order", exp.Order(expressions=[e.copy() for o in od for e in o.expressions]))
 
 
-def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str]) -> list[int]:
-    """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。"""
+def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_cols: list[str],
+                   tables: dict[tuple[str, str], dict[str, str]] | None = None) -> list[int]:
+    """結果裡要遮罩的欄位位置。sensitive 是敏感欄位的實體欄名（小寫）。解析不了就全部遮罩（安全的一側）。
+    tables（T-049，declared_tables 的結果）：給了就把「追得到已宣告實體表＋欄、且該欄沒宣告機密」的結果欄放行，
+    追到宣告機密的欄一定遮；追不到的維持名稱層級。"""
     if not sensitive or not result_cols:
         return []
     try:
@@ -222,6 +312,20 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
         return list(range(len(result_cols)))
     if tree is None:
         return list(range(len(result_cols)))
+    named = _name_level(tree, sensitive, result_cols)
+    if tables is None:
+        return named
+    out = set(named)
+    for i, verdict in enumerate(_precise_verdicts(tree, parse_dialect(dialect), tables, len(result_cols))):
+        if verdict is True:
+            out.add(i)
+        elif verdict is False:
+            out.discard(i)
+    return sorted(out)
+
+
+def _name_level(tree, sensitive: set[str], result_cols: list[str]) -> list[int]:
+    """名稱層級（D-034～D-099）的遮罩位置。"""
     _inline_named_windows(tree)
     cx = _Ctx({n.lower() for n in sensitive})
     ctes = {c.alias_or_name.lower(): c for c in tree.find_all(exp.CTE) if c.alias_or_name}
@@ -319,3 +423,114 @@ def masked_columns(sql: str, dialect: str | None, sensitive: set[str], result_co
         if id(b) in cx.bare:                                                    # * 展開了沒欄位清單的受污染表函式
             out |= set(range(stars[0], n - len(tail)))
     return sorted(i for i in out if 0 <= i < n)
+
+
+# ------------------------------------------------------------ T-049：結果欄追到唯一的實體表＋欄
+
+_MAX_TRACE_DEPTH = 32
+
+
+class _Untraceable(Exception):
+    """追不到唯一來源（照名稱層級多遮）。"""
+
+
+def _precise_verdicts(tree, dialect: str | None, tables: dict, n: int) -> list[bool | None]:
+    """每個結果欄：True＝追到宣告機密的實體欄（一定遮）；False＝每個來源都追到已宣告實體表、且都不是機密欄（放行）；
+    None＝追不到（維持名稱層級）。只追純欄位參照：投影是（可改名的）欄位，經子查詢、CTE、UNION 各段往下追。"""
+    out: list[bool | None] = [None] * n
+    branches = _branches(tree)
+    if not branches or any(len(b.expressions) != n or any(_is_star(p) for p in b.expressions) for b in branches):
+        return out
+    rels = {t.this.name.lower() for t in tree.find_all(exp.Table) if isinstance(t.this, exp.Identifier)}
+    rels |= {a.name.lower() for a in tree.find_all(exp.TableAlias) if a.name}
+    tr = _Tracer(tree, dialect, tables, rels)
+    for i in range(n):
+        try:
+            hits = [h for b in branches for h in tr.projection(b, i, 0)]
+        except _Untraceable:
+            continue
+        if hits:
+            out[i] = any(tables[k].get(c) for k, c in hits)
+    return out
+
+
+class _Tracer:
+    def __init__(self, tree, dialect, tables, rels):
+        self.d, self.tables, self.rels = dialect, tables, rels
+        self.ctes = list(tree.find_all(exp.CTE))
+
+    def projection(self, sel, i: int, depth: int) -> list[tuple[tuple[str, str], str]]:
+        """SELECT 第 i 個投影的來源實體欄 [((schema, 表), 欄小寫)]；追不到丟 _Untraceable。"""
+        if depth > _MAX_TRACE_DEPTH or not isinstance(sel, exp.Select) or i >= len(sel.expressions) \
+                or any(_is_star(x) for x in sel.expressions):
+            raise _Untraceable
+        p = sel.expressions[i]
+        if isinstance(p, exp.Alias):
+            p = p.this
+        if not isinstance(p, exp.Column) or not isinstance(p.this, exp.Identifier):
+            raise _Untraceable                     # 運算式（UPPER(姓名)、姓名||''、CASE、MIN、視窗…）：追不到
+        return self.column(p, sel, depth)
+
+    def column(self, col: exp.Column, sel, depth: int):
+        if col.args.get("db") or col.args.get("catalog"):
+            raise _Untraceable
+        items = _from_items(sel)
+        if not items or sel.args.get("laterals") or any(
+                isinstance(it, exp.Lateral) or it.args.get("pivots") for it in items):
+            raise _Untraceable
+        name = col.this.name
+        if col.table:
+            hit = [it for it in items if (it.alias_or_name or "").lower() == col.table.lower()]
+        else:
+            if name.lower() in self.rels:            # 可能是整列參照（SELECT c FROM coptd c）
+                raise _Untraceable
+            hit = items if len(items) == 1 else []   # JOIN 時沒指明表：不知道是哪張表的欄
+        if len(hit) != 1:
+            raise _Untraceable
+        return self.item(hit[0], name, sel, depth + 1)
+
+    def item(self, it, name: str, sel, depth: int):
+        _, cols = _alias(it)
+        if isinstance(it, exp.Table) and isinstance(it.this, exp.Identifier):
+            cte = self._cte(it, sel)
+            if cte is not None:
+                return self.body(cte.this, name, cols or _alias(cte)[1], depth)
+            key = _table_key(it, self.d)
+            if cols or key is None or key not in self.tables:
+                raise _Untraceable                    # 實體表的別名欄位清單（不知道欄位順序）、未宣告的表／view
+            return [(key, name.lower())]
+        if isinstance(it, exp.Subquery) and _branches(it.this):
+            return self.body(it.this, name, cols, depth)
+        raise _Untraceable                            # 表函式、VALUES、unnest…
+
+    def body(self, body, name: str, cols: list[str], depth: int):
+        bs = _branches(body)
+        if not bs:
+            raise _Untraceable
+        if cols:
+            pos = [k for k, c in enumerate(cols) if c == name.lower()]
+        else:
+            pos = [k for k, p in enumerate(bs[0].expressions) if (p.alias_or_name or "").lower() == name.lower()]
+        if len(pos) != 1:
+            raise _Untraceable
+        return [h for b in bs for h in self.projection(b, pos[0], depth + 1)]
+
+    def _cte(self, t: exp.Table, sel):
+        """表參照指到 CTE 時回傳該 CTE；名字撞 CTE 但範圍不明（遞迴、在自己的定義裡、不在祖先 WITH、同名多個）丟 _Untraceable。"""
+        same = [c for c in self.ctes if (c.alias_or_name or "").lower() == t.name.lower()]
+        if not same:
+            return None
+        if len(same) != 1 or t.args.get("db"):
+            raise _Untraceable
+        cte = same[0]
+        w = cte.parent
+        if not isinstance(w, exp.With) or w.args.get("recursive"):
+            raise _Untraceable
+        node = sel
+        while node is not None:
+            if node is cte:                           # 在自己的定義裡：非遞迴時指實體表，各方言不一，不追
+                raise _Untraceable
+            if node is w.parent:
+                return cte
+            node = node.parent
+        raise _Untraceable

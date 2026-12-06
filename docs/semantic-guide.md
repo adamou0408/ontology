@@ -107,7 +107,17 @@ codeset: confirm_code
 
   依據會寫在回應裡：`get` 的 `masked`／`mask_note`、query 的 `mask_basis`（{欄名: 宣告機密的欄位}）、compute 的 `applied`。
   被名稱層級連帶遮罩、但其實不是機密的欄位，彙總（SUM、COUNT…）照常可查；要看明文，只能讓實體欄名不再相同
-  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view）。
+  （例如資料庫加 view 改欄名，再把 Table 的 `physical` 指到 view），或開啟下面的依表精確遮罩。
+
+  **依表精確遮罩（T-049，環境變數 `SEMANTIC_MASK_PRECISE=1` 開啟；預設關閉、照上面的名稱層級）**：
+  - `get`、compute 維度、profile：只有同一個 Source、**同一張實體表（schema＋表名）的同一欄**有欄位宣告機密才遮
+    （另一個 Table 物件指到同一張實體表也算）。產險包 `業務員.姓名` 不再因 `被保險人.姓名` 而遮。
+  - query（含 fanout）：結果欄沿著純欄位參照（改名、表別名、子查詢、CTE、每一段都追得到的 UNION）追到
+    **語意層宣告過的實體表＋欄**時，依那一欄的宣告；追到宣告機密的欄一定遮。
+  - 追不到一律照名稱層級多遮（fail closed）：運算式包裝（`UPPER(姓名)`、`姓名||''`、CASE、MIN、CAST…）、
+    JOIN 時沒寫表別名的欄、`SELECT *`、表函式／VALUES／LATERAL、遞迴 CTE、名字撞 CTE 但範圍不明、
+    **語意層沒宣告的表或 view**、別的 schema、實體表別名欄位清單、解析不了的 SQL。
+  - 比對實體表名：SQLite 不分大小寫；PostgreSQL 未加引號轉小寫、加引號照原樣；`public`／`main`／`dbo` 視同沒寫 schema。
 - `grain: row`（可省略）：每列幾乎唯一的欄位（單號、序號、流水號）。指標 SQL 讀到機密欄位時，business 角色不能依它分組或篩選
   （否則一組一列，等於看到明細值；D-065）。表的主鍵欄（`keys`）不用寫，自動算細粒度。
 
