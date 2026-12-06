@@ -49,6 +49,16 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 不同身分（名稱、role、tools、各包權限）不共用；核可、停用、還原、重新載入就整包清掉；資料庫的資料變動只靠 TTL 到期，
 所以 TTL 就是「最多看到幾秒前的數字」。命中前仍跑受限連線的權限檢查（fail closed 時不用快取）。
 
+- 記憶體上限（T-078）：除了筆數，還有總位元組上限 `SEMANTIC_COMPUTE_CACHE_MAX_BYTES`（預設 64 MB）與單筆上限
+  `SEMANTIC_COMPUTE_CACHE_MAX_ENTRY_BYTES`（預設 1 MB，超過不快取）。快取存的是序列化（pickle）後的位元組，大小就以它計，
+  命中時還原成新物件。1 萬列 3 欄的結果序列化約 0.3 MB，記憶體約等於序列化大小（不再是 Python 物件的 2 MB）。
+- 核可剛好生效時（T-078，T66V-1）：compute 一次取出「Store 與快取世代」這一對；取得之後才換上新 Store，
+  這次就照舊定義算完回傳，但不讀也不寫快取，下一次呼叫一定用新定義。
+- 資料庫權限變動（D-147，assumed）：命中前的受限連線權限檢查沿用 `SEMANTIC_PRIV_RECHECK_MIN` 重查週期，
+  所以「受限角色變成讀得到機密欄」最多 min(TTL, 重查週期) 內就 fail closed、不再用快取。
+  但這個檢查不會發現「權限被收回」：DBA 收回權限（例如 REVOKE 機密欄）或資料下架後，同一組參數在 TTL 內仍回舊結果
+  （稽核記 `cache: hit`），最多延遲 TTL 秒才生效。**要立即生效，請重啟服務或把 `SEMANTIC_COMPUTE_CACHE_TTL_S` 設 0。**
+
 | 量測（erp_mock PostgreSQL，SEMANTIC_TODAY=2026-12-01，load 約 11，同一指標同參數連問 10 次） | 關（TTL=0） | 開 |
 | --- | --- | --- |
 | revenue，period 2026，依月分組 | 1179 ms（第 1 次含建連線 900 ms） | 21 ms（第 1 次 19 ms，其後 9 次命中） |
@@ -85,6 +95,9 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 核可（approve）、`evaluate`、`check` 會對每段可執行的 SQL 取執行計畫，**只看計畫、不執行查詢、不建任何物件**：
 PostgreSQL 用 `EXPLAIN (FORMAT JSON)`（不加 ANALYZE），SQLite 用 `EXPLAIN QUERY PLAN`；其他方言跳過並說明。
 SQL 先經 guard（被拒絕的不會送去取計畫），在唯讀交易裡取計畫，結束一律 rollback。方言寫法只在 `sources.py`（`explain_plan`、`table_stats`）。
+「不執行查詢」的例外（T67V-1）：PostgreSQL 規劃時會做常數摺疊，`WHERE x = f()` 裡的 f 若是 IMMUTABLE，EXPLAIN 時就會被呼叫。
+這不比 `run()` 執行同一段 SQL 多出能力：PG 不允許非 VOLATILE 函式寫入，外層又是唯讀交易，時間受 statement_timeout 限制。
+核可時健檢在「驗收期間沒被改過」比對之前跑（T-078，T67V-2），比對之後到寫檔之間只剩微秒級空窗。
 
 警告條件（兩者都成立才警告）：
 

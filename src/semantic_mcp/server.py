@@ -172,7 +172,7 @@ class Tools:
     def store(self, value: Store) -> None:
         """換 Store（核可、停用、刪除、還原、重新載入；governance.reload）時整包清掉 compute 快取（T-066）。"""
         self._store = value
-        self.compute_cache.clear()
+        self.compute_cache.clear(bound=value)   # 新 Store 與新世代在同一把鎖內成對記下（T66V-1）
 
     @property
     def today(self) -> str:
@@ -906,7 +906,10 @@ class Tools:
                 order: str | None = None, top: int | None = None, ratio_to: str | None = None, compare=None,
                 fill_zero: bool = False, limit: int = 1000, via: list[str] | None = None) -> dict:
         # 遮罩在 compute.py 依維度判斷（D-034；T-016 V-07：只遮維度欄，彙總後的指標值不遮）
-        store, today = self.store, self.today      # 同一次呼叫用同一個 Store 與基準日（快取 key 也用它們）
+        # 同一次呼叫用同一個 Store 與基準日（快取 key 也用它們）。Store 與快取世代成對取得（T66V-1）：
+        # 取得之後才生效的核可會讓世代不符，這次就不讀不寫快取，舊定義的結果不會寫進新世代
+        store, gen = self.compute_cache.pair()
+        today = self.today
 
         def run_it() -> dict:
             try:
@@ -919,7 +922,7 @@ class Tools:
                 "top": top, "ratio_to": ratio_to, "compare": compare, "fill_zero": fill_zero, "limit": limit,
                 "via": via}
         k = self.compute_cache.key(self.package, today, args)   # 沒有身分脈絡（不是經 ToolHook）時為 None：不快取
-        return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok)
+        return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok, generation=gen)
 
     def list_dimensions(self, metric: str) -> dict:
         try:

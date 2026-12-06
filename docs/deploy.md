@@ -198,8 +198,10 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_EVAL` | 驗收題檔路徑（approve、evaluate 用） | 預設 `<語意目錄上一層>/eval/questions.yaml` |
 | `SEMANTIC_EVAL_MAX_ROWS` | 驗收題比對時一段 SQL 最多取幾列 | 預設 100000 |
 | `SEMANTIC_CATALOG_MAX` | context 的「指標與業務用語目錄」超過這麼多個時只列名稱（T-014） | 預設 150 |
-| `SEMANTIC_COMPUTE_CACHE_TTL_S` | compute 結果快取的存活秒數（T-066；只在記憶體，不寫硬碟；只快取 compute，不快取 query）。key 含呼叫者的整筆授權設定（名稱、role、tools、各包權限、到期日）、細粒度限制、基準日、參數與語意版本，不同身分不共用；核可、停用、刪除、還原、語意重新載入時整包清掉；資料庫資料變動只靠 TTL 到期 | 預設 300；`0`＝關閉 |
+| `SEMANTIC_COMPUTE_CACHE_TTL_S` | compute 結果快取的存活秒數（T-066；只在記憶體，不寫硬碟；只快取 compute，不快取 query）。key 含呼叫者的整筆授權設定（名稱、role、tools、各包權限、到期日）、細粒度限制、基準日、參數與語意版本，不同身分不共用；核可、停用、刪除、還原、語意重新載入時整包清掉；資料庫資料變動只靠 TTL 到期。DBA 收回權限或資料下架後，TTL 內同一組參數仍可能回舊結果（D-147；命中前的權限檢查沿用 `SEMANTIC_PRIV_RECHECK_MIN` 週期，只擋「讀得到不該讀的」）；要立即生效請重啟或把 TTL 設 0 | 預設 300；`0`＝關閉 |
 | `SEMANTIC_COMPUTE_CACHE_MAX` | compute 結果快取最多幾筆（LRU，超過擠掉最久沒用的） | 預設 1000 |
+| `SEMANTIC_COMPUTE_CACHE_MAX_BYTES` | compute 結果快取的總位元組上限（以序列化後的大小計；超過從最久沒用的開始丟；T-078） | 預設 67108864（64 MB） |
+| `SEMANTIC_COMPUTE_CACHE_MAX_ENTRY_BYTES` | 單筆結果超過這個大小（序列化後）就不快取（T-078） | 預設 1048576（1 MB） |
 | `SEMANTIC_FEEDBACK_MAX_LINES` | 未命中問句紀錄 `<語意目錄>/.feedback/unmatched.jsonl` 超過這麼多行就輪替成 `unmatched.jsonl.1`（只留一份舊檔） | 預設 5000 |
 
 未命中問句紀錄（T-009／T-014）存的是使用者問句**原文**，可能含人名、客戶名等個資：`.feedback/` 權限只給 server 帳號與資料部門；
