@@ -1,0 +1,10 @@
+id: div_stock_per_share
+name: 每股股票股利
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:59+00:00'
+table: div_decl
+column: stk_ps
+meaning: 元／股（面額 10 元）

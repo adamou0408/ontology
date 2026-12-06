@@ -1,0 +1,10 @@
+id: plan_qty
+name: 計畫數量
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:04+00:00'
+table: s_sales_plan
+column: 計畫數量
+meaning: 計畫數量

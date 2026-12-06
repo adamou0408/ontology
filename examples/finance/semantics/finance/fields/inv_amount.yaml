@@ -1,0 +1,10 @@
+id: inv_amount
+name: 發票未稅金額
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:08+00:00'
+table: s_invoice
+column: 未稅金額
+meaning: 原幣未稅金額

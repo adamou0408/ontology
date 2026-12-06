@@ -1,0 +1,10 @@
+id: jel_cr
+name: 貸方金額
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:45+00:00'
+table: je_line
+column: cr_amt
+meaning: 貸方金額（台幣）

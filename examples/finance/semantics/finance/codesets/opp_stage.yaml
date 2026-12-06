@@ -1,0 +1,22 @@
+id: opp_stage
+name: 商機階段
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:57+00:00'
+values:
+- code: 探詢
+  label: 探詢
+- code: 需求確認
+  label: 需求確認
+- code: 報價
+  label: 報價
+- code: 議價
+  label: 議價
+- code: 贏單
+  label: 贏單
+  aliases:
+  - 成交
+- code: 輸單
+  label: 輸單

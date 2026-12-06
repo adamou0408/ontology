@@ -1,0 +1,10 @@
+id: opp_probability
+name: 成交機率
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:14+00:00'
+table: crm_opportunity
+column: probability
+meaning: 百分比（0–100）

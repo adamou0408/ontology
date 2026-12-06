@@ -1,0 +1,11 @@
+id: bud_fy
+name: 預算年度
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:53+00:00'
+table: bud_line
+column: fy
+meaning: 預算年度
+semantic_type: fiscal_year

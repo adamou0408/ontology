@@ -105,3 +105,29 @@
 | 2026-12-06 | T-070（正式環境不連 dev_url） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 9a7c70f；資產：tests/test_t070.py 17 例（含真 MySQL／MariaDB）、sources.db_identity |
 | 2026-12-06 | T-066／T-067 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | a1d1a19；PASS WITH ISSUES（T66V-1、T66V-3 中） |
 | 2026-12-06 | T-072（回答固定附出處） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 1ca7c8c；資產：citation.py、tests/test_t072.py 12 例 |
+| 2026-12-06 | T-080（角色 skill 化） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 5374acd；profile full；6 個 local skill（含 project-rules）；注意 fly sync 會把 git push 加回 ask，需手動移除 |
+| 2026-12-06 | T-074 analyst 建置 | analyst-builder | full | strong | 雲端 | L | 0 | 0 | 0 | 2a69b47；363 物件、58/58；資產：eval/runs/2026-12-06-finance-analyst-build.md |
+| 2026-12-06 | T-076 saas now()→as_of | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 3798918、8fdf32c；資產：tests/test_t076.py（34 例） |
+| 2026-12-06 | T-069 MySQL 修正（含 D-149 追加） | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 5e7e3d6；資產：tests/test_t069.py、scratchpad/t069/dec_col.py |
+| 2026-12-06 | T-076／T-069 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；verifier 唯讀，lead 轉錄結論；資產：scratchpad/T-076-verifier/run.sh |
+| 2026-12-06 | T-078 快取與健檢修正 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 66918ec；資產：tests/test_t078.py（10 例） |
+| 2026-12-06 | T-078 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-078-verifier/race.py、bytes.py |
+| 2026-12-06 | T-070 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 45bdd06；資產：tests/test_t070_verify.py（194 例）、eval/runs/2026-12-06-t070-verify.md |
+| 2026-12-06 | T-071 分析時間上限 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 2246e28、合併 5b0bba0；資產：src/semantic_mcp/analysis.py、tests/test_t071.py（37 例）、20 萬例差分 |
+| 2026-12-06 | T-074 領域專家 | domain-expert | full | strong | 雲端 | M | 0 | 0 | 0 | e4906ab；355 核可、expert.yaml 29 題 24/29；資產：examples/finance/eval/expert.yaml、runs/expert-log.md |
+| 2026-12-06 | T-074 MCP 作答＋計分 | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 75/80（b1 28/30 vs 基準 20/30）；資產：eval/runs/2026-12-06-finance-e2e.md |
+| 2026-12-06 | T-071 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-071-verifier/（真 server 實測、故障注入、孤兒檢查） |
+| 2026-12-06 | T-074 專家修正＋expert2 核可 | domain-expert ×2 | full | strong | 雲端 | M | 0 | 0 | 0 | a614223、823d8b3；修改 17/20、核可 18/18、expert.yaml 32/32 |
+| 2026-12-06 | T-077 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 8205d5a；30 題 verify 4 項全過；資產：examples/erp_rebuild/、skill 案例 5 |
+| 2026-12-06 | T-083 遮罩補強＋逾時 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 81c5810；資產：tests/test_t083.py（19 例）、2700 例差分 |
+| 2026-12-06 | T-082 欄位長串深度 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | deffbb4、c4b914f；資產：tests/test_t082.py、chain_diff.py、maria_check.py |
+| 2026-12-06 | T-074 作答② | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 78/80；報告更新 eval/runs/2026-12-06-finance-e2e.md |
+| 2026-12-06 | T-082／T-083 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；資產：scratchpad/T-082-083-verifier/（scen083、hung083、diff082） |
+| 2026-12-06 | T-084 低風險收尾 | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 19a78d1；資產：tests/test_t084.py（8 例） |
+| 2026-12-06 | T-074 作答③ haiku | mcp-answerer | full | haiku | 雲端 | M | 0 | 0 | 0 | 77/80；11.2 分、53 呼叫、24.8 萬 token |
+| 2026-12-06 | T-084 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS；資產：scratchpad/T-084-verifier/exp4.py |
+| 2026-12-06 | T-087 大整數長串 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 119f444；資產：tests/test_t087.py（219 例）、diff087.py、私有 MariaDB 驗證 |
+| 2026-12-06 | T-087 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；4.1 分、16 呼叫；資產：scratchpad/T-087-verifier/probe.py、rdiff.py、docprobe.py |
+| 2026-12-06 | T-089 差分工具 | implementer | full | sonnet | 雲端 | S | 0 | 0 | 0 | 176cba4；資產：eval/tools/guard_differential_common.py、tests/test_t089.py |
+| 2026-12-06 | T-089 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES |
+| 2026-12-06 | T-088 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 39aa28b；20 題、rubric 62 要點、verify 全過 |

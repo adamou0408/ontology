@@ -1,0 +1,10 @@
+id: prod_name
+name: 品名
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:51+00:00'
+table: s_product
+column: 品名
+meaning: 品名

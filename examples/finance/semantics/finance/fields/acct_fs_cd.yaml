@@ -1,0 +1,11 @@
+id: acct_fs_cd
+name: 科目對應財報項目
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:37+00:00'
+table: gl_acct
+column: fs_cd
+meaning: 此科目彙總到哪個財報項目；報表一律以財報項目彙總
+semantic_type: fs_cd

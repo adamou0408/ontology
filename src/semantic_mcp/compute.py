@@ -38,7 +38,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
-from . import citation
+from . import analysis, citation
 from .masking import (connection_peers, declared_tables, field_mask, mask_note, precise_dialect, precise_for,
                       sensitive_names)
 from .meta import norm_term
@@ -643,7 +643,7 @@ class Computer:
 
     @staticmethod
     def _parse(sql: str, dialect: str) -> exp.Expression:
-        tree = sqlglot.parse_one(sql.strip().rstrip(";"), read=parse_dialect(dialect))
+        tree = analysis.parse_one(sql.strip().rstrip(";"), read=parse_dialect(dialect))   # 先在工作行程試解析（T-071）
         return tree.transform(lambda n: _param(n.name) if isinstance(n, exp.Placeholder) and n.name else n)
 
     def dimensions(self, mi: MetricInfo) -> dict[str, list[Dim]]:
@@ -722,8 +722,9 @@ class Computer:
         """存量型指標給 period 時的算法（D-064）：
         "end"＝時間欄是事件日（例如看診日、結帳日）而且 sql 用 :as_of 算存量
                → :as_of 綁期末、不依時間欄篩列（期末那天的存量就是整個結果）；
-        "event"＝時間欄是事件日但 sql 沒有 :as_of → 存量算不到期末，沿用「依期間篩事件日」（例如 ar_balance 的
-               '..2026-10-31'＝10/31 以前結帳、目前仍未收），applied 註明不是期末存量；
+        "event"＝時間欄是事件日但 sql 沒有 :as_of → 存量算不到期末，沿用「依期間篩事件日」（例如用目前累計欄算的未結餘額，
+               '..2026-10-31'＝10/31 以前發生、到今天仍未結的部分），applied 註明不是期末存量；
+               要過去期末就該依 :as_of 回推並宣告 as_of（ar_balance 即是，T-065）；
         "last"＝時間欄是快照日（例如常數、generate_series、VALUES 產生的月底）→ :as_of（有用到時）綁期末、
                只取期間內最後一個快照日，不把多個快照相加。
         以指標宣告為準（D-104、T-053）：snapshot_mode（as_of／event／last），或 snapshot_field（實體快照表＝last，T-022）。

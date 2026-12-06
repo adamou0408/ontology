@@ -1,0 +1,15 @@
+id: exclude_merged_opportunities
+name: 商機排除已合併的重複商機
+status: approved
+aliases:
+- 排除重複商機
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:24:08+00:00'
+statement: crm_opportunity 裡 merged_into 有值的是重複建立、已合併到另一筆的商機，贏單率、加權管線、漏斗轉換率都不算（以「重複建立」輸單的也不算輸單；專家確認，T-074）。
+applies_to:
+- crm_opportunity
+condition_sql: crm_opportunity.merged_into IS NULL
+sql_any:
+- merged_into is null

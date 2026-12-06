@@ -405,7 +405,16 @@ def norm_sql(sql: str, dialect: str | None = None) -> str:
 
 
 def sql_uses_param(sql: str, dialect: str | None, name: str) -> bool | None:
-    """SQL 的語法樹裡有沒有綁定參數 :name（字串常數、註解裡的 ':name'、:name_x 都不算，T43V-4）；解析不了回傳 None。"""
+    """SQL 的語法樹裡有沒有綁定參數 :name（字串常數、註解裡的 ':name'、:name_x 都不算，T43V-4）；解析不了回傳 None。
+    在分析工作行程裡跑（T-071）；超過時限也回 None（當成解析不了）。"""
+    from . import analysis
+    try:
+        return analysis.call("sql_uses_param", sql, dialect, name)
+    except analysis.AnalysisTimeout:
+        return None
+
+
+def _sql_uses_param_local(sql: str, dialect: str | None, name: str) -> bool | None:
     import sqlglot
     from sqlglot import exp
 

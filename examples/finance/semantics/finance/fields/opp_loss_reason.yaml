@@ -1,0 +1,10 @@
+id: opp_loss_reason
+name: 輸單原因
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:20+00:00'
+table: crm_opportunity
+column: loss_reason
+meaning: 含『重複建立』

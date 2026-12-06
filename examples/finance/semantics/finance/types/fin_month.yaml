@@ -1,0 +1,13 @@
+id: fin_month
+name: 會計期間（年月）
+status: approved
+aliases:
+- 期間
+- 帳期
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:39+00:00'
+format: YYYYMM
+examples:
+- '202611'

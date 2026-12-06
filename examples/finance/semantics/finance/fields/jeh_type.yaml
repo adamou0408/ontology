@@ -1,0 +1,11 @@
+id: jeh_type
+name: 傳票類型
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:42+00:00'
+table: je_hdr
+column: je_typ
+meaning: GEN 一般、ADJ 期末調整、REV 迴轉、RCL 重分類、CLS 年度結帳；算損益時 CLS 不能算
+codeset: je_type

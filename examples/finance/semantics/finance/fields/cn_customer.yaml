@@ -1,0 +1,11 @@
+id: cn_customer
+name: 折讓客戶
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:12+00:00'
+table: s_credit_note
+column: 客戶編號
+meaning: 客戶
+semantic_type: customer_id

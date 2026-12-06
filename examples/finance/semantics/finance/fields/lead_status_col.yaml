@@ -1,0 +1,11 @@
+id: lead_status_col
+name: 名單狀態
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:26+00:00'
+table: crm_lead
+column: status
+meaning: 名單狀態
+codeset: lead_status

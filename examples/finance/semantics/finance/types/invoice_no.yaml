@@ -1,0 +1,7 @@
+id: invoice_no
+name: 發票號碼
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'

@@ -1,0 +1,12 @@
+id: invl_to_product
+name: 發票明細 → 產品
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:16+00:00'
+from_fields:
+- invl_item
+to_fields:
+- prod_item
+use_when: 依產品線看銷售

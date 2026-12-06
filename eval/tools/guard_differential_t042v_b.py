@@ -179,7 +179,7 @@ def _init():
 
 def _res(sql, d, m):
     try:
-        return "PASS", sources.guard(sql, d, m)
+        return "PASS", sources._guard_local(sql, d, m)
     except RejectedSQL as e:
         return "REJ", str(e)
 

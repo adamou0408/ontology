@@ -1,0 +1,41 @@
+id: depreciation_amortization
+name: 折舊、攤銷費用
+status: approved
+aliases:
+- 折舊及攤銷
+- D&A
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:26:14+00:00'
+basis:
+- document: kpi_handbook
+  section: §3
+  quote: 工廠的折舊費用先計入製成品成本，出貨時透過銷貨成本轉列；管理部門與使用權資產的折舊列管理費用
+source: fin_gl
+definition: 當期提列的折舊（房屋、機器設備、使用權資產）與攤銷（電腦軟體），取累計折舊／累計攤銷科目的貸方提列數；含工廠折舊（先進製成品成本、出貨時經銷貨成本轉列），不能只看管理費用的折舊科目。
+not_:
+- 只算管理費用－折舊 623001＋攤銷 623601（漏掉工廠折舊）
+- 累計折舊餘額的增減（處分時會沖減）
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cr_amt AS value
+
+  FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND l.acct_no IN (''169001'', ''169002'',
+  ''175601'', ''178101'') AND l.cr_amt > 0'
+time_field: jeh_date
+outputs:
+- column: doc_date
+  type: gl_date
+- column: acct_no
+  type: acct_no
+- column: value
+uses:
+- je_line
+- je_hdr
+- posted_only
+- exclude_year_end_closing
+examples:
+- question: 2025 年折舊攤銷費用多少？
+  correct: 累計折舊 169001、169002、175601 與累計攤銷 178101 的貸方提列合計
+  wrong: SUM(623001＋623601)

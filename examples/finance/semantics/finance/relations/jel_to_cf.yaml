@@ -1,0 +1,12 @@
+id: jel_to_cf
+name: 分錄 → 現金流量項目
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:01+00:00'
+from_fields:
+- jel_cf_cd
+to_fields:
+- cf_cf_cd
+use_when: 依現金流量項目與活動別彙總現金分錄

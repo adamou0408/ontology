@@ -1,0 +1,16 @@
+id: product_line
+name: 產品線
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:58+00:00'
+values:
+- code: 精密軸承
+  label: 精密軸承
+- code: 傳動齒輪
+  label: 傳動齒輪
+- code: 伺服馬達
+  label: 伺服馬達
+- code: 控制模組
+  label: 控制模組

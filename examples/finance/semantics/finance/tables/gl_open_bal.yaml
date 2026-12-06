@@ -1,0 +1,15 @@
+id: gl_open_bal
+name: 期初餘額
+status: approved
+aliases:
+- 開帳餘額
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:33+00:00'
+source: fin_gl
+physical: gl_open_bal
+grain: 一個科目在開帳日（2023-12-31）的餘額
+keys:
+- acct_no
+- bal_dt

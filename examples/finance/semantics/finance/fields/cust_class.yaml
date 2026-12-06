@@ -1,0 +1,11 @@
+id: cust_class
+name: 客戶類別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:01+00:00'
+table: s_customer
+column: 客戶類別
+meaning: 一般、經銷商、關係企業
+codeset: customer_class

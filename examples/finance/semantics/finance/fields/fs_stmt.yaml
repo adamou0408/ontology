@@ -1,0 +1,11 @@
+id: fs_stmt
+name: 報表別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:39+00:00'
+table: fs_item
+column: stmt
+meaning: BS 資產負債表、IS 綜合損益表
+codeset: fs_statement

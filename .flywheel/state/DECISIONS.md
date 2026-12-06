@@ -153,3 +153,31 @@
 | D-146 | 2026-12-06 | A | 使用者：驗收報告與 STATE 標註 ERP 為人工建置、不代表流程能力；開 T-077 由模擬 analyst 在新語意根目錄從空白重建 ERP，用全新 30 題與現有 core 對照；排在 T-074 analyst 流程之後 |
 | D-147 | 2026-12-06 | B（含 A 預設，assumed） | T-066／T-067 驗收 PASS WITH ISSUES → T-078：快取世代競態、位元組上限、approve 健檢位置；收回 DB 權限後最多延遲 min(TTL, 重查週期) 生效，文件寫明（若要求即時生效再改，assumed） |
 | D-148 | 2026-12-06 | B | T-072 合併：compute／fanout 回應加 server 產生的 citation 與 4 行固定 citation_text（指標＋版本＋核可人、實際期間、分組篩選、規則與套用、遮罩、來源），query 加「未經核可口徑」提示，instructions 規定原樣附上。並發時 PG 測試固定名稱互撞造成假紅，開 T-079 隔離名稱（只改測試基礎設施，不改斷言） |
+| D-149 | 2026-12-06 | B | T-069：系統 schema 函式一律拒絕（T64-2），允許從 t034_verify、t035、t035_verify 的放行清單拿掉 sys.version_major()、mysql.f(1) 兩句（其他不動）；DECIMAL 欄位長串是否讓 MariaDB 當機請實作者在真伺服器補測 |
+| D-150 | 2026-12-06 | A | 使用者：模擬角色固定成 skill／agent（T-080）：flywheel profile core→full（裝 implementer／verifier 等）；新增 5 個 local skill（domain-designer、baseline-answerer、analyst-builder、domain-expert、mcp-answerer）含能看／不能看／產出；專案規則寫給 implementer／verifier；用 T-077 試跑 |
+| D-151 | 2026-12-06 | B | T-080：local skill 索引放 .flywheel/local/skills/INDEX.md（AGENTS.md 與 README 是 kit 檔）；kit agent 無法本地覆寫，專案規則寫成 flyl-project-rules，派工時要明說先讀；analyst 角色不能用寫入工具，模擬 analyst 改用 tools 白名單（讀取＋propose＋update），T-077 試跑確認 |
+| D-152 | 2026-12-06 | B | T-074 模擬 analyst 只經 MCP 建成 58/58 比率（A 25／B 19／C 14）、9 個銷售 KPI，不確定清單 22 題；卡點彙整成 T-081（analyst 不能 propose、跨 Source 換算、指標不能重用指標、analyst 不能提驗收題與試算草稿、collect 讀不到表格與批次上限） |
+| D-153 | 2026-12-06 | B | 合併 T-076（saas 8 指標＋2 概念改用 :as_of，經治理 update＋approve）；保留 8fdf32c：T65V-1 改成「事件類 12 月真值為 0，空值或 0 都算過；期初類不得為空」，因原 xfail 期望與真值矛盾。觀察「整月無事件回空值而非 0」記入 T-081 |
+| D-154 | 2026-12-06 | B | 合併 T-069（移除 D-149 兩句放行例、MySQL 方言修正）；T69-1 DECIMAL 欄位長串讓 MariaDB 當機 → 開 T-082，欄位計入 200 層上限、只留純整數常數串，改 T-042／T-069 的放行期望（可用性優先） |
+| D-155 | 2026-12-06 | B | 驗收者為唯讀角色（fly-verifier 系統規則），之後派驗收不要求它寫卡或 commit，由 lead 轉錄結論；T-076、T-069 PASS WITH ISSUES 接受，剩下的 fly check 條件併入發布前 load<6 整套 check |
+| D-156 | 2026-12-06 | B | 合併 T-078（快取 Store／世代成對取用、位元組上限 64MB／單筆 1MB、健檢移到 on-disk 比對前）。更正 D-147：權限收回最多延遲 TTL 秒才生效（min(TTL, 重查週期) 只適用於放寬）；要立即生效就重啟或 TTL=0，docs/performance.md 已照實寫 |
+| D-157 | 2026-12-06 | B | T-070 驗收 PASS WITH ISSUES；T70V-1～4 開 T-083：身分查詢一律加讀取逾時、取不到庫名時寬規則當同後端任一庫（寧可多遮）、MySQL 以伺服器為同庫單位 |
+| D-158 | 2026-12-06 | B | 合併 T-071（分析工作程序池＋每次工具呼叫 3 秒預算、逾時拒絕；20 萬例差分 0 判決改變）。衝突與 T-072 citation 合併；T-069 新增的 _ansi_reading_ambiguous 只由 _guard 呼叫，加入 analysis.PARSE_ALLOWED。conftest 改為測試主程序 in-process（越界 6 行，接受：正式與子程序一律走工作程序） |
+| D-159 | 2026-12-06 | A（等使用者） | T-074 專家只能核可不能修（授權檔 propose 空、approvers 只有 expert）。lead 要在 mock 授權檔給 expert propose、加 expert2 為第二核可人時被權限檢查擋下，不繞過；請使用者決定是否授權 lead 修改 mock 授權檔與 package.yaml approvers。T-080 domain-expert skill 的第 0 步要寫明這兩項（試跑發現） |
+| D-160 | 2026-12-06 | B | T-082 OQ：T82-1 照實作者預設（test_t038 的 MySQL `--x` 負號欄位串移到拒絕清單；test_t042_verify 運算元換整數 1 保留 999／1000 token 邊界）；T82-2 接受（guard 實際在 sources.py） |
+| D-161 | 2026-12-06 | A（使用者授權） | 使用者：「授權你改財務 mock 的授權檔，讓專家修正並由 expert2 核可」。mock 授權檔 expert 加 propose:[finance]、新增 expert2（steward，只 approve）；finance package.yaml approvers 加 expert2。專家做 16 處修正，expert2 由另一個 agent 審核核可，之後重跑 MCP 作答 |
+| D-162 | 2026-12-06 | B | T-071 驗收 PASS WITH ISSUES（全 LOW）；T71V-1～4、INFO 與 T78V-3 合成 T-084 一次收尾，不擋上線 |
+| D-163 | 2026-12-06 | A（使用者同意） | 開 T-086 問題拆解與澄清：新增 plan 工具（規則算出候選指標、已填／缺的條件、預設值、追問句）＋回答前複述；用 3 種問法改寫驗收題量穩健度；排在 T-075 之後 |
+| D-164 | 2026-12-06 | B | 完整 fly check 在合併後 5b0bba0（含 T-069、T-071、T-076、T-078）通過：load 1.6–4.1、11543 passed、4 語意包綠、1196 秒。T-069／T-076／T-078／T-071 的 fly check 完成條件成立（T69V-3、T76V-1、T78V-1 結案） |
+| D-165 | 2026-12-06 | A（使用者） | 優先序：擋上線的 T-083、T-082 先合併與驗收，再跑最終 fly check、更新驗收報告；追加的 T-073、T-075、T-077、T-085、T-086 排後面（已在跑的 T-073 實作、T-077 設計者不中斷，但不搶合併與 fly check 時段） |
+| D-166 | 2026-12-06 | B | 合併 T-083（遮罩同庫判斷補強、身分查詢逾時；實作者完整 fly check 綠）與 T-082（欄位長串計入深度上限，含 D-160 期望更新）；KNOWHOW 衝突兩邊都保留；相關 1249 測試通過 |
+| D-167 | 2026-12-06 | A（使用者） | 優先序：擋上線收尾 → T-081（導入成本最大來源：指標重用、草稿試算、驗收比對 gold、analyst propose 等）→ T-086。北極星指標加「導入成本」：每個領域從空白到可上線的 analyst 時間、物件數、專家問題數、專家修改數、核可數；驗收報告每個領域加這一欄 |
+| D-168 | 2026-12-06 | B | 導入成本以後固定記錄：每次角色派工把完成通知的牆鐘、工具呼叫數、token 記進 LEDGER 規模欄；財會已依通知補記（analyst 21 分、專家 41＋5 分、expert2 4 分） |
+| D-169 | 2026-12-06 | B | T-082、T-083 驗收 PASS WITH ISSUES；T82V-1 大整數（超過 BIGINT）長串仍可能讓 MariaDB 當機 → T-087 純整數白名單限 18 位數；T83V-1／2 寫進 deploy.md 邊界 |
+| D-170 | 2026-12-06 | B | 合併 T-084（T71V-1～4、INFO、T78V-3）；接受 t058_verify 門檻改量 wall 且 2.0→3.5 秒（工作程序時限 3 秒，wall 量到才真的在測分析）；新環境變數 SEMANTIC_ANALYZE_TOTAL_S 預設時限＋5 秒 |
+| D-171 | 2026-12-06 | B | 完整 fly check 在擋上線合併版 03e197d（含 T-082、T-083）通過：load 3.1–4.2、11740 passed、0 failed、4 語意包綠、1340 秒。T-082、T-083 的 fly check 條件成立；剩 T-087（大整數長串）合併後再跑一次 |
+| D-172 | 2026-12-06 | A（使用者） | 開 T-088 能力題（財會 20 題，5 類：模糊問法、多步分析、資料陷阱、拒答／追問、跨系統自組），4 組作答（強／小模型 × 有／無語意層），盲評；與 T-081 並行，結果決定 T-086 範圍 |
+| D-173 | 2026-12-06 | B | 合併 T-087（純整數白名單限 18 位、deploy.md 寫明遮罩邊界，完整 fly check 綠 11959 passed）。T-087 發現 T-071 後 guard 差分工具新版對新版、恆為 0 → T-089 改用 _guard_local＋哨兵自我檢查，重跑 T-082、T-087 差分（T-071 本身對 4a661b9 的差分舊版沒有工作程序，不受影響） |
+| D-174 | 2026-12-06 | B | T-087 驗收 PASS WITH ISSUES；deploy.md T83V-1 段落依驗收者證據改正（草稿不查身分，改建議相同 url_env 名稱；本機寫法視為相同）；KNOWHOW 越界追認；按位數多擋偏安全不修 |
+| D-175 | 2026-12-06 | B | 合併 T-089：guard 差分工具改呼叫 _guard_local＋哨兵自我檢查（新舊相同就報錯）；重跑 T-082（長串 PASS→REJ 72）、T-087（26），t037 語料 0 改變，PG／SQLite／MSSQL 0 改變，都是預期 |
+| D-176 | 2026-12-06 | B | T-089 驗收 PASS WITH ISSUES；T89V-1 不改程式，改規則：新差分只用有哨兵的工具（KNOWHOW） |

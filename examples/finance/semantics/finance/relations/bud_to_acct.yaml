@@ -1,0 +1,12 @@
+id: bud_to_acct
+name: 預算 → 科目
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:03+00:00'
+from_fields:
+- bud_acct_no
+to_fields:
+- acct_acct_no
+use_when: 預算依財報項目彙總

@@ -1,0 +1,10 @@
+id: ob_amount
+name: 期初餘額金額
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:51+00:00'
+table: gl_open_bal
+column: bal_amt
+meaning: 借方為正、貸方為負

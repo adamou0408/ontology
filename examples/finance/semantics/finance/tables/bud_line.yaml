@@ -1,0 +1,16 @@
+id: bud_line
+name: 總帳預算
+status: approved
+aliases:
+- 預算
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:33+00:00'
+source: fin_gl
+physical: bud_line
+grain: 一個科目在一個月份的預算金額（收入費用都填正數）
+keys:
+- fy
+- prd
+- acct_no

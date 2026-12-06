@@ -1,0 +1,11 @@
+id: quote_status_col
+name: 報價狀態
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:34+00:00'
+table: crm_quote
+column: status
+meaning: 報價狀態
+codeset: quote_status

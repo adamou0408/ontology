@@ -1,0 +1,14 @@
+id: shr_evt
+name: 股本事件
+status: approved
+aliases:
+- 股本變動
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:33+00:00'
+source: fin_gl
+physical: shr_evt
+grain: 一次股本或庫藏股變動
+keys:
+- evt_id

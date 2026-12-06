@@ -1,0 +1,10 @@
+id: cust_pay_method
+name: 收款方式
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:03+00:00'
+table: s_customer
+column: 收款方式
+meaning: 收款方式

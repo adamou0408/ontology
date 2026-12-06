@@ -1,0 +1,11 @@
+id: fx_month
+name: 匯率月份
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:51+00:00'
+table: fx_rate
+column: rate_mon
+meaning: YYYYMM
+semantic_type: fin_month

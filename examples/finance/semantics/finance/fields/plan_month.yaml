@@ -1,0 +1,10 @@
+id: plan_month
+name: 計畫月份
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:01+00:00'
+table: s_sales_plan
+column: 月份
+meaning: 月份 1–12

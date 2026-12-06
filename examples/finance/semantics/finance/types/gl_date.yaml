@@ -1,0 +1,10 @@
+id: gl_date
+name: 總帳日期
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:39+00:00'
+base: date
+examples:
+- '2026-11-30'

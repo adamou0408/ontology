@@ -1041,6 +1041,9 @@ class Governance:
                 return {"ok": False, "id": full, "needs_ack": True, "evaluation": evaluation,
                         "error": f"{full} 的 SQL 結果會改變（{change['measure']}：{change['before']} → {change['after']}），"
                                  f"驗收題 {'、'.join(change['questions'])} 用到它；確認是要改口徑，請用 approve(id, accept_change=true)"}
+        # 執行計畫健檢（T-067）：只提示，不影響核可結果。放在「磁碟沒被改過」比對之前（T67V-2）：
+        # 健檢最長約 35 秒，比對之後到寫檔之間只留微秒級空窗
+        perf = {"perf_warnings": w} if content is not None and (w := self._perf(cand, {full})) else {}
         if self._on_disk(full, kind) != seen:   # 驗收期間草稿或現行版本被改了（例如沒走鎖的手動編輯）：不寫
             return {"ok": False, "id": full, "stale": True,
                     "error": "驗收期間這份待核可的變更（或現行版本）被改過了，拒絕核可；請重新 pending 確認內容後再核可"}
@@ -1048,8 +1051,6 @@ class Governance:
             return {"ok": False, "id": full, "denied": True, "evaluation": evaluation,
                     "error": f"{self.user} 寫過這份待核可的變更（驗收已跑完，結果見 evaluation），"
                              "作者不可核可自己的提案；請另一個身分核可"}
-        # 執行計畫健檢（T-067）：只提示，不影響核可結果
-        perf = {"perf_warnings": w} if content is not None and (w := self._perf(cand, {full})) else {}
         approvals = [*prior, self.user]
         required = self.store.packages[self._split(full)[0]].approvals_required
         if len(approvals) < required:

@@ -1,0 +1,12 @@
+id: ship_to_order
+name: 出貨單 → 訂單
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:09+00:00'
+from_fields:
+- ship_order
+to_fields:
+- ord_no
+use_when: 出貨追到訂單

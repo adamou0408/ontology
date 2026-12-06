@@ -1,0 +1,10 @@
+id: fx_avg_rate
+name: 當月平均匯率
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:52+00:00'
+table: fx_rate
+column: avg_rate
+meaning: 交易入帳與銷貨淨額換算用

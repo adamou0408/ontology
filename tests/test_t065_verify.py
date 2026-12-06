@@ -260,12 +260,17 @@ def test_saas_snapshot_follows_as_of(saas, today, period, want):
 
 # ====================================================================== 新問題（xfail strict）
 
-@pytest.mark.xfail(strict=True, reason="T65V-1：saas 流量指標與概念仍用資料庫 now()，基準日跨到資料庫時鐘的下個月就沒有值")
 def test_saas_flow_metrics_follow_as_of(saas):
+    """T65V-1（T-076 修正）。saas_mock 12 月沒有任何訂閱異動，所以 new／churned／mrr_movement 的 12 月真值是 0
+    （沒有列，SUM 為 NULL）；用期初類指標判斷 12/31 快照有沒有照 :as_of 產生（舊寫法為 NULL）。"""
     s = Store(SAAS)
-    for m in ("new_customers", "churned_customers", "mrr_movement", "opening_paying_customers"):
+    for m in ("new_customers", "churned_customers", "mrr_movement", "opening_paying_customers", "grr_base_mrr"):
         r = Computer(s, "saas", today="2027-01-05").compute(m, period="2026-12")
-        assert "error" not in r and r["rows"] and r["rows"][0][0] is not None, m
+        assert "error" not in r and r["rows"], m
+        if m in ("opening_paying_customers", "grr_base_mrr"):
+            assert r["rows"][0][0] is not None, m
+        else:
+            assert r["rows"][0][0] in (None, 0), m
 
 
 def test_ar_rule_and_aging_follow_as_of():

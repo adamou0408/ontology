@@ -1,0 +1,10 @@
+id: jeh_memo
+name: 傳票摘要
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:43+00:00'
+table: je_hdr
+column: memo
+meaning: 傳票摘要

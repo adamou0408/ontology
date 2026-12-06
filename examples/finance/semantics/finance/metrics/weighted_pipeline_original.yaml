@@ -1,0 +1,51 @@
+id: weighted_pipeline_original
+name: 加權管線（原幣）
+status: approved
+aliases:
+- 加權管線
+- weighted pipeline
+- 管線金額
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:31:46+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: '**加權管線**：未結案商機金額 × 成交機率（`probability`）'
+source: sales_db
+definition: 基準日仍未結案的商機金額 × 成交機率；預計結案日已過 90 天仍未結案的視為失效、不列入；排除已合併的重複商機與測試客戶。原幣（currency
+  欄），美元要以最近月底匯率（fx_usd_close_rate，總帳系統）換台幣——跨系統兩步。注意：用的是商機『目前』的階段與機率，問過去日期時不是當時的管線（階段歷史在
+  crm_opp_stage_log，未用）。
+not_:
+- 含已結案或失效商機
+- 金額不乘機率
+- 機率當成小數（欄位是 0–100）
+sql: "SELECT o.created_at AS doc_date, o.opp_id AS opp_id, o.owner_id AS salesperson_id,\
+  \ o.currency AS currency,\n       o.amount * o.probability / 100.0 AS value\nFROM\
+  \ crm_opportunity o LEFT JOIN 客戶 c ON c.客戶編號 = o.account_id\nWHERE o.stage NOT IN\
+  \ ('贏單', '輸單') AND o.closed_at IS NULL AND o.created_at <= :as_of\n  AND o.expected_close\
+  \ >= date(:as_of, '-90 day') AND o.merged_into IS NULL AND coalesce(c.統一編號, '')\
+  \ <> '00000000'"
+time_field: opp_created
+outputs:
+- column: doc_date
+  type: text_date
+- column: opp_id
+  type: opp_id
+- column: salesperson_id
+  type: salesperson_id
+- column: currency
+- column: value
+additivity: snapshot
+snapshot_mode: as_of
+uses:
+- crm_opportunity
+- s_customer
+- exclude_merged_opportunities
+- exclude_test_customers
+- fx_usd_close_rate
+examples:
+- question: 目前加權管線多少（台幣）？
+  correct: compute(weighted_pipeline_original, group_by=[currency])；USD × 最近月底匯率
+  wrong: SUM(amount*probability) 不排除失效與重複商機

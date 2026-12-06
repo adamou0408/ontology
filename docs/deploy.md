@@ -49,6 +49,19 @@ MySQL／MariaDB（與方言不明）時，`mysql`、`sys`、`performance_schema`
 （例如 `processlıst`）一律拒絕，比對系統表前也先把 `ı`、`İ`、`ſ`、`K`（U+212A）換成 ASCII。一般資料庫的中文表名、欄名不受影響。
 SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
+T-069 起（T-064 在真 MySQL 8／MariaDB 10.11 上找到的問題）MySQL／MariaDB（與方言不明）時另外拒絕：
+- 運算式過長：運算子、函式、CAST 巢狀超過 200 層（`1.5+1.5+…` 長串約 430 項就會讓 MariaDB 10.11 堆疊溢位、整個伺服器當掉，
+  只有 SELECT 權限、有語句時限也擋不住）。只有 `+ - *`、負號與 18 位數以內整數常數的長串不受限（兩台實測不會當）；
+  欄位也計入上限（T-082：DECIMAL 欄位的 `price+price+…` 約 450 項同樣會當，guard 看不出欄位型別），
+  超過 18 位的整數也計入（T-087：超出 BIGINT 的整數 MySQL 當 DECIMAL 算）；
+  長運算式請用括號分段或拆開。
+- 系統 schema 的函式：`sys.*()`、`mysql.*()`、`performance_schema.*()`、`information_schema.*()`（帳號有 `EXECUTE` 時
+  `sys.ps_thread_trx_info()` 等看得到別人的交易與 SQL）。仍不要授予 `EXECUTE ON *.*` 或 `sys` 的 `EXECUTE`。
+- 使用者變數指定 `@v := …`（與 `INTO @v` 一致：值會留在連線池的連線上給下一個請求）。
+- MariaDB 序列：`NEXTVAL()`、`SETVAL()`、`LASTVAL()`、`NEXT VALUE FOR`、`PREVIOUS VALUE FOR`、`s.nextval`（會改序列狀態）。
+- 伺服器設定（D-133，與 PostgreSQL 一致）：`@@` 系統變數（`@@datadir`、`@@global.secure_file_priv`、`@@version` 等）與
+  `information_schema.GLOBAL_VARIABLES`／`SESSION_VARIABLES`／`GLOBAL_STATUS`／`SESSION_STATUS`。要知道伺服器版本請問管理者。
+- `sql_mode` 有 `ANSI_QUOTES` 時，單引號字串裡 `"\` 或 `"'` 的讀法和舊版檢查器不同的查詢（伺服器不把 `"` 當跳脫字元）。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。
 Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名，會正規化成 `postgresql`、`mssql`、`mysql`。
 
@@ -67,6 +80,19 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
   判斷同庫看實際連到的庫（T-061）：PostgreSQL 連不上時當成可能和每個 PostgreSQL Source 同庫（多遮），`fly check` 也會警告。
   PostgreSQL 的唯讀副本（read replica）不會被認成同一個庫（伺服器啟動時間不同）：主庫與副本各註冊一個 Source 時，
   副本的 Source 要另外寫上同樣的機密／個資宣告（T-063）。
+  名稱層級（預設）判同庫寧可多遮（T-083，D-157）：連線字串看不出庫名（PG 的 `service`、MySQL 的 `?database=`、
+  SQL Server 的 DSN 或 `odbc_connect`）的草稿 Source 或 dev_url，當成可能是同後端任何一個庫；MySQL／MariaDB
+  同一台伺服器（`@@hostname`＋`@@port`）上不同庫的 Source 也合併，因為帳號通常能用 `庫.表` 跨庫讀。
+  查伺服器身分時有讀取逾時（等於 `SEMANTIC_CONNECT_TIMEOUT_S`，預設 5 秒），而且整段最多等 2×逾時＋1 秒：
+  某台資料庫收了連線卻不回應時，其他 Source 的查詢最多被拖這麼久，該 Source 當成「身分未知」（30 秒內不重查）。
+  這個上限是**每個**不回應的 Source 各算一次：身分是逐個查的，有 k 個 Source 同時不回應時，查詢最多被拖
+  k×（2×逾時＋1）秒（例：預設 5 秒、2 個不回應 → 最多約 22 秒）。之後 30 秒內不重查，不會每次都拖（T-087 T83V-2）。
+- 名稱層級判同庫的邊界（T-087 T83V-1）：一方沒有實際查身分時（草稿、停用的 Source 一律不連線查身分；或已核可但連不上），
+  只能比對連線字串，主機名照字面比，**不解析別名**。同一台 MySQL／MariaDB 在一個 Source 寫 `vm`、另一個寫
+  `127.0.0.1`（或實際 IP、DNS 名稱），看起來就是兩台伺服器，寬規則不合併，另一方宣告的機密欄在這邊仍可能明文。
+  本機的各種寫法（`localhost`、`127.0.0.1`、`::1`）視為相同，會合併（T-087 驗收 T87V-2）。
+  建議：指向同一台伺服器的 Source 一律用同一個主機名寫法；或草稿和正式 Source 用**相同的 `url_env` 名稱**，
+  以環境變數名稱合併（T-087 驗收 T87V-1：草稿不會實際連線查身分，不能靠查身分合併）。
 
 ```sql
 -- 每個部門一個登入角色（以業務部為例），繼承共用的唯讀設定
@@ -169,6 +195,11 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_CONNECT_TIMEOUT_S` | 連線逾時（秒） | 預設 5 |
 | `SEMANTIC_POOL_SIZE` | 每個 server 行程的連線池大小（另可再多開 3 條） | 預設 2；估算 PostgreSQL `max_connections` ≥ 行程數 × 5，人多時改用 pgbouncer |
 | `SEMANTIC_MAX_SQL_CHARS` | 一段 SQL 最多幾個字元；超過就拒絕並說明，不做任何解析與檢查（避免超長 SQL 佔住 CPU；T-033） | 預設 100000 |
+| `SEMANTIC_ANALYZE_TIMEOUT_S` | 每次工具呼叫的 SQL 分析總時限（秒）：guard、query 放行後的規則檢查與遮罩、指標 SQL 的解析都在分析工作行程裡跑，合計超過就殺掉那個工作行程（背景補一個）並回「查詢太複雜，無法在時限內檢查，拒絕執行」（T-071，D-136） | 預設 3 |
+| `SEMANTIC_ANALYZE_WORKERS` | 分析工作行程數（每個是獨立的 Python 行程，約 100 MB；server 啟動時在背景開好） | 預設 min(4, CPU 數) |
+| `SEMANTIC_MAX_TOKEN_CHARS` | SQL 裡單一個詞（識別字、數字、關鍵字）最多幾個字元，超過就拒絕（T-071） | 預設 4000 |
+| `SEMANTIC_MAX_STRING_CHARS` | SQL 裡單一個字串常數最多幾個字元（T-071） | 預設不另限（只受 `SEMANTIC_MAX_SQL_CHARS`） |
+| `SEMANTIC_ANALYZE_INPROCESS` | `1` 時 SQL 分析在 server 行程裡直接跑、**沒有時限**（只給除錯；單元測試由 tests/conftest.py 切換） | **不設**（上線一定用工作行程） |
 | `SEMANTIC_MAX_QUERY_ROWS` | query 的 limit 上限 | 預設 2000 |
 | `SEMANTIC_MAX_RESPONSE_BYTES` | query 結果超過這個大小只回前 50 列＋總列數，提示改寫成彙總 | 預設 200000 |
 | `SEMANTIC_FANOUT_MAX_ROWS` | fanout 每個函式最多幾列（max_rows 參數會被夾在這以內） | 預設 200000 |
@@ -187,8 +218,10 @@ compute_url_env: ERP_PG_COMPUTE_URL    # 計算角色；沒寫或環境變數沒
 | `SEMANTIC_EVAL` | 驗收題檔路徑（approve、evaluate 用） | 預設 `<語意目錄上一層>/eval/questions.yaml` |
 | `SEMANTIC_EVAL_MAX_ROWS` | 驗收題比對時一段 SQL 最多取幾列 | 預設 100000 |
 | `SEMANTIC_CATALOG_MAX` | context 的「指標與業務用語目錄」超過這麼多個時只列名稱（T-014） | 預設 150 |
-| `SEMANTIC_COMPUTE_CACHE_TTL_S` | compute 結果快取的存活秒數（T-066；只在記憶體，不寫硬碟；只快取 compute，不快取 query）。key 含呼叫者的整筆授權設定（名稱、role、tools、各包權限、到期日）、細粒度限制、基準日、參數與語意版本，不同身分不共用；核可、停用、刪除、還原、語意重新載入時整包清掉；資料庫資料變動只靠 TTL 到期 | 預設 300；`0`＝關閉 |
+| `SEMANTIC_COMPUTE_CACHE_TTL_S` | compute 結果快取的存活秒數（T-066；只在記憶體，不寫硬碟；只快取 compute，不快取 query）。key 含呼叫者的整筆授權設定（名稱、role、tools、各包權限、到期日）、細粒度限制、基準日、參數與語意版本，不同身分不共用；核可、停用、刪除、還原、語意重新載入時整包清掉；資料庫資料變動只靠 TTL 到期。DBA 收回權限或資料下架後，TTL 內同一組參數仍可能回舊結果（D-147；命中前的權限檢查沿用 `SEMANTIC_PRIV_RECHECK_MIN` 週期，只擋「讀得到不該讀的」）；要立即生效請重啟或把 TTL 設 0 | 預設 300；`0`＝關閉 |
 | `SEMANTIC_COMPUTE_CACHE_MAX` | compute 結果快取最多幾筆（LRU，超過擠掉最久沒用的） | 預設 1000 |
+| `SEMANTIC_COMPUTE_CACHE_MAX_BYTES` | compute 結果快取的總位元組上限（以序列化後的大小計；超過從最久沒用的開始丟；T-078） | 預設 67108864（64 MB） |
+| `SEMANTIC_COMPUTE_CACHE_MAX_ENTRY_BYTES` | 單筆結果超過這個大小（序列化後）就不快取（T-078） | 預設 1048576（1 MB） |
 | `SEMANTIC_FEEDBACK_MAX_LINES` | 未命中問句紀錄 `<語意目錄>/.feedback/unmatched.jsonl` 超過這麼多行就輪替成 `unmatched.jsonl.1`（只留一份舊檔） | 預設 5000 |
 
 未命中問句紀錄（T-009／T-014）存的是使用者問句**原文**，可能含人名、客戶名等個資：`.feedback/` 權限只給 server 帳號與資料部門；

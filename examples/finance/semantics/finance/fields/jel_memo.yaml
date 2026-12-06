@@ -1,0 +1,10 @@
+id: jel_memo
+name: 分錄摘要
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:47+00:00'
+table: je_line
+column: ln_memo
+meaning: 分錄摘要

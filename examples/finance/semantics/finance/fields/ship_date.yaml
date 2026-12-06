@@ -1,0 +1,11 @@
+id: ship_date
+name: 出貨日期
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:17+00:00'
+table: s_shipment
+column: 出貨日期
+meaning: 出貨日期
+semantic_type: text_date

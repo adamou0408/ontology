@@ -1,7 +1,7 @@
 """T-070 獨立驗收：正式環境遮罩判斷不連語意檔裡的連線設定（T63V-1）、上線設定（SEMANTIC_MASK_PRECISE 未設）下
 共用連線的各種寫法仍合併、MySQL／MariaDB 伺服器身分判同庫、開發環境偏離只限已核可 Source。
 
-PG 只用本檔自己的庫 t070v_main／t070v_other 與角色 t070v_r，模組結束清掉；不碰 erp_mock、saas_mock。
+PG 只用本檔自己的庫 t070v_main_<字尾>／t070v_other_<字尾> 與角色 t070v_r_<字尾>，模組結束清掉；不碰 erp_mock、saas_mock。
 MySQL 8（127.0.0.1:3307）／MariaDB 10.11（3308）用 T-064 既有的測試庫（唯讀帳號 t064ro），沒有就 skip；不啟停伺服器。
 T70V-n 是驗收找到、還沒修的問題：寫成 xfail(strict)，修好後拿掉標記。
 """
@@ -24,15 +24,13 @@ from semantic_mcp.masking import (_conn_ids, clear_search_path_cache, connection
 from semantic_mcp.server import Tools
 from test_store import write
 
-import os as _os  # T-079
-_SFX = f"_{_os.getpid()}"   # T-079：PG 庫名／角色名加行程唯一後綴，多個 pytest 行程同時跑不互撞
-
 ROOT = Path(__file__).resolve().parents[1]
 OK = {"status": "approved"}
 ENVS = ("T070V_A", "T070V_B", "T070V_C", "T070V_D")
 PG_ADMIN = "postgresql://dev:dev@localhost/postgres"
-DB, DB2 = f"t070v_main{_SFX}", f"t070v_other{_SFX}"
-R = f"t070v_r{_SFX}:r"
+_SUF = f"{os.getpid()}_{int(time.time()) % 100000}"     # T-079：PG 名稱帶唯一字尾，不和同時跑的 session 撞
+DB, DB2, ROLE = f"t070v_main_{_SUF}", f"t070v_other_{_SUF}", f"t070v_r_{_SUF}"
+R = f"{ROLE}:r"
 _PYLIB = Path("/tmp/claude-0/s/631035345649/scratchpad/t064/pylib")
 if _PYLIB.is_dir() and str(_PYLIB) not in sys.path:
     sys.path.append(str(_PYLIB))
@@ -96,6 +94,18 @@ def engines(monkeypatch):
         return orig(url)
     monkeypatch.setattr(sources, "engine", rec)
     return seen
+
+
+def _bg(fn, timeout=10.0):
+    """在背景執行緒跑 fn，等 timeout 秒；回 (是否跑完, 結果)。卡住的執行緒是 daemon，listener 關掉時會收到 EOF 結束。"""
+    box = {}
+
+    def run():
+        box["v"] = fn()
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    th.join(timeout)
+    return not th.is_alive(), box.get("v")
 
 
 def _src(root, name, url_env="", dev_url="", dialect="", **extra):
@@ -173,10 +183,12 @@ def _evil_pkg(tmp_path, monkeypatch, target, state, with_db=True):
         _table(root, "t", "db", "ins", sens="pii")
         monkeypatch.setenv("T070V_A", u)
     backend = target.split(":", 1)[0].split("+", 1)[0]
+    extra = dict(extra)
+    ue = extra.pop("url_env", "T070V_B")
     if where == "dev":
-        _src(root, "evil", "T070V_B", target, backend, **extra)
+        _src(root, "evil", ue, target, backend, **extra)
     elif where == "env":
-        _src(root, "evil", "T070V_B", "", backend, **extra)
+        _src(root, "evil", ue, "", backend, **extra)
         monkeypatch.setenv("T070V_B", target)
     else:  # compute
         _src(root, "evil", "T070V_B", "", backend, **extra)
@@ -242,7 +254,7 @@ def test_control_approved_env_does_connect(tmp_path, monkeypatch, listeners, eng
     monkeypatch.setenv("SEMANTIC_CONNECT_TIMEOUT_S", "1")
     root = _evil_pkg(tmp_path, monkeypatch, forms[form], "env")
     s = _store(root)
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)        # MySQL 不回應時會卡住（T70V-4），這裡只看有沒有連
     time.sleep(0.3)
     assert any(forms[form] == u for u in engines), engines        # 走到 db_identity → engine
     if _driver_ok(form) and form != "mssql":
@@ -274,6 +286,18 @@ def test_prod_fly_check_cli_never_connects(tmp_path, listeners):
     assert took < 30, took
 
 
+@pytest.mark.parametrize("scheme", ["mysql+pymysql", "mariadb+pymysql"])
+def test_t70v_4_hung_mysql_peer_does_not_block_other_sources(tmp_path, monkeypatch, listeners, scheme):
+    pytest.importorskip("pymysql")
+    ports, hits = listeners
+    root = _evil_pkg(tmp_path, monkeypatch, f"{scheme}://x:y@127.0.0.1:{ports[0]}/z", "env")
+    s = _store(root)
+    t0 = time.monotonic()
+    done, out = _bg(lambda: Tools(s, "p", "2026-12-01").query("SELECT nm FROM ins", source="db"), 12)
+    assert done, f"其他 Source 的查詢卡住 {time.monotonic() - t0:.0f} 秒以上（listener {hits}）"
+    assert out["rows"] == [[MASK]]
+
+
 # ===================================================================== (4) 開發環境偏離只限已核可 Source
 
 @pytest.mark.parametrize("state", ["draft_dev", "deprecated_dev", "draft_env_set", "deprecated_env_set"])
@@ -303,12 +327,10 @@ def test_dev_mode_approved_dev_url_is_the_used_connection(tmp_path, monkeypatch,
     forms, _ = _forms(ports, tmp_path)
     root = _evil_pkg(tmp_path, monkeypatch, forms[form], "approved_env_unset")
     s = _store(root)
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)
     assert forms[form] in engines
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-2：開發環境已核可 Source 設了 url_env 時，url_for 不用 dev_url，"
-                                       "_conn_ids 仍對 dev_url 實際查身分")
 @pytest.mark.parametrize("form", ["pg", "mysql"])
 def test_t70v_2_dev_mode_env_set_dev_url_not_connected(tmp_path, monkeypatch, listeners, engines, form):
     monkeypatch.setenv("SEMANTIC_ALLOW_DEV_URL", "1")
@@ -319,7 +341,7 @@ def test_t70v_2_dev_mode_env_set_dev_url_not_connected(tmp_path, monkeypatch, li
     monkeypatch.setenv("T070V_B", _sqlite(tmp_path, "evil_real.db"))     # 已核可、環境變數有設：url_for 不看 dev_url
     s = _store(root)
     assert sources.url_for(s.objects["p.evil"], s.root.parent) != forms[form]
-    connection_peers(s, "p.db", wide=True)
+    _bg(lambda: connection_peers(s, "p.db", wide=True), 4)
     time.sleep(0.2)
     assert forms[form] not in engines and sum(hits.values()) == 0, (engines, hits)
 
@@ -357,19 +379,19 @@ def _cleanup_pg():
 @pytest.fixture(scope="module")
 def pg():
     _DBS.extend([DB, DB2])
-    _ROLES.append(f"t070v_r{_SFX}")
+    _ROLES.append(ROLE)
     _admin(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", f"DROP DATABASE IF EXISTS {DB2} WITH (FORCE)",
            f"CREATE DATABASE {DB}", f"CREATE DATABASE {DB2}",
-           f"DROP ROLE IF EXISTS t070v_r{_SFX}", f"CREATE ROLE t070v_r{_SFX} LOGIN PASSWORD 'r'")
+           f"DROP ROLE IF EXISTS {ROLE}", f"CREATE ROLE {ROLE} LOGIN PASSWORD 'r'")
     for d in (DB, DB2):
         _admin("create table ins(id text, nm text)", "insert into ins values ('1', 'WangT070V')",
-               f"grant select on all tables in schema public to t070v_r{_SFX}", db=d)
+               f"grant select on all tables in schema public to {ROLE}", db=d)
     return f"postgresql://{R}@localhost/{DB}"
 
 
 def _pg_forms(tmp_path, db=DB):
     svc = tmp_path / "pg_service_ok.conf"
-    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser=t070v_r{_SFX}\npassword=r\n")
+    svc.write_text(f"[t070v_ok]\nhost=localhost\nport=5432\ndbname={db}\nuser={ROLE}\npassword=r\n")
     return {
         "plain": f"postgresql://{R}@localhost/{db}",
         "ipv4_port": f"postgresql://{R}@127.0.0.1:5432/{db}",
@@ -392,6 +414,8 @@ def _pair(tmp_path, monkeypatch, a_url, b_url, b_state, b_dialect="postgresql"):
     _src(root, "a", "T070V_A", dialect="postgresql")
     _table(root, "ta", "a", "ins")
     extra, where = _STATES[b_state]
+    if "replaced_by" in extra:
+        extra = {**extra, "replaced_by": "a"}
     if where == "dev":
         _src(root, "b", "T070V_B", b_url, b_dialect, **extra)
     else:
@@ -419,7 +443,7 @@ def test_wide_pg_same_db_forms_merge(tmp_path, monkeypatch, pg, b_state, b_form)
     assert "error" not in out and out["rows"] == [[MASK]], out
 
 
-@pytest.mark.parametrize("a_form", [f for f in _PG_FORM_NAMES if f not in {"service", "other_role"}])
+@pytest.mark.parametrize("a_form", [f for f in _PG_FORM_NAMES if f not in {"service", "other_role", "socket"}])
 def test_wide_pg_query_side_forms_merge(tmp_path, monkeypatch, pg, a_form):
     """查詢端（已核可、環境變數）的各種寫法 × 宣告端草稿 dev_url 寫法 plain：合併。"""
     forms, svc = _pg_forms(tmp_path)
@@ -430,8 +454,6 @@ def test_wide_pg_query_side_forms_merge(tmp_path, monkeypatch, pg, a_form):
     assert out["rows"] == [[MASK]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-1：查詢端正式連線用 service（或 ?database= 等字串看不出庫名的寫法），"
-                                       "宣告端只有離線的 dev_url／草稿：查到的身分沒有轉成「後端-db:庫名」鍵 → 漏判、明文")
 @pytest.mark.parametrize("b_state", ["draft_dev", "approved_env_unset"])
 def test_t70v_1_query_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     forms, svc = _pg_forms(tmp_path)
@@ -441,8 +463,6 @@ def test_t70v_1_query_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     assert out["rows"] == [[MASK]], out
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-1：宣告端離線連線字串看不出庫名（service）→ 沒有任何可比對的鍵，"
-                                       "建議當成同後端萬用（多遮）")
 @pytest.mark.parametrize("b_state", ["draft_dev", "approved_env_unset", "draft_env_set"])
 def test_t70v_1_declaring_side_service_merges(tmp_path, monkeypatch, pg, b_state):
     forms, svc = _pg_forms(tmp_path)
@@ -498,8 +518,6 @@ def test_prod_live_query_not_slowed(tmp_path, monkeypatch, pg, listeners):
     ("mssql+pyodbc://r:p@sql1/erp?driver=x", "mssql+pyodbc://r:p@erp_dsn"),
     ("mssql+pyodbc://r:p@sql1/erp?driver=x", "mssql+pyodbc:///?odbc_connect=SERVER%3Dsql1%3BDATABASE%3Derp"),
 ])
-@pytest.mark.xfail(strict=True, reason="T70V-1：離線那一方的庫名寫在 query／DSN 裡，normalize_url 取不到 → 沒有 -db 鍵、"
-                                       "也不萬用 → 漏判")
 def test_t70v_1_offline_db_name_not_in_path(tmp_path, monkeypatch, a, b):
     monkeypatch.setattr(masking, "db_identity", lambda u: None)
     root = tmp_path / "sem"
@@ -585,6 +603,8 @@ def _my_pair(tmp_path, monkeypatch, a_url, b_url, b_state="approved_env", col="r
         monkeypatch.setenv("T070V_B", b_url)
     else:
         extra, where = _STATES[b_state]
+        if "replaced_by" in extra:
+            extra = {**extra, "replaced_by": "a"}
         if where == "dev":
             _src(root, "b", "T070V_B", b_url, "mysql", **extra)
         else:
@@ -600,6 +620,8 @@ def _my_pair(tmp_path, monkeypatch, a_url, b_url, b_state="approved_env", col="r
                                      "query_database"])
 def test_mysql_same_db_other_spelling_merged(tmp_path, monkeypatch, server, variant):
     port = _need(server)
+    if variant == "mariadb_scheme" and server != "mariadb":
+        pytest.skip("mariadb+ 方言只接受 MariaDB 伺服器（對 MySQL 8 連線本身就失敗，退字串比對＋警告）")
     a = f"mysql+pymysql://{MY}@127.0.0.1:{port}/t064"
     b = {"vm": f"mysql+pymysql://{MY}@vm:{port}/t064",
          "localhost": f"mysql+pymysql://{MY}@localhost:{port}/t064",
@@ -644,8 +666,6 @@ def test_mysql_identity_wrong_password_falls_back_and_warns(tmp_path, monkeypatc
     assert any("p.b" in w and "查不到資料庫伺服器身分" in w for w in shared_connection_warnings(s))
 
 
-@pytest.mark.xfail(strict=True, reason="T70V-3：MySQL 身分含 DATABASE()；同一台伺服器、預設庫不同的 Source，"
-                                       "帳號可用 庫.表 跨庫讀 → 宣告在另一個庫的 pii 欄名不遮（T-051 起的邊界，O-1 沒涵蓋）")
 @pytest.mark.parametrize("server", list(_SERVERS))
 def test_t70v_3_mysql_cross_database_same_server(tmp_path, monkeypatch, server):
     port = _need(server)

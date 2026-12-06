@@ -1,0 +1,23 @@
+id: exclude_test_customers
+name: 銷售 KPI 排除測試客戶
+status: approved
+aliases:
+- 排除測試客戶
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:24:16+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: 所有銷售 KPI 都要排除
+statement: 統一編號 00000000 的客戶是資訊部驗收用測試客戶，所有銷售 KPI（銷貨淨額、新客戶、留存、配額達成、贏單率、管線）都要排除。注意國外客戶統一編號是空的，不能寫成
+  統一編號 <> '00000000'（會把空值一起排掉），要用 coalesce。 約束掛在交易表（發票、折讓單、訂單）：概念「測試客戶」本身要列出這些客戶，不受此規則約束（T-074
+  專家調整，避免規則與其例外衝突）。
+applies_to:
+- s_invoice
+- s_credit_note
+- s_order
+condition_sql: coalesce(客戶.統一編號, '') <> '00000000'
+sql_any:
+- coalesce(統一編號, '') <> '00000000'

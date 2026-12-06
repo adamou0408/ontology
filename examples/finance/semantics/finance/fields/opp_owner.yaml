@@ -1,0 +1,11 @@
+id: opp_owner
+name: 商機負責業務
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:11+00:00'
+table: crm_opportunity
+column: owner_id
+meaning: 業務員
+semantic_type: salesperson_id

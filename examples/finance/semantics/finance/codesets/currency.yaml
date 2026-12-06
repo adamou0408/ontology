@@ -1,0 +1,14 @@
+id: currency
+name: 幣別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:57+00:00'
+values:
+- code: TWD
+  label: 新台幣
+  aliases:
+  - 台幣
+- code: USD
+  label: 美元

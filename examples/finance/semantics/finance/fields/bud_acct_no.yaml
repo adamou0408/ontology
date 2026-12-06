@@ -1,0 +1,11 @@
+id: bud_acct_no
+name: 預算科目
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:53+00:00'
+table: bud_line
+column: acct_no
+meaning: 科目
+semantic_type: acct_no

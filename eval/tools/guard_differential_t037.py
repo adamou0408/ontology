@@ -8,6 +8,8 @@ import multiprocessing as mp
 import random
 import sys
 
+import guard_differential_common as _common
+
 ITEMS = ["a", "t.a", "s.outfile", "sys.name", "mysql.a", "`for update`", "`mysql`.name", "sleep(1)", "SLEEP/*x*/(1)",
          "`SLEEP`(1)", "x.sleep(1)", "'mysql.user'", '"mysql.user"', "processlist", "s.processlist",
          "sys.version_major()", "mysql.f(1)", "1.5", "1e3", ".5", "concat('a', 'select 1 from t')",
@@ -91,7 +93,7 @@ def classify(new, old, sql, d, m):
     import sqlglot
     from sqlglot import exp
     try:
-        old.guard(sql, d, m)
+        _common.local_guard(old)(sql, d, m)
     except old.RejectedSQL as e:
         msg = str(e)
     if "照伺服器的讀法" not in msg:
@@ -145,8 +147,8 @@ def work(args):
     for _ in range(n):
         sql = gen(rng)
         d, m = rng.choice(MODES)
-        o = verdict(old.guard, old.RejectedSQL, sql, d, m)
-        w = verdict(new.guard, new.RejectedSQL, sql, d, m)
+        o = verdict(_common.local_guard(old), old.RejectedSQL, sql, d, m)
+        w = verdict(_common.local_guard(new), new.RejectedSQL, sql, d, m)
         out[(o, w)] += 1
         if o != w:
             cat = classify(new, old, sql, d, m) if (o, w) == ("REJ", "PASS") else ""
@@ -155,6 +157,9 @@ def work(args):
 
 
 if __name__ == "__main__":
+    from semantic_mcp import sources as _new
+    from semantic_mcp_old import sources as _old
+    _common.selfcheck(_old, _new)
     total, seed0 = int(sys.argv[1]), int(sys.argv[2])
     chunks = [(seed0 + k, total // 40) for k in range(40)]
     agg, flips = collections.Counter(), []
@@ -174,7 +179,7 @@ if __name__ == "__main__":
     for f in flips:
         if f[:2] == ("PASS", "REJ"):
             try:
-                new.guard(f[2], f[3], f[4])
+                _common.local_guard(new)(f[2], f[3], f[4])
             except new.RejectedSQL as e:
                 msg = str(e)
             pr["NUL（T36V-1）" if "NUL" in msg else "系統 schema 非 ASCII（T36V-2）" if "非 ASCII 字元（" in msg

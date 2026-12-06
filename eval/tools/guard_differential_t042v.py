@@ -158,7 +158,7 @@ def run_one(mod, sql, d, m, limit=3):
     signal.signal(signal.SIGALRM, _alarm)
     signal.setitimer(signal.ITIMER_REAL, limit)
     try:
-        return ("PASS", mod.guard(sql, d, m))
+        return ("PASS", mod._guard_local(sql, d, m))
     except mod.RejectedSQL as e:
         return ("REJ", str(e))
     except Slow:

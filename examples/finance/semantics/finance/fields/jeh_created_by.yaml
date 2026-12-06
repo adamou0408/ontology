@@ -1,0 +1,10 @@
+id: jeh_created_by
+name: 建立人
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:44+00:00'
+table: je_hdr
+column: crt_usr
+meaning: 建立傳票的使用者

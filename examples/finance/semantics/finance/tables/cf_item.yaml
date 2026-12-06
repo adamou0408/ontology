@@ -1,0 +1,12 @@
+id: cf_item
+name: 現金流量項目
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:32+00:00'
+source: fin_gl
+physical: cf_item
+grain: 一個現金流量表項目（直接法）
+keys:
+- cf_cd

@@ -1,0 +1,12 @@
+id: crm_quote
+name: 報價單
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:38+00:00'
+source: sales_db
+physical: crm_quote
+grain: 一張報價
+keys:
+- quote_id

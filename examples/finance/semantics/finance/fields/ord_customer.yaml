@@ -1,0 +1,11 @@
+id: ord_customer
+name: 訂單客戶
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:18+00:00'
+table: s_order
+column: 客戶編號
+meaning: 客戶
+semantic_type: customer_id

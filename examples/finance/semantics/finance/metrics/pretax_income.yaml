@@ -1,0 +1,44 @@
+id: pretax_income
+name: 稅前淨利
+status: approved
+aliases:
+- 稅前損益
+- 稅前利益
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:26:01+00:00'
+source: fin_gl
+definition: 綜合損益表所有項目（所得稅費用除外）的淨額，排除年度結帳分錄。
+not_:
+- 營業淨利
+- 含結帳分錄的 12 月發生額
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cp_id AS customer_id, -(l.dr_amt
+  - l.cr_amt) AS value
+
+  FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND f.stmt = ''IS'' AND a.fs_cd
+  <> ''7950'''
+time_field: jeh_date
+outputs:
+- column: doc_date
+  type: gl_date
+- column: acct_no
+  type: acct_no
+- column: customer_id
+  type: customer_id
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_year_end_closing
+examples:
+- question: 2025 年稅前淨利是多少？
+  correct: compute(metric=pretax_income, period=2025)：已過帳、排除 CLS 結帳分錄，依財報項目彙總
+  wrong: 營業淨利

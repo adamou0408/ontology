@@ -1,0 +1,11 @@
+id: acct_acct_no
+name: 科目代號
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:37+00:00'
+table: gl_acct
+column: acct_no
+meaning: 6 碼總帳科目代號；不要用開頭數字推斷分類，一律看 fs_cd
+semantic_type: acct_no

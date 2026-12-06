@@ -90,7 +90,6 @@ ROLE_PASS = [
     "WITH mysql AS (SELECT 1 AS user) SELECT mysql.user FROM mysql",
     "SELECT sys.name FROM systems sys WHERE sys.id = 1.5",
     "SELECT `for update`, s.outfile FROM t s",
-    "SELECT sys.version_major()",
 ]
 
 

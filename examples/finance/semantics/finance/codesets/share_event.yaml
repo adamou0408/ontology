@@ -1,0 +1,16 @@
+id: share_event
+name: 股本事件類型
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:57+00:00'
+values:
+- code: OPEN
+  label: 期初已發行股數
+- code: STK_DIV
+  label: 盈餘轉增資（股票股利）
+- code: CASH_INC
+  label: 現金增資
+- code: TSY_BUY
+  label: 買回庫藏股

@@ -7,7 +7,33 @@
     ".claude/skills/fly-oq/SKILL.md": "ff6d1c978324ca2944a41d4ec14b414f3f0d191da6b62ec4f46d20323d30533f",
     ".claude/skills/fly-adopt/SKILL.md": "12e0ffdeabe1961f93bc3f422b6ebf7212aa87748cc568296b91d35ea1ddebf4",
     ".claude/skills/fly-onboard/SKILL.md": "7ad58f89a3c44c29490b1356b66cf956c9def6f7d527017a8572bacfb768aaaf",
-    ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c"
+    ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
+    ".claude/skills/fly-build-loop/SKILL.md": "d435db3bc687cae14143be4dfdb4abd5681ddddb2fa4372a015905e90bac0f59",
+    ".claude/skills/fly-change-triage/SKILL.md": "e55d73b28c44c625511313ea0201bb5e7dd20c918eb3d94e6c75175480344c68",
+    ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
+    ".claude/skills/fly-decision-card/SKILL.md": "5073fd54486eac72bdcd2e4573dec7fe4a30e70e96801d7a1000f780f8d1eea1",
+    ".claude/skills/fly-example-mapping/SKILL.md": "f06428bae5e58a144bc372bdc496fc9064a08988067749a45a3e65ee9ee75837",
+    ".claude/skills/fly-refine/SKILL.md": "a268edfa072ff7a474d50cc29a2ab2f76d1426be66e5bab134cb396b1e3a8b7d",
+    ".claude/skills/fly-retro/SKILL.md": "249881387e377dd0bcef1eb66729592e049e9c3c946370aa75796da4aaeafe47",
+    ".claude/skills/fly-spec-writer/SKILL.md": "7d2bca2d01caecb9f533122b37b84c50e90c18527b123c6367551890cf5744d7",
+    ".claude/skills/fly-teach/SKILL.md": "f235d61c207a4bc91b882e04ec9426807084e2ad5a61611147908095d80d6058",
+    ".claude/skills/fly-verify/SKILL.md": "2a140b379de10fdc8ed3f51fc64e98abfb889870ec75a2005844350a450a7b0f",
+    ".claude/agents/fly-analyst.md": "ca35347357abf23d65413e311d8658c54c0b46f7b1c17353be4632b1f9f8f001",
+    ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
+    ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
+    ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9",
+    ".claude/skills/flyl-analyst-builder/SKILL.md": "ce816f2b81564e9db695d749cfab743a92accc7a52baf1cd148750fc814bcb1f",
+    ".claude/skills/flyl-analyst-builder/cases.md": "fbeac1260c8db6aa798b5d634ed99ed203570141d1902b9f024f6ce4a6f38794",
+    ".claude/skills/flyl-baseline-answerer/SKILL.md": "8729a95f408b068b2ff7d4c2f75bfdcea4b47278ebfa732ca7d95494db6395d5",
+    ".claude/skills/flyl-baseline-answerer/cases.md": "0bea55dd5fcecdf8f4411f3c81f4111ab8f2fab8bed3b1715a8b53e72d7d97ee",
+    ".claude/skills/flyl-domain-designer/SKILL.md": "6077ea0e69d9be50926efc98bddc8611b1a025aa3908d6b20fcd0c105e188b40",
+    ".claude/skills/flyl-domain-designer/cases.md": "a4fa9f5ee165cb5cc954b0158b5d5531d74551f5c6afdd1dbb77b233d2465c3a",
+    ".claude/skills/flyl-domain-expert/SKILL.md": "6103f9cb89fc4df99e2af36408f046a14a77676e68dfa99d5d15f702fb927f66",
+    ".claude/skills/flyl-domain-expert/cases.md": "422edda9aece3068931584a0423ec247585a0dd316fbdc55509377b13ca5e9d8",
+    ".claude/skills/flyl-mcp-answerer/SKILL.md": "ae0f9b3e0c5ea487a4a0326f549e35abfec18c337011165b111542e4daf6d7be",
+    ".claude/skills/flyl-mcp-answerer/cases.md": "9d536299ee99a679cf841328dc7c3ca835d0a0ccceaa266336c772e06045c066",
+    ".claude/skills/flyl-project-rules/SKILL.md": "fae0032546ad08ea6dcd6469d4b11d0fc22f1abbc28c490d2744bb8ac8f44441",
+    ".claude/skills/flyl-project-rules/cases.md": "560af7b2ebe1dfe4f4d0287c08438aa951f39c82e87e294b874d19b4bab96d34"
   },
   "shared": {
     "AGENTS.md": {
@@ -22,8 +48,8 @@
     },
     ".claude/settings.json": {
       "created": true,
-      "restore_ok": true,
-      "sha": "66e46599e99201163c8d98619f6bb4c3de9e0d9e926f2fc98a3156aee1feae57"
+      "restore_ok": false,
+      "sha": "6f211dfca4f43840fe9d48463b9137349a536c2a486d15b15673f1b3deb3839a"
     }
   },
   "settings_added": {
@@ -53,7 +79,7 @@
     ]
   },
   "version": "0.5.4",
-  "profile": "core",
+  "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-05T09:35:59",
   "options": {

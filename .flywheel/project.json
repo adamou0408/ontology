@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "profile": "core",
+  "profile": "full",
   "stage": "early",
   "mode": "full",
   "commands": {

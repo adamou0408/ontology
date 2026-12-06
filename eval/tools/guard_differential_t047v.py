@@ -174,7 +174,7 @@ def oracle_sys_refs(code):
 
 def run_one(mod, sql, d, m):
     try:
-        return ["PASS", mod.guard(sql, d, m)]
+        return ["PASS", mod._guard_local(sql, d, m)]
     except mod.RejectedSQL as e:
         return ["REJ", str(e)]
     except BaseException as e:  # noqa: BLE001

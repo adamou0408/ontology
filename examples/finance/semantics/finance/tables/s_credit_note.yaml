@@ -1,0 +1,15 @@
+id: s_credit_note
+name: 折讓單
+status: approved
+aliases:
+- 退回折讓單
+- 銷貨折讓單
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:17:35+00:00'
+source: sales_db
+physical: 折讓單
+grain: 一張折讓或退回單（年度折讓沒有發票號碼與料號）
+keys:
+- 折讓單號

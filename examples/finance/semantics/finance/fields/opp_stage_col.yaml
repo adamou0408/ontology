@@ -1,0 +1,11 @@
+id: opp_stage_col
+name: 商機階段
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:13+00:00'
+table: crm_opportunity
+column: stage
+meaning: 探詢、需求確認、報價、議價、贏單、輸單
+codeset: opp_stage

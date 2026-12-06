@@ -1,0 +1,10 @@
+id: cust_city
+name: 縣市
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:02+00:00'
+table: s_customer
+column: 縣市
+meaning: 客戶所在縣市

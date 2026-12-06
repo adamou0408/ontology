@@ -1,0 +1,11 @@
+id: cust_owner
+name: 負責業務
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:04+00:00'
+table: s_customer
+column: 負責業務
+meaning: 客戶目前的負責業務員
+semantic_type: salesperson_id

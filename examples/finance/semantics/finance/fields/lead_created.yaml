@@ -1,0 +1,11 @@
+id: lead_created
+name: 名單建立日
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:24+00:00'
+table: crm_lead
+column: created_at
+meaning: 建立日
+semantic_type: text_date

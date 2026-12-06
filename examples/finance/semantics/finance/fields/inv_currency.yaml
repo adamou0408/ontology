@@ -1,0 +1,11 @@
+id: inv_currency
+name: 發票幣別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:08+00:00'
+table: s_invoice
+column: 幣別
+meaning: USD 發票要依發票月份平均匯率換台幣
+codeset: currency

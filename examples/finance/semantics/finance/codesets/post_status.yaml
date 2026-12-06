@@ -1,0 +1,12 @@
+id: post_status
+name: 傳票過帳狀態
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:56+00:00'
+values:
+- code: P
+  label: 已過帳
+- code: U
+  label: 草稿（未過帳）

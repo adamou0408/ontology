@@ -1,0 +1,10 @@
+id: div_cash_per_share
+name: 每股現金股利
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:58+00:00'
+table: div_decl
+column: cash_ps
+meaning: 元／股

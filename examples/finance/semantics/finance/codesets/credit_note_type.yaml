@@ -1,0 +1,14 @@
+id: credit_note_type
+name: 折讓單類型
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:57+00:00'
+values:
+- code: 折讓
+  label: 銷貨折讓
+- code: 退回
+  label: 銷貨退回
+- code: 年度折讓
+  label: 經銷商年度銷售折讓（無發票號碼）

@@ -1,0 +1,11 @@
+id: sp_name
+name: 業務員姓名
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:25+00:00'
+table: s_salesperson
+column: 姓名
+meaning: 姓名
+sensitivity: pii

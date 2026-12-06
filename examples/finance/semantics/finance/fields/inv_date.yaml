@@ -1,0 +1,11 @@
+id: inv_date
+name: 發票日期
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:07+00:00'
+table: s_invoice
+column: 發票日期
+meaning: 銷貨淨額、新客戶依發票日期歸期
+semantic_type: text_date

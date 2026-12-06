@@ -1,0 +1,10 @@
+id: shr_price
+name: 每股價格
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:56+00:00'
+table: shr_evt
+column: px
+meaning: 發行或買回價格

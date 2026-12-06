@@ -1,0 +1,11 @@
+id: ship_no
+name: 出貨單號
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:16+00:00'
+table: s_shipment
+column: 出貨單號
+meaning: 出貨單號
+semantic_type: shipment_no

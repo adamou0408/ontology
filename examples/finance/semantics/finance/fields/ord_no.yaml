@@ -1,0 +1,11 @@
+id: ord_no
+name: 訂單號碼
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:18+00:00'
+table: s_order
+column: 訂單號碼
+meaning: 訂單號碼
+semantic_type: order_no

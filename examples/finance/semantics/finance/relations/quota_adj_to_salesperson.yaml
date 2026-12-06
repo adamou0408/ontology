@@ -1,0 +1,12 @@
+id: quota_adj_to_salesperson
+name: 配額調整 → 業務員
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:20+00:00'
+from_fields:
+- qa_salesperson
+to_fields:
+- sp_id
+use_when: 配額調整屬於哪位業務

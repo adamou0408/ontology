@@ -1,0 +1,10 @@
+id: acct_name
+name: 科目名稱
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:37+00:00'
+table: gl_acct
+column: acct_nm
+meaning: 科目中文名稱

@@ -1,0 +1,48 @@
+id: advertising_expense
+name: 廣告費
+status: approved
+aliases:
+- 推銷費用－廣告費
+- 廣告支出
+- 行銷廣告費
+provenance:
+- source: conversation
+  by: expert
+  at: '2026-12-06T13:29:36+00:00'
+basis:
+- document: kpi_handbook
+  section: §5
+  quote: '**客戶取得成本（CAC）**：當年度推銷費用－廣告費 ÷ 當年度新客戶數'
+source: fin_gl
+definition: 總帳科目 612001「推銷費用－廣告費」（含品牌廣告）的發生額；已過帳、排除年度結帳分錄。客戶取得成本（CAC）的分子（手冊的「推銷費用－廣告費」是科目名稱，不是推銷費用扣廣告費）。
+not_:
+- 推銷費用扣除廣告費（selling_expense_ex_ads）
+- 只算 crm_campaign 行銷活動成本
+sql: 'SELECT h.je_dt AS doc_date, l.acct_no AS acct_no, l.cp_id AS customer_id, l.dr_amt
+  - l.cr_amt AS value
+
+  FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no
+
+  JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd
+
+  WHERE h.post_sts = ''P'' AND h.je_typ <> ''CLS'' AND a.acct_no = ''612001'''
+time_field: jeh_date
+outputs:
+- column: doc_date
+  type: gl_date
+- column: acct_no
+  type: acct_no
+- column: customer_id
+  type: customer_id
+- column: value
+uses:
+- je_line
+- je_hdr
+- gl_acct
+- fs_item
+- posted_only
+- exclude_year_end_closing
+examples:
+- question: 2025 年廣告費？
+  correct: compute(metric=advertising_expense, period=2025)：612001 已過帳、排除 CLS
+  wrong: 推銷費用扣掉廣告費

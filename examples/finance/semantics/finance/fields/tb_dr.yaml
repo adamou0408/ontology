@@ -1,0 +1,10 @@
+id: tb_dr
+name: 本月借方
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:49+00:00'
+table: tb_month
+column: dr_amt
+meaning: 本月借方發生額（含 CLS 結帳分錄）

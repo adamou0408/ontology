@@ -104,8 +104,7 @@ def sensitive_fields(store, source_full: str) -> list[tuple[str, str, str]]:
 
 def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple[str, str, str]]:
     """已核可、看得到的指標 SQL 用到的這個 Source 的機密／個資欄位（依實體欄名比對；D-065 compute 角色要讀得到）。"""
-    import sqlglot
-
+    from . import analysis
     from .sources import parse_dialect
     fields = sensitive_fields(store, source_full)
     if not fields:
@@ -120,7 +119,7 @@ def metric_sensitive_fields(store, package: str, source_full: str) -> list[tuple
         if store.resolve(m.source, store.package_of(mfull)) != source_full:
             continue
         try:
-            tree = sqlglot.parse_one(m.sql.strip().rstrip(";"), read=dialect)
+            tree = analysis.parse_one(m.sql.strip().rstrip(";"), read=dialect)   # 先在工作行程試解析（T-071）
         except Exception:  # noqa: BLE001  解析不了的指標由 check 報錯，這裡略過
             continue
         # 寫出欄名，或 `別名.*`／整列參照（to_jsonb(別名)）讀到整張表（T-024 T22V-8）
@@ -282,6 +281,10 @@ def serve(http: bool = False, host: str = "127.0.0.1", port: int = 8000) -> int:
           + (f"，HTTP http://{host}:{port}/mcp，{len(table.users)} 位使用者" if http else "，stdio"), file=sys.stderr)
     if http and (w := host_warning(host)):
         print(w, file=sys.stderr)
+    from . import analysis
+    if w := analysis.inprocess_warning():
+        print(w, file=sys.stderr)
+    analysis.start()     # SQL 分析的工作行程（T-071）：subprocess 獨立直譯器，各自載入 sqlglot 並 gc.freeze
     if not http:
         server = build_stdio_server(tools, gov, audit)
         freeze_startup_heap()

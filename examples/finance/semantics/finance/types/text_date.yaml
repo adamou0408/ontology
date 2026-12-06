@@ -1,0 +1,10 @@
+id: text_date
+name: 文字日期（銷售系統）
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'
+format: YYYY-MM-DD
+examples:
+- '2026-11-30'

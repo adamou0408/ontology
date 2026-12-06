@@ -1,0 +1,11 @@
+id: ord_date
+name: 訂單日期
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:20+00:00'
+table: s_order
+column: 訂單日期
+meaning: 訂單日期
+semantic_type: text_date

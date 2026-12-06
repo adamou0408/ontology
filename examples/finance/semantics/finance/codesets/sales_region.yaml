@@ -1,0 +1,16 @@
+id: sales_region
+name: 業務區域
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:58+00:00'
+values:
+- code: 北區
+  label: 北區
+- code: 中區
+  label: 中區
+- code: 南區
+  label: 南區
+- code: 海外
+  label: 海外

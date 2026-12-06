@@ -1,0 +1,16 @@
+id: sales_db
+name: 銷售與 CRM 系統
+status: approved
+aliases:
+- 銷售系統
+- CRM
+- sales.db
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:14:42+00:00'
+type: database
+dialect: sqlite
+url_env: SALES_DB_URL
+dev_url: sqlite:////home/user/ontology/examples/finance/mock/data/sales.db
+refreshed: mock 資料

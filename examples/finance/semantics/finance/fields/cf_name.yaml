@@ -1,0 +1,10 @@
+id: cf_name
+name: 現金流量項目名稱
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:40+00:00'
+table: cf_item
+column: cf_nm
+meaning: 現金流量項目名稱

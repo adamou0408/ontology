@@ -1,0 +1,12 @@
+id: acct_no
+name: 會計科目代號
+status: approved
+aliases:
+- 科目代號
+- 科目
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'
+examples:
+- '410001'

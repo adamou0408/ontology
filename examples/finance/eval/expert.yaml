@@ -1,0 +1,362 @@
+context: 今天是 2026-12-01（SEMANTIC_TODAY）。資料擷取到 2026-11-30。2024、2025 已年度結帳，2026 未結帳。
+package: finance
+note: |-
+  領域專家（steward，T-074）依公司業務規則自出的驗收題；不取自任何機密題庫。gold 依正式口徑手寫（不複製指標 SQL），expect 是用 MCP query 實際執行 gold 得到的值。跨系統（銷售系統美元換台幣要乘總帳匯率）不能寫成單一 SQL，只出台幣、美元原幣分開的題。每題標 source：fin_gl＝總帳（PostgreSQL），sales_db＝銷售系統（SQLite）。
+questions:
+- id: E01
+  source: fin_gl
+  uses:
+  - revenue
+  question: 2025 年度營業收入是多少元（總帳淨額：銷貨收入扣退回折讓、含工程收入；已過帳、不含年度結帳分錄）？【回答一個整數】
+  expect: '1968506350'
+  gold: |-
+    SELECT ROUND((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000'))
+  naive: |-
+    SELECT ROUND((SELECT SUM(l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.fs_cd = '4000' AND h.je_typ <> 'CLS'))
+- id: E02
+  source: fin_gl
+  uses:
+  - operating_cost
+  question: 2025 年度營業成本是多少元？（2025-07 起運費改列營業成本 513001，上半年運費已轉列；手冊 v2.1 的三科目口徑已過時）【回答一個整數】
+  expect: '1356547793'
+  gold: |-
+    SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '513001', '561001')))
+  naive: |-
+    SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '561001') AND h.je_typ <> 'CLS'))
+- id: E03
+  source: fin_gl
+  uses:
+  - jcic_p1
+  - gross_profit
+  question: 2025 年度毛利率（聯徵 P1）是多少？【回答小數，四位】
+  expect: '0.3109'
+  gold: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') - (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '513001', '561001'))) / (SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') - (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '561001') AND h.je_typ <> 'CLS')) / (SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') AS numeric), 4)
+- id: E04
+  source: fin_gl
+  uses:
+  - jcic_p15
+  - operating_expense
+  question: 2025 年度營業費用率（聯徵 P15；獎金估列的迴轉分錄要算進來）是多少？【回答小數，四位】
+  expect: '0.1241'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.sect = '營業費用') / (SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND f.sect = '營業費用' AND h.je_typ NOT IN ('CLS', 'REV')) / (SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') AS numeric), 4)
+- id: E05
+  source: fin_gl
+  uses:
+  - depreciation_amortization
+  - jcic_p12
+  question: 2025 年度折舊與攤銷提列總額是多少元（含工廠折舊、使用權資產折舊與軟體攤銷）？【回答一個整數】
+  expect: '72076308'
+  gold: |-
+    SELECT ROUND((SELECT SUM(l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.je_typ = 'ADJ' AND h.prd LIKE '2025%' AND l.acct_no IN ('169001', '169002', '175601', '178101')))
+  naive: |-
+    SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.acct_no IN ('623001', '623601') AND h.je_typ <> 'CLS'))
+- id: E06
+  source: fin_gl
+  uses:
+  - jcic_e5
+  - inventory_net
+  - construction_cost
+  question: 2025 年度存貨週轉率（淨額，聯徵 E5：營業成本扣營建工程成本 ÷ 平均存貨淨額）是多少次？【回答小數，兩位】
+  expect: '6.3'
+  gold: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '513001', '561001')) - (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no = '561001')) / (((SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.acct_no IN ('130101', '130501', '130901')) + (SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2024 AND a.acct_no IN ('130101', '130501', '130901'))) / 2.0) AS numeric), 2)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no IN ('511001', '512001', '513001', '561001')) / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.acct_no IN ('130101', '130501', '130901')) AS numeric), 2)
+- id: E07
+  source: fin_gl
+  uses:
+  - jcic_e2
+  question: 2025 年度應收款項週轉率（毛額，聯徵 E2：含應收票據與關係人，平均餘額）是多少次？【回答小數，兩位】
+  expect: '4.14'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') / (((SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.acct_no IN ('115001', '117001', '118001')) + (SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2024 AND a.acct_no IN ('115001', '117001', '118001'))) / 2.0) AS numeric), 2)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '4000') / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.acct_no = '117001') AS numeric), 2)
+- id: E08
+  source: fin_gl
+  uses:
+  - jcic_l2
+  - current_liabilities
+  question: 2025 年底速動比率（聯徵 L2：速動資產只列現金、流動金融資產、應收票據、應收帳款含關係人淨額、其他應收款、三個月以上定存）是多少？【回答小數，四位】
+  expect: '1.6298'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.fs_cd IN ('1100', '1110', '1150', '1170', '1180', '1200', '1476')) / -(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND f.sect = '流動負債') AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST(((SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '流動資產') - (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.fs_cd = '130X')) / -(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '流動負債') AS numeric), 4)
+- id: E09
+  source: fin_gl
+  uses:
+  - jcic_f4
+  question: 2025 年底長期負債對權益比率（聯徵 F4：非流動金融負債＝公司債、長期借款、租賃負債－非流動、長期應付款－關係人、特別股負債、存入保證金；不含遞延所得稅與淨確定福利負債）是多少？【回答小數，四位】
+  expect: '0.335'
+  gold: |-
+    SELECT ROUND(CAST(-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.fs_cd IN ('2530', '2540', '2580', '2630', '2635', '2645')) / (-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND (f.sect = '權益' OR f.stmt = 'IS'))) AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '非流動負債') / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '權益') AS numeric), 4)
+  note: T-074 修正：jcic_f4 補 2645 存入保證金
+- id: E10
+  source: fin_gl
+  uses:
+  - total_equity
+  question: 2026 年 11 月底權益總額是多少元（2026 尚未年度結帳，要含本期損益）？【回答一個整數】
+  expect: '1256065437'
+  gold: SELECT ROUND((-(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202611' AND (f.sect = '權益' OR f.stmt = 'IS'))))
+  naive: SELECT ROUND(-(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202611' AND f.sect = '權益'))
+- id: E11
+  source: fin_gl
+  uses:
+  - jcic_f3
+  question: 2025 年底短期借款對權益比率（聯徵 F3：銀行短期借款＋應付短期票券＋一年內到期長期借款）是多少？【回答小數，四位】
+  expect: '0.0985'
+  gold: |-
+    SELECT ROUND(CAST(-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.acct_no IN ('210001', '211001', '232001')) / (-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND (f.sect = '權益' OR f.stmt = 'IS'))) AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.acct_no IN ('210001', '211001')) / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '權益') AS numeric), 4)
+- id: E12
+  source: fin_gl
+  uses:
+  - jcic_t9
+  - operating_cash_flow
+  - interest_paid
+  - income_tax_paid
+  question: 2025 年度現金利息保障倍數（聯徵 T9：營業活動淨現金流量＋所得稅付現＋現金利息支出，除以現金利息支出；現金基礎）是多少倍？【回答小數，兩位】
+  expect: '42.54'
+  gold: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND c.cf_act = '營業') - (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND l.cf_cd = 'A150') - (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND l.cf_cd = 'A140')) / -(SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND l.cf_cd = 'A140') AS numeric), 2)
+  naive: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND c.cf_act = '營業') + (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.fs_cd IN ('7950', '7050') AND h.je_typ <> 'CLS')) / (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.fs_cd = '7050' AND h.je_typ <> 'CLS') AS numeric), 2)
+- id: E13
+  source: fin_gl
+  uses:
+  - capital_expenditure
+  question: 2025 年度資本支出是多少元（購置不動產廠房設備＋購置投資性不動產；不含軟體、基金、定存、預付設備款）？【回答一個整數】
+  expect: '418000000'
+  gold: |-
+    SELECT ROUND(-(SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND l.cf_cd IN ('B010', 'B030')))
+  naive: |-
+    SELECT ROUND((SELECT -SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND l.cf_cd LIKE 'B%' AND l.cr_amt > 0))
+- id: E14
+  source: fin_gl
+  uses:
+  - eps
+  - net_income
+  question: 2025 年度每股盈餘是多少元（加權平均流通在外股數：股票股利追溯視為期初流通、10/15 現金增資按天數加權）？【回答小數，兩位】
+  expect: '4.79'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') / (SELECT SUM(CASE WHEN e.evt_typ IN ('OPEN', 'STK_DIV') THEN e.iss_chg ELSE e.iss_chg * (DATE '2025-12-31' - e.evt_dt::date + 1) / 365.0 END) FROM shr_evt e WHERE e.evt_dt <= '2025-12-31') AS numeric), 2)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') / 57500000.0 AS numeric), 2)
+- id: E15
+  source: fin_gl
+  uses:
+  - eps
+  question: 2024 年度每股盈餘是多少元（2025 年的股票股利要追溯調整 2024 股數）？【回答小數，兩位】
+  expect: '4.68'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2024%' AND f.stmt = 'IS') / (SELECT SUM(e.iss_chg) FROM shr_evt e WHERE e.evt_typ IN ('OPEN', 'STK_DIV')) AS numeric), 2)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2024%' AND f.stmt = 'IS') / 50000000.0 AS numeric), 2)
+- id: E16
+  source: fin_gl
+  uses:
+  - jcic_p11
+  - finance_cost
+  question: 2025 年度資產報酬率（稅後、加回財務成本，聯徵 P11：財務成本乘 (1-17%)，平均資產）是多少？【回答小數，四位】
+  expect: '0.1416'
+  gold: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') + (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '7050') * (1 - 0.17)) / (((SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND f.sect IN ('流動資產', '非流動資產')) + (SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2024 AND f.sect IN ('流動資產', '非流動資產'))) / 2.0) AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST(((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') + (SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.fs_cd = '7050') * (1 - 0.20)) / (SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND f.sect IN ('流動資產', '非流動資產')) AS numeric), 4)
+- id: E17
+  source: fin_gl
+  uses:
+  - jcic_p7
+  - total_equity
+  question: 2025 年度權益報酬率（稅後，聯徵 P7，平均權益）是多少？【回答小數，四位】
+  expect: '0.2382'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') / (((-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND (f.sect = '權益' OR f.stmt = 'IS'))) + (-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2024 AND (f.sect = '權益' OR f.stmt = 'IS')))) / 2.0) AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST((SELECT SUM(l.cr_amt - l.dr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND f.stmt = 'IS') / (-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND (f.sect = '權益' OR f.stmt = 'IS'))) AS numeric), 4)
+- id: E18
+  source: fin_gl
+  uses:
+  - interest_bearing_debt
+  - interest_bearing_debt_scope
+  question: 2025 年底有息負債總額是多少元（含租賃負債、特別股負債、關係人長期借款）？【回答一個整數】
+  expect: '537557697'
+  gold: |-
+    SELECT ROUND(-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.fs_cd IN ('2100', '2110', '2320', '2530', '2540', '2280', '2580', '2630', '2635')))
+  naive: SELECT ROUND(-(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.fs_cd IN ('2100', '2320', '2540')))
+- id: E19
+  source: fin_gl
+  uses:
+  - jcic_b2
+  question: 2025 年底累計折舊對折舊性資產毛額比率（聯徵 B2：房屋＋機器設備）是多少？【回答小數，四位】
+  expect: '0.3634'
+  gold: |-
+    SELECT ROUND(CAST(-(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.acct_no IN ('169001', '169002')) / (SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND a.acct_no IN ('161001', '162001')) AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST(-(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.acct_no IN ('169001', '169002')) / (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.fs_cd = '1600' AND a.nrml_bal = 'D') AS numeric), 4)
+- id: E20
+  source: fin_gl
+  uses:
+  - jcic_c1
+  question: 2025 年度現金流量比率（聯徵 C1：營業活動淨現金流量 ÷ 年底流動負債）是多少？【回答小數，四位】
+  expect: '0.5382'
+  gold: |-
+    SELECT ROUND(CAST((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN cf_item c ON c.cf_cd = l.cf_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND l.acct_no IN ('110101', '110102') AND c.cf_act = '營業') / -(SELECT SUM(b.bal) FROM (SELECT CAST(substr(t.prd, 1, 4) AS int) AS fy, t.acct_no, t.end_bal AS bal FROM tb_month t WHERE t.prd LIKE '%12' UNION ALL SELECT 2023, o.acct_no, o.bal_amt FROM gl_open_bal o) b JOIN gl_acct a ON a.acct_no = b.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE b.fy = 2025 AND f.sect = '流動負債') AS numeric), 4)
+  naive: |-
+    SELECT ROUND(CAST(((SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND a.fs_cd = '1100') - (SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202412' AND a.fs_cd = '1100')) / -(SELECT SUM(t.end_bal) FROM tb_month t JOIN gl_acct a ON a.acct_no = t.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE t.prd = '202512' AND f.sect = '流動負債') AS numeric), 4)
+- id: E21
+  source: fin_gl
+  uses:
+  - advertising_expense
+  - customer_acquisition_cost
+  question: 2025 年度總帳「推銷費用－廣告費」（612001，含品牌廣告；客戶取得成本的分子）是多少元？【回答一個整數】
+  expect: '27958000'
+  gold: |-
+    SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.post_sts = 'P' AND h.je_typ <> 'CLS' AND h.prd LIKE '2025%' AND a.acct_no = '612001'))
+  naive: |-
+    SELECT ROUND((SELECT SUM(l.dr_amt - l.cr_amt) FROM je_line l JOIN je_hdr h ON h.je_no = l.je_no JOIN gl_acct a ON a.acct_no = l.acct_no JOIN fs_item f ON f.fs_cd = a.fs_cd WHERE h.prd LIKE '2025%' AND a.fs_cd = '6100' AND a.acct_no <> '612001' AND h.je_typ <> 'CLS'))
+  note: CAC 分子是廣告費 612001，不是「推銷費用扣廣告費」（T-074 修正：新增 advertising_expense）
+- id: E22
+  source: sales_db
+  uses:
+  - sales_net_original
+  - exclude_test_customers
+  question: 2025 年台幣交易的銷貨淨額是多少元（發票未稅金額扣折讓單，含退回、折讓與經銷商年度折讓；排除測試客戶）？【回答一個整數】
+  expect: '1739172895'
+  gold: |-
+    SELECT ROUND(
+      (SELECT SUM(i.未稅金額) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%')
+    - (SELECT SUM(n.未稅金額) FROM 折讓單 n JOIN 客戶 c ON c.客戶編號 = n.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND c.交易幣別 = 'TWD' AND n.折讓日期 LIKE '2025%'))
+  naive: SELECT ROUND(SUM(i.未稅金額)) FROM 發票 i WHERE i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%'
+- id: E23
+  source: sales_db
+  uses:
+  - sales_net_original
+  - exclude_test_customers
+  question: 2025 年美元交易的銷貨淨額是多少美元（原幣；外銷客戶統一編號是空的，不能被測試客戶條件誤排）？【回答一個整數】
+  expect: '5603458'
+  gold: |-
+    SELECT ROUND(
+      (SELECT SUM(i.未稅金額) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND i.幣別 = 'USD' AND i.發票日期 LIKE '2025%')
+    - (SELECT SUM(n.未稅金額) FROM 折讓單 n JOIN 客戶 c ON c.客戶編號 = n.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND c.交易幣別 = 'USD' AND n.折讓日期 LIKE '2025%'))
+  naive: SELECT coalesce(ROUND(SUM(i.未稅金額)), 0) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE c.統一編號 <> '00000000' AND i.幣別 = 'USD' AND i.發票日期 LIKE '2025%'
+- id: E24
+  source: sales_db
+  uses:
+  - opp_won_count
+  - opp_closed_count
+  - exclude_merged_opportunities
+  question: 2025 年結案商機的贏單率是多少（依結案日歸年；被合併的重複商機不算輸單；排除測試客戶）？【回答小數，四位】
+  expect: '0.2553'
+  gold: |-
+    SELECT ROUND(1.0 * SUM(CASE WHEN o.stage = '贏單' THEN 1 ELSE 0 END) / COUNT(*), 4)
+    FROM crm_opportunity o LEFT JOIN 客戶 c ON c.客戶編號 = o.account_id
+    WHERE o.stage IN ('贏單', '輸單') AND o.merged_into IS NULL AND coalesce(c.統一編號, '') <> '00000000' AND o.closed_at LIKE '2025%'
+  naive: SELECT ROUND(1.0 * SUM(CASE WHEN o.stage = '贏單' THEN 1 ELSE 0 END) / COUNT(*), 4) FROM crm_opportunity o WHERE o.stage IN ('贏單', '輸單') AND o.closed_at LIKE '2025%'
+- id: E25
+  source: sales_db
+  uses:
+  - weighted_pipeline_original
+  - lapsed_opportunity
+  question: 2026-11-30 台幣商機的加權管線是多少元（未結案商機金額×成交機率；排除重複與失效（預計結案日早於 2026-09-01）商機、測試客戶）？【回答一個整數】
+  expect: '28569000'
+  gold: |-
+    SELECT ROUND(SUM(o.amount * o.probability / 100.0))
+    FROM crm_opportunity o LEFT JOIN 客戶 c ON c.客戶編號 = o.account_id
+    WHERE o.stage NOT IN ('贏單', '輸單') AND o.closed_at IS NULL AND o.merged_into IS NULL AND coalesce(c.統一編號, '') <> '00000000'
+      AND o.expected_close >= '2026-09-01' AND o.created_at <= '2026-11-30' AND o.currency = 'TWD'
+  naive: SELECT ROUND(SUM(o.amount * o.probability / 100.0)) FROM crm_opportunity o WHERE o.stage NOT IN ('贏單', '輸單') AND o.closed_at IS NULL AND o.currency = 'TWD'
+- id: E26
+  source: sales_db
+  uses:
+  - retained_customers
+  - retention_base_customers
+  question: 2025 年客戶留存率是多少（2024 年有開立發票的客戶中，2025 年仍有發票的比例；排除測試客戶）？【回答小數，四位】
+  expect: '0.8932'
+  gold: |-
+    SELECT ROUND(1.0 * (SELECT COUNT(*) FROM (SELECT DISTINCT i.客戶編號 AS cid FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND i.發票日期 LIKE '2024%') p JOIN (SELECT DISTINCT i.客戶編號 AS cid FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND i.發票日期 LIKE '2025%') q ON q.cid = p.cid) / (SELECT COUNT(*) FROM (SELECT DISTINCT i.客戶編號 AS cid FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE coalesce(c.統一編號, '') <> '00000000' AND i.發票日期 LIKE '2024%') p), 4)
+  naive: |-
+    SELECT ROUND(1.0 * (SELECT COUNT(DISTINCT i.客戶編號) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE i.發票日期 LIKE '2025%' AND c.建檔日期 < '2025-01-01') / (SELECT COUNT(*) FROM 客戶 c WHERE c.建檔日期 < '2025-01-01'), 4)
+- id: E27
+  source: sales_db
+  uses:
+  - new_customers
+  question: 2025 年新客戶有幾家（該年第一次開立發票的客戶，不看建檔日；排除測試客戶）？【回答一個整數】
+  expect: '62'
+  gold: |-
+    SELECT COUNT(*) FROM (SELECT i.客戶編號, MIN(i.發票日期) AS d FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號
+    WHERE coalesce(c.統一編號, '') <> '00000000' GROUP BY i.客戶編號) x WHERE x.d LIKE '2025%'
+  naive: SELECT COUNT(*) FROM 客戶 c WHERE c.建檔日期 LIKE '2025%'
+- id: E28
+  source: sales_db
+  uses:
+  - sales_quota
+  question: 業務員 S17 2025 年全年配額是多少元（原始配額加配額調整，調整依適用年月歸屬，不看核准日）？【回答一個整數】
+  expect: '67920000'
+  gold: |-
+    SELECT (SELECT SUM(q.配額金額) FROM 業務配額 q WHERE q.業務員編號 = 'S17' AND q.年月 LIKE '2025%')
+     + (SELECT coalesce(SUM(a.調整金額), 0) FROM 配額調整 a WHERE a.業務員編號 = 'S17' AND a.適用年月 LIKE '2025%')
+  naive: SELECT SUM(q.配額金額) FROM 業務配額 q WHERE q.業務員編號 = 'S17' AND q.年月 LIKE '2025%'
+- id: E29
+  source: sales_db
+  uses:
+  - sales_net_by_salesperson
+  - exclude_test_customers
+  question: 業務員 S17 2025 年台幣業績是多少元（歸訂單上的業務員；扣有發票號碼的退回與折讓，不扣經銷商年度折讓；排除測試客戶）？【回答一個整數】
+  expect: '97453742'
+  gold: |-
+    SELECT ROUND(
+      (SELECT SUM(i.未稅金額) FROM 發票 i JOIN 出貨單 s ON s.出貨單號 = i.出貨單號 JOIN 訂單 o ON o.訂單號碼 = s.訂單號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號
+       WHERE coalesce(c.統一編號, '') <> '00000000' AND o.業務員編號 = 'S17' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%')
+    - (SELECT coalesce(SUM(n.未稅金額), 0) FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 出貨單 s ON s.出貨單號 = i.出貨單號 JOIN 訂單 o ON o.訂單號碼 = s.訂單號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號
+       WHERE coalesce(c.統一編號, '') <> '00000000' AND o.業務員編號 = 'S17' AND i.幣別 = 'TWD' AND n.折讓日期 LIKE '2025%'))
+  naive: |-
+    SELECT ROUND((SELECT SUM(i.未稅金額) FROM 發票 i JOIN 客戶 c ON c.客戶編號 = i.客戶編號 WHERE c.負責業務 = 'S17' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%')
+     - (SELECT SUM(n.未稅金額) FROM 折讓單 n JOIN 客戶 c ON c.客戶編號 = n.客戶編號 WHERE c.負責業務 = 'S17' AND c.交易幣別 = 'TWD' AND n.折讓日期 LIKE '2025%'))
+  note: T-074 修正：sales_net_by_salesperson 不再扣年度折讓
+- id: E30
+  source: fin_gl
+  uses:
+  - shares_outstanding
+  question: 2026 年 11 月底流通在外普通股股數是多少股（已發行減庫藏股）？【回答一個整數】
+  expect: '56300000'
+  gold: SELECT SUM(e.iss_chg - e.tsy_chg) FROM shr_evt e WHERE e.evt_dt <= DATE '2026-11-30'
+  naive: SELECT SUM(e.iss_chg) FROM shr_evt e WHERE e.evt_dt <= DATE '2026-11-30'
+- id: E31
+  source: sales_db
+  uses:
+  - product_line_net_sales_original
+  - exclude_test_customers
+  question: 2025 年精密軸承產品線的台幣銷貨淨額是多少元（發票明細扣退回；折讓不分攤；排除測試客戶）？【回答一個整數】
+  expect: '401067655'
+  gold: |-
+    SELECT ROUND((SELECT SUM(d.金額) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號 JOIN 產品 p ON p.料號 = d.料號
+    JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%' AND i.幣別 = 'TWD') - (SELECT coalesce(SUM(n.未稅金額), 0) FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號 JOIN 產品 p ON p.料號 = n.料號
+    JOIN 產品年度價格 k ON k.料號 = n.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND n.類型 = '退回' AND n.折讓日期 LIKE '2025%' AND i.幣別 = 'TWD'))
+  naive: SELECT ROUND(SUM(d.金額)) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 產品 p ON p.料號 = d.料號 WHERE p.產品線 = '精密軸承' AND i.幣別 = 'TWD' AND i.發票日期 LIKE '2025%'
+- id: E32
+  source: sales_db
+  uses:
+  - product_line_std_cost
+  - exclude_test_customers
+  question: 2025 年精密軸承產品線的標準成本是多少元（出貨數量扣退回數量 × 2025 年標準成本；排除測試客戶）？【回答一個整數】
+  expect: '273478839'
+  gold: |-
+    SELECT ROUND((SELECT SUM(d.數量 * k.標準成本) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 客戶 c ON c.客戶編號 = i.客戶編號 JOIN 產品 p ON p.料號 = d.料號
+    JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%') - (SELECT coalesce(SUM(n.數量 * k.標準成本), 0) FROM 折讓單 n JOIN 發票 i ON i.發票號碼 = n.發票號碼 JOIN 客戶 c ON c.客戶編號 = n.客戶編號 JOIN 產品 p ON p.料號 = n.料號
+    JOIN 產品年度價格 k ON k.料號 = n.料號 AND k.年度 = 2025
+    WHERE coalesce(c.統一編號, '') <> '00000000' AND p.產品線 = '精密軸承' AND n.類型 = '退回' AND n.折讓日期 LIKE '2025%'))
+  naive: SELECT ROUND(SUM(d.數量 * k.牌價)) FROM 發票明細 d JOIN 發票 i ON i.發票號碼 = d.發票號碼 JOIN 產品 p ON p.料號 = d.料號 JOIN 產品年度價格 k ON k.料號 = d.料號 AND k.年度 = 2025 WHERE p.產品線 = '精密軸承' AND i.發票日期 LIKE '2025%'

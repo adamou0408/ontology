@@ -1,0 +1,9 @@
+id: je_no
+name: 傳票號碼
+status: approved
+aliases:
+- 傳票號
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'

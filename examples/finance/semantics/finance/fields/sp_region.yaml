@@ -1,0 +1,11 @@
+id: sp_region
+name: 業務區域
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:25+00:00'
+table: s_salesperson
+column: 區域
+meaning: 北區、中區、南區、海外
+codeset: sales_region

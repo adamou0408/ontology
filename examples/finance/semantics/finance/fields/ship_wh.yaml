@@ -1,0 +1,10 @@
+id: ship_wh
+name: 出貨倉
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:17+00:00'
+table: s_shipment
+column: 出貨倉
+meaning: 出貨倉

@@ -1,0 +1,11 @@
+id: opp_merged_into
+name: 合併至商機
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:22+00:00'
+table: crm_opportunity
+column: merged_into
+meaning: 重複商機被合併到哪一筆
+semantic_type: opp_id

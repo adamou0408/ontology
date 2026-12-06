@@ -49,6 +49,16 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 不同身分（名稱、role、tools、各包權限）不共用；核可、停用、還原、重新載入就整包清掉；資料庫的資料變動只靠 TTL 到期，
 所以 TTL 就是「最多看到幾秒前的數字」。命中前仍跑受限連線的權限檢查（fail closed 時不用快取）。
 
+- 記憶體上限（T-078）：除了筆數，還有總位元組上限 `SEMANTIC_COMPUTE_CACHE_MAX_BYTES`（預設 64 MB）與單筆上限
+  `SEMANTIC_COMPUTE_CACHE_MAX_ENTRY_BYTES`（預設 1 MB，超過不快取）。快取存的是序列化（pickle）後的位元組，大小就以它計，
+  命中時還原成新物件。1 萬列 3 欄的結果序列化約 0.3 MB，記憶體約等於序列化大小（不再是 Python 物件的 2 MB）。
+- 核可剛好生效時（T-078，T66V-1）：compute 一次取出「Store 與快取世代」這一對；取得之後才換上新 Store，
+  這次就照舊定義算完回傳，但不讀也不寫快取，下一次呼叫一定用新定義。
+- 資料庫權限變動（D-147，assumed）：命中前的受限連線權限檢查沿用 `SEMANTIC_PRIV_RECHECK_MIN` 重查週期，
+  所以「受限角色變成讀得到機密欄」最多 min(TTL, 重查週期) 內就 fail closed、不再用快取。
+  但這個檢查不會發現「權限被收回」：DBA 收回權限（例如 REVOKE 機密欄）或資料下架後，同一組參數在 TTL 內仍回舊結果
+  （稽核記 `cache: hit`），最多延遲 TTL 秒才生效。**要立即生效，請重啟服務或把 `SEMANTIC_COMPUTE_CACHE_TTL_S` 設 0。**
+
 | 量測（erp_mock PostgreSQL，SEMANTIC_TODAY=2026-12-01，load 約 11，同一指標同參數連問 10 次） | 關（TTL=0） | 開 |
 | --- | --- | --- |
 | revenue，period 2026，依月分組 | 1179 ms（第 1 次含建連線 900 ms） | 21 ms（第 1 次 19 ms，其後 9 次命中） |
@@ -85,6 +95,9 @@ sqlglot 解析時會「先試一種讀法、失敗再退回」。有些很短的
 核可（approve）、`evaluate`、`check` 會對每段可執行的 SQL 取執行計畫，**只看計畫、不執行查詢、不建任何物件**：
 PostgreSQL 用 `EXPLAIN (FORMAT JSON)`（不加 ANALYZE），SQLite 用 `EXPLAIN QUERY PLAN`；其他方言跳過並說明。
 SQL 先經 guard（被拒絕的不會送去取計畫），在唯讀交易裡取計畫，結束一律 rollback。方言寫法只在 `sources.py`（`explain_plan`、`table_stats`）。
+「不執行查詢」的例外（T67V-1）：PostgreSQL 規劃時會做常數摺疊，`WHERE x = f()` 裡的 f 若是 IMMUTABLE，EXPLAIN 時就會被呼叫。
+這不比 `run()` 執行同一段 SQL 多出能力：PG 不允許非 VOLATILE 函式寫入，外層又是唯讀交易，時間受 statement_timeout 限制。
+核可時健檢在「驗收期間沒被改過」比對之前跑（T-078，T67V-2），比對之後到寫檔之間只剩微秒級空窗。
 
 警告條件（兩者都成立才警告）：
 
@@ -105,3 +118,22 @@ mock 資料量小，要看候選清單時把門檻調低（例如 `--min-rows 10
 ## 驗收檢查（`check`）
 
 約 6 秒，主要是跑驗收題；資料量變大時時間跟著長。很大的資料庫可只在核可時跑，日常用 `check --fast`。
+
+### SQL 分析的時間上限：工作行程＋每次請求 3 秒（T-071，D-136，2026-12-06）
+
+步數上限（T-058）擋不住「每一步成本和某個超長 token 成正比」，guard 之外的 tables_in_sql、遮罩名稱層級、sql_uses_param 也各有指數／平方時間（T58V-1～7，最短 119 字元的輸入就吃掉 13 秒 CPU）。改成結構性上限：所有用 sqlglot 或自寫掃描分析 SQL 的步驟都經 `analysis.call`，在獨立的工作行程（`SEMANTIC_ANALYZE_WORKERS`，預設 min(4, CPU 數)，每個約 100 MB）裡跑；一次工具呼叫的分析合計超過 `SEMANTIC_ANALYZE_TIMEOUT_S`（預設 3 秒）就殺掉那個工作行程（背景補一個）、回「查詢太複雜，無法在時限內檢查，拒絕執行」。query 在遮罩或規則檢查逾時時整個拒絕、不回資料。另有單一 token 上限（`SEMANTIC_MAX_TOKEN_CHARS`，預設 4,000 字元；字串常數另設 `SEMANTIC_MAX_STRING_CHARS`，預設不另限）。
+
+工作行程是獨立的直譯器（不從多執行緒的 server fork），啟動時載入 sqlglot 與方言、`gc.collect(); gc.freeze()`；分析本身不碰 GC。跨行程只傳字串與小結果（判定、訊息、表名、遮罩欄位置）。compute／fanout／deploy 要在本行程用語法樹的指標 SQL，先在工作行程試解析一次（時限內解析得完才在本行程解析，同一段只試一次）。
+
+| 量測（load 約 14，4 CPU，同時有其他工作） | 同行程 | 工作行程 | 多花 |
+| --- | --- | --- | --- |
+| `guard` 短查詢（80 字元）×300 | 中位數 0.20 ms | 0.37 ms | 約 0.17 ms |
+| `guard` 3 萬字元 ×40 | 111–118 ms | 119–123 ms | 約 4–7 ms（序列化＋token 長度檢查多斷詞一次） |
+| 差分產生器的正常查詢 2,000 例（中位數 756 字元，≤ 2 萬字元；每例取兩次的較小值） | 中位數 2.42 ms、p99 103 ms | 4.17 ms、p99 103 ms | 逐例差：中位數 0.36 ms、p90 5.1 ms、p99 15.8 ms（含負載抖動） |
+| 工作行程啟動（4 個同時，背景） | — | 約 7 秒 wall（單個約 1.5 秒） | 啟動時一次；被殺後背景補 |
+
+T58V-1～7 的 13 例在工作行程模式下每例 ≤ 3.5 秒 wall 回應（`tests/test_t071.py`；超長識別字由 token 上限直接拒絕）。正常大查詢不靠逾時：T58V-2 的 `ident_at` 改成前綴最大值＋二分（11,000 個命中 15.9 → 0.43 秒 CPU）、T58V-4 `_real_table` 每個 WITH 的名稱與位置只算一次、T58V-5 名稱層級每輪記憶 `body_tainted`／`item_tainted`、`cte_of` 整段記憶、CTE 範圍查表、SELECT 照前序走，污染傳遞超過 64 輪就全部遮（安全的一側）。3,000 個 CTE、1,000 層 EXISTS 都在同行程 2 秒內算完、結果和原本相同。
+
+總 wall 上限（T-084，T71V-4）：每次 `analysis.call` 從進入起，等空閒工作行程、開／補工作行程、分析合計不超過 `SEMANTIC_ANALYZE_TOTAL_S`（預設 分析時限＋5 秒，即 8 秒）；超過就拒絕（fail closed，不分析）。`SEMANTIC_ANALYZE_INPROCESS=1` 沒有時限，server 啟動時會在 stderr 印警告。
+
+單元測試在 pytest 主行程裡同行程跑（`tests/conftest.py` 呼叫 `analysis.set_inprocess(True)`，因為很多測試 monkeypatch guard 內部）；測試開的子行程（MCP server、計時子行程）與 `python -m semantic_mcp check` 照上線預設走工作行程。

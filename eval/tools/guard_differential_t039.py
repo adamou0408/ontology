@@ -107,7 +107,7 @@ def classify(new, old, sql, d, m):
     import sqlglot
     from sqlglot import exp
     try:
-        old.guard(sql, d, m)
+        old._guard_local(sql, d, m)
     except old.RejectedSQL as e:
         msg = str(e)
     if "照伺服器的讀法" not in msg:
@@ -161,8 +161,8 @@ def work(args):
     for _ in range(n):
         sql = gen(rng)
         d, m = rng.choice(MODES)
-        o = verdict(old.guard, old.RejectedSQL, sql, d, m)
-        w = verdict(new.guard, new.RejectedSQL, sql, d, m)
+        o = verdict(old._guard_local, old.RejectedSQL, sql, d, m)
+        w = verdict(new._guard_local, new.RejectedSQL, sql, d, m)
         out[(o, w)] += 1
         if o != w:
             cat = classify(new, old, sql, d, m) if (o, w) == ("REJ", "PASS") else ""
@@ -171,6 +171,10 @@ def work(args):
 
 
 if __name__ == "__main__":
+    from semantic_mcp import sources as _new
+    from semantic_mcp_old import sources as _old
+    import guard_differential_common as _common
+    _common.selfcheck(_old, _new)
     total, seed0 = int(sys.argv[1]), int(sys.argv[2])
     chunks = [(seed0 + k, total // 40) for k in range(40)]
     agg, flips = collections.Counter(), []
@@ -190,7 +194,7 @@ if __name__ == "__main__":
     for f in flips:
         if f[:2] == ("PASS", "REJ"):
             try:
-                new.guard(f[2], f[3], f[4])
+                new._guard_local(f[2], f[3], f[4])
             except new.RejectedSQL as e:
                 msg = str(e)
             pr["讀法不明＋系統 schema 後接非 ASCII（T-039 T37V-1）" if "sql_mode 不明" in msg

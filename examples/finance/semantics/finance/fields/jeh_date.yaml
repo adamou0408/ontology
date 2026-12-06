@@ -1,0 +1,11 @@
+id: jeh_date
+name: 傳票日期
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:41+00:00'
+table: je_hdr
+column: je_dt
+meaning: 傳票日期；損益依此日期歸期
+semantic_type: gl_date

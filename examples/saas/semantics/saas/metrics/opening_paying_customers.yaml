@@ -14,7 +14,7 @@ basis:
 - document: finance_handbook
   section: §4
 source: billing
-definition: 每月期初（上月底快照）MRR > 0 的客戶數，列在本月（month_end＝本月最後一天）。是客戶流失率的分母。
+definition: 每月期初（上月底快照）MRR > 0 的客戶數，列在本月（month_end＝本月最後一天）。是客戶流失率的分母。 月底快照以 :as_of（基準日）為上限，不用資料庫時鐘。
 not_:
 - 本月底付費客戶數
 sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_id,\n\
@@ -24,28 +24,28 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
   \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
-  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
-  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
-  \ month') AS m\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id, s.subscription_id,\
-  \ v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n         COALESCE(v.unit_amount_override,\
-  \ pp.unit_amount) * v.quantity\n           * (1 - v.discount_pct / 100.0)\n    \
-  \       * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE\
-  \ 0 END)\n           / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count\
-  \ ELSE p.interval_count END\n           / power(10, cu.exponent) AS mrr_local\n\
-  \  FROM snaps sn\n  JOIN subscription_versions v\n    ON (CASE WHEN v.change_reason\
-  \ = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at\n\
-  \   AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)\n  JOIN subscriptions s\
-  \ ON s.subscription_id = v.subscription_id\n  JOIN tree tr ON tr.account_id = s.account_id\
-  \ AND NOT tr.excluded\n  JOIN plans p ON p.plan_id = v.plan_id AND p.product_line\
-  \ IN ('core', 'addon')\n  JOIN plan_prices pp ON pp.price_id = v.price_id\n  JOIN\
-  \ currencies cu ON cu.currency_code = s.currency\n  LEFT JOIN coupons cp ON cp.coupon_id\
-  \ = s.coupon_id\n),\ncc AS (\n  SELECT snapshot_date, customer_id, currency,\n \
-  \        SUM(CASE WHEN state IN ('active', 'past_due') THEN mrr_local ELSE 0 END)\
-  \ AS mrr_local,\n         BOOL_OR(state IN ('active', 'past_due', 'paused')) AS\
-  \ live\n  FROM ver GROUP BY snapshot_date, customer_id, currency\n),\ncust AS (\n\
-  \  SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local / bfx.rate) AS mrr,\
-  \ BOOL_OR(cc.live) AS live\n  FROM cc JOIN fx_rates bfx ON bfx.quote_currency =\
-  \ cc.currency AND bfx.rate_type = 'budget'\n   AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR\
+  \  FROM generate_series(DATE '2024-12-01', date_trunc('month', CAST(:as_of AS date))::date,\
+  \ INTERVAL '1 month') AS m\n  WHERE (m + INTERVAL '1 month' - INTERVAL '1 day')::date\
+  \ <= CAST(:as_of AS date)\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id,\
+  \ s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n\
+  \         COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity\n      \
+  \     * (1 - v.discount_pct / 100.0)\n           * (1 - CASE WHEN cp.duration =\
+  \ 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)\n           / CASE p.billing_interval\
+  \ WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END\n         \
+  \  / power(10, cu.exponent) AS mrr_local\n  FROM snaps sn\n  JOIN subscription_versions\
+  \ v\n    ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz\
+  \ ELSE v.valid_from END) < sn.snap_at\n   AND (v.valid_to IS NULL OR v.valid_to\
+  \ >= sn.snap_at)\n  JOIN subscriptions s ON s.subscription_id = v.subscription_id\n\
+  \  JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded\n  JOIN plans\
+  \ p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')\n  JOIN plan_prices\
+  \ pp ON pp.price_id = v.price_id\n  JOIN currencies cu ON cu.currency_code = s.currency\n\
+  \  LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id\n),\ncc AS (\n  SELECT snapshot_date,\
+  \ customer_id, currency,\n         SUM(CASE WHEN state IN ('active', 'past_due')\
+  \ THEN mrr_local ELSE 0 END) AS mrr_local,\n         BOOL_OR(state IN ('active',\
+  \ 'past_due', 'paused')) AS live\n  FROM ver GROUP BY snapshot_date, customer_id,\
+  \ currency\n),\ncust AS (\n  SELECT cc.snapshot_date, cc.customer_id, SUM(cc.mrr_local\
+  \ / bfx.rate) AS mrr, BOOL_OR(cc.live) AS live\n  FROM cc JOIN fx_rates bfx ON bfx.quote_currency\
+  \ = cc.currency AND bfx.rate_type = 'budget'\n   AND bfx.rate_date = make_date(GREATEST(EXTRACT(YEAR\
   \ FROM cc.snapshot_date)::int, 2025), 1, 1)\n  GROUP BY cc.snapshot_date, cc.customer_id\n\
   ),\nfirstpaid AS (SELECT customer_id, MIN(snapshot_date) AS first_paid FROM cust\
   \ WHERE mrr > 0 GROUP BY customer_id),\npairs AS (\n  SELECT x.end_date, x.customer_id,\n\

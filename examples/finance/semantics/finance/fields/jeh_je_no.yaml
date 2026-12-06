@@ -1,0 +1,11 @@
+id: jeh_je_no
+name: 傳票號碼
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:18:41+00:00'
+table: je_hdr
+column: je_no
+meaning: 傳票號碼
+semantic_type: je_no

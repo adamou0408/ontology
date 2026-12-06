@@ -1,0 +1,11 @@
+id: cust_source_lead
+name: 來源名單
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:05+00:00'
+table: s_customer
+column: 來源名單
+meaning: 客戶由哪筆名單轉來
+semantic_type: lead_id

@@ -1,0 +1,12 @@
+id: invl_to_invoice
+name: 發票明細 → 發票
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:21:15+00:00'
+from_fields:
+- invl_no
+to_fields:
+- inv_no
+use_when: 明細屬於哪張發票

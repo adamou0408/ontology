@@ -1,0 +1,11 @@
+id: opp_closed
+name: 結案日
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:19+00:00'
+table: crm_opportunity
+column: closed_at
+meaning: 結案日；贏單率依此歸年度
+semantic_type: text_date

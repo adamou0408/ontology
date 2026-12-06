@@ -1,0 +1,22 @@
+id: je_type
+name: 傳票類型
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:56+00:00'
+values:
+- code: GEN
+  label: 一般
+- code: ADJ
+  label: 期末調整
+  aliases:
+  - 估列
+- code: REV
+  label: 迴轉
+- code: RCL
+  label: 重分類
+- code: CLS
+  label: 年度結帳
+  aliases:
+  - 結帳分錄

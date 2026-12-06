@@ -40,3 +40,8 @@
 - 可重用資產：`db_identity`（三後端伺服器身分）、test_t070 的不回應 listener fixture。
 
 ## 驗收
+
+### 獨立驗收（2026-12-06，verifier）：PASS WITH ISSUES（報告 eval/runs/2026-12-06-t070-verify.md、commit 45bdd06）
+
+- 正式環境 77 例 0 次連線；同庫合併、MySQL／MariaDB 判同庫正確；fly check 在 load 5.65 一次通過（11475 passed）
+- T70V-1（中，漏遮）、T70V-4（中，身分查詢無讀取逾時會卡住所有查詢）、T70V-2（低）、T70V-3（低，舊邊界）→ T-083（D-157）

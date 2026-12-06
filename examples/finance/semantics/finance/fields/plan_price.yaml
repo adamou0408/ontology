@@ -1,0 +1,10 @@
+id: plan_price
+name: 計畫單價
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:05+00:00'
+table: s_sales_plan
+column: 計畫單價
+meaning: 台幣

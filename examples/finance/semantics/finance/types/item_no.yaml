@@ -1,0 +1,9 @@
+id: item_no
+name: 料號
+status: approved
+aliases:
+- 產品編號
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:40+00:00'

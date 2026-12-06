@@ -1,0 +1,11 @@
+id: inv_customer
+name: 發票客戶
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:19:06+00:00'
+table: s_invoice
+column: 客戶編號
+meaning: 開票客戶
+semantic_type: customer_id

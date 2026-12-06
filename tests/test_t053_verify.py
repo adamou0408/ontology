@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 INF = f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"
 PACKAGES = [("semantics", "core"), ("examples/clinic/semantics", "clinic"), ("examples/factory/semantics", "factory"),
             ("examples/saas/semantics", "saas"), ("examples/insurance/semantics", "insurance")]
-# T-053 遷移後的宣告（＝修前 b9e4024 的推斷值；驗收時逐一讀 sql 判斷語意也正確）
+# 存量指標目前的宣告：T-053 遷移時＝修前 b9e4024 的推斷值（驗收時逐一讀 sql 判斷語意也正確）；
+# 例外：core.ar_balance 於 T-065 由 event 改成 as_of（依 :as_of 回推收款），
+# 所以 test_migration_went_through_governance 對 ar_balance 檢查的是 T-065 那次 update，不再是 T-053 的遷移。
 MIGRATED = {"core.ar_balance": "as_of", "core.overdue_ar": "as_of", "clinic.active_patient_count": "as_of",
             "insurance.inforce_policies": "as_of", "insurance.outstanding_reserve": "as_of",
             "insurance.unearned_premium": "as_of",

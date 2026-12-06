@@ -1,0 +1,11 @@
+id: opp_opp_id
+name: 商機編號
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:06+00:00'
+table: crm_opportunity
+column: opp_id
+meaning: 商機編號
+semantic_type: opp_id

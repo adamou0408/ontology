@@ -1,0 +1,11 @@
+id: opp_currency
+name: 商機幣別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:20:17+00:00'
+table: crm_opportunity
+column: currency
+meaning: 幣別
+codeset: currency

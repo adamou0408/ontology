@@ -1,0 +1,12 @@
+id: product_origin
+name: 產品來源類別
+status: approved
+provenance:
+- source: conversation
+  by: analyst1
+  at: '2026-12-06T12:16:58+00:00'
+values:
+- code: 自製
+  label: 自製
+- code: 外購
+  label: 外購轉售
