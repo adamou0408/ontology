@@ -100,3 +100,5 @@
 | D-093 | 2026-12-06 | B | T-039：讀法不明且有反斜線＋非 ASCII 時，各讀法掃描結果中系統 schema（折疊後）後接非 ASCII 名稱一律拒絕；點在同一引號內的名稱不算。差分 60 萬例 REJ→PASS 0、PASS→REJ 581 全屬此類。拿掉 test_t037_verify 對應 xfail |
 | D-094 | 2026-12-06 | B | 共用 PG 的 saas_mock 遺失（容器重建，原因未明），lead 以 examples/saas/mock/build_saas.py（固定 seed）重建；clinic／factory sqlite 也以 build 腳本重建。只讀規則指不改內容，重建同一份資料不違反 |
 | D-095 | 2026-12-06 | B | 更正 D-094：saas_mock 不是遺失，是新 session 在另一個容器（雲端 session 各自一個容器），環境 setup script 只建 erp_mock；saas_mock、clinic／factory／insurance 的 mock 都要依產生器重建（固定 seed）。早上請使用者核准把四個 build 腳本加進環境 setup script |
+| D-096 | 2026-12-06 | B | T-042：guard 對「SELECT 接長串 +/- 運算元」（≥1,000 token、≤8 種運算元）以小段真解析確認形狀（左結合、只含負號／欄位／常數、回退 ≤1 運算元）後直接放行，不建整棵樹；任一不符走原路徑。不碰 GC。sql0 0.69→0.26 秒；差分 40 萬例差異 0 |
+| D-097 | 2026-12-06 | B | T-043：norm_sql 去別名改 Unicode 識別字（含中文、引號、方括號）；Metric 新增選填 snapshot_mode（as_of／event／last），未宣告時追溯推斷，推斷不到就拒絕（不再靜默改模式）；ratio_to 跨 Source 只清楚報錯＋兩步算法提示，真跨 Source 相除另議（要重做遮罩／最小分組等關卡） |
