@@ -127,3 +127,12 @@ def test_if_chain_guard_finishes_quickly(dialect):
     except subprocess.TimeoutExpired:
         pytest.fail("guard 5 秒內沒有結束")
     assert float(out.stdout.strip()) < 1.0
+
+
+@pytest.mark.xfail(strict=True, reason="T42V-2：athena 的解析器把 parse 轉給內部另一個解析器物件，_backtrack_parser 的 _advance "
+                                       "記錄不到往回退，IF 長串走快速路徑放行；整段解析是「巢狀太深」拒絕")
+@pytest.mark.parametrize("sql", ["SELECT " + " - ".join(["if"] * 600), "SELECT x" + " - if" * 600,
+                                 "SELECT " + " - ".join(["if", "x"] * 300)])
+def test_athena_if_chain_same_as_full_parse(monkeypatch, sql):
+    fast, slow, hit = _both(monkeypatch, sql, "athena", None)
+    assert fast == slow, (fast[0], slow[0], hit)
