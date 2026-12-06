@@ -25,6 +25,10 @@ if [ ! -f examples/insurance/mock/data/policy.db ] \
    || ! PGPASSWORD=dev psql -h localhost -U dev insure_claims -tAc "SELECT 1" 2>/dev/null | grep -q 1; then
   timeout 600 $PY examples/insurance/mock/build_insurance.py >/dev/null || echo "警告：insurance mock 建立失敗"
 fi
+if [ ! -f examples/finance/mock/data/sales.db ] \
+   || ! PGPASSWORD=dev psql -h localhost -U dev fin_gl -tAc "SELECT 1 FROM tb_month LIMIT 1" 2>/dev/null | grep -q 1; then
+  timeout 600 $PY examples/finance/mock/build_finance.py >/dev/null || echo "警告：finance mock 建立失敗"
+fi
 echo "dev-setup 完成"
 # 開發環境要明確打開這兩個（正式環境預設關閉，T-010c）：用語意檔裡的 dev_url、允許 mock 的 superuser 帳號
 echo "開發時請先：export SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1（或用 tools/mcp_call.py --dev）"
