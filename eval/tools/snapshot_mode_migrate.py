@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-W = Path("/home/user/ontology/.claude/worktrees/agent-a108025cf61f22cc0")
+W = Path(os.environ.get("REPO", Path(__file__).resolve().parents[2]))
 import os
 S = Path(os.environ.get("SCRATCH", "/tmp/semantic_scratch"))
 os.environ.update(SEMANTIC_ALLOW_DEV_URL="1", SEMANTIC_ALLOW_SUPERUSER="1", SEMANTIC_TODAY="2026-12-01",
