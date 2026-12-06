@@ -134,3 +134,4 @@
 | D-127 | 2026-12-06 | A | 使用者授權 lead 處理上線條件：(1) 容器內裝 MySQL／MariaDB 跑 guard 真伺服器差分 (2) 獨立 agent 複核 15 個存量宣告（mock 範圍；真實資料仍需業務人員）(3) OQ-037／OQ-039 照預設標 assumed（真實系統仍需資料負責人／資安簽核）(4) 試跑後提出環境 setup script 變更（需使用者按核准） |
 | D-128 | 2026-12-06 | B | D-127 第 4 項：環境 setup script 本來就呼叫 repo 的 tools/dev-setup.sh，所以改 repo 即可、不需改環境（不必使用者按核准）。dev-setup.sh 加入 clinic／factory／saas／insurance mock 建立（只在缺少時，失敗只警告）；本容器試跑：首次 6 秒、再跑 1.3 秒（冪等） |
 | D-129 | 2026-12-06 | B | 15 個存量宣告獨立複核全部同意（eval/runs/2026-12-06-snapshot-review15.md），但發現 core ar_balance／overdue_ar 的 SQL 用目前已沖金額，過去期末失真（10/31 應收真值 78.2M，compute 給 21.4M／56.3M）。開 T-065 經治理修正語意內容；另修存量文件與 saas 6 個指標的 now()→:as_of |
+| D-130 | 2026-12-06 | A | 使用者：MCP 端效能先做「指標結果快取」（T-066）與「核可時 EXPLAIN 健檢＋索引建議清單」（T-067），排在目前修正（T-058 驗收、T-063、T-064、T-065）之後。界線：不在客戶資料庫建物件、不另存資料、不改口徑 |
