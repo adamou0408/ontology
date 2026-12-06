@@ -1,0 +1,3 @@
+description: 產物保險核保與理賠（安和產險 mock；核心保單系統 SQLite＋理賠系統 PostgreSQL；從空白建置）
+imports: []
+approvals_required: 1

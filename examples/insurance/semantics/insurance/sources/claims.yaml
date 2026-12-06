@@ -1,0 +1,17 @@
+id: claims
+name: 理賠系統
+status: approved
+aliases:
+- 理賠資料庫
+- insure_claims
+- Claims System
+description: 理賠案件、未決準備歷程、賠款支付、追償殘值（PostgreSQL；英文縮寫欄名）。
+provenance:
+- source: conversation
+  by: builder
+  at: '2026-12-06T02:26:18+00:00'
+type: database
+dialect: postgresql
+url_env: INS_CLAIMS_URL
+dev_url: postgresql://dev:dev@localhost/insure_claims
+refreshed: mock 資料擷取到 2026-11-30
