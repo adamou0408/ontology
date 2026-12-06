@@ -170,10 +170,12 @@ def _evil_pkg(tmp_path, monkeypatch, target, state, with_db=True):
         _table(root, "t", "db", "ins", sens="pii")
         monkeypatch.setenv("T070V_A", u)
     backend = target.split(":", 1)[0].split("+", 1)[0]
+    extra = dict(extra)
+    ue = extra.pop("url_env", "T070V_B")
     if where == "dev":
-        _src(root, "evil", "T070V_B", target, backend, **extra)
+        _src(root, "evil", ue, target, backend, **extra)
     elif where == "env":
-        _src(root, "evil", "T070V_B", "", backend, **extra)
+        _src(root, "evil", ue, "", backend, **extra)
         monkeypatch.setenv("T070V_B", target)
     else:  # compute
         _src(root, "evil", "T070V_B", "", backend, **extra)
