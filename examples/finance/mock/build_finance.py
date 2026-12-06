@@ -165,12 +165,14 @@ EN2 = ["Motion", "Automation", "Machinery", "Industrial", "Drives", "Robotics", 
 _names = set()
 
 
-def cname(export, country_suffix=None):
+def cname(export, country_suffix=None, unique=True):
     while True:
         if export:
             n = f"{R.choice(EN1)} {R.choice(EN2)} {country_suffix}"
         else:
             n = R.choice(NM) + R.choice(NM) + R.choice(IND) + R.choice(["股份有限公司", "有限公司", "股份有限公司"])
+        if not unique:
+            return n
         if n not in _names:
             _names.add(n)
             return n
@@ -346,7 +348,7 @@ for (y, m) in MONTHS:
 LEADS.sort(key=lambda x: x["d"])
 for i, ld in enumerate(LEADS, 1):
     ld["id"] = f"LD{i:06d}"
-    ld["company"] = cname(ld["region"] == "海外", R.choice(EXPORT)[1])
+    ld["company"] = cname(ld["region"] == "海外", R.choice(EXPORT)[1], unique=False)
     ld["opp"] = None
     age = (END - ld["d"]).days
     if R.random() < CONV[ld["src"]]:
@@ -530,9 +532,9 @@ PX = {}
 _p = 41.5
 for d in TRADE_DAYS:
     if d == date(2025, 7, 15):
-        _p = (_p - 1.5) / 1.05  # 除權息
+        _p = (_p - 3.0) / 1.05  # 除權息
     if d == date(2026, 7, 14):
-        _p = _p - 2.0
+        _p = _p - 4.0
     _p = max(20, _p * math.exp(R.gauss(0.0005, 0.016)))
     PX[d] = round(_p, 2 if _p < 50 else 1) if _p < 100 else round(_p, 1)
 
@@ -872,6 +874,7 @@ def build_gl():
         d1 = date(y, m, 1)
         dl = mlast(y, m)
         dle = bday_back(dl)
+        pl_start = sum(G.bal[a] for a in PRETAX_ACCTS)
         # ---- 月初迴轉
         if prev_bonus_acc:
             G.reverse(prev_bonus_acc, d1, f"迴轉 {prev_bonus_acc['d'].isoformat()[:7]} 應付獎金估列")
@@ -879,7 +882,6 @@ def build_gl():
             for j in prev_rcl:
                 G.reverse(j, d1, f"迴轉 {j['d'].isoformat()[:7]} 長期負債一年內到期重分類")
             prev_rcl = None
-        pl_start = sum(G.bal[a] for a in PRETAX_ACCTS)
         rev_m = 0
         cogs_m = 0
         trade_cogs = 0
@@ -1174,7 +1176,7 @@ def build_gl():
         if (y, m) == (2025, 6):
             ni = ni_year[2024]
             lr = round(ni * .1)
-            cash_div = round(1.5 * st["shares"])
+            cash_div = round(3.0 * st["shares"])
             stk = round(0.5 * st["shares"] / 10) * 10
             G.je(date(2025, 6, 12), "GEN", "MAN", [("335001", lr + cash_div + stk), ("331001", -lr), ("221601", -cash_div),
                                                   ("314001", -stk)], "113 年度盈餘分配（股東常會決議）")
@@ -1197,7 +1199,7 @@ def build_gl():
         if (y, m) == (2026, 6):
             ni = ni_year[2025]
             lr = round(ni * .1)
-            cash_div = round(2.0 * (st["shares"] - st["tsy"]))
+            cash_div = round(4.0 * (st["shares"] - st["tsy"]))
             G.je(date(2026, 6, 10), "GEN", "MAN", [("335001", lr + cash_div), ("331001", -lr), ("221601", -cash_div)],
                  "114 年度盈餘分配（股東常會決議）")
             st["div25"] = cash_div
@@ -1864,8 +1866,8 @@ def write_pg(admin: str, G, jes, tb, bud):
             ev.append((k, d2s(dd), "TSY_BUY", 0, n_, f"{px_on(dd):.2f}", "買回庫藏股（轉讓員工）"))
         copy("shr_evt", "evt_id,evt_dt,evt_typ,iss_chg,tsy_chg,px,memo", ev)
         copy("div_decl", "div_yr,agm_dt,ex_dt,pay_dt,cash_ps,stk_ps",
-             [(2024, "2025-06-12", "2025-07-15", "2025-08-08", "1.500", "0.500"),
-              (2025, "2026-06-10", "2026-07-14", "2026-08-07", "2.000", "0.000")])
+             [(2024, "2025-06-12", "2025-07-15", "2025-08-08", "3.000", "0.500"),
+              (2025, "2026-06-10", "2026-07-14", "2026-08-07", "4.000", "0.000")])
         copy("stk_px", "trd_dt,cls_px,vol", [(d, f"{p:.2f}", rv.randint(300, 4000) * 1000) for d, p in PX.items()])
         cur.execute(POST_A)
         conn.commit()
