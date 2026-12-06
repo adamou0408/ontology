@@ -13,6 +13,18 @@ su postgres -c "psql -tAc \"SELECT 1 FROM pg_database WHERE datname='erp_mock'\"
 if ! PGPASSWORD=dev psql -h localhost -U dev erp_mock -tAc "SELECT 1 FROM coptg LIMIT 1" 2>/dev/null | grep -q 1; then
   timeout 120 .venv/bin/python mock/erp_v2.py postgresql postgresql+psycopg://dev:dev@localhost/erp_mock >/dev/null
 fi
+# examples 的 mock（D-095：每個新容器都沒有，依產生器重建；固定 seed，結果相同）。只在缺少時建立，失敗只警告
+PY=.venv/bin/python
+[ -f examples/clinic/mock/data/his.db ] && [ -f examples/clinic/mock/data/nhi.db ] \
+  || timeout 300 $PY examples/clinic/mock/build_clinic.py examples/clinic/mock/data >/dev/null || echo "警告：clinic mock 建立失敗"
+[ -f examples/factory/mock/data/mes.db ] && [ -f examples/factory/mock/data/qms.db ] \
+  || timeout 300 $PY examples/factory/mock/build_factory.py >/dev/null || echo "警告：factory mock 建立失敗"
+PGPASSWORD=dev psql -h localhost -U dev saas_mock -tAc "SELECT 1 FROM accounts LIMIT 1" 2>/dev/null | grep -q 1 \
+  || timeout 900 $PY examples/saas/mock/build_saas.py >/dev/null || echo "警告：saas mock 建立失敗"
+if [ ! -f examples/insurance/mock/data/policy.db ] \
+   || ! PGPASSWORD=dev psql -h localhost -U dev insure_claims -tAc "SELECT 1" 2>/dev/null | grep -q 1; then
+  timeout 600 $PY examples/insurance/mock/build_insurance.py >/dev/null || echo "警告：insurance mock 建立失敗"
+fi
 echo "dev-setup 完成"
 # 開發環境要明確打開這兩個（正式環境預設關閉，T-010c）：用語意檔裡的 dev_url、允許 mock 的 superuser 帳號
 echo "開發時請先：export SEMANTIC_ALLOW_DEV_URL=1 SEMANTIC_ALLOW_SUPERUSER=1（或用 tools/mcp_call.py --dev）"
