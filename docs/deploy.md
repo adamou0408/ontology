@@ -65,6 +65,8 @@ Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名�
   （名稱層級）；伺服器每 30 秒重查一次 `current_schemas(false)`，所以剛建好的同名 schema 最多 30 秒後才生效。
 - 同一個實體資料庫不要註冊成多個 Source；若有，遮罩會合併（任一個 Source 宣告機密，其他 Source 也遮），`fly check` 會警告。
   判斷同庫看實際連到的庫（T-061）：PostgreSQL 連不上時當成可能和每個 PostgreSQL Source 同庫（多遮），`fly check` 也會警告。
+  PostgreSQL 的唯讀副本（read replica）不會被認成同一個庫（伺服器啟動時間不同）：主庫與副本各註冊一個 Source 時，
+  副本的 Source 要另外寫上同樣的機密／個資宣告（T-063）。
 
 ```sql
 -- 每個部門一個登入角色（以業務部為例），繼承共用的唯讀設定

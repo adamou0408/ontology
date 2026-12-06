@@ -37,7 +37,8 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
-from .masking import connection_peers, declared_tables, field_mask, mask_note, precise_enabled, sensitive_names
+from .masking import (connection_peers, declared_tables, field_mask, mask_note, precise_dialect, precise_for,
+                      sensitive_names)
 from .meta import norm_term
 from .sources import (GRAINS, compute_url_for, dialect_of, null_safe_eq, parse_dialect, run, safe_error, time_bound,
                       time_bucket)
@@ -970,9 +971,11 @@ class Computer:
             from .server import masked_columns   # 避免循環匯入
             sel = self._selects(mi.full, mi.obj.sql, mi.dialect)
             sens = self._sensitive_physical(mi.source)
-            tables = (declared_tables(self.store, mi.source, [mi.url]) if sens and precise_enabled()   # T-049
+            precise = bool(sens) and precise_for(self.store, mi.source)   # T-049；方言確定 sqlite／PG（T61V-3）
+            tables = (declared_tables(self.store, mi.source, [mi.url]) if precise
                       else None)   # 指標 SQL 在受控計算連線跑：那個角色的 search_path 也要確認（T-060）
-            mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, mi.dialect, sens, sel, tables)} if sens else set()
+            d = precise_dialect(self.store, mi.source) if precise else mi.dialect
+            mi.leaky = {sel[i] for i in masked_columns(mi.obj.sql, d, sens, sel, tables)} if sens else set()
         return mi.leaky
 
     def _field_phys(self, ffull: str) -> tuple[str, str] | None:
@@ -1018,7 +1021,7 @@ class Computer:
         """這個 Source（與連到同一個實體資料庫的其他 Source，T-061 T60V-5，同 sensitive_names）底下有機密／個資欄位的
         實體表名（小寫、去 schema 與引號；整列參照判斷用，T-024 T22V-8）。"""
         out = set()
-        peers = connection_peers(self.store, src)
+        peers = connection_peers(self.store, src, wide=True)   # 名稱層級：寬規則（T-063 T61V-1）
         for ffull, f in self.store.of_kind("field").items():
             if f.sensitivity in MASKED_SENSITIVITY:
                 t = self._res(f.table, ffull)

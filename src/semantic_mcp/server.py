@@ -85,7 +85,7 @@ def compact_json(v: Any) -> str:
 # ------------------------------------------------------------ 敏感欄位遮罩（T-010 R-03，D-034；規則在 masking.py）
 
 from .masking import field_mask, mask_note, masked_columns, sensitive_names  # noqa: E402,F401  （test_query_safety 從這裡匯入）
-from .masking import declared_tables, precise_enabled, table_sensitive  # noqa: E402
+from .masking import declared_tables, precise_dialect, precise_for, table_sensitive  # noqa: E402
 
 
 
@@ -242,7 +242,7 @@ class Tools:
         """這個 Source 底下要遮罩的欄位：{實體欄名小寫: 欄位全名}（sensitivity 是 confidential 或 pii；規則在 masking.py，T-046）。
         給 table（資料庫裡的實際表名，照原樣、等同加引號，T-055）且開啟依表精確遮罩（T-049）、這張表有宣告時，
         只回這張表宣告機密的欄；否則名稱層級。"""
-        if table and precise_enabled():
+        if table and precise_for(self.store, source_full):
             exact = table_sensitive(self.store, source_full, table, actual=True)
             if exact is not None:
                 return exact
@@ -253,8 +253,10 @@ class Tools:
         sens = self.sensitive_columns(source_full)
         if not sens:
             return rows, []
-        tables = declared_tables(self.store, source_full) if precise_enabled() else None   # T-049
-        idx = set(masked_columns(sql, self._obj(source_full).dialect or None, set(sens), cols, tables))
+        precise = precise_for(self.store, source_full)   # T-049；方言確定是 sqlite／PG 才精確（T-063 T61V-3）
+        tables = declared_tables(self.store, source_full) if precise else None
+        d = precise_dialect(self.store, source_full) if precise else (self._obj(source_full).dialect or None)
+        idx = set(masked_columns(sql, d, set(sens), cols, tables))
         if not idx:
             return rows, []
         rows = [[MASK if i in idx and v is not None else v for i, v in enumerate(r)] for r in rows]
@@ -482,7 +484,7 @@ class Tools:
             basis = {c: sens[c.lower()] for c in masked if c.lower() in sens}
             if basis:
                 out["mask_basis"] = basis
-                if precise_enabled():   # T-049
+                if precise_for(self.store, src):   # T-049
                     out["note"] += ("；結果欄追得到來源實體表＋欄時依該欄的宣告遮罩，追不到（運算式、JOIN 沒指明表、"
                                     "SELECT *、未宣告的表…）時同一個 Source 有同名欄位標機密／個資就遮（見 mask_basis）")
                 else:
