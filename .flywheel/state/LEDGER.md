@@ -121,3 +121,4 @@
 | 2026-12-06 | T-077 設計者 | domain-designer | full | strong | 雲端 | M | 0 | 0 | 0 | 8205d5a；30 題 verify 4 項全過；資產：examples/erp_rebuild/、skill 案例 5 |
 | 2026-12-06 | T-083 遮罩補強＋逾時 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 81c5810；資產：tests/test_t083.py（19 例）、2700 例差分 |
 | 2026-12-06 | T-082 欄位長串深度 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | deffbb4、c4b914f；資產：tests/test_t082.py、chain_diff.py、maria_check.py |
+| 2026-12-06 | T-074 作答② | mcp-answerer | full | strong | 雲端 | M | 0 | 0 | 0 | 78/80；報告更新 eval/runs/2026-12-06-finance-e2e.md |
