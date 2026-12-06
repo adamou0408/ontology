@@ -73,3 +73,5 @@
 - （2026-12-06 T-064）真 MySQL 8／MariaDB 10.11 可在容器裡跑：MariaDB 用 apt；MySQL 用 `apt-get download mysql-server-core-8.0` 再 `dpkg -x` 到 /opt。啟動腳本在 scratch t064/run/（start.sh、start_maria.sh），pymysql 在 t064/pylib（沒裝進 .venv，所以 fly check 的真伺服器測試會 skip）。注意 /usr/sbin/policy-rc.d 被改成 `exit 101`（避免 apt 自動啟動服務）。用完記得停：`mysqladmin -h127.0.0.1 -P3308 -uroot shutdown`、`kill $(cat <scratch>/t064/run/my8.pid)`。
 
 - （2026-12-06 lead）合併後不要在同一行指令接著 `git add -A .flywheel/state && git commit`：合併衝突時會把衝突標記一起提交（已發生兩次）。先單獨 `git merge`，檢查 rc 與 `git diff --name-only --diff-filter=U`，再提交。LEDGER／DECISIONS 多人同時追加最容易衝突，解法是兩邊都保留。
+
+- （2026-12-06 T-080）`fly install`／`fly sync` 每次都會把 `Bash(git push *)` 加回 `.claude/settings.json` 的 `ask`（kit PERMS 預設），ask 優先於 allow，等於還原 D-101。sync 後要把它從 ask 拿掉（flywheel.py 的 merge_settings 只追加，沒有「使用者移除過就不再加」的記憶）。另：`.flywheel/local/skills/README.md` 是 kit 檔，改了 doctor 會警告、bootstrap 升級會停；local 索引放 `INDEX.md`。

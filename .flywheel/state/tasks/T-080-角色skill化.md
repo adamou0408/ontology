@@ -34,4 +34,19 @@
 
 ## 結果
 
+### 實作者（2026-12-06，做 1～4 項；第 5 項試跑另派）
+
+| 項目 | 結果 |
+| --- | --- |
+| 1 profile full | `fly install --profile full`（先 --dry-run）：新增 10 個 kit skill（build-loop、verify、teach、retro、refine、spec-writer、example-mapping、decision-card、change-triage）與 4 個 agent（.claude/agents/fly-analyst／architect／implementer／verifier.md）；既有 7 個 fly-* skill 未動；project.json profile=full |
+| 2 local skill | `.flywheel/local/skills/` 下 domain-designer、baseline-answerer、analyst-builder、domain-expert、mcp-answerer，各有 SKILL.md（能看／不能看、步驟、檢查清單、回報格式、最小範例）＋cases.md；`fly sync` 後出現在 .claude/skills/flyl-* |
+| 3 專案規則 | kit agent 不支援本地覆寫（flywheel.py 只投影 kit/agents/*.md）→ 寫成 local skill `project-rules`（11 條規則＋提交流程＋回報欄位），派工給 implementer／verifier 時在訊息裡要求先讀 `flyl-project-rules` |
+| 4 索引 | AGENTS.md 區塊由 kit/agents-block.md 產生、不支援 local 項目 → 索引寫在 `.flywheel/local/skills/INDEX.md`（不寫 README.md：它是 kit 檔，改了 doctor 警告、bootstrap 升級會停；與本卡原寫法不同，B 級） |
+
+- **權限被還原並已補回**：install 與每次 sync 都把 `Bash(git push *)` 加回 settings.json 的 `ask`（kit PERMS 預設），會蓋掉 D-101 的 allow。已移除，settings.json 與安裝前內容相同（git diff 無差異）。之後任何人跑 sync 都要再移除一次（已記 KNOWHOW、project-rules）。
+- 預期問題（寫進 analyst-builder cases 3，待 T-077 試跑確認）：`role: analyst` 的工具白名單排除所有寫入工具（auth.py ANALYST_EXCLUDED），analyst 要提案得改用 `tools:` 白名單。
+- 檢查：`fly doctor` 只剩既有的「STATE.md 45 行」警告；`fly check --fast` 通過（4 秒；load 9.8，快速檢查無計時測試）。
+- 資產：6 個 local skill＋cases、INDEX.md、KNOWHOW 一條。未改 src、eval/questions.yaml；未讀 /root/*_secret、/root/sealed。
+- 未做：第 5 項試跑；LEDGER 列留給 lead 彙整。
+
 ## 驗收
