@@ -17,6 +17,7 @@ basis:
 source: billing
 definition: 月底快照時付費中（版本狀態 active、past_due）的核心方案（core）訂閱數量（quantity）加總；暫停、試用中的不算，加購方案不算。存量型：每列是某個台北月底快照（snapshot_date＝該月最後一天）的一筆貢獻；period
   一次只給一個月（例如 2026-10 ＝ 10 月底），給季或年會把多個月底加總而失真。2024-12-31 列是 2025-01-01 系統上線時的期初帳。
+  快照時點以 :as_of（基準日）為上限。
 not_:
 - subscriptions.quantity 目前值加總（不含歷史、含試用暫停）
 - 含加購方案的數量
@@ -27,24 +28,24 @@ sql: "WITH RECURSIVE tree AS (\n  SELECT a.account_id, a.account_id AS customer_
   \ 'sandbox'))\n  FROM accounts c JOIN tree t ON c.parent_account_id = t.account_id\n\
   ),\nsnaps AS (\n  SELECT (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS snapshot_date,\n\
   \         ((m + INTERVAL '1 month')::timestamp AT TIME ZONE 'Asia/Taipei') AS snap_at\n\
-  \  FROM generate_series(DATE '2024-12-01',\n         (date_trunc('month', now()\
-  \ AT TIME ZONE 'Asia/Taipei') - INTERVAL '1 month')::date,\n         INTERVAL '1\
-  \ month') AS m\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id, s.subscription_id,\
-  \ v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n         COALESCE(v.unit_amount_override,\
-  \ pp.unit_amount) * v.quantity\n           * (1 - v.discount_pct / 100.0)\n    \
-  \       * (1 - CASE WHEN cp.duration = 'forever' THEN cp.percent_off / 100.0 ELSE\
-  \ 0 END)\n           / CASE p.billing_interval WHEN 'year' THEN 12.0 * p.interval_count\
-  \ ELSE p.interval_count END\n           / power(10, cu.exponent) AS mrr_local\n\
-  \  FROM snaps sn\n  JOIN subscription_versions v\n    ON (CASE WHEN v.change_reason\
-  \ = 'migrated' THEN '-infinity'::timestamptz ELSE v.valid_from END) < sn.snap_at\n\
-  \   AND (v.valid_to IS NULL OR v.valid_to >= sn.snap_at)\n  JOIN subscriptions s\
-  \ ON s.subscription_id = v.subscription_id\n  JOIN tree tr ON tr.account_id = s.account_id\
-  \ AND NOT tr.excluded\n  JOIN plans p ON p.plan_id = v.plan_id AND p.product_line\
-  \ IN ('core', 'addon')\n  JOIN plan_prices pp ON pp.price_id = v.price_id\n  JOIN\
-  \ currencies cu ON cu.currency_code = s.currency\n  LEFT JOIN coupons cp ON cp.coupon_id\
-  \ = s.coupon_id\n)\nSELECT v.snapshot_date, v.customer_id, v.subscription_id, v.plan_id,\
-  \ v.quantity AS value\nFROM ver v WHERE v.state IN ('active', 'past_due') AND v.product_line\
-  \ = 'core'"
+  \  FROM generate_series(DATE '2024-12-01', date_trunc('month', CAST(:as_of AS date))::date,\
+  \ INTERVAL '1 month') AS m\n  WHERE (m + INTERVAL '1 month' - INTERVAL '1 day')::date\
+  \ <= CAST(:as_of AS date)\n),\nver AS (\n  SELECT sn.snapshot_date, tr.customer_id,\
+  \ s.subscription_id, v.plan_id, s.currency, v.state, v.quantity, p.product_line,\n\
+  \         COALESCE(v.unit_amount_override, pp.unit_amount) * v.quantity\n      \
+  \     * (1 - v.discount_pct / 100.0)\n           * (1 - CASE WHEN cp.duration =\
+  \ 'forever' THEN cp.percent_off / 100.0 ELSE 0 END)\n           / CASE p.billing_interval\
+  \ WHEN 'year' THEN 12.0 * p.interval_count ELSE p.interval_count END\n         \
+  \  / power(10, cu.exponent) AS mrr_local\n  FROM snaps sn\n  JOIN subscription_versions\
+  \ v\n    ON (CASE WHEN v.change_reason = 'migrated' THEN '-infinity'::timestamptz\
+  \ ELSE v.valid_from END) < sn.snap_at\n   AND (v.valid_to IS NULL OR v.valid_to\
+  \ >= sn.snap_at)\n  JOIN subscriptions s ON s.subscription_id = v.subscription_id\n\
+  \  JOIN tree tr ON tr.account_id = s.account_id AND NOT tr.excluded\n  JOIN plans\
+  \ p ON p.plan_id = v.plan_id AND p.product_line IN ('core', 'addon')\n  JOIN plan_prices\
+  \ pp ON pp.price_id = v.price_id\n  JOIN currencies cu ON cu.currency_code = s.currency\n\
+  \  LEFT JOIN coupons cp ON cp.coupon_id = s.coupon_id\n)\nSELECT v.snapshot_date,\
+  \ v.customer_id, v.subscription_id, v.plan_id, v.quantity AS value\nFROM ver v WHERE\
+  \ v.state IN ('active', 'past_due') AND v.product_line = 'core'"
 time_field: subver_valid_from
 outputs:
 - column: snapshot_date
