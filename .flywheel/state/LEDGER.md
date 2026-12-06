@@ -111,3 +111,4 @@
 | 2026-12-06 | T-069 MySQL 修正（含 D-149 追加） | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | 5e7e3d6；資產：tests/test_t069.py、scratchpad/t069/dec_col.py |
 | 2026-12-06 | T-076／T-069 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | 兩張 PASS WITH ISSUES；verifier 唯讀，lead 轉錄結論；資產：scratchpad/T-076-verifier/run.sh |
 | 2026-12-06 | T-078 快取與健檢修正 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 66918ec；資產：tests/test_t078.py（10 例） |
+| 2026-12-06 | T-078 獨立驗收 | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-078-verifier/race.py、bytes.py |
