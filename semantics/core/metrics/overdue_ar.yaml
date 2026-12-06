@@ -35,6 +35,7 @@ sql: "SELECT a.ta003 AS doc_date, a.ta004 AS customer_id, a.ta001 || '-' || a.ta
   \ c.ma031::int < :as_of"
 time_field: ar_date
 additivity: snapshot
+snapshot_mode: as_of
 uses:
 - ar_balance
 - customer_pay_days

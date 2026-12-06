@@ -417,11 +417,19 @@ def sql_uses_param(sql: str, dialect: str | None, name: str) -> bool | None:
     return any(isinstance(n, exp.Placeholder) and n.name == name for n in tree.walk())
 
 
+SNAPSHOT_MODE_MISSING = "存量型（additivity: snapshot）沒有宣告 snapshot_mode，compute 會拒絕（存量算法以宣告為準，D-104）"
+
+
 def snapshot_mode_problems(obj, dialect: str | None) -> list[str]:
     """指標 snapshot_mode 宣告的自相矛盾（T-043；T-048 T43V-5 起存檔、載入時就檢查，不等到 compute）。
     時間欄要從 outputs 推（compute 才知道），這裡只查不必連線、不必推時間欄就能確定的錯。"""
     mode = getattr(obj, "snapshot_mode", "") or ""
-    if getattr(obj, "kind", "") != "metric" or not mode:
+    if getattr(obj, "kind", "") != "metric":
+        return []
+    if not mode:   # 存量型必須宣告（D-104、T-053）；只宣告 snapshot_field（實體快照表）等於宣告 last
+        if obj.additivity == "snapshot" and not obj.snapshot_field:
+            return [f"{SNAPSHOT_MODE_MISSING}；可寫 as_of（時間欄是事件日、sql 用 :as_of 算期末存量）、"
+                    "event（依期間篩事件日）或 last（時間欄是快照日）"]
         return []
     out = []
     if obj.additivity != "snapshot":

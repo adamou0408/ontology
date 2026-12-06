@@ -96,7 +96,7 @@ def lib(tmp_path):
                                             "time_field": "loan_date", "uses": ["loans"], **meta("雙鍵借閱費")})
     write(r, "lib/metrics/fees_snapshot.yaml", {"name": "借閱費存量", "source": "db", "additivity": "snapshot",
                                                 "sql": base.format(v="l.fee AS value"), "time_field": "loan_date",
-                                                "uses": ["loans"], **meta("借閱費存量")})
+                                                "uses": ["loans"], "snapshot_mode": "event", **meta("借閱費存量")})   # T-053：宣告＝原本推斷值
     write(r, "lib/metrics/due_fees.yaml", {"name": "基準日前借閱費", "source": "db", "time_field": "loan_date",
                                            "sql": base.format(v="l.fee AS value") + " AND l.out_on < :as_of",
                                            "uses": ["loans"], **meta("基準日前借閱費")})

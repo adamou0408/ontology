@@ -66,6 +66,7 @@ outputs:
   description: 客戶＝最上層母公司 account_id
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

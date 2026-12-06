@@ -77,6 +77,7 @@ outputs:
     3；不要用 billing_interval 分組，會把季繳併進月繳）
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

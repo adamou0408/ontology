@@ -57,6 +57,7 @@ outputs:
   type: plan_id
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - invoices
 - invoice_lines

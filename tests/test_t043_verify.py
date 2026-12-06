@@ -128,7 +128,8 @@ def _mode_or_reject(s):
      "簽單日", "last"),
 ])
 def test_inference_cases(tmp_path, dev, sql, time_col, want):
-    assert _mode_or_reject(_stock(tmp_path, sql, time_col=time_col)) == want
+    decl = {"end": {"snapshot_mode": "as_of"}, "last": {"snapshot_mode": "last"}}.get(want, {})   # T-053：宣告＝原本推斷值
+    assert _mode_or_reject(_stock(tmp_path, sql, time_col=time_col, **decl)) == want
 
 
 def test_unparsable_sql_never_silently_last(tmp_path, dev):
@@ -183,10 +184,10 @@ def test_nested_cte_with_same_name_does_not_change_inference(tmp_path, dev):
     gen = "WITH m AS (SELECT '2026-08-31' AS d UNION ALL SELECT '2026-09-30') "
     body = ("SELECT m.d AS 簽單日, p.保單號碼 FROM m JOIN 保單 p ON p.簽單日 <= m.d "
             "AND (p.終止日 IS NULL OR p.終止日 > m.d)")
-    assert _mode_or_reject(_stock(tmp_path, gen + body)) == "last"
+    assert _mode_or_reject(_stock(tmp_path, gen + body, snapshot_mode="last")) == "last"   # T-053：宣告＝原本推斷值
     shadow = " WHERE p.保單號碼 IN (SELECT 保單號碼 FROM (WITH m AS (SELECT 簽單日 AS d, 保單號碼 FROM 保單) " \
              "SELECT 保單號碼 FROM m) z)"
-    q = _q3(_stock(tmp_path, gen + body + shadow))
+    q = _q3(_stock(tmp_path, gen + body + shadow, snapshot_mode="last"))   # T-053：宣告＝原本推斷值
     assert q.get("rows") == [[2]], q.get("rows")
 
 

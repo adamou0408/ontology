@@ -59,6 +59,7 @@ outputs:
   description: 訂閱幣別
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

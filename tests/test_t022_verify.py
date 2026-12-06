@@ -206,7 +206,7 @@ def test_snapshot_without_time_field_warns_or_refuses(tmp_path):
 
 
 def test_event_mode_implicit_period_note_is_truthful(tmp_path):
-    s = _snap_table(tmp_path, {"time_field": "bal_snap"})
+    s = _snap_table(tmp_path, {"time_field": "bal_snap", "snapshot_mode": "event"})   # T-053：宣告＝原本推斷值
     write(s.root, "s/tables/bal.yaml", {"name": "月底餘額", "source": "db", "physical": "bal", "grain": "一筆",
                                         "keys": ["cust"], **OK})
     out = Computer(Store(s.root), "s", today="2026-12-01").compute("balance")

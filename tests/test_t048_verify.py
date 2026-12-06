@@ -83,7 +83,7 @@ def test_inner_cte_same_name_does_not_shadow_outer(tmp_path, dev):
     sql = (f"WITH x AS (SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}) SELECT x.簽單日, x.保單號碼 FROM x "
            "WHERE x.保單號碼 IN (WITH x AS (SELECT '2026-09-30' AS 簽單日, 'P1' AS 保單號碼 UNION ALL "
            "SELECT '2026-09-30', 'P3') SELECT 保單號碼 FROM x)")
-    assert _run(_store(tmp_path, sql)) == ("end", [[2]])
+    assert _run(_store(tmp_path, sql, snapshot_mode="as_of")) == ("end", [[2]])   # T-053：宣告＝原本推斷值
 
 
 def test_scalar_subquery_and_exists_fine(tmp_path, dev):
@@ -100,7 +100,7 @@ def test_update_cannot_sneak_bad_declaration(tmp_path, dev, patch, word):
     g = Governance(_gov_pkg(tmp_path), "s", user="builder")
     sql = "SELECT 簽單日, 保單號碼 FROM 保單" if "snapshot_mode" in patch else \
         f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}"
-    kw = {} if "snapshot_mode" in patch else {"snapshot_mode": "as_of"}
+    kw = {"snapshot_mode": "last"} if "snapshot_mode" in patch else {"snapshot_mode": "as_of"}   # T-053：存量型必須宣告
     assert g.propose("metric", "inforce", _metric(sql, **kw)).get("ok")
     res = g.update("inforce", patch)
     assert res.get("ok") is False and any(word in e for e in res["errors"]), res
@@ -108,7 +108,6 @@ def test_update_cannot_sneak_bad_declaration(tmp_path, dev, patch, word):
 
 # ====================================================================== T48V-1：日曆表包一層就繞過 T43V-2 的修正
 
-@pytest.mark.xfail(strict=True, reason="T48V-1：_reads_table 只看欄位所在那一層；日曆表包進 CTE／子查詢後推成 event（5）")
 @pytest.mark.parametrize("sql", [
     f"WITH cal AS (SELECT 簽單日 FROM 曆) SELECT c.簽單日, p.保單號碼 FROM cal c JOIN 保單 p ON {J}",
     f"SELECT c.簽單日, p.保單號碼 FROM (SELECT DISTINCT 簽單日 FROM 曆) c JOIN 保單 p ON {J}",
@@ -125,7 +124,6 @@ def test_lateral_calendar_not_event_pg_tree():
     assert _derived_from(sqlglot.parse_one(sql, read="postgres"), "簽單日", _Target("保單", "簽單日")) is not True
 
 
-@pytest.mark.xfail(strict=True, reason="T48V-1：英文 DW 同樣（dim_date 包進 CTE）")
 def test_wrapped_dim_date_ascii(tmp_path, dev):
     db = _db(tmp_path / "w.db", """
         create table fact(id text primary key, date text, end_date text);
@@ -168,7 +166,6 @@ def test_cte_shadowing_physical_table_pg_tree():
 
 # ====================================================================== T48V-3：複合主鍵推論（含草稿表）
 
-@pytest.mark.xfail(strict=True, reason="T48V-3：事件表的複合主鍵含事件日 → 推成 last（1，應為 3 或拒絕）")
 def test_event_table_composite_key_not_snapshot(tmp_path, dev):
     s = _store(tmp_path, "SELECT 批改生效日 AS 簽單日, 單號 AS 保單號碼 FROM 批改 WHERE 批改生效日 <= :as_of")
     write(tmp_path / "sem", "s/tables/endo.yaml", {"name": "批改", "source": "db", "physical": "批改", "grain": "一筆",
@@ -176,7 +173,6 @@ def test_event_table_composite_key_not_snapshot(tmp_path, dev):
     _reject_or(Store(tmp_path / "sem"), 3)
 
 
-@pytest.mark.xfail(strict=True, reason="T48V-3：沒核可的草稿表就能改變已核可指標的算法（拒絕 → last）")
 def test_draft_table_does_not_change_approved_metric(tmp_path, dev):
     _store(tmp_path, "SELECT 批改生效日 AS 簽單日, 單號 AS 保單號碼 FROM 批改 WHERE 批改生效日 <= :as_of")
     g = Governance(tmp_path / "sem", "s", user="intern")
@@ -188,7 +184,6 @@ def test_draft_table_does_not_change_approved_metric(tmp_path, dev):
 
 # ====================================================================== T48V-4：混合運算式「任一是事件日就算事件日」
 
-@pytest.mark.xfail(strict=True, reason="T48V-4：COALESCE／MAX／CASE 混合快照日與事件日 → event（5）")
 @pytest.mark.parametrize("sql", [
     f"SELECT COALESCE(c.簽單日, p.簽單日) AS 簽單日, p.保單號碼 FROM 曆 c JOIN 保單 p ON {J}",
     "WITH m(d) AS (VALUES ('2026-07-31'),('2026-08-31'),('2026-09-30')) SELECT MAX(m.d, p.簽單日) AS 簽單日, "
@@ -200,7 +195,6 @@ def test_mixed_expression_not_event(tmp_path, dev, sql):
 
 # ====================================================================== T48V-5：別的實體表／schema 的同名欄（不在同一層 JOIN）
 
-@pytest.mark.xfail(strict=True, reason="T48V-5：沒宣告的快照表（月快照.簽單日）與 time_field 同名 → event（5）")
 def test_undeclared_snapshot_table_same_name_not_event(tmp_path, dev):
     _reject_or(_store(tmp_path, "SELECT 簽單日, 保單號碼 FROM 月快照", script=CAL + SNAP), 2)
 
@@ -213,7 +207,6 @@ def test_other_schema_same_table_name_pg_tree():
 
 # ====================================================================== T48V-6：自我 JOIN 當快照驅動
 
-@pytest.mark.xfail(strict=True, reason="T48V-6：time_field 的表自我 JOIN 當快照日驅動 → event（5）")
 def test_self_join_snapshot_driver_not_event(tmp_path, dev):
     sql = ("SELECT d.簽單日, p.保單號碼 FROM 保單 d JOIN 保單 p ON p.簽單日 <= d.簽單日 "
            "AND (p.終止日 IS NULL OR p.終止日 > d.簽單日)")

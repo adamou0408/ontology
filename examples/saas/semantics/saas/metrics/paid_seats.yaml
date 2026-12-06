@@ -56,6 +56,7 @@ outputs:
   type: plan_id
 - column: value
 additivity: snapshot
+snapshot_mode: last
 uses:
 - subscription_versions
 - subscriptions

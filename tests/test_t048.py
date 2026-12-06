@@ -73,7 +73,7 @@ def test_other_physical_column_declared_works(tmp_path, dev):
 
 def test_unqualified_column_single_physical_table_still_event(tmp_path, dev):
     """只有一張實體表（自我 JOIN 也是同一張）時，沒寫別名的欄仍追得到。"""
-    s = _cal(tmp_path, f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}")
+    s = _cal(tmp_path, f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}", snapshot_mode="as_of")   # T-053：宣告＝原本推斷值
     assert _mode(s) == "end"
 
 
@@ -94,7 +94,7 @@ def test_union_parallel_event_tables_unchanged(tmp_path, dev):
     """UNION 各支是平行的事件表（團險.簽單日）：同一層沒有讀 time_field 的表 → 仍是事件日（與 T-043 相同）。"""
     sql = (f"SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE} "
            f"UNION ALL SELECT g.簽單日, g.保單號碼 FROM 團險 g WHERE {INFORCE.replace('簽單日', 'g.簽單日')}")
-    assert _mode(_stock(tmp_path, sql)) == "end"
+    assert _mode(_stock(tmp_path, sql, snapshot_mode="as_of")) == "end"   # T-053：宣告＝原本推斷值
 
 
 def test_ascii_identifiers_same_rules(tmp_path, dev):
@@ -114,14 +114,14 @@ def test_ascii_identifiers_same_rules(tmp_path, dev):
     write(r, "s/fields/fdate.yaml", {"name": "日期", "table": "fact", "column": "date", "meaning": "m",
                                      "semantic_type": "ymd", **OK})
 
-    def mode(sql):
+    def mode(sql, **kw):
         write(r, "s/metrics/inforce.yaml", {
             "name": "有效數", "source": "db", "uses": ["fact"], "aggregate": "count", "additivity": "snapshot",
             "time_field": "fdate", "sql": sql, "outputs": [{"column": "date", "type": "ymd"}, {"column": "id"}],
-            **META})
+            **META, **kw})
         return _mode(Store(r))
     assert mode("SELECT d.date, f.id FROM dim_date d JOIN fact f ON f.date <= d.date") == "reject"
-    assert mode("SELECT f.date, f.id FROM fact f WHERE f.date <= :as_of") == "end"
+    assert mode("SELECT f.date, f.id FROM fact f WHERE f.date <= :as_of", snapshot_mode="as_of") == "end"   # T-053：宣告＝原本推斷值
     assert mode("SELECT f.end_date AS date, f.id FROM fact f WHERE f.date <= :as_of") == "reject"
 
 
@@ -133,12 +133,12 @@ def test_cte_scope(tmp_path, dev):
     # 反過來：外層 m 是實體欄、子查詢裡的同名 m 是常數 → 仍是外層（事件日）
     outer_evt = "WITH m AS (SELECT 簽單日 AS d, 保單號碼 FROM 保單) SELECT m.d AS 簽單日, m.保單號碼 FROM m " \
                 "WHERE m.保單號碼 IN (SELECT x FROM (WITH m AS (SELECT 'P1' AS x) SELECT x FROM m) z)"
-    assert _mode(_stock(tmp_path, gen + body)) == "last"
-    assert _mode(_stock(tmp_path, outer_evt)) == "event"
+    assert _mode(_stock(tmp_path, gen + body, snapshot_mode="last")) == "last"   # T-053：宣告＝原本推斷值
+    assert _mode(_stock(tmp_path, outer_evt, snapshot_mode="event")) == "event"
     # CTE 引用前一個 CTE
     chain = "WITH a AS (SELECT 簽單日 AS d, 保單號碼 FROM 保單), b AS (SELECT d, 保單號碼 FROM a) " \
             "SELECT b.d AS 簽單日, b.保單號碼 FROM b WHERE b.d <= :as_of"
-    assert _mode(_stock(tmp_path, chain)) == "end"
+    assert _mode(_stock(tmp_path, chain, snapshot_mode="as_of")) == "end"   # T-053：宣告＝原本推斷值
 
 
 # ====================================================================== T43V-4：:as_of 是參數節點
@@ -153,7 +153,7 @@ def test_declared_as_of_needs_parameter_node(tmp_path, dev, where):
 
 def test_inferred_as_of_needs_parameter_node(tmp_path, dev):
     """推斷路徑同樣：字串裡的 ':as_of' 不算用到 :as_of → event（不是 end）。"""
-    s = _stock(tmp_path, "SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE p.保單號碼 <> ':as_of'")
+    s = _stock(tmp_path, "SELECT p.簽單日, p.保單號碼 FROM 保單 p WHERE p.保單號碼 <> ':as_of'", snapshot_mode="event")   # T-053：宣告＝原本推斷值
     assert _mode(s) == "event"
 
 
@@ -249,4 +249,4 @@ def test_declared_snapshot_table_column_still_last(tmp_path, dev):
     assert _mode(_cal(tmp_path, sql)) == "reject"
     write(tmp_path / "sem", "s/tables/end.yaml", {"name": "批改", "source": "db", "physical": "批改", "grain": "一筆",
                                                   "keys": ["批改生效日", "單號"], **OK})
-    assert _mode(Store(tmp_path / "sem")) == "last"
+    assert _mode(_stock(tmp_path, sql, snapshot_mode="last")) == "last"   # T-053：宣告＝原本推斷值

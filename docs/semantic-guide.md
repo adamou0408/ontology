@@ -182,24 +182,24 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     不是期末存量，`applied` 會註明。
   - **實體快照表**（表裡每個快照日存一整份存量，time_field 的實體欄本身就是快照日）：寫 `snapshot_field: <快照日欄位>`
     （與 `time_field` 相同；沒寫 `time_field` 時就當成時間欄）。給 period 時只取期間內最後一個快照日，多期不相加（T-022）。
-    沒寫時，time_field 的實體欄若在表的**複合**主鍵裡（例如 `keys: [snap, cust]`）也推論為快照日；
-    否則當成事件日、期間內的列相加。`snapshot_field` 只能配 `additivity: snapshot`。
-  - **明確宣告算法 `snapshot_mode`**（T-043，建議存量型都寫）：`as_of`＝時間欄是事件日、SQL 用 `:as_of` 算期末存量
-    （期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，只取期間內最後一個。
-    沒寫時 compute 從 SQL 推斷：沿輸出的時間欄往回追（頂層 `UNION` 的每個分支、子查詢、CTE（依所在範圍）、`AS` 改名都追），
-    追到 time_field 的**表＋欄**就是事件日；只有常數、`generate_series` 等函式表、`VALUES` 產生的值，
-    以及同一個 Source 裡宣告成實體快照表（複合主鍵含該欄，例如 `keys: [snap, cust]`）的欄，才當成快照日。
-    **推斷不到**時拒絕並請你寫 `snapshot_mode`，不會靜默改成「只取最後一個快照日」或「依期間篩事件日」：UNION 各分支
-    不一致、欄位來源追不到、SQL 解析不了；時間欄是 time_field 以外的實體欄（例如批改生效日、終止日）；時間欄是別的實體表的
-    同名欄而且 time_field 的表也在同一層 FROM／JOIN（例如日曆表 `dim_date.date` JOIN 事實表 `fact.date`）（T-048）。
-    UNION 各支是平行的事件表（保單.簽單日 UNION 團險.簽單日）仍推斷為事件日。回應的 `applied` 會寫「存量算法：… 用 as_of
-    （依 sql 推斷）」或「（snapshot_mode 宣告）」。`as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x`
-    都不算）；寫了 `snapshot_field` 只能配 `last`；只能配 `additivity: snapshot`。這三條宣告錯誤在 propose／update／approve
-    時就擋下，`fly check` 列為 warning（T-048）。
+    寫了 `snapshot_field` 就等於宣告 `snapshot_mode: last`，不必再寫。`snapshot_field` 只能配 `additivity: snapshot`。
+  - **存量型必須宣告算法 `snapshot_mode`**（D-104、T-053；沒寫 `snapshot_field` 時）：`as_of`＝時間欄是事件日、SQL 用
+    `:as_of` 算期末存量（期末求值，不依時間欄篩列）；`event`＝依期間篩事件日（目前的餘額）；`last`＝時間欄是快照日，
+    只取期間內最後一個。**以宣告為準**：沒寫時 compute 拒絕，propose／update／approve 也擋下，錯誤訊息附上
+    「依 sql 看起來像 last，確認後請寫 snapshot_mode: last」這類建議；`fly check` 列為 warning。
+    建議來自從 SQL 推斷（沿輸出的時間欄往回追 UNION、子查詢、CTE、改名，追到 time_field 的表＋欄是事件日，
+    常數、`generate_series`、`VALUES` 是快照日），但推斷有已知會推錯的寫法（日曆表包進 CTE／LATERAL、同名 CTE 遮蔽實體表、
+    事件表複合主鍵含事件日等，見 T-048 驗收），所以**只當建議，不拿來算**。
+    有宣告而推斷結果不同時，compute 的 `applied` 與 `fly check` 會出「存量算法交叉檢查：宣告 …，但依 sql 推斷看起來像 …」
+    警告，數字仍照宣告算；推斷不出來時不警告。`applied` 會寫「存量算法：… 用 as_of（snapshot_mode 宣告）」。
+    `as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x` 都不算）；寫了 `snapshot_field` 只能配 `last`；
+    只能配 `additivity: snapshot`。這些宣告錯誤在 propose／update／approve 時就擋下，`fly check` 列為 warning（T-048）。
+    既有語意包升級：先跑 `examples/insurance/tools/semantic_regress.py` 拍快照，依錯誤訊息的建議經 update＋approve 補上
+    `snapshot_mode`，再比對快照 0 差異（T-053 對 5 個語意包 15 個存量指標就是這樣遷移）。
     ```yaml
     additivity: snapshot
     time_field: 保單_簽單日
-    snapshot_mode: as_of      # 頂層 UNION 兩種保單、時間欄改名，也照這個算
+    snapshot_mode: as_of      # 必填；頂層 UNION、時間欄改名都照這個算
     ```
   - 不給 period 時當成 `..今天`：只取今天以前的最後狀態，不把所有快照相加；整段在今天之後的 period 拒絕（T-022）。
     時間欄是事件日、SQL 沒有 `:as_of` 時，不給 period 算的是今天以前所有事件日的列（目前的存量），`applied` 照實寫。

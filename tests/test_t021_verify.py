@@ -51,12 +51,13 @@ def snap(tmp_path, monkeypatch):
     write(r, "s/metrics/bal2.yaml", {
         "name": "餘額（實體快照表）", "source": "db", "time_field": "bal_snap", "uses": ["bal"], "additivity": "snapshot",
         "sql": "SELECT b.snap, b.cust, b.amt AS value FROM bal b",
-        "outputs": [{"column": "snap", "type": "ymd"}, {"column": "cust"}, {"column": "value"}], **META})
+        "outputs": [{"column": "snap", "type": "ymd"}, {"column": "cust"}, {"column": "value"}],
+        "snapshot_mode": "last", **META})   # T-053：存量型必須宣告（＝原本推斷值）
     write(r, "s/metrics/recent2.yaml", {
         "name": "近 60 天（只有下界）", "source": "db", "time_field": "ev_d", "uses": ["ev"], "additivity": "snapshot",
         "aggregate": "count_distinct", "value_column": "cust",
         "sql": "SELECT e.d, e.cust FROM ev e WHERE e.d > date(:as_of, '-60 days')",
-        "outputs": [{"column": "d", "type": "ymd"}, {"column": "cust"}], **META})
+        "outputs": [{"column": "d", "type": "ymd"}, {"column": "cust"}], "snapshot_mode": "as_of", **META})
     for g in ("quarter", "day"):
         write(r, f"s/metrics/churn_{g}.yaml", {
             "name": f"流失 {g}", "source": "db", "time_field": "ev_d", "uses": ["ev"], "additivity": "per_period",
