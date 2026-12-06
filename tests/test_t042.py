@@ -59,7 +59,9 @@ MODES = [("mysql", ""), ("mysql", None), ("mysql", "NO_BACKSLASH_ESCAPES"), ("my
 
 @pytest.mark.parametrize("dialect,mode", MODES)
 def test_dash_chain_skips_full_parse(full_parses, dialect, mode):
-    assert _res(SQL0, dialect, mode) == ("PASS", SQL0.strip())
+    # T-082（D-154）：MySQL 讀成 1 - -x - -x … 的欄位長串超過巢狀上限，改成拒絕；仍不建整棵語法樹
+    verdict, msg = _res(SQL0, dialect, mode)
+    assert verdict == "REJ" and "運算式過長" in msg
     assert full_parses == []
 
 
@@ -70,7 +72,10 @@ def test_dash_chain_skips_full_parse(full_parses, dialect, mode):
 def test_long_chains_same_as_full_parse(monkeypatch, full_parses, sql, dialect, mode):
     fast, slow = _both(monkeypatch, sql[:100_000], dialect, mode)
     assert fast == slow
-    assert fast[0] == "PASS"
+    # T-082（D-154）：MySQL 系方言（含方言不明）下有欄位的長串超過巢狀上限，拒絕；純整數串與其他方言照常放行
+    mysqlish = dialect in ("mysql", None)
+    has_column = any(c.isalpha() for c in sql[len("SELECT"):])
+    assert fast[0] == ("REJ" if mysqlish and has_column else "PASS")
 
 
 # ====================================================================== 2. 判定與訊息不變

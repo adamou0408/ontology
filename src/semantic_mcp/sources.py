@@ -94,11 +94,11 @@ _DENY_MYSQL_INFO_TABLES = {"innodb_trx", "innodb_locks", "innodb_lock_waits", "m
 _DENY_MYSQL_FUNCS = {"nextval", "setval", "lastval"}
 # T64-1：MariaDB 10.11（thread_stack 292 KiB）算 DECIMAL 的長運算串時堆疊溢位、整個伺服器當掉（1.5+1.5+… 約 430 項）。
 # MySQL 系方言下，一個運算式的巢狀層數（運算子、函式、CAST；括號、AND／OR 不算）超過這個數就拒絕。
-# 只有 + - * 、負號、整數常數與欄位的長串不算（整數串兩台實測不會當；T-042 的長串照常放行）
+# 只有 + - * 、負號與整數常數的長串不算（整數串兩台實測不會當）。欄位也計入（T-082，D-154）：DECIMAL 欄位的
+# price+price+… 約 450 項同樣讓 MariaDB 當掉（T69-1），guard 看不出欄位型別
 _MYSQL_EXPR_DEPTH = 200
-# 不加括號也是函式的名稱：sqlglot 讀成欄位，伺服器算成日期時間（T64-1 的「欄位」不算這些）
-_MYSQL_NILADIC = {"utc_date", "utc_time", "utc_timestamp", "current_date", "current_time", "current_timestamp",
-                  "localtime", "localtimestamp", "current_user", "current_role"}
+_TOO_DEEP_MSG = (f"運算式過長：運算子或函式巢狀超過 {_MYSQL_EXPR_DEPTH} 層（MariaDB 算這種長串會堆疊溢位、"
+                 f"整個伺服器當掉），拒絕執行；請拆成較短的運算式")
 # MySQL／MariaDB 的系統 schema：底下的表名、欄名都是 ASCII（T-037 T36V-2）
 _MYSQL_SYSTEM_SCHEMAS = _DENY_MYSQL_SCHEMAS | {"information_schema"}
 # MariaDB 用 utf8_general_ci 比 information_schema 表名，這幾個非 ASCII 字元等同 ASCII 字母；比對前先換掉再轉小寫（T-037 T36V-2）
@@ -835,18 +835,23 @@ def _plain_chain(toks, dia) -> bool:
     return True
 
 
-def _chain_too_deep(toks) -> bool:
-    """_plain_chain 認得的長串（MySQL 系方言）可能超過 T64-1 的巢狀上限：運算元有整數常數與一般欄位以外的寫法
-    （1.5、1e0、localtimestamp…）而且運算元夠多。是的話不走快速路徑，交給整段解析的 _mysql_depth_check 判定。"""
+def _chain_depth(toks) -> str:
+    """_plain_chain 認得的長串（MySQL 系方言）和 T64-1 巢狀上限的關係：
+    "ok"：運算元全是整數常數（不受上限），或運算元少到一定不超過上限，快速路徑放行；
+    "deep"：有整數常數以外的運算元（欄位、1.5、1e0…；T-082 起欄位也算）而且一定超過上限，直接拒絕
+    （左結合的 n 項長串最外層至少 n-1 層；訊息和整段解析的 _mysql_depth_check 相同）；
+    "parse"：介於兩者之間（運算元前的正負號也算層數），交給整段解析判定。"""
     from sqlglot.tokens import TokenType
     leaves = [t for t in toks[1:] if t.token_type in (TokenType.NUMBER, TokenType.VAR)]
-    return len(leaves) > _MYSQL_EXPR_DEPTH - 2 * _CHAIN_MAX_UNARY and \
-        not all(t.text.isdigit() if t.token_type == TokenType.NUMBER else t.text.lower() not in _MYSQL_NILADIC
-                for t in leaves)
+    if all(t.token_type == TokenType.NUMBER and t.text.isdigit() for t in leaves):
+        return "ok"
+    if len(leaves) - 1 > _MYSQL_EXPR_DEPTH:
+        return "deep"
+    return "ok" if len(leaves) - 1 + _CHAIN_MAX_UNARY <= _MYSQL_EXPR_DEPTH else "parse"
 
 
-# T64-1：只有這些節點、葉子是整數常數或一般欄位的運算式不受巢狀上限限制
-_PLAIN_ARITH = (exp.Add, exp.Sub, exp.Mul, exp.Neg, exp.Paren, exp.Identifier)
+# T64-1：只有這些節點、葉子是整數常數的運算式不受巢狀上限限制（欄位也計入：T-082，D-154）
+_PLAIN_ARITH = (exp.Add, exp.Sub, exp.Mul, exp.Neg, exp.Paren)
 # 算巢狀層數的節點：運算子、函式、述詞（括號、AND／OR、a.b 不算：伺服器把 AND／OR 攤平成清單）
 _DEPTH_NODES = (exp.Binary, exp.Unary, exp.Func, exp.Predicate)
 _DEPTH_SKIP = (exp.Connector, exp.Paren, exp.Dot)
@@ -855,25 +860,21 @@ _DEPTH_SKIP = (exp.Connector, exp.Paren, exp.Dot)
 def _plain_leaf(node: exp.Expression) -> bool:
     if isinstance(node, exp.Literal):
         return not node.is_string and node.this.isdigit()
-    if isinstance(node, exp.Column):
-        ident = node.this     # `localtime` 加了反引號是欄位
-        return (isinstance(ident, exp.Identifier) and ident.quoted) or node.name.lower() not in _MYSQL_NILADIC
     return isinstance(node, _PLAIN_ARITH)
 
 
 def _mysql_depth_check(root: exp.Expression) -> None:
-    """T64-1：運算式的巢狀層數（_DEPTH_NODES）超過 _MYSQL_EXPR_DEPTH，而且不是只有整數與欄位的加減乘，就拒絕。
+    """T64-1：運算式的巢狀層數（_DEPTH_NODES）超過 _MYSQL_EXPR_DEPTH，而且不是只有整數常數的加減乘，就拒絕。
     逐層由下往上算（不遞迴：T-042 的長串有幾萬層）。"""
     nodes = list(root.walk(bfs=True))           # 父節點一定在子節點前面；反過來走就是先子後父
-    info: dict[int, tuple[int, bool]] = {}      # id(node) → (子樹裡最深的層數, 子樹全是整數與欄位的加減乘)
+    info: dict[int, tuple[int, bool]] = {}      # id(node) → (子樹裡最深的層數, 子樹全是整數常數的加減乘)
     for node in reversed(nodes):
         depth, plain = info.pop(id(node), (0, True))
         plain = plain and _plain_leaf(node)
         if isinstance(node, _DEPTH_NODES) and not isinstance(node, _DEPTH_SKIP):
             depth += 1
             if depth > _MYSQL_EXPR_DEPTH and not plain:
-                raise RejectedSQL(f"運算式過長：運算子或函式巢狀超過 {_MYSQL_EXPR_DEPTH} 層（MariaDB 算這種長串會堆疊溢位、"
-                                  f"整個伺服器當掉），拒絕執行；請拆成較短的運算式")
+                raise RejectedSQL(_TOO_DEEP_MSG)
         parent = node.parent
         if parent is not None:
             d, p = info.get(id(parent), (0, True))
@@ -1029,8 +1030,12 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
         # 只看 INTO 關鍵字：字串 'into' 後面接別名 outfile 不算（T-031 T30V-5）
         if a.token_type == TokenType.INTO and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
-    if not deferred and _plain_chain(toks, dia) and not (mysqlish and _chain_too_deep(toks)):
-        return body                      # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
+    if not deferred and _plain_chain(toks, dia):
+        depth = _chain_depth(toks) if mysqlish else "ok"
+        if depth == "ok":
+            return body                  # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
+        if depth == "deep":
+            raise RejectedSQL(_TOO_DEEP_MSG)   # 欄位或小數的長串超過巢狀上限：不建整棵語法樹就拒絕（T-082）
     # 整段解析有步數上限（T-058）：dia 是這次呼叫自己的方言物件，改它的 parser_class 不影響別人
     dia.t058_left = [_PARSE_STEPS_PER_TOKEN * len(toks) + _PARSE_STEPS_BASE]
     dia.parser_class = _step_limited(type(dia).parser_class)
@@ -1663,10 +1668,39 @@ def pg_identity(url: str) -> str | None:
     if dialect_of(url) != "postgresql":
         return None
     with engine(url).connect() as con:
+        # T-083（T70V-4）：查身分的語句時限＝連線逾時（不用一般查詢的 statement_timeout）
+        con.execute(text(f"SET LOCAL statement_timeout = {identity_timeout_s() * 1000}"))
         row = con.execute(text("SELECT pg_postmaster_start_time()::text, current_setting('port'), "
                                "current_database()")).one()
         con.rollback()
     return "pgid:" + "|".join(str(x) for x in row)
+
+
+def identity_timeout_s() -> int:
+    """查身分（db_identity）的讀寫／語句逾時（秒，T-083 T70V-4）：沿用連線逾時 SEMANTIC_CONNECT_TIMEOUT_S。"""
+    return _connect_timeout_s()
+
+
+def _mysql_identity_row(url: str, sql: str) -> tuple:
+    """MySQL／MariaDB 查身分：用 engine 的方言另開一條帶 read_timeout／write_timeout 的連線（不進連線池），
+    伺服器收了連線卻不回應時握手也會逾時（T-083 T70V-4；一般查詢的 engine 沒有讀取逾時）。"""
+    eng = engine(url)
+    cargs, cparams = eng.dialect.create_connect_args(eng.url)
+    if eng.url.get_driver_name().lower() in _MYSQL_TIMEOUT_DRIVERS:
+        t = identity_timeout_s()
+        for k in ("connect_timeout", "read_timeout", "write_timeout"):
+            cparams.setdefault(k, t)
+    con = eng.dialect.connect(*cargs, **cparams)
+    try:
+        cur = con.cursor()
+        cur.execute(sql)
+        row = cur.fetchone()
+        cur.close()
+    finally:
+        con.close()
+    if row is None:
+        raise RuntimeError("查不到資料庫身分")
+    return tuple(row)
 
 
 _IDENTITY_SQL = {
@@ -1689,9 +1723,12 @@ def db_identity(url: str) -> str | None:
     if backend not in _IDENTITY_SQL:
         return None
     prefix, sql = _IDENTITY_SQL[backend]
-    with engine(url).connect() as con:
-        row = con.execute(text(sql)).one()
-        con.rollback()
+    if backend == "mysql":
+        row = _mysql_identity_row(url, sql)
+    else:
+        with engine(url).connect() as con:
+            row = con.execute(text(sql)).one()
+            con.rollback()
     if any(x is None for x in row):
         return None
     return prefix + "|".join(str(x).lower() for x in row)

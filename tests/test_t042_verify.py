@@ -71,9 +71,11 @@ def test_every_sqlglot_dialect_same_as_full_parse(monkeypatch, name, dialect):
                                           (None, None), ("postgresql", None), ("sqlite", None), ("mssql", None),
                                           ("oracle", None)])
 def test_token_count_boundary_999_1000(monkeypatch, dialect, mode):
-    """token 數（含 SELECT）999 不走快速路徑、1000 走；兩邊結果都和整段解析相同。"""
-    for sql, n_want in (("SELECT - x" + " - x" * 498, 999), ("SELECT x" + " - x" * 499, 1000),
-                        ("SELECT x" + " - x" * 498, 998), ("SELECT - x" + " - x" * 499, 1001)):
+    """token 數（含 SELECT）999 不走快速路徑、1000 走；兩邊結果都和整段解析相同。
+    T-082（D-154、D-160）：運算元由欄位 x 換成整數 1。MySQL 系方言下約 500 項的欄位串超過巢狀上限會被拒絕，
+    純整數串不受上限，token 數不變，999／1000 的邊界與「放行且和整段解析相同」的斷言照舊。"""
+    for sql, n_want in (("SELECT - 1" + " - 1" * 498, 999), ("SELECT 1" + " - 1" * 499, 1000),
+                        ("SELECT 1" + " - 1" * 498, 998), ("SELECT - 1" + " - 1" * 499, 1001)):
         assert _ntok(sql, dialect) == n_want
         fast, slow, hit = _both(monkeypatch, sql, dialect, mode)
         assert fast == slow == ("PASS", sql)
