@@ -146,26 +146,32 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
     if len(sql) > limit:
         raise RejectedSQL(f"SQL 有 {len(sql):,} 字元，超過上限 {limit:,}（SEMANTIC_MAX_SQL_CHARS），拒絕執行；"
                           f"請縮短查詢（例如改用彙總、分批條件）")
+    outer = sys.exception()      # 呼叫端正在處理的例外（在 except 裡呼叫 guard 時）：_drop_frames 走到它就停（T-054 T47V-2）
     try:
         return _guard(sql, dialect, sql_mode)
     except RejectedSQL:
         raise
     except RecursionError as e:
-        _drop_frames(e)
+        _drop_frames(e, outer)
         raise RejectedSQL("查詢巢狀太深，無法檢查，拒絕執行") from e
     except Exception as e:  # noqa: BLE001  檢查不了就不執行（fail closed）
-        _drop_frames(e)
+        _drop_frames(e, outer)
         raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
 
 
-def _drop_frames(e: BaseException) -> None:
+def _drop_frames(e: BaseException | None, stop: BaseException | None = None, forget: bool = False) -> None:
     """斷詞或解析失敗的例外：清掉 traceback 裡已結束的 frame 的區域變數。sqlglot 的 parser 拿著 errors、errors 拿著例外、
     例外的 traceback 又拿著 parser 所在的 frame，成環後方言物件和整份 token 只能等循環 GC（GC 關著時就一直留著）。
-    清掉後由參照計數立即釋放；訊息與 from e 的例外鏈照舊（T-047 T41V-2）。"""
+    清掉後由參照計數立即釋放；訊息與 from e 的例外鏈照舊（T-047 T41V-2）。
+    stop：進入 guard 時呼叫端已在處理的例外（sys.exception()）。隱含的 __context__ 會連到它，走到就停，
+    呼叫端 frame 的區域變數（pdb post-mortem、Sentry 會讀）不動（T-054 T47V-2）。
+    forget：連 traceback 都拿掉，給吞掉、不再引用的例外用（T-054 T47V-1）。"""
     seen: set[int] = set()
-    while e is not None and id(e) not in seen:
+    while e is not None and e is not stop and id(e) not in seen:
         seen.add(id(e))
         traceback.clear_frames(e.__traceback__)
+        if forget:
+            e.__traceback__ = None
         e = e.__cause__ or e.__context__
 
 
@@ -435,9 +441,15 @@ def _split_risky(body: str, backslash: bool, ansi: bool, read, code: str | None 
     first = next(hits, None)
     if first is None:
         return "", []                    # 沒有命中就不必再斷詞（長查詢上省一次 sqlglot 斷詞）
+    outer = sys.exception()      # 呼叫端正在處理的例外：例外鏈走到它就停（T47V-2）
     try:
         toks = tokens() if tokens is not None else sqlglot.tokenize(body, read=read)
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        # 吞掉的斷詞例外不經 guard 的 _drop_frames：清掉它 traceback 上已結束的 frame（probe_tokens 拿著 memo、
+        # memo 又拿著這個例外，成環後整份 token 要等循環 GC；T-054 T47V-1）。本函式的 frame 還在執行、清不掉，
+        # 清過的 frame 也仍以 f_back 連到 _guard 的 frame（拿著 memo），所以整條鏈的 traceback 一併拿掉。
+        # 這條路徑一定拒絕（toks 是空的，命中全算），例外不會再被引用
+        _drop_frames(e, outer, forget=True)
         toks = []
     starts = [t.start for t in toks]
 
@@ -746,6 +758,7 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             try:
                 memo["toks"] = plain_tokenize(probe)
             except Exception as e:  # noqa: BLE001  斷詞失敗時解析也會失敗並拒絕
+                traceback.clear_frames(e.__traceback__)   # tokenizer 的 frame 先清掉，memo 不拿著它們（T-054 T47V-1）
                 memo["err"] = e
         if "err" in memo:
             raise memo["err"]
