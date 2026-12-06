@@ -139,3 +139,4 @@
 | D-132 | 2026-12-06 | B | T-065 合併：ar_balance／overdue_ar 依收款日回推期末（10/31 等於複核真值，目前值不變），ar_balance 宣告改 as_of；saas 6 個指標 now()→:as_of；semantic-guide event 說明修正。接受第二個 commit 改 test_t011_verify 手算 SQL 與 test_t053_verify 的遷移期望（它們釘住舊的錯誤口徑）。規則 as_of_current 與概念 ar_aging 的同類問題開 T-068 |
 | D-133 | 2026-12-06 | A（assumed，D-026） | T64-5：MySQL／MariaDB 的 @@ 系統變數與 information_schema 的變數／狀態表，預設由 guard 拒絕（與 PostgreSQL 擋 pg_settings 一致）；若使用者要開放再改。T-069 一併修 T64-1（MariaDB 長 DECIMAL 運算式當機，高）、T64-2～4、6 |
 | D-134 | 2026-12-06 | B | T-068 合併：規則 as_of_current 改寫（applies_to 拿掉 ar_balance、說明應收類依收款日回推）；概念 ar_aging 依收款日回推並限結帳日 ≤ 基準日（10/31 合計＝ar_balance 78,175,634.25，手算一致；目前值不變）。ar_aging 無驗收題，補題需動受保護的 eval/questions.yaml，併入 OQ-038 等使用者 |
+| D-135 | 2026-12-06 | B | T-063 驗收 PASS WITH ISSUES：上線設定無漏遮，但 T63V-1（正式環境會實際連線 dev_url 與草稿 Source，形同可讓伺服器連任意主機，並拖慢查詢）上線前必修 → T-070；O-1（MySQL／SQL Server 同庫不同主機名不合併）一起修 |

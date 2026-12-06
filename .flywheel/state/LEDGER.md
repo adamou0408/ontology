@@ -94,3 +94,4 @@
 | 2026-12-06 | T-063（合併規則） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | c43a694；fly check 綠 10,769 passed；資產：tests/test_t063.py 19 例 |
 | 2026-12-06 | T-065（應收期末口徑） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 74979ca＋7f26468；10/31 兩數字＝真值；fly check 綠 10,778 passed（load 7.5–10.4）；資產：tests/test_t065.py 7 例 |
 | 2026-12-06 | T-068（應收規則與帳齡） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 8f0a773；fly check 綠 11,019 passed；資產：tests/test_t068.py 4 例 |
+| 2026-12-06 | T-063 獨立驗收 | verifier | full | strong | 雲端 | M | 0 | 0 | 0 | 70ed1c3；PASS WITH ISSUES（T63V-1 中）；fly check 綠 11,015 passed（load 4） |
