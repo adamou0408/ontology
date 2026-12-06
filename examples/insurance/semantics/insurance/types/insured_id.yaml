@@ -1,6 +1,6 @@
 id: insured_id
 name: 被保險人編號
-status: draft
+status: approved
 aliases:
 - 被保人編號
 - insured id

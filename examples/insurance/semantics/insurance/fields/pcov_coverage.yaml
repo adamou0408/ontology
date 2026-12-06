@@ -1,6 +1,6 @@
 id: pcov_coverage
 name: 保單險種的險種代碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

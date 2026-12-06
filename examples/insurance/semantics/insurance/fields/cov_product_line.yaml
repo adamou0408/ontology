@@ -1,6 +1,6 @@
 id: cov_product_line
 name: 險種的商品別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

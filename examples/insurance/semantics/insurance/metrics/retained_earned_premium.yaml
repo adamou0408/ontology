@@ -1,6 +1,6 @@
 id: retained_earned_premium
 name: 自留已賺保費
-status: draft
+status: approved
 aliases:
 - 淨已賺保費
 - retained earned premium
@@ -16,18 +16,20 @@ basis:
 - document: uw_claims_handbook
   section: §2
 source: policy
-definition: 已賺保費（earned_premium 口徑）× 自留比例/100（保單簽單年度 × 險種對應再保合約）。自留損失率的分母。
+definition: 已賺保費（earned_premium 口徑）× 自留比例/100；自留比例依保單「生效日」所屬年度（合約年度）× 險種對應再保合約表，批改跟原保單的生效年度。自留損失率的分母。（專家審定
+  2026-12-06：依生效年度）
 not_:
 - 自留簽單保費
 - 毛已賺保費
+- 依保單簽單年度（保單號碼第 3–6 碼）對應合約
 sql: "WITH pieces AS (\n  SELECT p.保單號碼 AS policy_no, c.險種代碼 AS coverage_code, p.簽單日\
   \ AS 簽單日, p.生效日 AS start_date, p.到期日 AS end_date,\n         CASE WHEN p.前保單號碼 IS\
   \ NULL THEN '新契約' ELSE '續保' END AS business_type, '簽單' AS entry_kind,\n        \
-  \ CAST(substr(p.簽單日, 1, 4) AS INTEGER) AS uw_year,\n         c.簽單保費 * p.本公司承保比例\
+  \ CAST(substr(p.生效日, 1, 4) AS INTEGER) AS uw_year,\n         c.簽單保費 * p.本公司承保比例\
   \ / 100.0 AS premium\n  FROM 保單險種 c JOIN 保單 p ON p.保單號碼 = c.保單號碼\n  WHERE p.業務員代號\
   \ NOT LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試'\n  UNION ALL\n  SELECT p.保單號碼, e.險種代碼,\
   \ e.批改簽單日, e.批改生效日, p.到期日,\n         CASE WHEN p.前保單號碼 IS NULL THEN '新契約' ELSE '續保'\
-  \ END, '批改',\n         CAST(substr(p.簽單日, 1, 4) AS INTEGER),\n         e.批改保費 *\
+  \ END, '批改',\n         CAST(substr(p.生效日, 1, 4) AS INTEGER),\n         e.批改保費 *\
   \ p.本公司承保比例 / 100.0\n  FROM 批改 e JOIN 保單 p ON p.保單號碼 = e.保單號碼\n  WHERE p.業務員代號 NOT\
   \ LIKE 'TEST%' AND p.建檔來源 <> 'UAT測試' AND e.批改保費 <> 0\n)\n, months(month_start) AS\
   \ (\n  SELECT '2025-01-01'\n  UNION ALL\n  SELECT date(month_start, '+1 month')\

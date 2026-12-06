@@ -1,6 +1,6 @@
 id: claim_payments
 name: 理賠付款
-status: draft
+status: approved
 aliases:
 - clm_pay
 provenance:

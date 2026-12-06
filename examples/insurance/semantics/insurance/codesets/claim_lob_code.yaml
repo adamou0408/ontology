@@ -1,6 +1,6 @@
 id: claim_lob_code
 name: 理賠險別代碼
-status: draft
+status: approved
 aliases:
 - lob_cd 代碼
 description: 理賠系統 lob_cd；MV＝車險、FR＝住火（對應保單系統商品別）。

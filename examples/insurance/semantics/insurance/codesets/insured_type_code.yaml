@@ -1,6 +1,6 @@
 id: insured_type_code
 name: 身分別代碼
-status: draft
+status: approved
 description: 被保險人身分別。
 provenance:
 - source: conversation

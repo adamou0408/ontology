@@ -1,6 +1,6 @@
 id: claim_reserves
 name: 未決賠款準備歷程
-status: draft
+status: approved
 aliases:
 - clm_rsv_hist
 - 估損歷程

@@ -1,6 +1,6 @@
 id: hdr_dup_of
 name: 重複報案的原案號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

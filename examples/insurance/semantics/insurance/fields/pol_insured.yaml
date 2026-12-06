@@ -1,6 +1,6 @@
 id: pol_insured
 name: 保單的被保險人
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

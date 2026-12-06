@@ -1,6 +1,6 @@
 id: agt_leave_date
 name: 業務員離職日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

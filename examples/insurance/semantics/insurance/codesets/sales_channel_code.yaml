@@ -1,6 +1,6 @@
 id: sales_channel_code
 name: 通路代碼
-status: draft
+status: approved
 aliases:
 - 銷售通路
 description: 業務員所屬通路。

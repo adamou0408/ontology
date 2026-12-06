@@ -1,6 +1,6 @@
 id: claim_adjuster_link
 name: 理賠案件 → 理賠人員
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

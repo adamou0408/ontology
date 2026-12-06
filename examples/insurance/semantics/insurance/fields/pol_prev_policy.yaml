@@ -1,6 +1,6 @@
 id: pol_prev_policy
 name: 前保單號碼
-status: draft
+status: approved
 aliases:
 - 續保前保單
 provenance:

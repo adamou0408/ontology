@@ -1,6 +1,6 @@
 id: claim_policy_link
 name: 理賠案件 → 保單（跨系統）
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

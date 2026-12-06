@@ -1,6 +1,6 @@
 id: recovery_type_code
 name: 追償殘值類別代碼
-status: draft
+status: approved
 description: clm_rcv.rcv_typ。
 provenance:
 - source: conversation

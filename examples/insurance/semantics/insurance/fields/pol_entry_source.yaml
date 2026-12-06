@@ -1,6 +1,6 @@
 id: pol_entry_source
 name: 保單建檔來源
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

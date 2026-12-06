@@ -1,6 +1,6 @@
 id: yes_no_flag
 name: 是否註記
-status: draft
+status: approved
 aliases:
 - Y/N 註記
 description: Y／N 旗標。

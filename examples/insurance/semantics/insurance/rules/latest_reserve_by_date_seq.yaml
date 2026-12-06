@@ -1,6 +1,6 @@
 id: latest_reserve_by_date_seq
 name: 未決準備取當時最後一筆
-status: draft
+status: approved
 aliases:
 - 準備取最後一筆
 provenance:

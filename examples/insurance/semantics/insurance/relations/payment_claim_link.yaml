@@ -1,6 +1,6 @@
 id: payment_claim_link
 name: 理賠付款 → 理賠案件
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

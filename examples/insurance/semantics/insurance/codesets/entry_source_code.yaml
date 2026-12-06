@@ -1,6 +1,6 @@
 id: entry_source_code
 name: 建檔來源代碼
-status: draft
+status: approved
 aliases:
 - 投保管道
 description: 保單在哪個管道建檔。UAT測試是資訊處在正式環境建的測試件（手冊沒寫，資料上全是測試金額），一律排除。

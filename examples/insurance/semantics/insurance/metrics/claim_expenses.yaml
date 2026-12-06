@@ -1,6 +1,6 @@
 id: claim_expenses
 name: 理賠費用
-status: draft
+status: approved
 aliases:
 - 理賠處理費用
 - 公證鑑定費用

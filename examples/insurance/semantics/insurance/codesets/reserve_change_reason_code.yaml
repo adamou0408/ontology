@@ -1,6 +1,6 @@
 id: reserve_change_reason_code
 name: 準備調整原因代碼
-status: draft
+status: approved
 description: clm_rsv_hist.chg_rsn（中文）。
 provenance:
 - source: conversation

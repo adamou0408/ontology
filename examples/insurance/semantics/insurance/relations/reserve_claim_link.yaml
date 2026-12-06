@@ -1,6 +1,6 @@
 id: reserve_claim_link
 name: 準備歷程 → 理賠案件
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

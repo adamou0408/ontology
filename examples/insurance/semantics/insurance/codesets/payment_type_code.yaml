@@ -1,6 +1,6 @@
 id: payment_type_code
 name: 理賠付款類別代碼
-status: draft
+status: approved
 description: clm_pay.pay_typ。
 provenance:
 - source: conversation

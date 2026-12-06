@@ -1,6 +1,6 @@
 id: hdr_lob_cd
 name: 理賠案件險別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

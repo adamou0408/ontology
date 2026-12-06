@@ -1,6 +1,6 @@
 id: refcov_lob
 name: 理賠險種險別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

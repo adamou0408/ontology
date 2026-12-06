@@ -1,6 +1,6 @@
 id: endorsement_no
 name: 批改單號
-status: draft
+status: approved
 aliases:
 - 批單號碼
 - endorsement number

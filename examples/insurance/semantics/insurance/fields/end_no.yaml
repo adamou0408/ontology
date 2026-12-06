@@ -1,6 +1,6 @@
 id: end_no
 name: 批改明細.批改單號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

@@ -1,6 +1,6 @@
 id: pay_date
 name: 付款日
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

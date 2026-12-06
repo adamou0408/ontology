@@ -1,6 +1,6 @@
 id: cause_code_f
 name: 出險原因參照.cause_cd
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

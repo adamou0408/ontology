@@ -1,6 +1,6 @@
 id: rcv_amount
 name: 追償殘值金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

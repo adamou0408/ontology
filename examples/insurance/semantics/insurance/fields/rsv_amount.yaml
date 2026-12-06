@@ -1,6 +1,6 @@
 id: rsv_amount
 name: 未決準備金額
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

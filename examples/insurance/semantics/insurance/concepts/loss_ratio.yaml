@@ -1,6 +1,6 @@
 id: loss_ratio
 name: 損失率
-status: draft
+status: approved
 aliases:
 - 賠款率
 - 損率
@@ -20,8 +20,9 @@ basis:
 source: claims
 definition: 損失率＝已發生賠款（incurred_losses，事故年度、評估日今天）÷ 已賺保費（earned_premium，同期間）。分子在理賠系統、分母在核心保單系統，compute
   不能跨資料來源相除：請分兩次 compute（同一 period；要分險種時分子 group_by hdr_cov_cd、分母 group_by coverage_code，兩邊都是險種代碼語意型別）再相除。任意車險損失率兩邊都只篩
-  CA11、CA12、CA21、CA31；自留損失率用 retained_incurred_losses ÷ retained_earned_premium。2025
-  年整體約 64%（8,308 萬 ÷ 1.291 億）。
+  CA11、CA12、CA21、CA31；自留損失率用 retained_incurred_losses ÷ retained_earned_premium（自留比例依保單生效年度對應再保合約，EQ01
+  自留 0）。事故年度損失率的分母用該曆年的已賺保費；曆年制損失率的分子改用 calendar_incurred_losses（淨已付＋期末未決−期初未決）。2025
+  年整體約 64%（8,308 萬 ÷ 1.291 億）。（專家審定 2026-12-06）
 not_:
 - 已付賠款 ÷ 簽單保費
 - 已發生賠款 ÷ 簽單保費
@@ -33,6 +34,7 @@ uses:
 - retained_incurred_losses
 - retained_earned_premium
 - voluntary_auto
+- calendar_incurred_losses
 examples:
 - question: 2025 年損失率
   correct: compute(incurred_losses, period=2025) ÷ compute(earned_premium, period=2025)

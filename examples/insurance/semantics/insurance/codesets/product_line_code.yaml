@@ -1,6 +1,6 @@
 id: product_line_code
 name: 商品別代碼
-status: draft
+status: approved
 aliases:
 - 商品別
 description: 核心保單系統的商品別（中文代碼）。

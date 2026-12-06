@@ -1,6 +1,6 @@
 id: pcov_coverage_link
 name: 保單險種 → 險種
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

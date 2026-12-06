@@ -1,6 +1,6 @@
 id: claim_status_code
 name: 理賠案件狀態代碼
-status: draft
+status: approved
 aliases:
 - 案件狀態
 description: clm_hdr.clm_sts。

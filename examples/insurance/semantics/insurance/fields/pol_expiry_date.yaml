@@ -1,6 +1,6 @@
 id: pol_expiry_date
 name: 保單到期日
-status: draft
+status: approved
 aliases:
 - 滿期日
 provenance:

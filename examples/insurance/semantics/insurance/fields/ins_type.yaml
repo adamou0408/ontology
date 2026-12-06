@@ -1,6 +1,6 @@
 id: ins_type
 name: 被保險人身分別
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

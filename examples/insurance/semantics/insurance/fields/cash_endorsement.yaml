@@ -1,6 +1,6 @@
 id: cash_endorsement
 name: 收付的批改單號
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

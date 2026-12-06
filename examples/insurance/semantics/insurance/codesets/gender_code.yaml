@@ -1,6 +1,6 @@
 id: gender_code
 name: 性別代碼
-status: draft
+status: approved
 description: 被保險人性別；法人為空。
 provenance:
 - source: conversation

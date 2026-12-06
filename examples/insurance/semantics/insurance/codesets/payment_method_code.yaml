@@ -1,6 +1,6 @@
 id: payment_method_code
 name: 收付方式代碼
-status: draft
+status: approved
 description: 出納收付方式。
 provenance:
 - source: conversation

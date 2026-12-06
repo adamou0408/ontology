@@ -1,6 +1,6 @@
 id: hdr_cov_cd
 name: 理賠案件的險種代碼
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

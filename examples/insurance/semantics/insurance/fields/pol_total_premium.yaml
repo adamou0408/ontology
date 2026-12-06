@@ -1,6 +1,6 @@
 id: pol_total_premium
 name: 保單總保費
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

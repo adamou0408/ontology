@@ -1,6 +1,6 @@
 id: paid_losses
 name: 已付賠款
-status: draft
+status: approved
 aliases:
 - 賠款支出
 - 已決賠款

@@ -1,6 +1,6 @@
 id: loss_cause_code
 name: 出險原因代碼表
-status: draft
+status: approved
 aliases:
 - 事故原因
 description: ref_cause。

@@ -1,6 +1,6 @@
 id: withdrawn_claims
 name: 撤案件數
-status: draft
+status: approved
 aliases:
 - 撤回件數
 - withdrawn claims

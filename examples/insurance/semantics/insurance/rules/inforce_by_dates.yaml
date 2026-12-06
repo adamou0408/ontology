@@ -1,6 +1,6 @@
 id: inforce_by_dates
 name: 有效保單依日期判斷
-status: draft
+status: approved
 aliases:
 - 有效保單不用狀態欄
 provenance:

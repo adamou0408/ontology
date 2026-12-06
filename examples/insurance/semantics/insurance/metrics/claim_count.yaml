@@ -1,6 +1,6 @@
 id: claim_count
 name: 出險件數
-status: draft
+status: approved
 aliases:
 - 理賠件數
 - 賠案件數

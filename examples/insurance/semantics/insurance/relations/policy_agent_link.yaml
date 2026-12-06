@@ -1,6 +1,6 @@
 id: policy_agent_link
 name: 保單 → 業務員
-status: draft
+status: approved
 provenance:
 - source: conversation
   by: builder

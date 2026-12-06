@@ -1,6 +1,6 @@
 id: claims_header
 name: 理賠案件主檔
-status: draft
+status: approved
 aliases:
 - clm_hdr
 - 賠案主檔
