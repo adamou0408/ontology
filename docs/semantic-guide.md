@@ -204,15 +204,18 @@ additivity: additive      # 餘額這類存量寫 snapshot；跨期不可加的�
     只取期間內最後一個。**以宣告為準**：沒寫時 compute 拒絕，propose／update／approve 也擋下，錯誤訊息附上
     「依 sql 看起來像 last，確認後請寫 snapshot_mode: last」這類建議。草稿沒宣告：`fly check` 列為 warning；
     **已核可**的沒宣告：`fly check`（`semantic_mcp check`）列為錯誤、紅燈（D-112），Store 載入仍只是 warning。
-    建議來自從 SQL 推斷（沿輸出的時間欄往回追 UNION、子查詢、CTE、改名，追到 time_field 的表＋欄是事件日，
-    常數、`generate_series`、`VALUES` 是快照日），但推斷有已知會推錯的寫法（日曆表包進 CTE／LATERAL、同名 CTE 遮蔽實體表、
-    事件表複合主鍵含事件日等，見 T-048 驗收），所以**只當建議，不拿來算**。SQL 有這些已知會推錯的結構時
-    （時間欄取自別的實體表的同名欄、經 CTE／子查詢／LATERAL 包住的日曆表、同名 CTE 遮蔽實體表、混合運算式、
-    別的 schema 的同名表、time_field 的表自我 JOIN、複合主鍵含日期欄又用 `:as_of`），建議標「推斷不確定」，
-    不給單一模式（回應 `suggested_snapshot_mode` 是空的，`snapshot_mode_uncertain: true`），改列出三種模式各自的意思，
-    請依語意自己選（T-056）。
-    有宣告而推斷結果不同時，compute 的 `applied` 與 `fly check` 會出「存量算法交叉檢查：宣告 …，但依 sql 推斷看起來像 …」
-    警告，數字仍照宣告算；推斷不出來時不警告；只寫 `snapshot_field` 的（＝宣告 last）也一樣比對（T-056）。
+    建議來自從 SQL 推斷（沿輸出的時間欄往回追 UNION、子查詢、CTE、改名），但每輪驗收都找到新的推錯寫法（T-043～T-056），
+    所以**只當建議，不拿來算**，而且**只有白名單內的寫法才給確定的建議**（D-117、T-059；只看語法樹結構，不看表名、欄名）：
+    1. 時間欄只取自 time_field 的實體欄，而且那張表在整段 SQL（含所有 CTE、子查詢、LATERAL、UNION 分支、EXISTS、IN）
+       只出現一次 → 有 `:as_of` 建議 `as_of`，沒有建議 `event`；
+    2. 時間欄完全不是實體欄（常數、`generate_series`、`VALUES`）→ `last`；
+    3. 宣告了 `snapshot_field` 的實體快照表（複合主鍵含快照日）而且只出現一次 → `last`。
+    其他一律標「推斷不確定」（自我 JOIN、同表出現在子查詢或 EXISTS、頂層 UNION 另一張表、時間欄混了別的欄、
+    沒宣告 `snapshot_field` 的複合主鍵表……即使舊推斷剛好對也一樣），不給單一模式（回應 `suggested_snapshot_mode` 是空的，
+    `snapshot_mode_uncertain: true`），改列出三種模式各自的意思，請依語意自己選；可以分別宣告後 compute，比對期末數字與手算。
+    有宣告而**確定的**建議不同時，compute 的 `applied` 與 `fly check` 會出「存量算法交叉檢查：宣告 …，但依 sql 推斷看起來像 …」
+    警告，數字仍照宣告算；不確定或推斷不出來時不警告；只寫 `snapshot_field` 的（＝宣告 last）也一樣比對（T-056）：
+    寫在單欄主鍵的事件表上不算規則 3，會依規則 1 提醒。
     注意：宣告與一個**推錯**的推斷相同時不會有警告，交叉檢查只是安全網。`applied` 會寫「存量算法：… 用 as_of（snapshot_mode 宣告）」。
     `as_of` 要 SQL 真的用到 `:as_of` 參數（字串常數、註解裡的、`:as_of_x` 都不算）；寫了 `snapshot_field` 只能配 `last`；
     只能配 `additivity: snapshot`。這些宣告錯誤在 propose／update／approve 時就擋下，`fly check` 列為 warning（T-048）。

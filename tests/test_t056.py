@@ -91,12 +91,20 @@ def test_other_schema_vs_declared_physical(tmp_path, dev):
     (f"WITH x AS (SELECT 簽單日, 保單號碼 FROM 保單 WHERE {INFORCE}) SELECT x.簽單日, x.保單號碼 FROM x", "as_of"),
     ("SELECT 簽單日, 保單號碼 FROM 保單", "event"),
     ("WITH m AS (SELECT '2026-09-30' AS d) SELECT m.d AS 簽單日, p.保單號碼 FROM m JOIN 保單 p ON p.簽單日 <= m.d", "last"),
-    ("SELECT 簽單日, 保單號碼 FROM 保單 UNION ALL SELECT 簽單日, 保單號碼 FROM 保單2", "event"),   # 平行事件表
 ])
 def test_reliable_shapes_stay_certain(tmp_path, dev, sql, want):
     s = _sqlite(tmp_path, sql, script=CAL + "create table 保單2(簽單日 text, 保單號碼 text, 終止日 text);")
     assert suggest_snapshot_mode(s, "s.inforce") == (want, "")
     assert not snapshot_suggestion(s, "s.inforce")["uncertain"]
+
+
+def test_parallel_union_is_uncertain(tmp_path, dev):
+    """頂層 UNION 平行事件表：時間欄也來自別的表，不在白名單（D-117）→ 不確定，推斷值仍是 event（D-119 改期望）。"""
+    s = _sqlite(tmp_path, "SELECT 簽單日, 保單號碼 FROM 保單 UNION ALL SELECT 簽單日, 保單號碼 FROM 保單2",
+                script=CAL + "create table 保單2(簽單日 text, 保單號碼 text, 終止日 text);")
+    d = snapshot_suggestion(s, "s.inforce")
+    _uncertain(d)
+    assert d["inferred"] == "event"
 
 
 def test_real_snapshot_table_without_as_of_is_certain_last(tmp_path, dev):
@@ -105,7 +113,10 @@ def test_real_snapshot_table_without_as_of_is_certain_last(tmp_path, dev):
                                         "keys": ["簽單日", "保單號碼"]})], time_field="snap_sdt")
     write(tmp_path / "sem", "s/fields/snap_sdt.yaml", {"name": "快照日", "table": "snap", "column": "簽單日",
                                                        "meaning": "m", "semantic_type": "ymd", **OK})
-    assert suggest_snapshot_mode(Store(tmp_path / "sem"), "s.inforce") == ("last", "")
+    # 沒宣告 snapshot_field 的複合主鍵表：不在白名單（D-117 規則 3 只認有宣告的）→ 不確定，推斷值仍是 last（D-119）
+    d = snapshot_suggestion(Store(tmp_path / "sem"), "s.inforce")
+    _uncertain(d)
+    assert d["inferred"] == "last"
 
 
 def test_package_metrics_suggestions_certain_and_match_declared():

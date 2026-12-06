@@ -72,15 +72,14 @@ def test_hidden_self_join_declared_last_hand_answer(tmp_path, dev, name, sql):
 
 @pytest.mark.parametrize("name,sql", SELF, ids=[c[0] for c in SELF])
 def test_hidden_self_join_current_silent_event(tmp_path, dev, name, sql):
-    """現況記錄：建議確定是 event，照著宣告算出 5（應為 2），沒有交叉警告。"""
+    """原為現況記錄（T56V-1：建議確定是 event）；T-059 白名單後（D-119 改期望）：建議不確定、不給單一模式（推斷值仍是 event）。
+    照 event 宣告仍算出 5（宣告錯就錯，數字照宣告），不確定所以沒有交叉警告。"""
     d = snapshot_suggestion(_store(tmp_path / "a", sql), "s.inforce")
-    assert d["mode"] == "event" and not d["uncertain"]
+    assert d["mode"] is None and d["uncertain"] and d["inferred"] == "event"
     s = _store(tmp_path / "b", sql, snapshot_mode="event")
     assert _q3(s).get("rows") == [[5]] and snapshot_cross_warnings(s) == []
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1：time_field 的表自我 JOIN 但其中一份經子查詢／CTE 包住，"
-                                       "不確定判斷只數同一層的實體表 → 建議確定 event，照建議宣告算出 5（應為 2）")
 @pytest.mark.parametrize("name,sql", SELF, ids=[c[0] for c in SELF])
 def test_hidden_self_join_not_silently_wrong(tmp_path, dev, name, sql):
     n = iter(range(10))
@@ -110,8 +109,6 @@ def test_setop_snapshots_declared_last_hand_answer(tmp_path, dev, name, sql):
     assert _q3(_store(tmp_path, sql, snapshot_mode="last")).get("rows") == [[2]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-2：頂層 UNION 的分支一律當「平行事件表」→ 未宣告的快照表（T48V-5 類）"
-                                       "放進 UNION 就變成確定的 event，照建議宣告算出 5（應為 2）")
 @pytest.mark.parametrize("name,sql", SETOP, ids=[c[0] for c in SETOP])
 def test_setop_snapshots_not_silently_wrong(tmp_path, dev, name, sql):
     n = iter(range(10))
@@ -132,8 +129,6 @@ def test_composite_event_no_as_of_declared_event_hand_answer(tmp_path, dev):
     assert _q3(_store(tmp_path, ENDO_SQL, extra=[ENDO], snapshot_mode="event")).get("rows") == [[3]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-3：複合主鍵含日期欄的「不確定」只在 sql 用 :as_of 時才標；"
-                                       "沒有 :as_of 的事件表（批改）建議確定 last，照建議宣告算出 1（應為 3）")
 def test_composite_event_no_as_of_not_silently_wrong(tmp_path, dev):
     n = iter(range(10))
     _not_silently_wrong(lambda **kw: _store(tmp_path / str(next(n)), ENDO_SQL, extra=[ENDO], **kw), 3)
@@ -190,7 +185,6 @@ def test_ascii_declared_hand_answer(tmp_path, dev, name, sql, good, want):
     assert Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3").get("rows") == [[want]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1／2／3 英文識別字：同樣的結構建議確定但錯")
 @pytest.mark.parametrize("name,sql,good,want", ASCII, ids=[c[0] for c in ASCII])
 def test_ascii_not_silently_wrong(tmp_path, dev, name, sql, good, want):
     url = _db(tmp_path / "a.db", ASCII_DB)
@@ -251,7 +245,6 @@ def test_pg_declared_last_hand_answer(tmp_path, dev, monkeypatch, pg_url, name, 
     assert Computer(s, "s", today="2026-12-01").compute("inforce", period="2026Q3").get("rows") == [[2]]
 
 
-@pytest.mark.xfail(strict=True, reason="T56V-1／2 PG：LATERAL／CTE 自我 JOIN、快照表 UNION 建議確定 event，照建議宣告算出 5")
 @pytest.mark.parametrize("name,sql,ascii_", PG, ids=[c[0] for c in PG])
 def test_pg_not_silently_wrong(tmp_path, dev, monkeypatch, pg_url, name, sql, ascii_):
     monkeypatch.setenv("SEMANTIC_ALLOW_SUPERUSER", "1")
@@ -281,10 +274,16 @@ NORMAL_FLAGGED = [   # 正常的事件型存量，現在被標不確定（保守
 ]
 
 
+NOT_WHITELISTED = {"EXISTS 讀同表", "頂層 UNION 平行事件表"}   # 保單出現 2 次／時間欄也來自團險（D-117、D-119 改期望）
+
+
 @pytest.mark.parametrize("name,sql,want", NORMAL_CERTAIN, ids=[c[0] for c in NORMAL_CERTAIN])
 def test_normal_shapes_certain(tmp_path, dev, name, sql, want):
     d = snapshot_suggestion(_store(tmp_path, sql), "s.inforce")
-    assert d["mode"] == want and not d["uncertain"], d
+    if name in NOT_WHITELISTED:
+        assert d["mode"] is None and d["uncertain"] and d["inferred"] == want, d
+    else:
+        assert d["mode"] == want and not d["uncertain"], d
 
 
 @pytest.mark.parametrize("name,sql,want", NORMAL_FLAGGED, ids=[c[0] for c in NORMAL_FLAGGED])
@@ -330,9 +329,9 @@ def test_migrate_dry_run_writes_nothing(tmp_path, dev, capsys, argv):
     out = json.loads(capsys.readouterr().out)
     assert out["mode"] == "dry-run"
     assert _tree(tmp_path) == before          # 連 .history、.lock 都沒有新增或改動
-    # 現況：hidden self join（T56V-1）被列進 undeclared 當成確定的 event 建議；直接自我 JOIN 被跳過
-    assert {x["metric"]: x["suggested"] for x in out["undeclared"]} == {"s.good": "as_of", "s.unsure": "event"}
-    assert [x["metric"] for x in out["skipped_uncertain"]] == ["s.unsure2"]
+    # T-059 白名單後（D-119 改期望）：hidden self join（T56V-1）也是不確定，和直接自我 JOIN 一起被跳過
+    assert {x["metric"]: x["suggested"] for x in out["undeclared"]} == {"s.good": "as_of"}
+    assert sorted(x["metric"] for x in out["skipped_uncertain"]) == ["s.unsure", "s.unsure2"]
 
 
 def test_migrate_apply_skips_uncertain_no_history(tmp_path, dev, monkeypatch):
@@ -344,8 +343,10 @@ def test_migrate_apply_skips_uncertain_no_history(tmp_path, dev, monkeypatch):
     assert by["s.unsure2"]["skipped"] == "uncertain" and "update" not in by["s.unsure2"]
     assert "snapshot_mode" not in (r / "s/metrics/unsure2.yaml").read_text(encoding="utf-8")
     assert not any("unsure2" in str(p) for p in (r / ".history").rglob("*"))
-    # 現況（T56V-1 的後果）：確定但錯的建議會被 --apply 寫入並核可
-    assert "snapshot_mode: event" in (r / "s/metrics/unsure.yaml").read_text(encoding="utf-8")
+    # T-059 白名單後（D-119 改期望）：hidden self join 不確定 → 跳過，不寫入、不留 .history
+    assert by["s.unsure"]["skipped"] == "uncertain" and "update" not in by["s.unsure"]
+    assert "snapshot_mode" not in (r / "s/metrics/unsure.yaml").read_text(encoding="utf-8")
+    assert not any(p.stem == "unsure" for p in (r / ".history").rglob("*"))
 
 
 # ====================================================================== check：只有「已核可且沒宣告」紅燈
