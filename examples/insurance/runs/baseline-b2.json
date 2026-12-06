@@ -1,0 +1,142 @@
+[
+ {
+  "id": "I21",
+  "answer": [
+   [
+    "住火",
+    11989926
+   ],
+   [
+    "車險",
+    85490696
+   ]
+  ],
+  "sql": "-- SQLite：保費流量 = 保單險種.簽單保費(自生效日) ∪ 批改.批改保費(自批改生效日)，各自於起日~到期日間按日平均攤提；乘本公司承保比例/100\nWITH flow AS (\n SELECT p.保單號碼,p.商品別,c.險種代碼,p.生效日 AS s,p.到期日 AS e,c.簽單保費*p.本公司承保比例/100.0 AS amt FROM 保單險種 c JOIN 保單 p USING(保單號碼) WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'\n UNION ALL\n SELECT p.保單號碼,p.商品別,b.險種代碼,b.批改生效日,p.到期日,b.批改保費*p.本公司承保比例/100.0 FROM 批改 b JOIN 保單 p USING(保單號碼) WHERE p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%')\nSELECT 商品別, ROUND(SUM(amt*MAX(0,julianday(MIN(e,date(:end,'+1 day')))-julianday(MAX(s,:start)))/NULLIF(julianday(e)-julianday(s),0))) FROM flow  GROUP BY 商品別  -- :start='2026-07-01', :end='2026-09-30'",
+  "note": "已賺保費＝簽單保費與批改保費（加保/減保/退保）各自自生效日起到到期日按日平均攤提，取7/1–9/30落在期間的部分；排除UAT測試建檔與TEST業務員保單；共保保單乘本公司承保比例；住火含地震基本險；毛保費（未扣再保）。"
+ },
+ {
+  "id": "I22",
+  "answer": [
+   [
+    "CA01",
+    6499700
+   ],
+   [
+    "CA11",
+    13232400
+   ],
+   [
+    "CA12",
+    1029000
+   ],
+   [
+    "CA21",
+    33448100
+   ],
+   [
+    "CA31",
+    2480500
+   ],
+   [
+    "EQ01",
+    18009900
+   ],
+   [
+    "FR01",
+    4570700
+   ]
+  ],
+  "sql": "WITH os_at('2026-05-31') AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r WHERE r.rsv_dt<='2026-05-31' ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC) SELECT h.cov_cd, SUM(o.rsv_amt) FROM clm_hdr h JOIN os_at o USING(clm_no) WHERE h.tst_flg='N' AND h.dup_of_clm IS NULL GROUP BY h.cov_cd",
+  "note": "每案取 rsv_dt<=2026-05-31 的最後一筆 rsv_amt（rsv_amt 是餘額不是增量，同日以 rsv_seq 最大者）；排除 tst_flg='Y' 與 dup_of_clm 非空的重複報案；理賠金額已是本公司份額。"
+ },
+ {
+  "id": "I23",
+  "answer": [
+   [
+    66.39
+   ]
+  ],
+  "sql": "WITH netpaid(:s,:e) AS (SELECT clm_no, SUM(amt) amt FROM (SELECT clm_no,pay_amt amt FROM clm_pay WHERE pay_typ='LOS' AND pay_dt BETWEEN :s AND :e UNION ALL SELECT clm_no,-rcv_amt FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt BETWEEN :s AND :e) x GROUP BY clm_no), os_at(:d) AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r WHERE r.rsv_dt<=:d ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC) -- 分子 = netpaid('2026-01-01','2026-11-30') + os_at('2026-11-30') - os_at('2025-12-31')，限 lob_cd='MV' AND h.tst_flg='N' AND h.dup_of_clm IS NULL；分母 = 車險已賺保費（同I21算法，:start='2026-01-01', :end='2026-11-30'）",
+  "note": "淨已付＝期間內 LOS 給付減已實收(RCV)代位/殘值，不含 EXP 費用；未決變動＝11/30餘額減2025/12/31餘額；分母為車險1–11月已賺保費（共保乘份額、排除測試）。分子=186601700，分母≈281049923。"
+ },
+ {
+  "id": "I24",
+  "answer": [
+   [
+    7843180,
+    0
+   ]
+  ],
+  "sql": "SELECT ROUND(SUM(c.簽單保費*p.本公司承保比例/100.0)), ROUND(SUM(c.簽單保費*p.本公司承保比例/100.0*r.自留比例/100.0)) FROM 保單險種 c JOIN 保單 p USING(保單號碼) JOIN 再保合約 r ON r.險種代碼=c.險種代碼 AND r.合約年度=CAST(substr(p.簽單日,1,4) AS INT) WHERE c.險種代碼='EQ01' AND p.簽單日 BETWEEN '2025-01-01' AND '2025-12-31' AND p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'",
+  "note": "簽單日在2025年的EQ01保單簽單保費（不含之後的批改），共保乘本公司承保比例（100%份額為12129104）；自留＝×2025年再保合約EQ01自留比例0%（地震基金全額分出）＝0。"
+ },
+ {
+  "id": "I25",
+  "answer": [
+   [
+    70
+   ]
+  ],
+  "sql": "SELECT COUNT(*) FROM clm_hdr h WHERE h.rpt_dt BETWEEN '2026-01-01' AND '2026-11-30' AND h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31' AND h.tst_flg='N' AND h.dup_of_clm IS NULL",
+  "note": "以報案日 rpt_dt 在2026/1–11、出險日 loss_dt 在2025年；排除測試案與重複報案，撤案(WD)仍算一件報案。"
+ },
+ {
+  "id": "I26",
+  "answer": [
+   [
+    "直營",
+    30582100
+   ],
+   [
+    "經代",
+    28491600
+   ],
+   [
+    "銀行保代",
+    18088300
+   ]
+  ],
+  "sql": "WITH netpaid(:s,:e) AS (SELECT clm_no, SUM(amt) amt FROM (SELECT clm_no,pay_amt amt FROM clm_pay WHERE pay_typ='LOS' AND pay_dt BETWEEN :s AND :e UNION ALL SELECT clm_no,-rcv_amt FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt BETWEEN :s AND :e) x GROUP BY clm_no), os_at(:d) AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r WHERE r.rsv_dt<=:d ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC) SELECT a.通路, SUM(COALESCE(np.amt,0)+COALESCE(o.rsv_amt,0)) FROM clm_hdr h LEFT JOIN netpaid('2025-01-01','2026-11-30') np USING(clm_no) LEFT JOIN os_at('2026-11-30') o USING(clm_no) JOIN [SQLite]保單 p ON p.保單號碼=h.pol_no JOIN [SQLite]業務員 a USING(業務員代號) WHERE h.lob_cd='MV' AND h.loss_dt BETWEEN '2025-01-01' AND '2025-12-31' AND h.tst_flg='N' AND h.dup_of_clm IS NULL GROUP BY a.通路",
+  "note": "事故年度2025的車險（CA01–CA31）案件，淨已發生＝截至2026/11/30累計LOS給付−已實收追償+11/30未決餘額，不含EXP；通路取保單業務員的通路；跨庫在Python合併；排除測試與重複報案。"
+ },
+ {
+  "id": "I27",
+  "answer": [
+   [
+    -16700094
+   ]
+  ],
+  "sql": "SELECT ROUND(SUM(b.批改保費*p.本公司承保比例/100.0)) FROM 批改 b JOIN 保單 p USING(保單號碼) WHERE b.批改類別 IN ('加保','減保','退保') AND b.批改簽單日 BETWEEN '2026-01-01' AND '2026-11-30' AND p.建檔來源<>'UAT測試' AND p.業務員代號 NOT LIKE 'TEST%'",
+  "note": "以批改簽單日在2026/1–11，類別加保/減保/退保（更正為0，不計）；共保乘本公司承保比例（100%份額為-22055453）；排除測試保單。"
+ },
+ {
+  "id": "I28",
+  "answer": [
+   [
+    15
+   ]
+  ],
+  "sql": "SELECT COUNT(*) FROM clm_hdr h WHERE h.clm_sts='WD' AND h.cls_dt BETWEEN '2026-10-01' AND '2026-10-31' AND h.tst_flg='N' AND h.dup_of_clm IS NULL",
+  "note": "clm_sts='WD' 且撤案日 cls_dt 在2026年10月（與 clm_rsv_hist chg_rsn='撤案' 日期一致）；排除測試案。"
+ },
+ {
+  "id": "I29",
+  "answer": [
+   [
+    55721
+   ]
+  ],
+  "sql": "WITH netpaid(:s,:e) AS (SELECT clm_no, SUM(amt) amt FROM (SELECT clm_no,pay_amt amt FROM clm_pay WHERE pay_typ='LOS' AND pay_dt BETWEEN :s AND :e UNION ALL SELECT clm_no,-rcv_amt FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt BETWEEN :s AND :e) x GROUP BY clm_no) SELECT ROUND(AVG(COALESCE(np.amt,0))) FROM clm_hdr h LEFT JOIN netpaid('2000-01-01','2026-11-30') np USING(clm_no) WHERE h.cov_cd IN ('CA11','CA12') AND h.clm_sts='CL' AND h.cls_rsn='PAID' AND h.cls_dt BETWEEN '2026-01-01' AND '2026-11-30' AND h.tst_flg='N' AND h.dup_of_clm IS NULL",
+  "note": "2026/1–11 結案且結案原因 PAID 的 CA11/CA12 案（1238件），每案淨額＝累計LOS給付−已實收追償，不含EXP；不含NIL零賠結案、撤案、重複、測試（若含82件NIL則平均會被拉低）。"
+ },
+ {
+  "id": "I30",
+  "answer": [
+   [
+    57.36
+   ]
+  ],
+  "sql": "WITH netpaid(:s,:e) AS (SELECT clm_no, SUM(amt) amt FROM (SELECT clm_no,pay_amt amt FROM clm_pay WHERE pay_typ='LOS' AND pay_dt BETWEEN :s AND :e UNION ALL SELECT clm_no,-rcv_amt FROM clm_rcv WHERE rcv_sts='RCV' AND rcv_dt BETWEEN :s AND :e) x GROUP BY clm_no), os_at(:d) AS (SELECT DISTINCT ON (r.clm_no) r.clm_no, r.rsv_amt FROM clm_rsv_hist r WHERE r.rsv_dt<=:d ORDER BY r.clm_no, r.rsv_dt DESC, r.rsv_seq DESC, r.rsv_id DESC) -- 分子: SUM(netpaid('2025-01-01','2026-11-30')+os_at('2026-11-30')) WHERE h.cov_cd='CA01' AND h.loss_dt in 2025 AND h.tst_flg='N' AND h.dup_of_clm IS NULL; 分母: CA01 於2025曆年的已賺保費（同I21算法）",
+  "note": "事故年度制：2025年出險的CA01案截至2026/11/30淨已發生（7138200，不含EXP）÷ CA01 在2025年的已賺保費（≈12444864，共保乘份額、排除測試）。"
+ }
+]
