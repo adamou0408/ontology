@@ -86,7 +86,18 @@ _DENY_MYSQL_INFO_TABLES = {"innodb_trx", "innodb_locks", "innodb_lock_waits", "m
                            "schema_privileges", "table_privileges", "column_privileges", "user_attributes",
                            "user_statistics", "client_statistics", "query_cache_info",
                            # connection_control 外掛：列出其他帳號登入失敗的 user@host（T-037 T36V-3）
-                           "connection_control_failed_login_attempts"}
+                           "connection_control_failed_login_attempts",
+                           # 伺服器設定與狀態（datadir、secure_file_priv 等路徑）：和 PostgreSQL 一樣不給讀（T64-5，D-133）
+                           "global_variables", "session_variables", "global_status", "session_status"}
+# MariaDB 的序列函式：NEXTVAL／SETVAL 會改序列狀態（T64-4；NEXT VALUE FOR 解析不了，本來就拒絕）
+_DENY_MYSQL_FUNCS = {"nextval", "setval", "lastval"}
+# T64-1：MariaDB 10.11（thread_stack 292 KiB）算 DECIMAL 的長運算串時堆疊溢位、整個伺服器當掉（1.5+1.5+… 約 430 項）。
+# MySQL 系方言下，一個運算式的巢狀層數（運算子、函式、CAST；括號、AND／OR 不算）超過這個數就拒絕。
+# 只有 + - * 、負號、整數常數與欄位的長串不算（整數串兩台實測不會當；T-042 的長串照常放行）
+_MYSQL_EXPR_DEPTH = 200
+# 不加括號也是函式的名稱：sqlglot 讀成欄位，伺服器算成日期時間（T64-1 的「欄位」不算這些）
+_MYSQL_NILADIC = {"utc_date", "utc_time", "utc_timestamp", "current_date", "current_time", "current_timestamp",
+                  "localtime", "localtimestamp", "current_user", "current_role"}
 # MySQL／MariaDB 的系統 schema：底下的表名、欄名都是 ASCII（T-037 T36V-2）
 _MYSQL_SYSTEM_SCHEMAS = _DENY_MYSQL_SCHEMAS | {"information_schema"}
 # MariaDB 用 utf8_general_ci 比 information_schema 表名，這幾個非 ASCII 字元等同 ASCII 字母；比對前先換掉再轉小寫（T-037 T36V-2）
@@ -215,11 +226,42 @@ def _reading_dialect(backslash: bool, ansi: bool):
     from sqlglot.dialects.mysql import MySQL
 
     class Tok(MySQL.Tokenizer):
-        STRING_ESCAPES = ["'", '"', "\\"] if backslash else ["'", '"']
+        # ANSI_QUOTES 下雙引號不是字串的引號，在單引號字串裡也不跳脫任何字：'\\a"\"b' 是 \a""b（T64-6）。
+        # 留著 " 時 sqlglot 把 "\ 、"' 當成跳脫（"' 還會讓字串不在伺服器結束的地方結束）
+        STRING_ESCAPES = ["'", *([] if ansi else ['"']), *(["\\"] if backslash else [])]
         QUOTES = ["'"] if ansi else ["'", '"']
         IDENTIFIERS = ["`", '"'] if ansi else ["`"]
     name = f"SemanticMySQL{'Bs' if backslash else 'Nbe'}{'Ansi' if ansi else ''}"
     return type(name, (MySQL,), {"Tokenizer": Tok})
+
+
+@lru_cache(maxsize=None)
+def _legacy_ansi_dialect(backslash: bool):
+    """T-069 以前 ANSI_QUOTES 讀法用的斷詞（字串裡的 " 也當跳脫字元）。只用來比對：兩種斷詞結果不同的查詢一律拒絕，
+    讀法修正不會讓以前拒絕的查詢變成放行（T64-6）。"""
+    from sqlglot.dialects.mysql import MySQL
+
+    class Tok(MySQL.Tokenizer):
+        STRING_ESCAPES = ["'", '"', "\\"] if backslash else ["'", '"']
+        QUOTES = ["'"]
+        IDENTIFIERS = ["`", '"']
+    return type(f"SemanticMySQLLegacy{'Bs' if backslash else 'Nbe'}Ansi", (MySQL,), {"Tokenizer": Tok})
+
+
+def _ansi_reading_ambiguous(probe: str, backslash: bool, tokens) -> bool:
+    """ANSI_QUOTES 讀法下，字串裡的 "\\ 或 "' 照伺服器讀（"不跳脫）和照舊的讀法斷詞結果不同（T64-6）。
+    tokens：回傳 probe 照伺服器讀法斷詞結果的函式（斷詞失敗時丟例外）。"""
+    if '"\\' not in probe and "\"'" not in probe:
+        return False
+    try:
+        old = [(t.token_type, t.text) for t in sqlglot.Dialect.get_or_raise(_legacy_ansi_dialect(backslash)).tokenize(probe)]
+    except Exception:  # noqa: BLE001
+        old = None
+    try:
+        new = [(t.token_type, t.text) for t in tokens()]
+    except Exception:  # noqa: BLE001  斷詞失敗：下面整段解析會拒絕
+        return False
+    return old != new
 
 
 def _is_mysql_comment(sql: str, i: int) -> bool:
@@ -333,7 +375,7 @@ _TIMEOUT_HINT = re.compile(r"\b(?:max_execution_time|set_var)\b", re.I)
 
 
 _RISKY_PHRASES = re.compile(r"\b(?:outfile|dumpfile|processlist|performance_schema|for\s+update|for\s+share|"
-                            r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;|"
+                            r"lock\s+in\s+share)\b|\b(?:mysql|sys)\s*\.|;|@@|:=|"   # @@ 系統變數、:= 指定（T64-3／5）
                             r"\binformation_schema\s*\.\s*(?:" + "|".join(sorted(_DENY_MYSQL_INFO_TABLES)) + r")\b", re.I)
 
 
@@ -773,6 +815,75 @@ def _plain_chain(toks, dia) -> bool:
     return True
 
 
+def _chain_too_deep(toks) -> bool:
+    """_plain_chain 認得的長串（MySQL 系方言）可能超過 T64-1 的巢狀上限：運算元有整數常數與一般欄位以外的寫法
+    （1.5、1e0、localtimestamp…）而且運算元夠多。是的話不走快速路徑，交給整段解析的 _mysql_depth_check 判定。"""
+    from sqlglot.tokens import TokenType
+    leaves = [t for t in toks[1:] if t.token_type in (TokenType.NUMBER, TokenType.VAR)]
+    return len(leaves) > _MYSQL_EXPR_DEPTH - 2 * _CHAIN_MAX_UNARY and \
+        not all(t.text.isdigit() if t.token_type == TokenType.NUMBER else t.text.lower() not in _MYSQL_NILADIC
+                for t in leaves)
+
+
+# T64-1：只有這些節點、葉子是整數常數或一般欄位的運算式不受巢狀上限限制
+_PLAIN_ARITH = (exp.Add, exp.Sub, exp.Mul, exp.Neg, exp.Paren, exp.Identifier)
+# 算巢狀層數的節點：運算子、函式、述詞（括號、AND／OR、a.b 不算：伺服器把 AND／OR 攤平成清單）
+_DEPTH_NODES = (exp.Binary, exp.Unary, exp.Func, exp.Predicate)
+_DEPTH_SKIP = (exp.Connector, exp.Paren, exp.Dot)
+
+
+def _plain_leaf(node: exp.Expression) -> bool:
+    if isinstance(node, exp.Literal):
+        return not node.is_string and node.this.isdigit()
+    if isinstance(node, exp.Column):
+        ident = node.this     # `localtime` 加了反引號是欄位
+        return (isinstance(ident, exp.Identifier) and ident.quoted) or node.name.lower() not in _MYSQL_NILADIC
+    return isinstance(node, _PLAIN_ARITH)
+
+
+def _mysql_depth_check(root: exp.Expression) -> None:
+    """T64-1：運算式的巢狀層數（_DEPTH_NODES）超過 _MYSQL_EXPR_DEPTH，而且不是只有整數與欄位的加減乘，就拒絕。
+    逐層由下往上算（不遞迴：T-042 的長串有幾萬層）。"""
+    nodes = list(root.walk(bfs=True))           # 父節點一定在子節點前面；反過來走就是先子後父
+    info: dict[int, tuple[int, bool]] = {}      # id(node) → (子樹裡最深的層數, 子樹全是整數與欄位的加減乘)
+    for node in reversed(nodes):
+        depth, plain = info.pop(id(node), (0, True))
+        plain = plain and _plain_leaf(node)
+        if isinstance(node, _DEPTH_NODES) and not isinstance(node, _DEPTH_SKIP):
+            depth += 1
+            if depth > _MYSQL_EXPR_DEPTH and not plain:
+                raise RejectedSQL(f"運算式過長：運算子或函式巢狀超過 {_MYSQL_EXPR_DEPTH} 層（MariaDB 算這種長串會堆疊溢位、"
+                                  f"整個伺服器當掉），拒絕執行；請拆成較短的運算式")
+        parent = node.parent
+        if parent is not None:
+            d, p = info.get(id(parent), (0, True))
+            info[id(parent)] = (max(d, depth), p and plain)
+
+
+def _mysql_node_check(node: exp.Expression) -> None:
+    """MySQL／MariaDB（與方言不明）另外拒絕的寫法（T64-2～T64-5）。"""
+    if isinstance(node, exp.PropertyEQ):
+        # @v := …：值留在連線上，共用連線池時下一個請求讀得到；和 INTO @x 一樣拒絕（T64-3）
+        raise RejectedSQL("查詢裡含有不允許的變數指定（:=）：值會留在連線上給下一個請求，拒絕執行")
+    if isinstance(node, exp.SessionParameter) or (isinstance(node, exp.Parameter) and
+                                                   isinstance(node.this, exp.Parameter)):
+        # @@datadir、@@global.secure_file_priv：伺服器路徑與設定（T64-5，D-133；和 PostgreSQL 一致）
+        raise RejectedSQL("查詢裡含有不允許的系統變數（@@…）：看得到伺服器路徑與設定，拒絕執行")
+    if isinstance(node, exp.Dot) and isinstance(node.expression, exp.Func):
+        # sys.ps_thread_trx_info(1)、mysql.f()：系統 schema 的預存函式（有 EXECUTE 權限時看得到別人的交易與 SQL；T64-2）
+        q = node.this.expression if isinstance(node.this, exp.Dot) else node.this
+        name = q.name if isinstance(q, (exp.Identifier, exp.Column, exp.Var)) else ""
+        if _mysql_fold(name) in _MYSQL_SYSTEM_SCHEMAS:
+            raise RejectedSQL(f"不允許呼叫系統 schema 的函式 {name}.…()（看得到別人的查詢、帳號或伺服器設定）")
+    if isinstance(node, exp.Func):
+        fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
+        if fname in _DENY_MYSQL_FUNCS:
+            raise RejectedSQL(f"查詢裡含有不允許的序列函式 {fname}（會改序列狀態）")
+    if isinstance(node, exp.Column) and node.table and node.name.lower() == "nextval":
+        # MariaDB sql_mode=ORACLE 的 s.nextval 等於 NEXTVAL(s)（T64-4）
+        raise RejectedSQL("查詢裡含有不允許的序列寫法 .nextval（會改序列狀態）")
+
+
 def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     from sqlglot.tokens import TokenType
 
@@ -833,6 +944,9 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
             raise memo["err"]
         return memo["toks"]
     dia.tokenize = lambda text, dialect=None: probe_tokens() if text is probe else plain_tokenize(text, dialect)
+    if known and known[1] and _ansi_reading_ambiguous(probe, known[0], probe_tokens):
+        raise RejectedSQL("sql_mode 有 ANSI_QUOTES：單引號字串裡的 \"\\ 或 \"' 容易讀錯（伺服器不把 \" 當跳脫字元），"
+                          "拒絕執行；請改寫這段字串")
     if mysqlish:
         # 讀法不明時：沒有反斜線就不必分反斜線讀法、沒有雙引號就不必分 ANSI_QUOTES，掃描結果相同的讀法只掃一次（T-037）
         readings = [known] if known else list(dict.fromkeys(
@@ -898,8 +1012,8 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
         # 只看 INTO 關鍵字：字串 'into' 後面接別名 outfile 不算（T-031 T30V-5）
         if a.token_type == TokenType.INTO and b.text.upper() in ("OUTFILE", "DUMPFILE"):   # MySQL 寫伺服器檔案（T-030）
             raise RejectedSQL(f"查詢裡含有不允許的 INTO {b.text.upper()}（會寫伺服器檔案）")
-    if not deferred and _plain_chain(toks, dia):
-        return body                       # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
+    if not deferred and _plain_chain(toks, dia) and not (mysqlish and _chain_too_deep(toks)):
+        return body                      # 只有加減、負號、欄位、常數的長串：不建整棵語法樹（T-042）
     # 整段解析有步數上限（T-058）：dia 是這次呼叫自己的方言物件，改它的 parser_class 不影響別人
     dia.t058_left = [_PARSE_STEPS_PER_TOKEN * len(toks) + _PARSE_STEPS_BASE]
     dia.parser_class = _step_limited(type(dia).parser_class)
@@ -922,6 +1036,8 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
         hint = _mssql_lock_hint(node, canon) if isinstance(node, (exp.WithTableHint, exp.Table, exp.TableAlias)) else ""
         if hint:
             raise RejectedSQL(f"查詢裡含有不允許的表提示 {hint}（會拿鎖或把鎖留到交易結束，鎖住別人要用的資料）")
+        if mysqlish:
+            _mysql_node_check(node)
         if isinstance(node, exp.Func):
             fname = (node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower()
             if fname.startswith(_DENY_FUNC_PREFIXES) or fname in _DENY_FUNCS:
@@ -951,6 +1067,8 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
                                    (cat == "information_schema" and db in _DENY_MYSQL_INFO_TABLES))):
                 shown = ".".join(x for x in (cat, db, name) if x)
                 raise RejectedSQL(f"不允許查系統檢視 {shown}（看得到別人的查詢、帳號或伺服器設定）")
+    if mysqlish:
+        _mysql_depth_check(root)
     if deferred:
         bad = _ast_unexplained(root, toks, deferred, to_probe)
         if bad:

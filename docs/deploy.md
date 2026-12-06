@@ -49,6 +49,17 @@ MySQL／MariaDB（與方言不明）時，`mysql`、`sys`、`performance_schema`
 （例如 `processlıst`）一律拒絕，比對系統表前也先把 `ı`、`İ`、`ſ`、`K`（U+212A）換成 ASCII。一般資料庫的中文表名、欄名不受影響。
 SQL Server 的表提示 `UPDLOCK`、`XLOCK`、`TABLOCK`、`TABLOCKX`、`HOLDLOCK`、`SERIALIZABLE`、`REPEATABLEREAD` 會拿鎖或把鎖留到交易結束，
 一律拒絕；`NOLOCK`、`READPAST`、`ROWLOCK`、`INDEX(…)` 等放行。
+T-069 起（T-064 在真 MySQL 8／MariaDB 10.11 上找到的問題）MySQL／MariaDB（與方言不明）時另外拒絕：
+- 運算式過長：運算子、函式、CAST 巢狀超過 200 層（`1.5+1.5+…` 長串約 430 項就會讓 MariaDB 10.11 堆疊溢位、整個伺服器當掉，
+  只有 SELECT 權限、有語句時限也擋不住）。只有 `+ - *`、負號、整數常數與欄位的長串不受限（兩台實測不會當）；
+  長運算式請用括號分段或拆開。
+- 系統 schema 的函式：`sys.*()`、`mysql.*()`、`performance_schema.*()`、`information_schema.*()`（帳號有 `EXECUTE` 時
+  `sys.ps_thread_trx_info()` 等看得到別人的交易與 SQL）。仍不要授予 `EXECUTE ON *.*` 或 `sys` 的 `EXECUTE`。
+- 使用者變數指定 `@v := …`（與 `INTO @v` 一致：值會留在連線池的連線上給下一個請求）。
+- MariaDB 序列：`NEXTVAL()`、`SETVAL()`、`LASTVAL()`、`NEXT VALUE FOR`、`PREVIOUS VALUE FOR`、`s.nextval`（會改序列狀態）。
+- 伺服器設定（D-133，與 PostgreSQL 一致）：`@@` 系統變數（`@@datadir`、`@@global.secure_file_priv`、`@@version` 等）與
+  `information_schema.GLOBAL_VARIABLES`／`SESSION_VARIABLES`／`GLOBAL_STATUS`／`SESSION_STATUS`。要知道伺服器版本請問管理者。
+- `sql_mode` 有 `ANSI_QUOTES` 時，單引號字串裡 `"\` 或 `"'` 的讀法和舊版檢查器不同的查詢（伺服器不把 `"` 當跳脫字元）。
 不帶 schema 的表名（例如連線字串的預設資料庫就是 `mysql`）語法層看不出來，仍要靠權限擋：不要授予 `mysql` 資料庫的任何權限。
 Source 的 `dialect` 可寫 `postgres`、`tsql`、`mysql+pymysql` 這類別名，會正規化成 `postgresql`、`mssql`、`mysql`。
 

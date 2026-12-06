@@ -2,7 +2,7 @@
 
 伺服器部分需要 pymysql 與 eval/tools/mysql_real_diff.py 的測試庫（`python eval/tools/mysql_real_diff.py setup`），
 位置用 T064_MYSQL／T064_MARIA（預設 127.0.0.1:3307／3308）；連不上就 skip。
-T64-n 是 T-064 在真伺服器上找到、還沒修的問題：guard 層的預期寫成 xfail(strict)，修好後要把標記拿掉。
+T64-1～4 是 T-064 在真伺服器上找到的問題，T-069 已修（原本的 xfail(strict) 標記已拿掉）。
 """
 import os
 import sys
@@ -28,7 +28,6 @@ def _rejected(sql: str, mode: str | None) -> bool:
 
 # ---------------------------------------------------------------- guard 層（不需要伺服器）
 
-@pytest.mark.xfail(strict=True, reason="T64-1：DECIMAL 加減乘長串讓 MariaDB 10.11 當掉（約 430–560 項），guard 放行")
 @pytest.mark.parametrize("sql", ["SELECT " + "+".join(["1.5"] * 450),
                                  "SELECT " + "-".join(["1."] * 500),
                                  "SELECT " + "*".join(["1.0"] * 450),
@@ -37,7 +36,6 @@ def test_t64_1_decimal_chain_rejected(sql):
     assert all(_rejected(sql, m) for m in MODES)
 
 
-@pytest.mark.xfail(strict=True, reason="T64-2：系統 schema 的預存函式（sys.*()、mysql.*()）guard 放行")
 @pytest.mark.parametrize("sql", ["SELECT sys.ps_thread_trx_info(1)", "SELECT sys.version_major()",
                                  "SELECT `sys`.`format_statement`(a) FROM t", "SELECT mysql.f(1)",
                                  "SELECT performance_schema.f()"])
@@ -45,12 +43,10 @@ def test_t64_2_system_schema_functions_rejected(sql):
     assert all(_rejected(sql, m) for m in MODES)
 
 
-@pytest.mark.xfail(strict=True, reason="T64-3：:= 指定使用者變數放行，值留在連線池的連線上給下一個請求")
 def test_t64_3_user_variable_assignment_rejected():
     assert all(_rejected("SELECT @leak := (SELECT MAX(a) FROM t) AS x", m) for m in MODES)
 
 
-@pytest.mark.xfail(strict=True, reason="T64-4：MariaDB 序列函式 NEXTVAL／SETVAL 放行（伺服器的 READ ONLY 交易擋下）")
 @pytest.mark.parametrize("sql", ["SELECT NEXTVAL(s)", "SELECT SETVAL(s, 10)"])
 def test_t64_4_sequence_functions_rejected(sql):
     assert all(_rejected(sql, m) for m in MODES)
