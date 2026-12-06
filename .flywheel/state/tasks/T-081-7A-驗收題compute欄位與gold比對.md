@@ -33,3 +33,8 @@
   2. compute 欄位出現規格沒列的鍵時判題目驗證錯誤（「compute 不認得的鍵 X」），沒有靜默忽略：否則會以 TypeError 變成 compute 錯誤。規格只明列 limit／drafts，若要其他行為請開 OQ。
 - 新 OQ：無
 - 留下的資產：tests/test_t081_7a.py；evaluation.compute_check（7B／7C 可沿用）；KNOWHOW 條目
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS
+
+- 口徑錯實驗（clinic 複本）：拿掉測試病歷排除 → 紅（差 2.27%）、放寬條件 → 紅（1.54%）、改回 → 綠；未知鍵、limit、drafts、metric 不在 uses、欄數不符、草稿 uses 都正確處理；舊題目不變；304 passed
+- T817AV-1 KNOWHOW 越界追認

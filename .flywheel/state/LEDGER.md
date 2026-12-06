@@ -147,3 +147,4 @@
 | 2026-12-06 | T-090 第 1、3 步 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 82a71f9；26 個洩漏重現 xfail、選項代價量測；資產：tests/test_t090.py、scratchpad/T-090-implementer/cost.py、diff_dims.py |
 | 2026-12-06 | T-081-7A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | d67424a；資產：evaluation.compute_check、tests/test_t081_7a.py |
 | 2026-12-06 | T-090 獨立驗收（含 PG 實測） | verifier | full | strong | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES；資產：scratchpad/T-090-verifier/forms.txt、leak.py、dims.py |
+| 2026-12-06 | T-081-7A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS；資產：scratchpad/T-081-7A-verifier/exp.py |
