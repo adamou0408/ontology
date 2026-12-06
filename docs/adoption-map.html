@@ -46,6 +46,14 @@ dt{font-weight:700;color:var(--mute)}dd{margin:0}
 .check{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--panel);font-size:14.5px}
 .check b{color:var(--stw)}
 .tool{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--panel);padding:0 5px;border-radius:4px;white-space:nowrap}
+.steps{margin:14px 0 0;padding-left:1.3em;font-size:15px}
+.steps li{margin:0 0 9px;line-height:1.55}
+.steps small{display:block;color:var(--mute);font-size:13.5px}
+.cards{grid-template-columns:minmax(0,1fr)}
+.card{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:0 28px}
+.card h3,.card .who{grid-column:1}.card dl{grid-column:1}.card .steps{grid-column:2;grid-row:1/span 4;margin-top:0}.card .check{grid-column:1/-1}
+@media(max-width:760px){.card{grid-template-columns:minmax(0,1fr)}.card .steps{grid-column:1;grid-row:auto;margin-top:14px}}
+.soon{font-size:13.5px;color:var(--mute);margin-top:10px}
 h2{font-size:clamp(22px,2.6vw,28px);margin:0 0 14px;letter-spacing:-.01em}
 .run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center}
 .cycle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;counter-reset:c}
@@ -72,7 +80,8 @@ h2{font-size:clamp(22px,2.6vw,28px);margin:0 0 14px;letter-spacing:-.01em}
 </div>
 
 <div class="route"><div class="track" id="track"></div></div>
-<p class="note">點任一站，跳到下方該站的說明。線的顏色是該段的主責角色；「關」表示有過關檢查。</p>
+<p class="note">點任一站，跳到下方該站的說明。每站右邊是「照著做」的步驟：誰、說什麼或做什麼、例子。線的顏色是該段的主責角色；「關」表示有過關檢查。</p>
+<p class="soon">標示的指令中，init、doctor、whoami、名冊、adoption-report 與 Excel 範本正在做（T-085），現在由我們代為完成這些步驟。</p>
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap">
@@ -111,10 +120,20 @@ const S=[
  {k:"6",t:"試營運",lead:"usr",who:["usr","ai","ana"],g:"抽查正確",give:"實際提問（約 2 週）",do:"使用者在聊天說「帶我上手」開始；AI 回答附指標、期間、規則",out:"使用紀錄、拒答清單",chk:"抽查答案正確；被拒答或用自由查詢的問題都已轉成待建清單",tools:"guide、compute、context"},
  {k:"7",t:"上線",lead:"boss",who:["boss","it"],g:"主管簽核",give:"—",do:"逐項確認上線檢查表",out:"上線簽核",chk:"安全、效能、備份、監控全部打勾；一頁導入報告附在簽核",tools:"adoption-report"}
 ];
+const STEPS={
+"0":[["it","準備一台 Linux 主機（2 核、4 GB 記憶體以上）與 Python 3.11","約 1 小時"],["it","安裝：pip install semantic-mcp（或用提供的安裝檔）",""],["it","執行 semantic_mcp init，回答 5 個問題：單位名稱、資料庫種類、連線字串放在哪個環境變數、服務要開在哪個 port、誰是第一位維護者","精靈會產生設定檔、授權檔、空白語意包"],["it","執行 semantic_mcp doctor，把全綠的畫面截圖貼給主管","有紅燈就照提示修，修到全綠"]],
+"1":[["boss","填角色名冊（一張表：姓名｜部門｜角色），例：王小明｜業務部｜業務使用者；林美華｜財務部｜維護者","每個語意包至少 2 位維護者"],["own","系統會列出所有欄位，你在表上勾「機密」或「個資」，例：業務員.姓名＝個資；產品.單價＝機密","不確定就先勾，寧可多遮"],["it","照文件的 SQL 範本建唯讀帳號，機密欄只給欄位級權限（不給整表讀取）",""],["it","每人發一個 token：semantic_mcp token 王小明，把印出的 token 私下交給本人",""],["boss","在名冊上簽核；之後任何人在聊天問「我是誰」都能看到自己的角色",""]],
+"2":[["ana","蒐集 3 類文件放進一個資料夾：KPI 定義、常用報表樣張、會計科目表或代碼表","有就給，沒有也能開始"],["ana","在聊天對 AI 說：「請讀這些文件，對照資料庫，列出需要問業務專家的口徑問題」","AI 產出訪談單；財會例共 22 題"],["exp","開一場 30–60 分鐘的會，逐題回答。例：「營收要不要扣折讓？」→「要，但年度折讓不扣業務員業績」","答不出的題寫「未確認」，系統會用預設值"]],
+"3":[["ana","對 AI 說：「依訪談答覆，建立營收、毛利率、應收週轉天數的草稿」","AI 會用 propose 提出草稿，你不用寫 SQL"],["ana","對 AI 說：「用草稿試算 2025 年毛利率」，跟手上的報表比，不對就說「毛利要先扣運費」","財會例：AI 約 21 分鐘建好 363 個物件"],["ana","對 AI 說：「還有哪些常問的問題答不出來？」看缺口清單，補到沒有缺口",""]],
+"4":[["exp","在 Excel 列 10–30 題：問題｜你們報表上的正確數字。例：2025 年營收是多少？｜1,907,024,630","挑大家最常問、最怕算錯的"],["ana","把 Excel 交給 AI：「把這些轉成驗收題並執行」，看哪幾題變紅","紅的就是口徑還沒對，回到第 3 站修"]],
+"5":[["stw","對 AI 說：「列出待核可的項目」，逐筆看「改了什麼、為什麼」","你只能核可別人寫的，不能核可自己寫的"],["stw","對的就說「核可營收」；不對就說「不核可，原因是……」退回分析師","核可時系統會自動重跑驗收題，答案變錯就擋下"],["stw","第二位維護者做一樣的事（四眼原則）",""]],
+"6":[["it","把 MCP 連線設定（網址＋各人 token）發給使用者，裝進他們的 Claude",""],["usr","在聊天說「帶我上手」，跟著 AI 一步一步試","約 10 分鐘"],["usr","兩週內每人至少問 10 個真實工作上的問題；答案不對就直接說「這個不對，應該是……」","每個答案都附指標、期間、規則，可以對照"],["ana","每週看一次「答不出的問題清單」，補語意、送維護者核可",""]],
+"7":[["boss","執行 semantic_mcp adoption-report，看一頁導入報告：每站紅綠、驗收題通過率、試營運抽查結果",""],["boss","確認安全、效能、備份、監控 4 項都打勾後簽核上線",""]]
+};
 const roleChip=k=>`<span class="chip" style="--c:var(${C[k]})">${R[k].n}</span>`;
 document.getElementById('roles').innerHTML=Object.entries(R).map(([k,r])=>`<div class="role" style="--c:var(${C[k]})"><i class="dot"></i><div><b>${r.n} <span class="sys">${r.s==="—"?"":r.s}</span></b><span>${r.d}</span></div></div>`).join('');
 document.getElementById('track').innerHTML=S.map(s=>`<button class="stop" data-k="${s.k}" style="--c:var(${C[s.lead]})" aria-label="第 ${s.k} 站 ${s.t}"><span class="n">${s.k}<em class="gate">關</em></span><span><span class="t">${s.t}</span><span class="g">${s.g}</span></span></button>`).join('')+`<button class="stop loop" data-k="run" style="--c:var(--ai)"><span class="n">↻</span><span><span class="t">運行循環</span><span class="g">問不到的→待建→核可</span></span></button>`;
-document.getElementById('cards').innerHTML=S.map(s=>`<article class="card" id="st${s.k}" style="--c:var(${C[s.lead]})"><h3>${s.k}　${s.t}</h3><div class="who">${s.who.map(roleChip).join('')}</div><dl><dt>要提供</dt><dd>${s.give}</dd><dt>做什麼</dt><dd>${s.do}</dd><dt>交付</dt><dd>${s.out}</dd><dt>用到</dt><dd>${s.tools.split('、').map(t=>`<span class="tool">${t}</span>`).join(' ')}</dd></dl><div class="check"><b>過關檢查</b>　${s.chk}</div></article>`).join('');
+document.getElementById('cards').innerHTML=S.map(s=>`<article class="card" id="st${s.k}" style="--c:var(${C[s.lead]})"><h3>${s.k}　${s.t}</h3><div class="who">${s.who.map(roleChip).join('')}</div><dl><dt>要提供</dt><dd>${s.give}</dd><dt>做什麼</dt><dd>${s.do}</dd><dt>交付</dt><dd>${s.out}</dd><dt>用到</dt><dd>${s.tools.split('、').map(t=>`<span class="tool">${t}</span>`).join(' ')}</dd></dl><ol class="steps">${STEPS[s.k].map(([w,a,n])=>`<li><span class="chip" style="--c:var(${C[w]})">${R[w].n}</span> ${a}${n?`<small>${n}</small>`:''}</li>`).join('')}</ol><div class="check"><b>過關檢查</b>　${s.chk}</div></article>`).join('');
 const CY=[["usr","使用者提問","AI 用核可指標回答，附出處"],["ai","答不出就說出來","拒答或改用自由查詢，系統記下這題"],["ana","分析師補語意","從待建清單補指標或規則草稿"],["stw","維護者核可","驗收題比對通過才生效，下次就答得出"]];
 document.getElementById('cycle').innerHTML=CY.map(([k,a,b])=>`<div style="--c:var(${C[k]})"><b>${a}</b>${b}</div>`).join('');
 document.getElementById('track').addEventListener('click',e=>{const b=e.target.closest('.stop');if(!b)return;const el=b.dataset.k==="run"?document.querySelector('.run'):document.getElementById('st'+b.dataset.k);document.querySelectorAll('.card.hit').forEach(c=>c.classList.remove('hit'));if(el.classList.contains('card'))el.classList.add('hit');el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
