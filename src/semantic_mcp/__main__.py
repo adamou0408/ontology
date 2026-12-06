@@ -2,6 +2,8 @@
 
   python -m semantic_mcp check [--semantics 目錄] [--eval 檔案]
   python -m semantic_mcp gaps
+  python -m semantic_mcp perf-report [--semantics 目錄] [--min-rows N] [--loop-min-rows N]
+                                   （依執行計畫列建議索引，Markdown；只讀計畫、不建任何物件；T-067）
   python -m semantic_mcp score <answers.json>
   python -m semantic_mcp fanout <函式> <參數>=<v1,v2> [--target 函式] [--max-depth 5] [--max-rows 100000]
   python -m semantic_mcp serve     （MCP server，stdio；設定只讀環境變數 SEMANTIC_ROOT／SEMANTIC_PACKAGE／SEMANTIC_TODAY）
@@ -18,7 +20,7 @@ ROOT = Path.cwd()
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="semantic_mcp")
-    ap.add_argument("cmd", choices=["check", "gaps", "score", "export", "fanout", "serve", "token"])
+    ap.add_argument("cmd", choices=["check", "gaps", "perf-report", "score", "export", "fanout", "serve", "token"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--target")
@@ -28,6 +30,8 @@ def main(argv=None):
     ap.add_argument("--semantics", default=str(ROOT / "semantics"))
     ap.add_argument("--eval", default=str(ROOT / "eval" / "questions.yaml"))
     ap.add_argument("--with-semantics", action="store_true")
+    ap.add_argument("--min-rows", type=int)
+    ap.add_argument("--loop-min-rows", type=int)
     ap.add_argument("--http", action="store_true")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
@@ -49,6 +53,10 @@ def main(argv=None):
         return 0
     if a.cmd == "fanout":
         return _fanout(store, a)
+    if a.cmd == "perf-report":
+        from .check import perf_report
+        print(perf_report(store, min_rows=a.min_rows, loop_min_rows=a.loop_min_rows), end="")
+        return 0
     from . import evaluation
     if a.cmd == "score":
         return evaluation.score(store, Path(a.eval), Path(a.arg))

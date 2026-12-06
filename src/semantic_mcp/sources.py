@@ -1814,3 +1814,156 @@ def ensure_privileges(url: str) -> None:
     if g.bad is None and not g.due():
         return
     g.ensure()
+
+
+# ------------------------------------------------------------ 執行計畫（T-067：只讀計畫，不執行查詢；方言差異只在這裡）
+# PostgreSQL：EXPLAIN (FORMAT JSON)，不加 ANALYZE（不執行）；SQLite：EXPLAIN QUERY PLAN（不執行）。其他方言回 None（不支援）。
+# SQL 先經 guard（被拒絕的不會送去 EXPLAIN），在唯讀交易裡取計畫，結束一律 rollback。
+
+EXPLAIN_DIALECTS = ("postgresql", "sqlite")
+_SQLITE_PLAN = re.compile(r"^(SCAN|SEARCH)\s+(?:TABLE\s+)?(\S+)(?:\s+AS\s+(\S+))?(.*)$")
+
+
+def explain_plan(url: str, sql: str, params: dict | None = None) -> list[dict] | None:
+    """一段 SELECT 的執行計畫裡讀資料表的節點：[{"name": 計畫裡的表名或別名, "relation": 實際表名（PG）或 None,
+    "full": 是否整張掃描, "inner": 是否在巢狀迴圈內層或關聯子查詢裡（外層每一列重跑一次）, "detail": 原始描述}]。
+    不支援的方言回 None。參數照 run() 的規則綁定（:as_of 沒給就綁基準日；list 展開成 IN）。"""
+    eng = engine(url)
+    d = eng.dialect.name
+    if d not in EXPLAIN_DIALECTS:
+        return None
+    body = guard(sql, d)            # guard 拒絕就丟 RejectedSQL，不會 EXPLAIN
+    ensure_privileges(url)
+    params = dict(params or {})
+    escaped = _escape_literal_colons(body)
+    names = set(_PARAM.findall(re.sub(r"\\:[A-Za-z_][A-Za-z0-9_]*", "", escaped)))
+    if AS_OF in names and AS_OF not in params:
+        params[AS_OF] = as_of_value(d)
+    pg = d == "postgresql"
+    # 前面加 EXPLAIN、換行後接原 SQL，不改原 SQL 的內容
+    stmt = text(("EXPLAIN (FORMAT JSON)\n" if pg else "EXPLAIN QUERY PLAN\n") + escaped)
+    binds = [bindparam(n, expanding=True) for n in names if isinstance(params.get(n), (list, tuple, set))]
+    if binds:
+        stmt = stmt.bindparams(*binds)
+        params = {k: list(v) if isinstance(v, (set, tuple)) else v for k, v in params.items()}
+    with eng.connect() as con:
+        restore = None
+        try:
+            if pg:
+                # 交易第一句明確設成唯讀（連線層已有 default_transaction_read_only=on，這裡再保證一次）
+                con.execute(text("SET TRANSACTION READ ONLY"))
+                plan = con.execute(stmt, params).scalar()
+            else:
+                restore = _sqlite_deadline(con)     # 檔案以 mode=ro 開啟
+                plan = [tuple(r) for r in con.execute(stmt, params).fetchall()]
+        finally:
+            if restore:
+                restore()
+            con.rollback()
+    return _pg_scans(plan) if pg else _sqlite_scans(plan)
+
+
+def _pg_scans(plan) -> list[dict]:
+    import json as _json
+    if isinstance(plan, str):
+        plan = _json.loads(plan)
+    out: list[dict] = []
+
+    def walk(node: dict, inner: bool) -> None:
+        typ = node.get("Node Type", "")
+        rel = node.get("Relation Name")
+        if rel:
+            out.append({"name": str(node.get("Alias") or rel), "relation": str(rel), "inner": inner,
+                        "full": typ == "Seq Scan", "detail": f"{typ} on {rel}"})
+        for i, child in enumerate(node.get("Plans") or []):
+            # Nested Loop 的第二個子節點：外層每一列重跑；SubPlan（關聯子查詢）也是；InitPlan 只跑一次
+            again = (typ == "Nested Loop" and i >= 1) or child.get("Parent Relationship") == "SubPlan"
+            walk(child, inner or again)
+
+    for top in plan or []:
+        walk(top.get("Plan") or {}, False)
+    return out
+
+
+def _sqlite_scans(rows: list[tuple]) -> list[dict]:
+    nodes = {r[0]: (r[1], str(r[3])) for r in rows}
+    first: dict[int, int] = {}       # 每個父節點底下第一個 SCAN／SEARCH（最外層迴圈）；之後的都是內層
+    out: list[dict] = []
+    for rid, parent, _, detail in rows:
+        m = _SQLITE_PLAN.match(str(detail))
+        if not m:
+            continue
+        op, name, alias, rest = m.group(1), m.group(2), m.group(3), m.group(4)
+        auto = "AUTOMATIC" in rest       # SQLite 臨時建索引：每次查詢都要整張讀一次
+        inner = parent in first or auto
+        first.setdefault(parent, rid)
+        p = parent
+        while p in nodes:                # 在關聯子查詢底下：外層每一列重跑
+            pp, pd = nodes[p]
+            if pd.startswith("CORRELATED"):
+                inner = True
+                break
+            p = pp
+        out.append({"name": alias or name, "relation": None, "inner": inner,
+                    "full": op == "SCAN" or auto, "detail": str(detail)})
+    return out
+
+
+def table_stats(url: str, tables: list[str]) -> dict[str, dict]:
+    """估計列數與既有索引（只讀系統目錄與 B-tree 末端，不掃表）：{小寫表名: {"name": 實際表名, "rows": 估計列數或 None,
+    "indexes": [(第 1 欄, 第 2 欄, …)]}}。找不到的表不列。
+    PostgreSQL：pg_class.reltuples（沒 ANALYZE 過是 None）、pg_index；
+    SQLite：sqlite_stat1（ANALYZE 過）或 max(rowid)、pragma_index_list／pragma_index_info。"""
+    d = dialect_of(url)
+    out: dict[str, dict] = {}
+    if d not in EXPLAIN_DIALECTS:
+        return out
+    with engine(url).connect() as con:
+        try:
+            if d == "postgresql":
+                con.execute(text("SET TRANSACTION READ ONLY"))
+                for t in dict.fromkeys(tables):
+                    row = con.execute(text("SELECT c.oid, c.relname, c.reltuples FROM pg_catalog.pg_class c "
+                                           "WHERE c.oid = to_regclass(quote_ident(:t))"), {"t": t}).first()
+                    if row is None:
+                        continue
+                    idx: dict[int, list[str]] = {}
+                    for iid, _, col in con.execute(text(
+                            "SELECT i.indexrelid::bigint, k.n, pg_catalog.pg_get_indexdef(i.indexrelid, k.n, true) "
+                            "FROM pg_catalog.pg_index i, generate_series(1, i.indnkeyatts) AS k(n) "
+                            "WHERE i.indrelid = :oid AND i.indisvalid ORDER BY 1, 2"), {"oid": row[0]}):
+                        idx.setdefault(iid, []).append(str(col).strip('"'))
+                    est = float(row[2]) if row[2] is not None else -1.0
+                    out[t.lower()] = {"name": str(row[1]), "rows": int(est) if est >= 0 else None,
+                                      "indexes": [tuple(v) for v in idx.values()]}
+            else:
+                real = {str(n).lower(): str(n) for (n,) in con.execute(
+                    text("SELECT name FROM sqlite_master WHERE type = 'table'"))}
+                for t in dict.fromkeys(tables):
+                    name = real.get(t.lower())
+                    if name is None:
+                        continue
+                    rows = None
+                    if "sqlite_stat1" in real:
+                        s = con.execute(text("SELECT stat FROM sqlite_stat1 WHERE tbl = :t LIMIT 1"), {"t": name}).scalar()
+                        if s:
+                            rows = int(str(s).split()[0])
+                    if rows is None:
+                        q = '"' + name.replace('"', '""') + '"'
+                        try:
+                            rows = int(con.execute(text(f"SELECT max(rowid) FROM {q}")).scalar() or 0)
+                        except Exception:  # noqa: BLE001  WITHOUT ROWID 的表：不知道
+                            rows = None
+                    idx2: dict[str, list[str]] = {}
+                    for iname, _, col in con.execute(text(
+                            "SELECT il.name, ii.seqno, ii.name FROM pragma_index_list(:t) il "
+                            "JOIN pragma_index_info(il.name) ii ORDER BY il.name, ii.seqno"), {"t": name}):
+                        idx2.setdefault(str(iname), []).append(str(col))
+                    pk = [(str(r[0]), str(r[1]).upper()) for r in con.execute(
+                        text("SELECT name, type FROM pragma_table_info(:t) WHERE pk > 0"), {"t": name})]
+                    if len(pk) == 1 and pk[0][1] == "INTEGER":     # INTEGER PRIMARY KEY 就是 rowid，本身可當索引
+                        idx2["(rowid)"] = [pk[0][0]]
+                    out[t.lower()] = {"name": name, "rows": rows, "indexes": [tuple(v) for v in idx2.values()]}
+        finally:
+            con.rollback()
+    return out
