@@ -23,7 +23,6 @@ pg_read_server_files／pg_write_server_files／pg_execute_server_program 就拒�
 """
 from __future__ import annotations
 
-import gc
 import itertools
 import logging
 import os
@@ -31,6 +30,7 @@ import re
 import sqlite3
 import sys
 import threading
+import weakref
 from datetime import date, time as _dtime, timedelta as _timedelta
 import time
 from functools import lru_cache
@@ -146,8 +146,7 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         raise RejectedSQL(f"SQL 有 {len(sql):,} 字元，超過上限 {limit:,}（SEMANTIC_MAX_SQL_CHARS），拒絕執行；"
                           f"請縮短查詢（例如改用彙總、分批條件）")
     try:
-        with _gc_paused():
-            return _guard(sql, dialect, sql_mode)
+        return _guard(sql, dialect, sql_mode)
     except RejectedSQL:
         raise
     except RecursionError as e:
@@ -156,29 +155,11 @@ def guard(sql: str, dialect: str | None = None, sql_mode: str | None = None) -> 
         raise RejectedSQL(f"無法解析，拒絕執行：{(str(e).splitlines() or [type(e).__name__])[0]}") from e
 
 
-_GC_LOCK = threading.Lock()
+# T-041：guard 不再暫停 GC。T-038 用全行程計數暫停，server 的 worker thread 請求重疊時計數不歸零，
+# GC 一直關著、記憶體無上限成長（T38V-1），也會蓋掉別的執行緒在期間設定的 GC 狀態（T38V-2）。
+# 改成不讓 guard 自己產生循環（見 _guard 的 dia.tokenize），斷詞快取跟著方言物件由參照計數立即釋放；
+# 語法樹的 parent 循環照常交給 GC。計數保留為 0，給 T-038 驗收測試核對「沒有殘留的暫停」。
 _GC_STATE = {"depth": 0, "was_enabled": False}
-
-
-class _gc_paused:
-    """guard 期間暫停 Python 的循環垃圾回收（T-038）。10 萬字元的 SQL 會產生幾十萬個 token／語法樹節點，
-    建立途中反覆觸發的 GC 每次都要走過全部存活物件，佔 guard 時間的兩到四成而且忽快忽慢。
-    輸入有長度上限（SEMANTIC_MAX_SQL_CHARS），暫停期間多佔的記憶體有上限；離開時恢復原狀，不會回收的循環下次 GC 照樣回收。
-    多執行緒同時 guard 時用計數：第一個進來的記下原本是否開著，最後一個離開的恢復。"""
-
-    def __enter__(self):
-        with _GC_LOCK:
-            if _GC_STATE["depth"] == 0:
-                _GC_STATE["was_enabled"] = gc.isenabled()
-                gc.disable()
-            _GC_STATE["depth"] += 1
-
-    def __exit__(self, *exc):
-        with _GC_LOCK:
-            _GC_STATE["depth"] -= 1
-            if _GC_STATE["depth"] == 0 and _GC_STATE["was_enabled"]:
-                gc.enable()
-        return False
 
 
 # sql_mode 裡這些旗標不改變字串、註解怎麼斷（或只影響 NO_BACKSLASH_ESCAPES／ANSI_QUOTES，下面另外看）。
@@ -627,7 +608,12 @@ def _guard(sql: str, dialect: str | None, sql_mode: str | None = None) -> str:
     # INTO 檢查、解析都用這一份。解析透過 dia.tokenize 拿到同一份 token；斷詞失敗時每次都丟出同一個例外
     dia = sqlglot.Dialect.get_or_raise(read)     # 每次呼叫都是新的方言物件，下面改它的 tokenize 不影響別人
     memo: dict[str, object] = {}
-    plain_tokenize = dia.tokenize
+    # 不用 dia.tokenize（綁定方法會參照 dia，放回 dia 上就成了 dia→lambda→dia 的循環，連帶 memo 裡整份 token
+    # 只能等循環 GC 回收；T-041 T38V-1）。改用弱參照：guard 結束、dia 沒人用了就由參照計數立即釋放
+    dia_ref, cls_tokenize = weakref.ref(dia), type(dia).tokenize
+
+    def plain_tokenize(text, dialect=None):
+        return cls_tokenize(dia_ref(), text, dialect)
 
     def probe_tokens():
         if "toks" not in memo and "err" not in memo:
