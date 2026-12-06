@@ -177,6 +177,8 @@ REJECT = [
     ("SELECT s.outfile FROM t s WHERE b = :p UNION SELECT sleep(1)", "mysql", ""),
     ("DELETE FROM t", "sqlite", None),
     ("SELECT " + "(" * 5000 + "1" + ")" * 5000, "mysql", ""),
+    # T-082（D-154、D-160）：MySQL 的 --x 不是註解，是負號欄位串 1 - -x - -x …，超過巢狀上限（原在 ACCEPT）
+    ("SELECT 1 " + "--x\n" * 24_000, "mysql", ""),
 ]
 ACCEPT = [
     ("SELECT a, b FROM t WHERE c = 1 ORDER BY a", "mysql", ""),
@@ -186,7 +188,6 @@ ACCEPT = [
     ("SELECT a FROM t -- 說明\nWHERE b = :p", "mysql", None),
     ("SELECT o.金額 FROM 銷售.訂單 o", "mysql", ""),
     ("SELECT a FROM t WHERE x = 'it''s'", None, None),
-    ("SELECT 1 " + "--x\n" * 24_000, "mysql", ""),
     ("SELECT * FROM information_schema.tables", "postgresql", None),
 ]
 
