@@ -166,3 +166,4 @@
 | D-159 | 2026-12-06 | A（等使用者） | T-074 專家只能核可不能修（授權檔 propose 空、approvers 只有 expert）。lead 要在 mock 授權檔給 expert propose、加 expert2 為第二核可人時被權限檢查擋下，不繞過；請使用者決定是否授權 lead 修改 mock 授權檔與 package.yaml approvers。T-080 domain-expert skill 的第 0 步要寫明這兩項（試跑發現） |
 | D-160 | 2026-12-06 | B | T-082 OQ：T82-1 照實作者預設（test_t038 的 MySQL `--x` 負號欄位串移到拒絕清單；test_t042_verify 運算元換整數 1 保留 999／1000 token 邊界）；T82-2 接受（guard 實際在 sources.py） |
 | D-161 | 2026-12-06 | A（使用者授權） | 使用者：「授權你改財務 mock 的授權檔，讓專家修正並由 expert2 核可」。mock 授權檔 expert 加 propose:[finance]、新增 expert2（steward，只 approve）；finance package.yaml approvers 加 expert2。專家做 16 處修正，expert2 由另一個 agent 審核核可，之後重跑 MCP 作答 |
+| D-162 | 2026-12-06 | B | T-071 驗收 PASS WITH ISSUES（全 LOW）；T71V-1～4、INFO 與 T78V-3 合成 T-084 一次收尾，不擋上線 |

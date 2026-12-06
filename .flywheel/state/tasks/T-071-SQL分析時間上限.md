@@ -53,3 +53,10 @@
 改動檔案：src/semantic_mcp/{analysis.py（新）,sqltables.py（新）,sources.py,masking.py,server.py,store.py,compute.py,fanout.py,deploy.py,perf.py}、tests/test_t071.py（新）、tests/test_t058_verify.py（只刪 11 行 xfail）、tests/conftest.py（例外）、docs/performance.md、docs/deploy.md
 
 ## 驗收
+
+### 獨立驗收（2026-12-06，fly-verifier，唯讀；lead 轉錄）：PASS WITH ISSUES（皆 LOW）
+
+- 真 stdio server：T58V 原例與另寫病態 SQL（括號 3000 層、CASE 1500 層、IN 9000 項、CTE 別名鏈 2000 層等）每次 ≤ 3.03 s，逾時一律拒絕，下一個請求 ≤ 0.02 s 正常
+- 遮罩逾時故障注入：3.02 s 回 rejected、不回 rows；kill -9 server 後工作程序 0.6 s 內全部結束；conftest 只影響測試主程序
+- 差分 4000 例 REJ↔PASS 0；相關 pytest 897 passed（load < 5）
+- T71V-1 t058 的 CPU 門檻量不到工作程序、T71V-2 結束時 BrokenPipe traceback、T71V-3 deploy.py 註解寫 forkserver、T71V-4 時限不含等工作程序時間、INFO：SEMANTIC_ANALYZE_INPROCESS=1 啟動時應警告 → T-084
