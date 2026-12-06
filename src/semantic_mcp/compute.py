@@ -30,6 +30,7 @@ AI 不傳任何 SQL 片段。伺服器只用核可過的東西，以 sqlglot AST
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -37,6 +38,7 @@ from datetime import date, timedelta
 import sqlglot
 from sqlglot import exp
 
+from . import citation
 from .masking import (connection_peers, declared_tables, field_mask, mask_note, precise_dialect, precise_for,
                       sensitive_names)
 from .meta import norm_term
@@ -54,6 +56,7 @@ COUNT_PREFIX = "__rows_"                          # 最小分組人數用的明�
 SMALL_N, SMALL_RN = "__small_n", "__small_rn"     # top 時被略過的小組數與佔位列（D-075；不回傳）
 GROUP_VALUE_COLUMNS = {"value", "numerator", "denominator", "compare_value", "diff", "growth"}
 MASKED_SENSITIVITY = {"confidential", "pii"}    # 與 server.MASKED_SENSITIVITY 相同（D-034）
+GRAIN_NAMES = {"day": "日", "month": "月", "quarter": "季", "year": "年"}
 RESULT_COLUMNS = {"value", "rank", "numerator", "denominator", "compare_value", "diff", "growth"}
 PERIOD_FORMS = ("YYYY", "YYYYQn", "YYYYHn", "YYYYMM", "YYYY-MM", "YYYYMMDD", "YYYY-MM-DD",
                 "{'from': …, 'to': …}（兩端都含）", "'起..迄'")
@@ -1693,6 +1696,72 @@ class Computer:
                               for i, (d, op, _) in enumerate(flt)]
         if not mi.declared:
             out["conventions"] = "指標沒有宣告 outputs，時間欄與鍵欄依慣例推得"
+        out["citation"] = self._citation(mi, mi2, cur, implicit, cmp_p, snap, period_end, today_asof, dims, flt,
+                                         params, rule_ids, applied, masked, small, omitted, counts)
+        out["citation_text"] = citation.compute_text(out["citation"])
+        return out
+
+    def _citation(self, mi, mi2, cur, implicit, cmp_p, snap, period_end, today_asof, dims, flt, params, rule_ids,
+                  applied, masked, small, omitted, counts) -> dict:
+        """出處（T-072）：server 依這次實際算的東西產生；不含連線、SQL 參數值與資料列的值。"""
+        def mref(m: MetricInfo) -> dict:
+            return {"id": m.full, "name": m.obj.name, **citation.approval(self.store, m.full)}
+
+        open_end = OPEN_END - timedelta(days=1)
+
+        def ptext(p: Period) -> str:
+            return citation.period_text(p.start, p.end - timedelta(days=1), self.today, OPEN_START, open_end)
+        flows = [m for m in (mi, mi2) if m and m.full not in snap]
+        stock = f"截至 {period_end.isoformat()}"
+        if not snap:
+            text = ptext(cur) if cur else f"全部期間（未指定 period；資料截至 {self.today.isoformat()}）"
+        elif not flows:
+            text = stock + (f"（期間 {cur.label} 的期末）" if cur and not implicit else "（未指定 period，取今天的存量）")
+        else:
+            text = (ptext(cur) if cur and not implicit else "全部期間") + f"；存量{stock}"
+        if today_asof:
+            text += f"；基準日 {self.today.isoformat()}"
+        period = {"text": text, "label": None if implicit or not cur else cur.label,
+                  "from": None if not cur or cur.start <= OPEN_START else cur.start.isoformat(),
+                  "to": None if not cur or cur.end - timedelta(days=1) >= open_end
+                  else (cur.end - timedelta(days=1)).isoformat(),
+                  "as_of": (self.today.isoformat() if today_asof else None) or (
+                      period_end.isoformat() if snap else None),
+                  "today": self.today.isoformat()}
+
+        def dname(d: Dim) -> str:
+            if d.kind == "time":
+                return f"{d.id}（{GRAIN_NAMES.get(d.grain, d.grain)}）"
+            if d.field and d.field in self.store.objects:
+                return f"{d.id}（{self._obj(d.field).name}）"
+            return d.id
+        jp = jsonable_params(params)
+        fl = []
+        for i, (d, op, _) in enumerate(flt):
+            v = jp.get(f"f{i}")
+            v = MASK if d.id in masked else v
+            fl.append(f"{dname(d)} {op} {json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v}")
+        srcs = []
+        for m in (mi, mi2):
+            if m and m.source:
+                s = f"{self._obj(m.source).name}（{m.source}）"
+                if s not in srcs:
+                    srcs.append(s)
+        out = {
+            "metric": mref(mi),
+            "period": period,
+            "group_by": [dname(d) for d in dims],
+            "filters": fl,
+            "rules": [f"{self._obj(r).name}（{r}）" for r in rule_ids],
+            "applied": list(applied),
+            "masking": {"masked_columns": list(masked), "small_groups_masked": small,
+                        "small_groups_omitted": omitted, "min_group_rows": min(counts.values()) if counts else None},
+            "sources": srcs,
+        }
+        if mi2:
+            out["ratio_to"] = mref(mi2)
+        if cmp_p:
+            out["compare_period"] = {"text": ptext(cmp_p), "label": cmp_p.label}
         return out
 
 
