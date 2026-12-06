@@ -71,3 +71,4 @@
 | 2026-12-06 | T-050（T44V-1～4） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | 9c6b129；資產：tests/test_t050.py 27 例 |
 | 2026-12-06 | T-049（依表精確遮罩） | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | SEMANTIC_MASK_PRECISE=1 開啟、預設維持 D-099；四包回歸 0 差異；資產：tests/test_t049.py 38 例、masking._Tracer |
 | 2026-12-06 | lead 合併錯誤 | lead | — | — | 雲端 | S | 0 | 0 | 0 | 42b1c3e 把 LEDGER 衝突標記一起提交，下一個 commit 修正；之後合併改用 git merge 檢查回傳值再 commit |
+| 2026-12-06 | T-053（存量必須宣告） | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 9deab02；1,620 compute 0 差異；資產：tests/test_t053.py 40 例、eval/tools/snapshot_mode_migrate.py |

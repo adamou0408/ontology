@@ -98,7 +98,7 @@ CLEAN_LEAVES = ["x", "1", "0", "1.5", "訂單", "a1", "_x", "x$", ".5", "1e3", "
 
 def case_random(rng, words, accepted):
     k = rng.choice([1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10])
-    clean = rng.random() < 0.85
+    clean = rng.random() < float(os.environ.get("T042V_CLEAN", "0.85"))   # 1.0：只用乾淨的分隔與運算元（命中率較高）
     pool = (CLEAN_LEAVES + accepted) if clean and accepted else (NUMS + VARS + words)
     kinds = [(rng.choice([0, 0, 0, 1, 2, 3, 4, 4, 5] if not clean else [0, 0, 0, 1, 1, 2, 3]), rng.choice(pool))
              for _ in range(k)]

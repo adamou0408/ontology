@@ -113,3 +113,4 @@
 | D-106 | 2026-12-06 | B | T-050：多列 expect 依 gold 欄數切列、列序不計但列內依欄序；gold 為文字時字串比；鑑別力差距依 match 配對後算；§5 補 expect 寫法表 |
 | D-107 | 2026-12-06 | B | T-049：依表精確遮罩以 SEMANTIC_MASK_PRECISE=1 開啟，預設仍為 D-099 同名多遮。先做對抗式獨立驗收（只驗開關開啟時有無漏遮）；通過後另開卡把預設改成開啟，並改 test_t046 中 agt_name 兩例期望（實作者測試，被 T-049 取代） |
 | D-108 | 2026-12-06 | B | T-047 驗收 PASS WITH ISSUES：T47V-1～3 開 T-054；T47V-3 採「server 啟動後 gc.freeze()＋計時測試量前 freeze」，guard 內仍不碰 GC（D-092） |
+| D-109 | 2026-12-06 | B | T-053：存量指標必須宣告 snapshot_mode（D-104 落地）；只寫 snapshot_field 視同宣告 last（實作者 B）；15 個存量指標中 14 個經治理流程補宣告（core 兩人核可），5 包 1,620 次 compute 0 差異。遷移／回歸腳本收進 eval/tools/snapshot_mode_migrate.py、semantic_regress_all.sh（SCRATCH 環境變數指工作目錄） |
