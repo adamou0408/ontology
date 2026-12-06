@@ -157,3 +157,4 @@
 | 2026-12-06 | T-081-4A | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | 7a10116；資產：tests/test_t081_4a.py（24） |
 | 2026-12-06 | T-081-4A 獨立驗收 | verifier | full | sonnet | 雲端 | S | 0 | 0 | 0 | PASS WITH ISSUES |
 | 2026-12-06 | T-093 架構師規格 | architect | full | strong | 雲端 | S | 0 | 0 | 0 | 5fec427 |
+| 2026-12-06 | flywheel 代決 T-093 A-1／A-2 | analyst | full | strong | 雲端 | S | 0 | 0 | 0 | D-205（建置者預設看彙總）、D-206（上線後不關、範圍不超過彙總） |
