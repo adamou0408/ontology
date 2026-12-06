@@ -60,6 +60,124 @@ def check_sql(store: Store, only: set[str] | None = None) -> list[Problem]:
     return problems
 
 
+def perf_findings(store: Store, only: set[str] | None = None, *, min_rows: int | None = None,
+                  loop_min_rows: int | None = None) -> tuple[list[dict], list[str]]:
+    """效能健檢（T-067）：每段可執行的 SQL 取執行計畫（不執行），回傳 (發現, 跳過的說明)。
+    發現：{"object", "field", "source", "table", "rows", "scan", "suggest", "notes"}。連線、參數綁定與 check_sql 相同；
+    只看已核可（或開發環境）的 Source。任何錯誤都只記成「跳過」，不影響檢查與核可結果。"""
+    from .perf import analyze
+    found: list[dict] = []
+    skipped: list[str] = []
+    base = store.root.parent
+    cache: dict = {}
+    for full, obj in store.objects.items():
+        if only is not None and full not in only:
+            continue
+        for fname, sql, src_field in iter_executables(obj):
+            src_ref = getattr(obj, src_field, None)
+            src_full = store.resolve(src_ref, store.package_of(full)) if src_ref else None
+            if not src_full or not may_execute(store.objects[src_full]):
+                continue
+            src = store.objects[src_full]
+            try:
+                url = (compute_url_for if obj.kind in COMPUTE_KINDS else url_for)(src, base)
+                params = {}
+                for p in getattr(obj, "params", []):
+                    t = store.resolve(p.type, store.package_of(full))
+                    params[p.name] = list(store.objects[t].examples or [""]) if t else [""]
+                res = analyze(url, sql, params, dialect=src.dialect or dialect_of(url), cache=cache,
+                              outputs=_filter_outputs(store, full, obj),
+                              min_rows_=min_rows, loop_min_rows_=loop_min_rows)
+            except RejectedSQL as e:
+                skipped.append(f"{full}: {fname} 被 SQL 檢查拒絕，不取執行計畫（{e}）")
+                continue
+            except Exception as e:  # noqa: BLE001  健檢失敗不影響其他結果
+                skipped.append(f"{full}: {fname} 取不到執行計畫（{safe_error(e)}）")
+                continue
+            if res is None:
+                skipped.append(f"{full}: {fname} 的 Source {src_full} 方言不支援執行計畫健檢（只支援 PostgreSQL、SQLite）")
+                continue
+            found += [{"object": full, "field": fname, "source": src_full, **f} for f in res]
+    return found, skipped
+
+
+def _filter_outputs(store: Store, full: str, obj):
+    """指標輸出欄裡 compute 會拿來篩選的（時間欄、鍵欄；與 compute.metric 的判斷相同）；不是指標回 None。"""
+    if obj.kind != "metric":
+        return None
+    from .compute import TIME_COLUMN
+    pkg = store.package_of(full)
+    tf = store.resolve(obj.time_field, pkg) if obj.time_field else None
+    times = {TIME_COLUMN.lower(), *([store.objects[tf].id.lower()] if tf else [])}
+    typed = {o.column.lower() for o in obj.outputs if o.type}
+
+    def ok(name: str) -> bool:
+        n = name.lower()
+        if n == (obj.value_column or "").lower():
+            return False
+        if n in times or n in typed:
+            return True
+        if obj.outputs:
+            return False
+        t = store.resolve(name, pkg)
+        return bool(t) and store.objects[t].kind == "semantic_type"
+    return ok
+
+
+def perf_warnings(store: Store, only: set[str] | None = None) -> list[str]:
+    """效能健檢的警告（一行一筆）：核可、evaluate、check 共用。只提示，不擋。"""
+    from .perf import describe
+    try:
+        found, _ = perf_findings(store, only)
+    except Exception as e:  # noqa: BLE001
+        return [f"效能健檢沒跑完：{safe_error(e)}"]
+    return [f"{f['object']}: {f['field']} 效能：{describe(f)}" for f in found]
+
+
+def perf_report(store: Store, *, min_rows: int | None = None, loop_min_rows: int | None = None) -> str:
+    """`python -m semantic_mcp perf-report`：全包的建議索引清單（Markdown，給 DBA 參考；不建任何物件）。"""
+    from .perf import loop_min_rows as _loop, min_rows as _min
+    found, skipped = perf_findings(store, min_rows=min_rows, loop_min_rows=loop_min_rows)
+    big = _min() if min_rows is None else min_rows
+    loop = _loop() if loop_min_rows is None else loop_min_rows
+    pkgs = "、".join(sorted(store.packages))
+    lines = [f"# 建議索引清單（{pkgs}）", "",
+             f"依執行計畫（PostgreSQL 不加 ANALYZE、SQLite 查詢計畫，都不實際執行查詢）。"
+             f"門檻：整張掃描 ≥ {big:,} 列；巢狀迴圈內層／關聯子查詢 ≥ {loop:,} 列。只列既有索引沒涵蓋的。", ""]
+    by_index: dict[tuple, dict] = {}
+    for f in found:
+        for s in f["suggest"]:
+            key = (f["source"], f["table"], tuple(s["columns"]))
+            e = by_index.setdefault(key, {"rows": f["rows"], "objects": [], "reasons": []})
+            if f["object"] not in e["objects"]:
+                e["objects"].append(f["object"])
+            if s["reason"] not in e["reasons"]:
+                e["reasons"].append(s["reason"])
+    for key in list(by_index):    # (a) 是 (a, b) 的前綴：建 (a, b) 就涵蓋，併進去
+        src, table, cols = key
+        wider = next((k for k in by_index if k[:2] == key[:2] and len(k[2]) > len(cols) and k[2][:len(cols)] == cols), None)
+        if wider:
+            e, w = by_index.pop(key), by_index[wider]
+            w["objects"] += [o for o in e["objects"] if o not in w["objects"]]
+            w["reasons"] += [r for r in e["reasons"] if r not in w["reasons"]]
+    if by_index:
+        lines += ["| Source | 表 | 欄 | 估計列數 | 理由 | 用到的物件 |", "| --- | --- | --- | --- | --- | --- |"]
+        for (src, table, cols), e in sorted(by_index.items()):
+            lines.append(f"| {src} | {table} | {', '.join(cols)} | {e['rows']:,} | {'；'.join(e['reasons'])} | "
+                         f"{'、'.join(e['objects'])} |")
+        lines += ["", "```sql"]
+        lines += [f"CREATE INDEX ON {table} ({', '.join(cols)});" for (_, table, cols) in sorted(by_index)]
+        lines += ["```"]
+    else:
+        lines.append("沒有需要建議的索引。")
+    notes = sorted({f"{f['table']}：{n}" for f in found for n in f["notes"]})
+    if notes:
+        lines += ["", "## 附註（一般索引用不上的條件）", "", *[f"- {n}" for n in notes]]
+    if skipped:
+        lines += ["", "## 跳過", "", *[f"- {s}" for s in skipped]]
+    return "\n".join(lines) + "\n"
+
+
 def undeclared_stock_metrics(store: Store) -> list[Problem]:
     """已核可的存量指標（additivity: snapshot）沒有宣告 snapshot_mode（也沒有 snapshot_field）：check 報錯（D-112）。"""
     from .store import SNAPSHOT_MODE_MISSING, snapshot_mode_problems
@@ -165,7 +283,8 @@ def main(root: Path, eval_file: Path | None) -> int:
     from .masking import shared_connection_warnings   # 多個 Source 連到同一個實體資料庫：遮罩已合併（T-051）
     shown = {str(m) for m in missing}   # 已當錯誤印出的不再印成 warning
     for w in [*[w for w in store.warnings() if str(w) not in shown], *draft_rule_problems(store),
-              *date_literal_warnings(store), *snapshot_cross_warnings(store), *shared_connection_warnings(store)]:
+              *date_literal_warnings(store), *snapshot_cross_warnings(store), *shared_connection_warnings(store),
+              *perf_warnings(store)]:   # 執行計畫健檢（T-067）：只提示
         print("!", w)
     gaps = store.gaps()
     kinds: dict[str, int] = {}

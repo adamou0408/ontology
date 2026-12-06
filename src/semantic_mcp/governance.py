@@ -42,7 +42,7 @@ try:                                   # POSIX：跨行程的檔案鎖；沒有 
 except ImportError:                    # pragma: no cover
     fcntl = None
 
-from .check import check_sql, draft_rule_problems
+from .check import check_sql, draft_rule_problems, perf_warnings
 from .matching import FEEDBACK_DIR
 from .meta import REGISTRY, Semantic
 from .sources import (clean, columns as physical_columns, compute_url_for, may_execute, quote, run, safe_error,
@@ -834,9 +834,19 @@ class Governance:
                 sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
                 sc[qid]["ok"] = False
         ok = sum(1 for r in sc.values() if r["ok"])
-        return {"questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
+        mine = {f for f in self.store.objects if self.package is None or self.store.package_of(f) == self.package}
+        perf = {"perf_warnings": w} if (w := self._perf(self.store, mine)) else {}   # T-067：只提示
+        return {**perf, "questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,
                 "failing": [{"id": k, "reasons": v["reasons"]} for k, v in sc.items() if not v["ok"]]}
+
+    @staticmethod
+    def _perf(store: Store, only: set[str]) -> list[str]:
+        """執行計畫健檢（T-067）的警告；健檢本身出錯也只回一行說明，不影響呼叫端。"""
+        try:
+            return perf_warnings(store, only)
+        except Exception as e:  # noqa: BLE001
+            return [f"效能健檢沒跑完：{safe_error(e)}"]
 
     # ------------------------------------------------------------ approve / pending
 
@@ -1038,6 +1048,8 @@ class Governance:
             return {"ok": False, "id": full, "denied": True, "evaluation": evaluation,
                     "error": f"{self.user} 寫過這份待核可的變更（驗收已跑完，結果見 evaluation），"
                              "作者不可核可自己的提案；請另一個身分核可"}
+        # 執行計畫健檢（T-067）：只提示，不影響核可結果
+        perf = {"perf_warnings": w} if content is not None and (w := self._perf(cand, {full})) else {}
         approvals = [*prior, self.user]
         required = self.store.packages[self._split(full)[0]].approvals_required
         if len(approvals) < required:
@@ -1045,7 +1057,7 @@ class Governance:
                                 "effective": False, "approvals": approvals, "evaluation": evaluation,
                                 **({"accepted_change": True} if "result_change" in evaluation else {})})
             return {"ok": True, "id": full, "effective": False, "approvals": f"{len(approvals)}/{required}",
-                    "approved_by": approvals, "evaluation": evaluation, **untested,
+                    "approved_by": approvals, "evaluation": evaluation, **untested, **perf,
                     "note": f"已核可 {len(approvals)}/{required}；{self._split(full)[0]} 需要另一個不同身分核可才生效"}
         target = self.root / rel
         if content is None:
@@ -1060,7 +1072,7 @@ class Governance:
         self._commit(full, "approve", new_version)
         return {"ok": True, "id": full, "effective": True, "version": new_version, "status": final,
                 "approvals": f"{len(approvals)}/{required}", "approved_by": approvals, "evaluation": evaluation,
-                **untested}
+                **untested, **perf}
 
     def _pending_ids(self) -> list[str]:
         out = []
