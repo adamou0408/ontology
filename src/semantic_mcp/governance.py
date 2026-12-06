@@ -834,11 +834,28 @@ class Governance:
             if qid in sc:
                 sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
                 sc[qid]["ok"] = False
+        # T-081-7A：有作答呼叫（compute）的題目，實際執行並與 gold 比對（GC-R1、R5、R6）
+        from .evaluation import compute_check, load
+        data = load(self.eval_file) or {}
+        questions = self._questions()
+        today = os.environ.get("SEMANTIC_TODAY") or None
+        for q in questions:
+            qid = q.get("id", "?")
+            if q.get("compute") is None or qid not in sc:
+                continue
+            if self._effective_uses(self.store, q)[1]:   # uses 有草稿／不存在：score 已列原因，只列一次
+                continue
+            msgs = [m for m in compute_check(self.store, data, q, self.package, cache, today)
+                    if m not in sc[qid]["reasons"]]
+            if msgs:
+                sc[qid]["reasons"] = [*sc[qid]["reasons"], *msgs]
+                sc[qid]["ok"] = False
         ok = sum(1 for r in sc.values() if r["ok"])
         mine = {f for f in self.store.objects if self.package is None or self.store.package_of(f) == self.package}
         perf = {"perf_warnings": w} if (w := self._perf(self.store, mine)) else {}   # T-067：只提示
         return {**perf, "questions": n, "gold_ok": not problems, "gold_problems": [str(p) for p in problems],
                 "score": f"{ok}/{len(sc)}", "passed": ok,
+                "compute_checked": f"{sum(1 for q in questions if q.get('compute') is not None)}/{n}",
                 "failing": [{"id": k, "reasons": v["reasons"]} for k, v in sc.items() if not v["ok"]]}
 
     @staticmethod

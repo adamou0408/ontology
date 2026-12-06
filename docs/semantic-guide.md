@@ -454,6 +454,23 @@ T-002 量測的 Q07、Q21 就是這樣答錯的（`.flywheel/state/KNOWHOW.md`�
   | 比例 | 原始小數 `0.125`，不寫 `12.5%`、也不寫 `12.5` |
   | 文字含「 / 」 | 改用 YAML 清單：`expect: ['A / B', 3]` |
 - gold 與 naive 差距落在 0.5% 容差內也算沒有鑑別力，訊息會寫出差距（例：「差距 0.24% 小於容差 0.5%」）。
+- **作答呼叫 `compute`**（可選，T-081-7A）：寫上作答者應該做的那一次 compute，`evaluate` 就會真的執行它，
+  與 gold 的結果比對（數字相對 0.5%、列序不計）；指標口徑錯而 gold 對時該題紅，原因列出兩邊的值：
+
+  ```yaml
+  - id: E09
+    uses: [jcic_f4]
+    gold: SELECT ...
+    compute: {metric: jcic_f4, period: 2025}            # 多列題再加 group_by: [year]
+  ```
+
+  - 鍵同 compute 工具：`metric`（必填）、`period`、`group_by`、`filters`、`via`、`ratio_to`、`order`、`top`、`fill_zero`；
+    `limit`、`drafts` 不可寫。`metric`、`ratio_to` 必須在 `uses` 裡，否則 `gold_ok` 為 false。
+  - gold 的欄數要等於 `group_by` 的維度數＋1（最後一欄是值）；維度值以字串比（`2025` 與 `'2025'` 相同）。
+  - 評分用的 compute 以系統身分執行（不受呼叫者的細粒度限制、不用快取、基準日 `SEMANTIC_TODAY`），結果與誰按 evaluate 無關。
+  - 該題判紅的情況：結果不符、compute 回錯誤或逾時、結果有遮罩值（`***`）、結果超過上限被截斷。
+  - `evaluate` 回應的 `compute_checked`（例 `28/32`）是寫了 `compute` 的題數，代表多少題真的保護到指標。
+    核可關卡（approve）的 compute 比對是 T-081-7B，還沒上線。
 
 多個 Source 的語意包：每一題可以各自寫 `source`（與 `package`），覆蓋題目檔最上層的設定；
 題目檔有多個 Source 可選、某一題又沒寫時，只有那一題回錯誤（evaluate／check 列出題號），核可則 fail closed。

@@ -1,0 +1,169 @@
+<title>導入全地圖</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work：給單位使用者看的導入說明
+   IDEA 地鐵路線圖：一條線從開案到上線，每站是一個關卡，過關才往下
+   PICTURE 頂端整寬的路線（8 站＋運行循環），站點顏色＝主責角色
+   COLOUR 白底、深墨；角色色：主管紅、IT 灰藍、分析師青、業務專家橘、維護者綠、使用者藍
+   TYPE Noto Sans TC 900 標題＋Noto Sans TC 內文
+   LAYOUT 筆電：標題＋角色表一行、路線全寬、下方逐站卡片兩欄；手機：路線改直式、卡片單欄 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15171a,#eceef0);--mute:light-dark(#5b616b,#a3a9b2);--line:light-dark(#e3e6ea,#2a2e33);--panel:light-dark(#f6f7f9,#1a1d21);
+--boss:light-dark(#b4233c,#ff6b81);--it:light-dark(#4d6278,#9fb3c8);--ana:light-dark(#0b7a75,#4fd1c5);--exp:light-dark(#c25e00,#ffa94d);--stw:light-dark(#2f7d32,#7bd17f);--usr:light-dark(#1f5fbf,#74a9ff);--ai:light-dark(#6b4fa0,#b9a3ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);font-weight:900;line-height:1.08;letter-spacing:-.02em;margin:0 0 10px}
+.lead{font-size:17px;color:var(--mute);margin:0;max-width:62ch}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:start}
+.roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.role{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;margin-top:5px;background:var(--c)}
+.role b{display:block;font-size:15px}.role span{font-size:13.5px;color:var(--mute);line-height:1.45}
+.sys{font-size:12.5px;font-weight:700;color:var(--c)}
+/* 路線 */
+.route{position:relative;margin-top:28px;padding:22px 0 6px}
+.track{display:grid;grid-template-columns:repeat(8,minmax(0,1fr)) minmax(0,1.25fr);gap:0;position:relative}
+.track::before{content:"";position:absolute;left:5%;right:6%;top:23px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--it) 0 25%,var(--ana) 25% 56%,var(--stw) 56% 69%,var(--usr) 69% 84%,var(--boss) 84% 100%)}
+.stop{position:relative;text-align:center;padding:0 4px;cursor:pointer;background:none;border:0;color:inherit;font:inherit}
+.stop .n{width:54px;height:54px;margin:0 auto;border-radius:50%;background:var(--bg);border:6px solid var(--c);display:grid;place-items:center;font-weight:900;font-size:19px;position:relative;z-index:1;transition:transform .15s}
+.stop:hover .n,.stop:focus-visible .n{transform:scale(1.1)}
+.stop .t{display:block;font-weight:700;font-size:15px;margin-top:8px;line-height:1.3}
+.stop .g{display:block;font-size:12.5px;color:var(--mute);margin-top:3px;line-height:1.35}
+.loop .n{border-style:dashed;width:64px;height:64px;font-size:24px}
+.gate{position:absolute;top:-6px;right:-9px;z-index:2;font-size:11.5px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 5px}
+/* 卡片 */
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{border:1px solid var(--line);border-radius:12px;padding:18px 20px;border-top:6px solid var(--c);scroll-margin-top:16px}
+.card.hit{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent)}
+.card h3{margin:0 0 4px;font-size:20px;line-height:1.3}
+.who{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.chip{font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:99px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+dl{margin:0;display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:6px 12px;font-size:15px}
+dt{font-weight:700;color:var(--mute)}dd{margin:0}
+.check{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--panel);font-size:14.5px}
+.check b{color:var(--stw)}
+.tool{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--panel);padding:0 5px;border-radius:4px;white-space:nowrap}
+.steps{margin:14px 0 0;padding-left:1.3em;font-size:15px}
+.steps li{margin:0 0 9px;line-height:1.55}
+.steps small{display:block;color:var(--mute);font-size:13.5px}
+.cards{grid-template-columns:minmax(0,1fr)}
+.card{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:0 28px}
+.card h3,.card .who{grid-column:1}.card dl{grid-column:1}.card .steps{grid-column:2;grid-row:1/span 4;margin-top:0}.card .check{grid-column:1/-1}
+@media(max-width:760px){.card{grid-template-columns:minmax(0,1fr)}.card .steps{grid-column:1;grid-row:auto;margin-top:14px}}
+.soon{font-size:13.5px;color:var(--mute);margin-top:10px}
+h2{font-size:clamp(22px,2.6vw,28px);margin:0 0 14px;letter-spacing:-.01em}
+.run{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center}
+.cycle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;counter-reset:c}
+.cycle div{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:10px 12px;font-size:15px}
+.cycle div b{display:block}
+.note{font-size:13.5px;color:var(--mute);margin-top:14px}
+@media(max-width:900px){.top,.run{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+.track{grid-template-columns:minmax(0,1fr);gap:14px}
+.track::before{left:26px;right:auto;top:10px;bottom:10px;width:8px;height:auto;background:linear-gradient(180deg,var(--it) 0 25%,var(--ana) 25% 56%,var(--stw) 56% 69%,var(--usr) 69% 84%,var(--boss) 84% 100%)}
+.stop{display:grid;grid-template-columns:62px minmax(0,1fr);text-align:left;align-items:center;gap:10px}
+.stop .t{margin:0}.gate{left:40px;right:auto}
+.cards,.roles,.cycle{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.stop .n{transition:none}}
+</style>
+
+<section class="band"><div class="wrap">
+<div class="top">
+ <div>
+  <h1>從開案到上線：誰在什麼時候做什麼</h1>
+  <p class="lead">一條路線、8 個站。每站都有「要提供什麼、交付什麼、怎麼判定過關」，過關由系統依實際狀態判定，不靠人工填報。過了才往下一站；上線後進入運行循環，使用者問得越多，語意層越完整。</p>
+ </div>
+ <div class="roles" id="roles"></div>
+</div>
+
+<div class="route"><div class="track" id="track"></div></div>
+<p class="note">點任一站，跳到下方該站的說明。每站右邊是「照著做」的步驟：誰、說什麼或做什麼、例子。線的顏色是該段的主責角色；「關」表示有過關檢查。</p>
+<p class="soon">標示的指令中，init、doctor、whoami、名冊、adoption-report 與 Excel 範本正在做（T-085），現在由我們代為完成這些步驟。</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>誰交什麼給誰</h2>
+<p style="margin:0 0 12px;color:var(--mute)">箭頭上的字是交付物。實線是開案到上線的交接，虛線是上線後的運行循環。</p>
+<div class="scroll"><pre class="mermaid">
+flowchart LR
+  BOSS([單位主管])
+  OWN([資料負責人])
+  IT([IT／DBA])
+  ANA([分析師])
+  EXP([業務專家])
+  STW([維護者 ×2])
+  AI{{AI 助理＋語意層}}
+  USR([業務使用者])
+  BOSS -->|角色名冊| IT
+  OWN -->|機密／個資欄位清單| IT
+  IT -->|token、已核可資料來源| ANA
+  IT -->|token、連線設定| USR
+  ANA -->|訪談單| EXP
+  EXP -->|口徑答覆| ANA
+  EXP -->|驗收題：問題＋正確數字| ANA
+  ANA -->|語意草稿| STW
+  STW -->|退回理由| ANA
+  STW -->|已核可語意包| AI
+  AI -->|答案＋出處| USR
+  AI -->|導入報告| BOSS
+  BOSS -->|上線簽核| USR
+  USR -.->|答不出／答錯的問題| AI
+  AI -.->|待建清單| ANA
+</pre></div>
+<div class="cards" id="cards" style="margin-top:24px"></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap run">
+ <div>
+  <h2>上線之後：運行循環</h2>
+  <p style="margin:0 0 10px">上線不是終點。每次有人問了語意層答不出的問題，系統會記下來，變成分析師的待建清單；補好、核可後，下一次就答得出來。</p>
+  <p class="note">每季另做兩件事：名冊複核（離職、調職撤銷 token）、驗收題重跑（資料或口徑變了會變紅）。</p>
+ </div>
+ <div class="cycle" id="cycle"></div>
+</div></section>
+
+<script>
+{
+const R={
+ boss:{n:"單位主管",s:"—",d:"決定範圍、指定每人角色、最後簽核上線"},
+ it:{n:"IT／DBA",s:"—",d:"安裝、發 token、設資料庫唯讀與欄位權限"},
+ own:{n:"資料負責人",s:"—",d:"指認哪些欄位是機密、個資"},
+ ana:{n:"分析師",s:"analyst",d:"建語意草稿、提驗收題；永遠不能核可"},
+ exp:{n:"業務專家",s:"—",d:"回答口徑問題、給常問問題與正確答案"},
+ stw:{n:"維護者（至少 2 位）",s:"steward",d:"審核核可；不能核可自己寫的"},
+ usr:{n:"業務使用者",s:"business",d:"用聊天問問題；只能用已核可的指標"},
+ ai:{n:"AI 助理（經 MCP）",s:"系統",d:"引導上手、算數字、附出處、該拒答就拒答"}
+};
+const C={boss:"--boss",it:"--it",own:"--boss",ana:"--ana",exp:"--exp",stw:"--stw",usr:"--usr",ai:"--ai"};
+const S=[
+ {k:"0",t:"安裝",lead:"it",who:["it"],g:"健檢全綠",give:"一台主機、資料庫唯讀帳號",do:"裝安裝包，用 init 精靈產生設定、授權檔與空白語意包",out:"可啟動的 MCP server",chk:"doctor 健檢全綠：版本、連線、唯讀、最小權限",tools:"doctor、init"},
+ {k:"1",t:"接資料與定角色",lead:"it",who:["boss","it","own"],g:"連得上、有遮罩、名冊簽核",give:"資料庫清單；機密／個資欄位清單；每人角色",do:"登錄資料來源並核可；設欄位級權限；主管指定角色，IT 發 token",out:"已核可的資料來源、遮罩清單、角色名冊",chk:"每個來源連得上且唯讀；機密欄實測有遮罩；每個語意包至少 2 位維護者；名冊經主管簽核",tools:"whoami、名冊檢視"},
+ {k:"2",t:"盤點與訪談",lead:"ana",who:["ana","exp","ai"],g:"每題有答覆",give:"現有手冊、報表、KPI 定義",do:"分析師把文件交給 AI 讀，整理出「看資料決定不了、要問人」的口徑問題",out:"訪談單（業務語言，例：營收含不含稅？）",chk:"每題都有專家答覆，或標「未確認」並附預設",tools:"collect、gaps"},
+ {k:"3",t:"建語意草稿",lead:"ana",who:["ana","ai"],g:"無缺口、可試算",give:"—",do:"把指標、規則、名詞寫成草稿；可直接用草稿試算看數字對不對",out:"指標與規則草稿",chk:"範圍內的問題沒有缺口；草稿試算有值",tools:"propose、update、compute（草稿）"},
+ {k:"4",t:"驗收題",lead:"exp",who:["exp","ana"],g:"全部通過",give:"10–30 個常問問題與正確答案",do:"專家出題，系統用正確答案比對；口徑錯會變紅",out:"驗收題",chk:"驗收題全部通過（數字差在 0.5% 內）",tools:"evaluate"},
+ {k:"5",t:"核可",lead:"stw",who:["stw"],g:"四眼原則",give:"—",do:"兩位維護者逐筆審核分析師的草稿",out:"已核可的語意包",chk:"全部核可；作者不能核可自己的；核可時驗收題不能由綠變紅",tools:"pending、history、approve"},
+ {k:"6",t:"試營運",lead:"usr",who:["usr","ai","ana"],g:"抽查正確",give:"實際提問（約 2 週）",do:"使用者在聊天說「帶我上手」開始；AI 回答附指標、期間、規則",out:"使用紀錄、拒答清單",chk:"抽查答案正確；被拒答或用自由查詢的問題都已轉成待建清單",tools:"guide、compute、context"},
+ {k:"7",t:"上線",lead:"boss",who:["boss","it"],g:"主管簽核",give:"—",do:"逐項確認上線檢查表",out:"上線簽核",chk:"安全、效能、備份、監控全部打勾；一頁導入報告附在簽核",tools:"adoption-report"}
+];
+const STEPS={
+"0":[["it","準備一台 Linux 主機（2 核、4 GB 記憶體以上）與 Python 3.11","約 1 小時"],["it","安裝：pip install semantic-mcp（或用提供的安裝檔）",""],["it","執行 semantic_mcp init，回答 5 個問題：單位名稱、資料庫種類、連線字串放在哪個環境變數、服務要開在哪個 port、誰是第一位維護者","精靈會產生設定檔、授權檔、空白語意包"],["it","執行 semantic_mcp doctor，把全綠的畫面截圖貼給主管","有紅燈就照提示修，修到全綠"]],
+"1":[["boss","填角色名冊（一張表：姓名｜部門｜角色），例：王小明｜業務部｜業務使用者；林美華｜財務部｜維護者","每個語意包至少 2 位維護者"],["own","系統會列出所有欄位，你在表上勾「機密」或「個資」，例：業務員.姓名＝個資；產品.單價＝機密","不確定就先勾，寧可多遮"],["it","照文件的 SQL 範本建唯讀帳號，機密欄只給欄位級權限（不給整表讀取）",""],["it","每人發一個 token：semantic_mcp token 王小明，把印出的 token 私下交給本人",""],["boss","在名冊上簽核；之後任何人在聊天問「我是誰」都能看到自己的角色",""]],
+"2":[["ana","蒐集 3 類文件放進一個資料夾：KPI 定義、常用報表樣張、會計科目表或代碼表","有就給，沒有也能開始"],["ana","在聊天對 AI 說：「請讀這些文件，對照資料庫，列出需要問業務專家的口徑問題」","AI 產出訪談單；財會例共 22 題"],["exp","開一場 30–60 分鐘的會，逐題回答。例：「營收要不要扣折讓？」→「要，但年度折讓不扣業務員業績」","答不出的題寫「未確認」，系統會用預設值"]],
+"3":[["ana","對 AI 說：「依訪談答覆，建立營收、毛利率、應收週轉天數的草稿」","AI 會用 propose 提出草稿，你不用寫 SQL"],["ana","對 AI 說：「用草稿試算 2025 年毛利率」，跟手上的報表比，不對就說「毛利要先扣運費」","財會例：AI 約 21 分鐘建好 363 個物件"],["ana","對 AI 說：「還有哪些常問的問題答不出來？」看缺口清單，補到沒有缺口",""]],
+"4":[["exp","在 Excel 列 10–30 題：問題｜你們報表上的正確數字。例：2025 年營收是多少？｜1,907,024,630","挑大家最常問、最怕算錯的"],["ana","把 Excel 交給 AI：「把這些轉成驗收題並執行」，看哪幾題變紅","紅的就是口徑還沒對，回到第 3 站修"]],
+"5":[["stw","對 AI 說：「列出待核可的項目」，逐筆看「改了什麼、為什麼」","你只能核可別人寫的，不能核可自己寫的"],["stw","對的就說「核可營收」；不對就說「不核可，原因是……」退回分析師","核可時系統會自動重跑驗收題，答案變錯就擋下"],["stw","第二位維護者做一樣的事（四眼原則）",""]],
+"6":[["it","把 MCP 連線設定（網址＋各人 token）發給使用者，裝進他們的 Claude",""],["usr","在聊天說「帶我上手」，跟著 AI 一步一步試","約 10 分鐘"],["usr","兩週內每人至少問 10 個真實工作上的問題；答案不對就直接說「這個不對，應該是……」","每個答案都附指標、期間、規則，可以對照"],["ana","每週看一次「答不出的問題清單」，補語意、送維護者核可",""]],
+"7":[["boss","執行 semantic_mcp adoption-report，看一頁導入報告：每站紅綠、驗收題通過率、試營運抽查結果",""],["boss","確認安全、效能、備份、監控 4 項都打勾後簽核上線",""]]
+};
+const roleChip=k=>`<span class="chip" style="--c:var(${C[k]})">${R[k].n}</span>`;
+document.getElementById('roles').innerHTML=Object.entries(R).map(([k,r])=>`<div class="role" style="--c:var(${C[k]})"><i class="dot"></i><div><b>${r.n} <span class="sys">${r.s==="—"?"":r.s}</span></b><span>${r.d}</span></div></div>`).join('');
+document.getElementById('track').innerHTML=S.map(s=>`<button class="stop" data-k="${s.k}" style="--c:var(${C[s.lead]})" aria-label="第 ${s.k} 站 ${s.t}"><span class="n">${s.k}<em class="gate">關</em></span><span><span class="t">${s.t}</span><span class="g">${s.g}</span></span></button>`).join('')+`<button class="stop loop" data-k="run" style="--c:var(--ai)"><span class="n">↻</span><span><span class="t">運行循環</span><span class="g">問不到的→待建→核可</span></span></button>`;
+document.getElementById('cards').innerHTML=S.map(s=>`<article class="card" id="st${s.k}" style="--c:var(${C[s.lead]})"><h3>${s.k}　${s.t}</h3><div class="who">${s.who.map(roleChip).join('')}</div><dl><dt>要提供</dt><dd>${s.give}</dd><dt>做什麼</dt><dd>${s.do}</dd><dt>交付</dt><dd>${s.out}</dd><dt>用到</dt><dd>${s.tools.split('、').map(t=>`<span class="tool">${t}</span>`).join(' ')}</dd></dl><ol class="steps">${STEPS[s.k].map(([w,a,n])=>`<li><span class="chip" style="--c:var(${C[w]})">${R[w].n}</span> ${a}${n?`<small>${n}</small>`:''}</li>`).join('')}</ol><div class="check"><b>過關檢查</b>　${s.chk}</div></article>`).join('');
+const CY=[["usr","使用者提問","AI 用核可指標回答，附出處"],["ai","答不出就說出來","拒答或改用自由查詢，系統記下這題"],["ana","分析師補語意","從待建清單補指標或規則草稿"],["stw","維護者核可","驗收題比對通過才生效，下次就答得出"]];
+document.getElementById('cycle').innerHTML=CY.map(([k,a,b])=>`<div style="--c:var(${C[k]})"><b>${a}</b>${b}</div>`).join('');
+document.getElementById('track').addEventListener('click',e=>{const b=e.target.closest('.stop');if(!b)return;const el=b.dataset.k==="run"?document.querySelector('.run'):document.getElementById('st'+b.dataset.k);document.querySelectorAll('.card.hit').forEach(c=>c.classList.remove('hit'));if(el.classList.contains('card'))el.classList.add('hit');el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
+}
+</script>

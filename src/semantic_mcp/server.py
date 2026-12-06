@@ -875,8 +875,16 @@ class Tools:
         return self.compute_cache.get_or_compute(k, run_it, before_hit=_privileges_ok, generation=gen)
 
     def list_dimensions(self, metric: str) -> dict:
+        """受細粒度限制的身分（D-065）不列機密／個資維度（T-090）：compute 本來就不讓它依這些維度分組或篩選
+        （T-024、V-04），列出來只會讓 agent 以為可以用。判斷與 compute 同一個（Computer._sensitive）。"""
         try:
-            return Computer(self.store, self.package, self.today).list_dimensions(metric)
+            c = Computer(self.store, self.package, self.today)
+            out = c.list_dimensions(metric)
+            if c.restricted and "dimensions" in out:
+                mi = c.metric(metric)
+                hidden = {d.id for ds in c.dimensions(mi).values() for d in ds if c._sensitive(mi, d)}
+                out["dimensions"] = [j for j in out["dimensions"] if j["id"] not in hidden]
+            return out
         except RuntimeError as e:
             return {"error": safe_error(e)}
 
