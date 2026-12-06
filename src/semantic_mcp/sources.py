@@ -95,7 +95,8 @@ _DENY_MYSQL_FUNCS = {"nextval", "setval", "lastval"}
 # T64-1：MariaDB 10.11（thread_stack 292 KiB）算 DECIMAL 的長運算串時堆疊溢位、整個伺服器當掉（1.5+1.5+… 約 430 項）。
 # MySQL 系方言下，一個運算式的巢狀層數（運算子、函式、CAST；括號、AND／OR 不算）超過這個數就拒絕。
 # 只有 + - * 、負號與整數常數的長串不算（整數串兩台實測不會當）。欄位也計入（T-082，D-154）：DECIMAL 欄位的
-# price+price+… 約 450 項同樣讓 MariaDB 當掉（T69-1），guard 看不出欄位型別
+# price+price+… 約 450 項同樣讓 MariaDB 當掉（T69-1），guard 看不出欄位型別。超過 18 位數的整數也計入（T-087，D-169）：
+# 超出 BIGINT 的整數 MySQL 當 DECIMAL 算
 _MYSQL_EXPR_DEPTH = 200
 _TOO_DEEP_MSG = (f"運算式過長：運算子或函式巢狀超過 {_MYSQL_EXPR_DEPTH} 層（MariaDB 算這種長串會堆疊溢位、"
                  f"整個伺服器當掉），拒絕執行；請拆成較短的運算式")
@@ -837,13 +838,13 @@ def _plain_chain(toks, dia) -> bool:
 
 def _chain_depth(toks) -> str:
     """_plain_chain 認得的長串（MySQL 系方言）和 T64-1 巢狀上限的關係：
-    "ok"：運算元全是整數常數（不受上限），或運算元少到一定不超過上限，快速路徑放行；
+    "ok"：運算元全是 18 位數以內的整數常數（不受上限；T-087），或運算元少到一定不超過上限，快速路徑放行；
     "deep"：有整數常數以外的運算元（欄位、1.5、1e0…；T-082 起欄位也算）而且一定超過上限，直接拒絕
     （左結合的 n 項長串最外層至少 n-1 層；訊息和整段解析的 _mysql_depth_check 相同）；
     "parse"：介於兩者之間（運算元前的正負號也算層數），交給整段解析判定。"""
     from sqlglot.tokens import TokenType
     leaves = [t for t in toks[1:] if t.token_type in (TokenType.NUMBER, TokenType.VAR)]
-    if all(t.token_type == TokenType.NUMBER and t.text.isdigit() for t in leaves):
+    if all(t.token_type == TokenType.NUMBER and _plain_int(t.text) for t in leaves):
         return "ok"
     if len(leaves) - 1 > _MYSQL_EXPR_DEPTH:
         return "deep"
@@ -857,9 +858,18 @@ _DEPTH_NODES = (exp.Binary, exp.Unary, exp.Func, exp.Predicate)
 _DEPTH_SKIP = (exp.Connector, exp.Paren, exp.Dot)
 
 
+# 純整數白名單的位數上限：18 位數以內一定在 BIGINT 範圍；更長的整數 MySQL 當 DECIMAL 運算，
+# 長串和 DECIMAL 欄位一樣會讓伺服器當掉，所以計入巢狀上限（T-087 T82V-1，D-169）
+_PLAIN_INT_DIGITS = 18
+
+
+def _plain_int(text: str) -> bool:
+    return text.isdigit() and len(text) <= _PLAIN_INT_DIGITS
+
+
 def _plain_leaf(node: exp.Expression) -> bool:
     if isinstance(node, exp.Literal):
-        return not node.is_string and node.this.isdigit()
+        return not node.is_string and _plain_int(node.this)
     return isinstance(node, _PLAIN_ARITH)
 
 
