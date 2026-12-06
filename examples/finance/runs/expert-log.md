@@ -134,3 +134,52 @@ builder.yaml：不存在（analyst 沒有出驗收題的工具，見建置報告
 | 4 | 比率只出完整年度，沒有 2026 年至今的值 | 2026-11 的比率要兩步算 | lead 決定要不要補 |
 | 5 | 失效商機 90 天界線差一天（第 1 節訪談單外 B） | 目前資料不受影響 | 未修（剩 3 次額度，優先度低） |
 | 6 | 訪談單 8 題 truth 沒寫 | 維持建置者做法、標未確認 | lead 決定要不要補 truth |
+
+## 7. expert2 審核（第二核可人，T-074）
+
+> 身分：expert2（只用這個 token）｜依據：`/root/finance_secret/truth.md` 規則段（§1–§5；§3 表格的題目欄遮掉不看）、`docs/accounting_kpi_handbook.md`、本紀錄第 1–3 節、MCP `pending`／`history`／`query`。沒讀 questions.yaml、gold_answers、questions_text、score 程式與作答紀錄。只審核，不修改任何物件。
+
+結論：**18 筆全部核可，不核可 0 筆**；pending 18 → 0；evaluate（expert.yaml）**32/32**，gold_ok=true。
+
+### 7.1 逐筆審核（依核可順序）
+
+每筆用 `history` 比對核可版（或前一版）與待核可版的差異，再對照 truth。expected_version 全部取自 `pending()`。
+
+| # | 物件 | 差異重點 | 判斷與依據 | 結果 | 核可時驗收題 before→after |
+| --- | --- | --- | --- | --- | --- |
+| 1 | test_customer（概念） | uses 拿掉 exclude_test_customers | 概念本身要列出統一編號 00000000 的客戶，不能被「排除測試客戶」約束；SQL 不變（§3 測試客戶） | 核可 | 無題（untested 警告） |
+| 2 | exclude_test_customers（規則） | applies_to 拿掉 s_customer、cust_tax_id，只掛發票、折讓單、訂單；statement 加說明 | 條件仍為 coalesce(統一編號,'')<>'00000000'，保留空值外銷客戶（§3 測試客戶）。銷售 KPI 都經交易表，約束仍涵蓋。照 expert 建議排在第 1 項之後，**實際核可未再被衝突擋下**（第 6 節第 2 項已解） | 核可 | 4/10→6/10（其餘 4 題當時仍用到待核可物件，後續核可後轉綠） |
+| 3 | jcic_f4 | CTE `fin_liab_noncur` 加 2645；definition、not_ 改寫 | 與 §4.5 第 5 點完全一致：2530＋2540＋2580＋2630＋2635＋2645，不含 2570、2640 | 核可（accept_change） | 0/1→1/1 |
+| 4 | sales_net_by_salesperson | 折讓分支改 INNER JOIN 發票→出貨單→訂單，業務員只取訂單上的；拿掉 coalesce(負責業務) | §3 業績歸屬（訂單上的業務員，不看主檔負責業務）、§4 第 2 點（扣退回折讓、不扣無發票號碼的經銷商年度折讓）。查過折讓單：年度折讓 93 筆全無發票號碼，INNER JOIN 正好排除；折讓 237、退回 154 都有發票號碼 | 核可（accept_change） | 0/1→1/1 |
+| 5 | quota_attainment（analyst，未改） | 首次核可 | 業績 ÷ 配額（含調整、依適用年月），分子已是修正後的 #4；與手冊 §5、truth §3 配額跨期調整一致 | 核可 | 無題 |
+| 6 | advertising_expense（新） | 612001 已過帳、排除 CLS | 查 gl_acct：612001 名稱就是「推銷費用－廣告費」，與手冊 CAC 字面相同，CAC 分子取此科目合理；posted_only 排除 §3 未過帳草稿中的廣告 115 萬。truth 規則段沒有逐字寫 CAC 分子，屬依科目名稱推定，記為「推定合理」 | 核可 | 0/1→0/1（CAC 尚未核可） |
+| 7 | customer_acquisition_cost | uses、definition 改成 advertising_expense ÷ new_customers | 分母＝首次開票新客戶（§3 新客戶 vs 建檔）；分子同 #6 | 核可 | 0/1→1/1 |
+| 8 | selling_expense_ex_ads | 拿掉「CAC 分子」同義詞，not_ 加說明 | 只改措辭，SQL 不變；避免被誤當 CAC 分子 | 核可 | 無題 |
+| 9 | operating_cost | 只改 definition | 5000＝511001＋512001＋513001＋561001、JV2507-00007、手冊 v2.1 過時、2024 不重編（§3 運費、§4 過時一處、§5） | 核可 | 1/1→1/1 |
+| 10 | jcic_p1 | 只改 definition | 同 #9 | 核可 | 1/1→1/1 |
+| 11 | jcic_e1 | 只改 definition | 同 #9 | 核可 | 無題 |
+| 12 | jcic_p15 | 只改 definition | 含 REV 迴轉（§3 期末調整＋迴轉）、2024 運費在推銷費用不重編 | 核可 | 1/1→1/1 |
+| 13 | exclude_merged_opportunities | 只改 statement | merged_into 不為空在贏單率、管線、轉換率都排除（§4 第 1 點、§3 商機重複） | 核可 | 2/2→2/2 |
+| 14 | eps | 只改 definition | 股票股利追溯、2024 用 5,250 萬股（§4 第 3 點、§3 股數變動） | 核可 | 2/2→2/2 |
+| 15 | jcic_p11 | 只改 definition | 固定 17%（§4 第 5 點） | 核可 | 1/1→1/1 |
+| 16 | shares_outstanding（新，snapshot as_of） | shr_evt 累計 iss_chg − tsy_chg 到基準日 | 查 shr_evt：含 OPEN 期初事件，累計到 2026-11-30 與 §3 股數變動「2026-11 流通」一致；庫藏股自買回日扣除 | 核可 | 0/1→1/1 |
+| 17 | product_line_net_sales_original（新） | 發票明細扣「退回」（金額與數量），折讓不分攤，排除測試客戶 | §4 第 6 點。查過：發票明細 14,514 列全部接得到產品與當年標準成本（INNER JOIN 不掉列）；退回 154 筆都有料號、數量、發票號碼；折讓 237 筆無料號，本來就不能分攤 | 核可 | 0/1→1/1 |
+| 18 | product_line_std_cost（新） | 淨數量 × 當年標準成本 | §4 第 6 點。備註：退回以「退回日年度」的標準成本計，154 筆退回中 9 筆跨年；truth 只寫「當年標準成本」，與收入同樣依退回日歸期，視為一致的做法，不擋核可 | 核可 | 0/1→1/1 |
+
+統計：核可 18（expert 修改 17＋analyst quota_attainment 1），accept_change 2 筆（jcic_f4、sales_net_by_salesperson），不核可 0。核可過程沒有任何一筆被驗收題回歸擋下。
+
+### 7.2 evaluate（SEMANTIC_EVAL＝examples/finance/eval/expert.yaml）
+
+| 時點 | gold_ok | 分數 | 備註 |
+| --- | --- | --- | --- |
+| 第二輪修改後（第 5 節） | true | 24/32 | 8 題用到待核可草稿 |
+| expert2 核可 18 筆後 | true | **32/32** | pending 0；perf_warnings 6 筆（je_line、tb_month 掃描建議加索引，非口徑問題） |
+
+### 7.3 留給 lead
+
+| # | 事項 | 說明 |
+| --- | --- | --- |
+| 1 | CAC 分子 | 依科目名稱「推銷費用－廣告費」推定為 612001，truth 規則段沒有逐字定義；若 lead 有更明確口徑再修 |
+| 2 | 跨年退回的標準成本年度 | 現用退回日年度（9 筆），truth 沒寫；有疑問時列 OQ |
+| 3 | untested 核可 4 筆 | test_customer、quota_attainment、selling_expense_ex_ads、jcic_e1 沒有驗收題保護，建議補題 |
+| 4 | 第 6 節第 2 項 | exclude_test_customers 的衝突已在實際核可時確認解除，可關閉 |

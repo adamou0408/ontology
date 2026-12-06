@@ -1,6 +1,6 @@
 id: exclude_test_customers
 name: 銷售 KPI 排除測試客戶
-status: draft
+status: approved
 aliases:
 - 排除測試客戶
 provenance:
